@@ -4871,12 +4871,26 @@ public:
                         offered.insert(definition).second)
                         closure.push_back(const_cast<clang::FunctionDecl*>(definition));
                 };
+                // TV1: A static data member of a class template specialization (an implicit instantiation) or
+                //     an inline variable that an adapter reaches is offered too; Clang defers it and emits the
+                //     definition only when a body uses it, as T15-014 does for the inline definitions.
+                const auto offerVariable = [&](const clang::VarDecl* variable) {
+                    if (!variable->isThisDeclarationADefinition() || variable->isTemplated() ||
+                        variable->getType()->isDependentType() || variable->isInvalidDecl() ||
+                        variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
+                    if ((variable->isInline() ||
+                         variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation) &&
+                        offered.insert(variable).second)
+                        closure.push_back(const_cast<clang::VarDecl*>(variable));
+                };
                 std::function<void(const clang::DeclContext&, std::size_t)> walk =
                     [&](const clang::DeclContext& scope, std::size_t depth) {
                     if (depth > 64) return;
                     for (const auto* declaration : scope.decls())
                     {
                         if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration)) offer(function);
+                        else if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration))
+                            offerVariable(variable);
                         else if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
                             for (const auto* specialization : functionTemplate->specializations()) offer(specialization);
                         else if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
