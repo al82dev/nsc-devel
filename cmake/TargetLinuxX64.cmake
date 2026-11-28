@@ -70,3 +70,10 @@ set_source_files_properties("${NSC_LINUX_RUNTIME_IR_SOURCE}" PROPERTIES COMPILE_
 target_sources(nsc_runtime PRIVATE
     src/Runtime/LinuxRuntimeBuilder.cpp
     "${NSC_LINUX_RUNTIME_IR_SOURCE}")
+
+# The ELF options of the LLVM target machine are set through LLVM's C++ API; the source is compiled
+# without RTTI like the LLVM libraries.
+target_sources(nsc_llvm PRIVATE src/LLVM/Internal/ElfTargetMachineOptions.cpp)
+set_source_files_properties(src/LLVM/Internal/ElfTargetMachineOptions.cpp PROPERTIES COMPILE_OPTIONS "-fno-rtti")
+
+include(cmake/TargetLinuxX64Link.cmake)

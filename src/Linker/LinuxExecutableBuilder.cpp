@@ -1,0 +1,139 @@
+#include "nativesharp/Linker/LinuxExecutableBuilder.h"
+
+#include "nativesharp/LLVM/LlvmCodeGenFileType.h"
+#include "nativesharp/LLVM/LlvmModule.h"
+#include "nativesharp/LLVM/LlvmTargetMachine.h"
+#include "nativesharp/Linker/ElfExecutableLinker.h"
+#include "nativesharp/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Linker/LinuxStaticToolchain.h"
+#include "nativesharp/Runtime/LinuxRuntimeBuilder.h"
+
+#include "Internal/ScopedTemporaryDirectory.h"
+
+#include <cstdlib>
+#include <memory>
+#include <system_error>
+#include <utility>
+
+namespace nativesharp::linker
+{
+namespace
+{
+// NSC_KEEP_LINK_TEMPS keeps the intermediate files of a link in that directory, as for the Win64 link.
+std::string keepLinkTemporariesRoot()
+{
+    const char* value = std::getenv("NSC_KEEP_LINK_TEMPS");
+    if (value == nullptr)
+    {
+        return {};
+    }
+    return value;
+}
+}
+
+void LinuxExecutableBuilder::setMainArguments(bool enabled) noexcept
+{
+    mainArguments_ = enabled;
+}
+
+void LinuxExecutableBuilder::setLinkLibraries(std::vector<std::filesystem::path> libraries)
+{
+    linkLibraries_ = std::move(libraries);
+}
+
+const ElfExecutableInfo& LinuxExecutableBuilder::info() const noexcept
+{
+    return info_;
+}
+
+const std::string& LinuxExecutableBuilder::linkerMessages() const noexcept
+{
+    return linkerMessages_;
+}
+
+bool LinuxExecutableBuilder::emitRuntimeObject(
+    const std::filesystem::path& objectPath,
+    llvm_backend::LlvmOptimizationLevel optimizationLevel,
+    std::string_view mainSymbol,
+    std::string& error) const
+{
+    runtime::LinuxRuntimeBuilder runtimeBuilder;
+    runtimeBuilder.setMainArguments(mainArguments_);
+    std::string runtimeError;
+    std::unique_ptr<llvm_backend::LlvmModule> runtimeModule = runtimeBuilder.build(mainSymbol, runtimeError);
+    if (runtimeModule == nullptr)
+    {
+        error = runtimeError;
+        return false;
+    }
+    std::string targetError;
+    std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine =
+        llvm_backend::LlvmTargetMachine::createDefaultX64(optimizationLevel, targetError);
+    if (targetMachine == nullptr)
+    {
+        error = "target machine creation failed for the linux-x64 runtime: " + targetError;
+        return false;
+    }
+    std::string emitError;
+    if (!targetMachine->emit(*runtimeModule, objectPath, llvm_backend::LlvmCodeGenFileType::Object, emitError))
+    {
+        error = "linux-x64 runtime object emission failed: " + emitError;
+        return false;
+    }
+    return true;
+}
+
+bool LinuxExecutableBuilder::buildObjects(
+    std::span<const std::filesystem::path> programObjects,
+    const std::filesystem::path& outputPath,
+    llvm_backend::LlvmOptimizationLevel optimizationLevel,
+    std::string_view mainSymbol,
+    std::string& error)
+{
+    error.clear();
+    info_ = {};
+    linkerMessages_.clear();
+    if (outputPath.empty())
+    {
+        error = "linux-x64 executable output path is empty";
+        return false;
+    }
+    LinuxStaticToolchain toolchain;
+    if (!toolchain.locate(error))
+    {
+        return false;
+    }
+    std::unique_ptr<ScopedTemporaryDirectory> temporary = ScopedTemporaryDirectory::create(
+        "nativesharp-linux-link-", "linux-x64 link", keepLinkTemporariesRoot(), error);
+    if (temporary == nullptr)
+    {
+        return false;
+    }
+    const std::filesystem::path runtimeObject = temporary->path() / "nativesharp-runtime.o";
+    if (!emitRuntimeObject(runtimeObject, optimizationLevel, mainSymbol, error))
+    {
+        return false;
+    }
+    std::vector<std::filesystem::path> objects(programObjects.begin(), programObjects.end());
+    objects.push_back(runtimeObject);
+    const std::vector<std::string> arguments = toolchain.linkArguments(outputPath, objects, linkLibraries_);
+    ElfExecutableLinker linker;
+    if (!linker.link(arguments, error))
+    {
+        std::error_code removeError;
+        std::filesystem::remove(outputPath, removeError);
+        return false;
+    }
+    ElfExecutableVerifier verifier;
+    if (!verifier.verify(outputPath))
+    {
+        error = "linux-x64 executable verification failed: " + verifier.error();
+        std::error_code removeError;
+        std::filesystem::remove(outputPath, removeError);
+        return false;
+    }
+    info_ = verifier.info();
+    linkerMessages_ = linker.messages();
+    return true;
+}
+}

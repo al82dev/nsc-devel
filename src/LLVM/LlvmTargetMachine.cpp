@@ -2,6 +2,9 @@
 
 #include "LlvmCApi.h"
 #include "Internal/CodeViewProcedureRanges.h"
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+#include "Internal/ElfTargetMachineOptions.h"
+#endif
 #include "Internal/WinEhCatchSwitchPhiLegalization.h"
 
 #include "nativesharp/LLVM/LlvmModule.h"
@@ -198,6 +201,12 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
             std::string(targetInfo.architectureName());
         return nullptr;
     }
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+    if (targetInfo.objectFormat() == target::ObjectFormat::ELF)
+    {
+        ElfTargetMachineOptions::apply(machine);
+    }
+#endif
 
     llvm_api::LLVMTargetDataRef targetData = llvm_api::LLVMCreateTargetDataLayout(machine);
     if (targetData == nullptr)

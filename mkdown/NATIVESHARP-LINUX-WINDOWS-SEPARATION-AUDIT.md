@@ -627,3 +627,13 @@ Nothing inside `/root/nsc-devel` was modified except this document.
 New Linux-only files: `include/nativesharp/Runtime/LinuxRuntimeBuilder.h`, `src/Runtime/LinuxRuntimeBuilder.cpp`,
 `src/Runtime/Internal/LinuxRuntimeSupportIr.h`, `src/Runtime/Linux/*`, `cmake/TargetLinuxX64.cmake`,
 `cmake/EmbedLinuxRuntimeIr.cmake`, `tests/linux-runtime/*`.
+
+### 12.2 Shared-file changes for the linux-x64 executable builder (2026-11-28)
+
+| File | Change | Win64 equivalence |
+| --- | --- | --- |
+| `src/LLVM/LlvmTargetMachine.cpp` | `#if defined(NSC_DEFAULT_TARGET_LINUX_X64)` include of `Internal/ElfTargetMachineOptions.h` and, for an ELF `TargetInfo`, `ElfTargetMachineOptions::apply` after `LLVMCreateTargetMachine` (`UseInitArray`) | [I] Preprocessed text identical on `win64`; COFF targets never reach the call. |
+
+New Linux-only files: `src/LLVM/Internal/ElfTargetMachineOptions.{h,cpp}`, `include/nativesharp/Linker/` and
+`src/Linker/` `ElfExecutableInfo`, `ElfExecutableLinker`, `ElfExecutableVerifier`, `LinuxExecutableBuilder`,
+`LinuxStaticToolchain`, `cmake/TargetLinuxX64Link.cmake`, `tests/linux-runtime/LinuxLinkProbe.cpp`.

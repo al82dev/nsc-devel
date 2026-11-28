@@ -5,12 +5,10 @@ updated "Next" list. The "Next" list below is the single queue of work.
 
 ## Next
 
-1. ELF executable builder with in-process lld (`liblldELF.a`): program objects, the runtime module of
-   `LinuxRuntimeBuilder` emitted as an ELF object, `crt1.o`/`crti.o`/`crtn.o`, `crtbeginT.o`/`crtend.o`,
-   `libc.a`, `libm.a`, `libgcc.a` and an unwinder (`libgcc_eh.a` or `/opt/clang-llvm` `libunwind.a`; the runtime
-   calls `_Unwind_RaiseException` and `_Unwind_Backtrace`), linked with `-static` semantics inside the
-   process. Select it from the target in the driver (`--emit-exe`, `--emit-project-oop-exe`, `nsc build`).
-   Record the decision on the unwinder and on crtbegin (GCC vs compiler-rt).
+1. Select `LinuxExecutableBuilder` from the target in the driver (`--emit-exe`, `--emit-project-oop-exe`,
+   `nsc build`) in place of the Windows builder, with the library list of the project. The builder itself is
+   done (2026-11-28 linker entry); every NativeSharp executable links NativeSharp.Core, so the end-to-end test
+   waits for item 2.
 2. ELF static library builder for `linux-x64` (archive of ELF objects plus `.nsmeta`), so NativeSharp.Core and
    the stdlib packages build for Linux (`--emit-project-oop-lib`); copies of the library sources go to
    `/root/nsc-linux-work`. Point `NSC_CORE_LIBRARY_ROOT` at the result.
@@ -27,6 +25,52 @@ updated "Next" list. The "Next" list below is the single queue of work.
 6. Core and stdlib on Linux; tutorials end to end; G5.
 7. System V interop; G6.
 8. Merge-readiness review; G7.
+
+## 2026-11-28 — linux-x64 executable builder with in-process lld
+
+What was done:
+
+- `LinuxStaticToolchain` (`include/nativesharp/Linker/LinuxStaticToolchain.h`): finds the static link inputs
+  and builds the lld argument list: `-m elf_x86_64 -static --eh-frame-hdr -z noexecstack`, `crt1.o`,
+  `crti.o`, `clang_rt.crtbegin.o`, the objects and libraries, then `libc.a`, `libm.a`,
+  `libclang_rt.builtins.a` and `libunwind.a` inside `--start-group`/`--end-group`, then `clang_rt.crtend.o`
+  and `crtn.o`. The three directories (C library, compiler runtime, unwinder) are detected at configure time
+  with the C compiler (`-print-file-name`, `-print-libgcc-file-name`) and can be overridden with
+  `NSC_LINUX_LIBC_DIRECTORY`, `NSC_LINUX_COMPILER_RT_DIRECTORY` and `NSC_LINUX_UNWIND_DIRECTORY`.
+- `ElfExecutableLinker`: runs the ELF driver of lld inside the process (`lld::lldMain`), captures its output,
+  serializes links with a mutex and refuses further links when lld reports that it cannot run again.
+- `ElfExecutableVerifier` and `ElfExecutableInfo`: the output must be an ELF64 little-endian `ET_EXEC` for
+  x86-64 with no `PT_INTERP` and no `PT_DYNAMIC` (a static executable).
+- `LinuxExecutableBuilder`: emits the runtime module of `LinuxRuntimeBuilder` (support functions and entry for
+  the given entry symbol) as an ELF object in a temporary directory (`ScopedTemporaryDirectory`,
+  `NSC_KEEP_LINK_TEMPS` keeps it), links it with the program objects and verifies the result.
+- New target `nsc_linux_backend` (`cmake/TargetLinuxX64Link.cmake`, included from
+  `cmake/TargetLinuxX64.cmake`) with lld from `/opt/clang-llvm` (`find_package(LLD CONFIG)`), and the tool
+  `nsc_linux_link_probe` (`tests/linux-runtime/LinuxLinkProbe.cpp`, not built by default) that links objects
+  through `LinuxExecutableBuilder`.
+- Fix found by the first link: LLVM placed static constructors (`llvm.global_ctors`) in `.ctors`, which the
+  C library never runs, so the runtime never saved the command line nor ignored SIGPIPE (the probe ended with
+  exit code 253 and no output). `LlvmTargetMachine` now sets `UseInitArray` for ELF targets through the new
+  `src/LLVM/Internal/ElfTargetMachineOptions.cpp` (C++ API, no RTTI), compiled and called only when
+  `NSC_DEFAULT_TARGET_LINUX_X64` is defined. Shared file changed: `src/LLVM/LlvmTargetMachine.cpp` (guarded
+  include and call; Windows lines unchanged).
+
+Evidence:
+
+- [V] `ninja nsc nsc_linux_link_probe` succeeds; no new warnings in the new files (the 102 warnings of the
+  build are the existing ones of `ClassReceiverContractManifest.h`, `Path.cpp`, `CppMemberThunk.h` and
+  `DynamicLibrary.cpp`).
+- [V] Configure reports C library `/usr/lib/x86_64-linux-gnu`, compiler runtime
+  `/opt/clang-llvm/lib/clang/23/lib/x86_64-unknown-linux-gnu`, unwinder
+  `/opt/clang-llvm/lib/x86_64-unknown-linux-gnu`.
+- [V] `LinuxRuntimeProbe.c` compiled with Clang at O0-O3 and linked by `nsc_linux_link_probe --entry Main
+  --main-arguments -O<n>` (runtime emitted by nsc at the same level, lld in process): static ELF executables
+  (`ET_EXEC`, 10 program headers, 31 sections, no `.ctors`), 91/91 checks pass at O0, O1, O2 and O3.
+- [NV] ThinLTO: `ThinLtoBackend.cpp` builds its own target options (`llvm::lto::Config`) and does not set
+  `UseInitArray` yet; it matters once ThinLTO runs for `linux-x64`.
+- [NV] A NativeSharp program end to end (needs NativeSharp.Core for Linux, Next 2) and the driver selection
+  (Next 1).
+- [NV] Windows build of the shared-file change.
 
 ## 2026-11-28 — linux-x64 runtime (`LinuxRuntimeBuilder`)
 

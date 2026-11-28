@@ -2,6 +2,37 @@
 
 Newest first. Each entry: date, context, options, choice, reason, how to revert.
 
+## 2026-11-28 — static link inputs of linux-x64 executables
+
+- Context: a static executable needs C startup files, a constructor/destructor frame (crtbegin/crtend), the
+  compiler helper library and an unwinder (the runtime calls `_Unwind_RaiseException` and
+  `_Unwind_Backtrace`).
+- Options: GCC (`crtbeginT.o`, `crtend.o`, `libgcc.a`, `libgcc_eh.a`) or LLVM (`clang_rt.crtbegin.o`,
+  `clang_rt.crtend.o`, `libclang_rt.builtins.a`, `libunwind.a` of `/opt/clang-llvm`).
+- Choice: the LLVM pieces with glibc (`crt1.o`, `crti.o`, `crtn.o`, `libc.a`, `libm.a`). They come with the LLVM
+  that nsc links, so the link does not depend on the GCC version installed. `libunwind.a` declares dependent
+  libraries (`dl`, `pthread`); `-L<C library directory>` resolves them to the glibc stubs.
+- Revert: point `NSC_LINUX_COMPILER_RT_DIRECTORY` and `NSC_LINUX_UNWIND_DIRECTORY` elsewhere, or change
+  `LinuxStaticToolchain`.
+
+## 2026-11-28 — lld inside the nsc process
+
+- Context: the Windows builder links in process; `/opt/clang-llvm/bin/ld.lld` does not start on this system
+  (missing `libicu*.so.70`).
+- Options: run an external linker; link `liblldELF.a` and call `lld::lldMain`.
+- Choice: in process, like Windows. lld keeps global state, so links are serialized with a mutex and a link
+  after lld reports that it cannot run again is refused.
+- Revert: replace `ElfExecutableLinker` with a process runner.
+
+## 2026-11-28 — `.init_array` for static constructors on ELF
+
+- Context: `LLVMCreateTargetMachine` leaves `TargetOptions::UseInitArray` false, so `llvm.global_ctors` went to
+  `.ctors`, which the startup code of glibc does not run.
+- Options: avoid constructors in the runtime; set the option through the C++ API.
+- Choice: set the option for ELF targets (`ElfTargetMachineOptions`), as Clang does; any static constructor of
+  generated code needs it, not only the runtime.
+- Revert: remove the call in `LlvmTargetMachine::createWindows` and the source in `cmake/TargetLinuxX64.cmake`.
+
 ## 2026-11-28 — linux-x64 runtime written in C and embedded as LLVM IR
 
 - Context: the Win64 runtime is ~7900 lines of LLVM C API calls. The Linux runtime must expose the same
