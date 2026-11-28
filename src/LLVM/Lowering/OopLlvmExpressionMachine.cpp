@@ -1424,6 +1424,12 @@ bool OopLlvmImplementation::lowerExpressionFrame023ValueConstruct(
 {
     const frontend::ProjectOopMirNode* current = frame.node;
     if (!(current->kind == frontend::ProjectOopMirNodeKind::ValueConstruct)) return false;
+    if (frame.phase == 0)
+        // CS2: the construction makes and releases the copies of its runtime-string arguments (L-003). / La
+        //     construccion hace y libera las copias de sus argumentos string.
+        for (std::size_t child = 0; child < current->argumentCount && child < current->children.size(); ++child)
+            if (isCStringArgument(current->children[child].get()))
+                claimedCStringArguments_.push_back(current->children[child].get());
     if (frame.phase < current->argumentCount)
     {
         const std::size_t index = frame.phase;
@@ -1437,7 +1443,9 @@ bool OopLlvmImplementation::lowerExpressionFrame023ValueConstruct(
         argumentOverrides[i - 1] = values.back();
         values.pop_back();
     }
+    LLVMValueRef cStringSave = materializeCStringArguments(current, 0, argumentOverrides); // CS2
     values.push_back(lowerValueConstruction(current, error, &argumentOverrides));
+    releaseCStringArguments(cStringSave);
     return true;
 }
 
@@ -1447,6 +1455,12 @@ bool OopLlvmImplementation::lowerExpressionFrame024AllocateAndConstruct(
 {
     const frontend::ProjectOopMirNode* current = frame.node;
     if (!(current->kind == frontend::ProjectOopMirNodeKind::AllocateAndConstruct)) return false;
+    if (frame.phase == 0)
+        // CS2: the construction makes and releases the copies of its runtime-string arguments (L-003). / La
+        //     construccion hace y libera las copias de sus argumentos string.
+        for (std::size_t child = 0; child < current->argumentCount && child < current->children.size(); ++child)
+            if (isCStringArgument(current->children[child].get()))
+                claimedCStringArguments_.push_back(current->children[child].get());
     if (frame.phase < current->argumentCount)
     {
         const std::size_t index = frame.phase;
@@ -1460,7 +1474,9 @@ bool OopLlvmImplementation::lowerExpressionFrame024AllocateAndConstruct(
         argumentOverrides[i - 1] = values.back();
         values.pop_back();
     }
+    LLVMValueRef cStringSave = materializeCStringArguments(current, 0, argumentOverrides); // CS2
     values.push_back(lowerConstruction(current, error, &argumentOverrides));
+    releaseCStringArguments(cStringSave);
     return true;
 }
 

@@ -238,6 +238,18 @@ void ProjectConstructionModel::evaluateConstructorArgument(
         parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
         conversion = {ProjectConversionKind::StringLiteralToCharPointer, 4, argumentTypes[argumentOrdinal].typeKey,
                       conversionTarget, std::nullopt};
+    // EN: CS2. As for a C/C++ function (L-003), a runtime string reaches a C++ constructor's `const char*` through a
+    //     NUL-terminated stack copy that the construction makes and releases after it (`new std.ifstream(path)`).
+    // ES: CS2. Como para una funcion C/C++ (L-003), un string en tiempo de ejecucion llega al `const char*` de un
+    //     constructor C++ mediante una copia con NUL en la pila que la construccion hace y libera despues.
+    if (!conversion.exists() && !packElement && constructor.isCppExternal &&
+        argumentTypes[argumentOrdinal].typeKey == "builtin:string" &&
+        argumentTypes[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
+        (conversionTarget == "builtin:sbyte*" || conversionTarget == "builtin:byte*" ||
+         conversionTarget == "builtin:char*") &&
+        parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
+        conversion = {ProjectConversionKind::StringToCharPointer, 4, argumentTypes[argumentOrdinal].typeKey,
+                      conversionTarget, std::nullopt};
     if (!conversion.exists()) candidate.viable = false;
     // STL: except a builtin local or field written without `ref`/`in` for a factory template deduced from this call
     //     (`make<Box>(j, s.v)`): the deduction passed it as a value, so it binds as that value (CallAnalyzer).
