@@ -19,7 +19,8 @@ inline constexpr std::uint16_t kRuntimeAbiMinor = 2;
 
 // Version 4 adds the dedicated NativeSharp panic SEH filter. It keeps panic non-catchable by
 // typed language catches while allowing entry points and C boundaries to stop native unwind.
-inline constexpr std::uint16_t kRuntimeSymbolSetVersion = 4;
+// Version 5 adds the process exit hook that an entry started by the C runtime installs (CR2).
+inline constexpr std::uint16_t kRuntimeSymbolSetVersion = 5;
 
 inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_alloc", RuntimeAbiSymbolKind::Function, "ptr(i64)"},
@@ -95,6 +96,7 @@ inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_mutex_unlock", RuntimeAbiSymbolKind::Function, "void(i64)"},
     RuntimeAbiSymbol{"__nativesharp_panic_eh_filter", RuntimeAbiSymbolKind::Function, "i32(ptr,ptr)"},
     RuntimeAbiSymbol{"__nativesharp_path_get_full_path", RuntimeAbiSymbolKind::Function, "ptr(ptr)"},
+    RuntimeAbiSymbol{"__nativesharp_process_exit_install", RuntimeAbiSymbolKind::Function, "void(ptr)"},
     RuntimeAbiSymbol{"__nativesharp_process_get_current_process_id", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_process_get_kernel_time", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_process_get_priority_class", RuntimeAbiSymbolKind::Function, "i64()"},

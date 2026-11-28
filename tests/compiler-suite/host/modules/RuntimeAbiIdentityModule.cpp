@@ -57,7 +57,7 @@ void manifestContract(TestContext& context, std::size_t variant)
     using namespace runtime;
     const std::string manifest = runtimeAbiContractManifest();
     if (variant == 1)
-        context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=4\n"),
+        context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=5\n"),
             "manifest must start with the frozen ABI and symbol-set versions");
     else if (variant == 2)
         context.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&

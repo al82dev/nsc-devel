@@ -28,7 +28,7 @@ int main()
         "runtime ABI symbols have deterministic canonical order");
 
     const std::string manifest = runtimeAbiContractManifest();
-    tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=4\n"),
+    tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=5\n"),
         "runtime ABI manifest carries independent ABI and symbol-set versions");
     tests.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
                      manifest.find("calling_convention=win64-c\n") != std::string::npos,
