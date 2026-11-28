@@ -28,6 +28,62 @@ std::string_view trim(std::string_view value)
     return value;
 }
 
+// Position of the parenthesis that closes the one at `open`. Parameter attributes of optimized IR,
+// such as initializes((0, 4)), nest parentheses and commas inside a parameter list; a list without them
+// gives the same position as the first ')' after `open`.
+std::size_t matchingParenthesis(std::string_view line, std::size_t open)
+{
+    if (open == std::string_view::npos)
+    {
+        return std::string_view::npos;
+    }
+    std::size_t depth = 0;
+    for (std::size_t index = open; index < line.size(); ++index)
+    {
+        if (line[index] == '(')
+        {
+            ++depth;
+        }
+        else if (line[index] == ')')
+        {
+            --depth;
+            if (depth == 0)
+            {
+                return index;
+            }
+        }
+    }
+    return std::string_view::npos;
+}
+
+// Position of the first comma outside parentheses; for text without parentheses, the first comma.
+std::size_t topLevelComma(std::string_view text)
+{
+    std::size_t depth = 0;
+    for (std::size_t index = 0; index < text.size(); ++index)
+    {
+        if (text[index] == '(')
+        {
+            ++depth;
+        }
+        else if (text[index] == ')')
+        {
+            if (depth > 0)
+            {
+                --depth;
+            }
+        }
+        else if (text[index] == ',')
+        {
+            if (depth == 0)
+            {
+                return index;
+            }
+        }
+    }
+    return std::string_view::npos;
+}
+
 std::string canonicalFunctionType(std::string_view line, std::size_t nameMarker)
 {
     std::string_view prefix = trim(line.substr(7, nameMarker - 7));
@@ -37,7 +93,7 @@ std::string canonicalFunctionType(std::string_view line, std::size_t nameMarker)
         : prefix.substr(returnSeparator + 1);
 
     const std::size_t open = line.find('(', nameMarker);
-    const std::size_t close = line.find(')', open);
+    const std::size_t close = matchingParenthesis(line, open);
     if (open == std::string_view::npos || close == std::string_view::npos)
     {
         return {};
@@ -49,7 +105,7 @@ std::string canonicalFunctionType(std::string_view line, std::size_t nameMarker)
     bool first = true;
     while (!parameters.empty())
     {
-        const std::size_t comma = parameters.find(',');
+        const std::size_t comma = topLevelComma(parameters);
         std::string_view parameter = trim(parameters.substr(0, comma));
         const std::size_t typeEnd = parameter.find_first_of(" \t");
         parameter = parameter.substr(0, typeEnd);

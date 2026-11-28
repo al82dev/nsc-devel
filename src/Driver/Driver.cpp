@@ -110,6 +110,9 @@
 #include "nativesharp/Passes/OptimizationVerifier.h"
 #include "nativesharp/Passes/PassPipelineDumper.h"
 #include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+#include "nativesharp/Runtime/LinuxRuntimeBuilder.h"
+#endif
 #include "nativesharp/SSA/SsaDumper.h"
 #include "nativesharp/SSA/SsaVerifier.h"
 #include "nativesharp/Sema/SemanticDumper.h"
@@ -373,7 +376,12 @@ ExitCode Driver::printLinker(std::ostream &output, std::ostream &error)
 
 ExitCode Driver::dumpRuntimeLlvm(std::ostream &output, std::ostream &error)
 {
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+    // The linux-x64 runtime takes the place of the Win64 runtime when Linux is the default target.
+    runtime::LinuxRuntimeBuilder builder;
+#else
     runtime::WindowsRuntimeBuilder builder;
+#endif
     std::string runtimeError;
     std::unique_ptr<llvm_backend::LlvmModule> module = builder.build(runtimeError);
     if (module == nullptr)

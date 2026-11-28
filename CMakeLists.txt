@@ -1218,6 +1218,10 @@ target_include_directories(nsc_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/includ
 target_link_libraries(nsc_runtime PUBLIC nsc_llvm)
 target_compile_features(nsc_runtime PUBLIC cxx_std_20)
 nsc_enable_warnings(nsc_runtime)
+# The runtime of linux-x64 programs is part of nsc when Linux is the default target.
+if(NSC_DEFAULT_TARGET STREQUAL "linux-x64")
+    include(cmake/TargetLinuxX64.cmake)
+endif()
 
 add_library(nsc_linker STATIC
     src/Linker/LldLinker.cpp

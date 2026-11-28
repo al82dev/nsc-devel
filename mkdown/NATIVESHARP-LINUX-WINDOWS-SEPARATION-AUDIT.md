@@ -615,3 +615,15 @@ Nothing inside `/root/nsc-devel` was modified except this document.
 - [V] Undefined symbols of that object: `__nativesharp_alloc`, `__nativesharp_console_write`,
   `__nativesharp_free`, `__nativesharp_trap`, NativeSharp.Core symbols, `memcpy`.
 - Next: Linux runtime (the `__nativesharp_*` surface), NativeSharp.Core as an ELF archive, executable link.
+
+### 12.1 Shared-file changes for the linux-x64 runtime (2026-11-28)
+
+| File | Change | Win64 equivalence |
+| --- | --- | --- |
+| `CMakeLists.txt` | `include(cmake/TargetLinuxX64.cmake)` inside `if(NSC_DEFAULT_TARGET STREQUAL "linux-x64")` after `nsc_runtime` | [I] Not evaluated on a `win64` build. |
+| `src/Driver/Driver.cpp` | `#if defined(NSC_DEFAULT_TARGET_LINUX_X64)` include of `LinuxRuntimeBuilder.h` and `LinuxRuntimeBuilder` in `dumpRuntimeLlvm`; the Windows lines are in the `#else` branch unchanged | [I] Preprocessed text identical on `win64`. |
+| `src/Runtime/RuntimeAbiContract.cpp` | `matchingParenthesis` and `topLevelComma` replace `find(')')` and `find(',')` in `canonicalFunctionType` | [I] Same positions for parameter lists without parentheses; [V] the Win64 runtime IR still verifies on the Linux build ("Windows runtime library written"). |
+
+New Linux-only files: `include/nativesharp/Runtime/LinuxRuntimeBuilder.h`, `src/Runtime/LinuxRuntimeBuilder.cpp`,
+`src/Runtime/Internal/LinuxRuntimeSupportIr.h`, `src/Runtime/Linux/*`, `cmake/TargetLinuxX64.cmake`,
+`cmake/EmbedLinuxRuntimeIr.cmake`, `tests/linux-runtime/*`.
