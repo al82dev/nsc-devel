@@ -752,6 +752,58 @@ bool appendReferencedRuntimeLibraries(
     return true;
 }
 
+// CR3: the C runtime startup libraries of the target, for an executable that starts through the C runtime. C and
+//     C++ sessions for an MSVC target are compiled for the DLL runtime (MR1) and their references link the DLL
+//     runtime's import libraries (RT1), so the startup is the DLL runtime's one: the static startup part of that
+//     runtime (msvcrt.lib) and vcruntime.lib from the MSVC toolset of the referenced system include directory, and
+//     ucrt.lib and kernel32.lib from the Windows SDK of the referenced system include directory. A library already
+//     in the list is not added again. When no reference names that toolset or SDK, or a library is missing, the
+//     error says which.
+bool appendCrtStartupLibraries(const frontend::ProjectCompilation &compilation,
+                               std::vector<std::filesystem::path> &libraries, std::string &error)
+{
+    std::filesystem::path toolsetLibraries;
+    std::filesystem::path sdkLibraries;
+    for (const compilation::Project &project : compilation.projectGraph()->projects())
+        for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
+            for (const auto &include : reference.includePaths)
+            {
+                if (include.kind != interop::CppIncludeKind::System) continue;
+                std::error_code ec;
+                if (toolsetLibraries.empty() && std::filesystem::is_regular_file(include.path / "vcruntime.h", ec))
+                    toolsetLibraries = include.path.parent_path() / "lib" / "x64";
+                ec.clear();
+                if (sdkLibraries.empty() && std::filesystem::is_regular_file(include.path / "corecrt.h", ec))
+                    sdkLibraries = include.path.parent_path().parent_path() / "lib";
+            }
+    if (toolsetLibraries.empty() || sdkLibraries.empty())
+    {
+        error = std::string("no referenced C/C++ system include directory identifies the ") +
+            (toolsetLibraries.empty() ? "MSVC toolset" : "Windows SDK") + " whose C runtime startup libraries the "
+            "executable needs; pass --crt-startup with those libraries (--link-lib)";
+        return false;
+    }
+    const std::filesystem::path required[] = {
+        toolsetLibraries / "msvcrt.lib",
+        toolsetLibraries / "vcruntime.lib",
+        sdkLibraries / "ucrt" / "x64" / "ucrt.lib",
+        sdkLibraries / "um" / "x64" / "kernel32.lib",
+    };
+    std::unordered_set<std::string> present;
+    for (const auto &library : libraries) present.insert(foldedPathKey(library));
+    for (const auto &library : required)
+    {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(library, ec))
+        {
+            error = "the C runtime startup library '" + library.string() + "' does not exist";
+            return false;
+        }
+        if (present.insert(foldedPathKey(library)).second) libraries.push_back(library);
+    }
+    return true;
+}
+
 bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compilation,
                                       std::vector<std::filesystem::path> &libraries,
                                       std::vector<std::filesystem::path> &runtimeLibraries, std::string &error,
