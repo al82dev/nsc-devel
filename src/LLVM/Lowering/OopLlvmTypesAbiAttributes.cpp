@@ -882,6 +882,10 @@ LLVMValueRef OopLlvmImplementation::wrapIndirectArgument(
     std::string& error)
 {
         if (value == nullptr || !isIndirectStructTypeKey(typeKey)) return value;
+        // IA1: an aggregate argument that already arrives as an address (a temporary materialized for an `in`
+        //     parameter or a C++ `const T&`) is passed as that address. Its carrier is the aggregate's bytes, so
+        //     storing the pointer there would hand the callee the pointer's bits as the value.
+        if (LLVMTypeOf(value) == LLVMPointerTypeInContext(context_, 0)) return value;
         LLVMTypeRef carrier = llvmType(typeKey, error);
         if (carrier == nullptr) return nullptr;
         const unsigned alignment = structAlignmentFor(typeKey);
