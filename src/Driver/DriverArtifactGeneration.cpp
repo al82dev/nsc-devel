@@ -806,6 +806,8 @@ bool validateSystemImportsWhenRequested(std::span<const linker::ExternalImportMo
 //     de C lo llame. La entrada de NativeSharp no lo hace, asi que el programa leeria los objetos antes de
 //     construirlos: el enlace se rechaza nombrando la entrada, salvo en un ejecutable que arranca por el runtime
 //     de C (--crt-startup). Una DLL C o C++ ejecuta sus propios inicializadores.
+// CR3: an executable now selects the C runtime startup itself (selectCrtStartup); this check rejects such inputs in
+//     a NativeSharp DLL, which does not start the C runtime.
 static bool rejectUnstartedCrtInitializers(std::span<const std::filesystem::path> objects,
                                            std::span<const std::filesystem::path> linkLibraries, bool executable,
                                            std::ostream &error)
@@ -828,6 +830,73 @@ static bool rejectUnstartedCrtInitializers(std::span<const std::filesystem::path
                            "reference the library as a DLL\n"
                          : "a NativeSharp DLL does not start the C runtime, so reference the library as a DLL\n");
     return false;
+}
+
+// CR3: an executable whose link takes C runtime initializers or terminators (CR1) starts through the C runtime:
+//     the startup runs them once before the program and the C runtime's termination runs the exit handlers, the
+//     C++ global destructors and the terminators once after it (CR2). The selection is made from the inputs the
+//     link takes, as T16-003 inspects them, so it applies to any object or static library member. The C runtime
+//     startup libraries of the target are added (appendCrtStartupLibraries) and the executable is linked with
+//     lld-link, which links the MSVC C runtime. An executable without such inputs keeps the NativeSharp entry and
+//     its link unchanged. --crt-startup still selects the startup explicitly; it also adds the startup libraries
+//     when the references identify them.
+static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
+                             std::span<const std::filesystem::path> objects,
+                             std::vector<std::filesystem::path> &linkLibraries, std::string_view selectedLinker,
+                             linker::WindowsExecutableBuilder &builder, std::ostream &error)
+{
+    const bool requested = activeExecutionScope != nullptr && activeExecutionScope->crtStartup;
+    std::string input;
+    std::string member;
+    if (!requested)
+    {
+        std::string inspectionError;
+        if (!llvm_backend::ProjectOopObjectGenerator::findLinkedCrtInitializers(objects, linkLibraries, input, member,
+                                                                               inspectionError))
+        {
+            error << "nsc: error: C/C++ initializer inspection failed: " << inspectionError << '\n';
+            return false;
+        }
+        if (input.empty()) return true;
+    }
+    const std::string origin = input + (member.empty() ? std::string() : " (member '" + member + "')");
+    if (!requested)
+    {
+        std::string linkerName;
+        if (!selectedLinker.empty() && selectedLinker != "LLD") linkerName = std::string(selectedLinker);
+        else if (selectedLinker.empty())
+            if (const auto configured = environmentValue("NSC_LINKER"))
+            {
+                std::string name = std::filesystem::path(*configured).filename().string();
+                std::transform(name.begin(), name.end(), name.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (name != "lld-link" && name != "lld-link.exe") linkerName = *configured;
+            }
+        if (!linkerName.empty())
+        {
+            error << "nsc: error: C/C++ library '" << origin << "' has initializers that only the C runtime startup "
+                  << "runs; the executable starts through the C runtime, which links with lld-link, but the linker "
+                  << "'" << linkerName << "' is selected\n";
+            return false;
+        }
+    }
+    std::string libraryError;
+    std::vector<std::filesystem::path> startupLibraries = linkLibraries;
+    if (!appendCrtStartupLibraries(compilation, startupLibraries, libraryError))
+    {
+        // An explicit --crt-startup names its C runtime libraries itself (--link-lib).
+        if (!requested)
+        {
+            error << "nsc: error: C/C++ library '" << origin << "' has initializers that only the C runtime startup "
+                  << "runs, so the executable starts through the C runtime, but " << libraryError << '\n';
+            return false;
+        }
+    }
+    else linkLibraries = std::move(startupLibraries);
+    builder.setExtraLinkLibraries(linkLibraries);
+    builder.setCrtStartup(true);
+    if (!requested && selectedLinker.empty()) builder.setLinkerSelection("LLD");
+    return true;
 }
 
 // EN: T17-005, T17-006. After a failed link, each C/C++ function the program calls that no object defines and
@@ -1174,7 +1243,7 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
         return ExitCode::CompilationError;
     }
     builder.setExtraLinkLibraries(linkLibraries);
-    if (!rejectUnstartedCrtInitializers(objectBundle->objectFiles(), linkLibraries, true, error))
+    if (!selectCrtStartup(compilation, objectBundle->objectFiles(), linkLibraries, selectedLinker, builder, error))
         return ExitCode::CompilationError;
     builder.setRemoveUnreferencedSections(objectBundle->thinLtoInternalized());
     CppTlsRuntimeAliases aliases;

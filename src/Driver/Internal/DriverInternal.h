@@ -145,6 +145,10 @@ bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compil
                                       std::vector<std::filesystem::path> &libraries,
                                       std::vector<std::filesystem::path> &runtimeLibraries, std::string &error,
                                       std::vector<linker::ExternalImportModule> *inheritedImports = nullptr);
+// CR3: appends the C runtime startup libraries of the target that the referenced system include directories
+//     identify; false with `error` when they are not identified or missing.
+bool appendCrtStartupLibraries(const frontend::ProjectCompilation &compilation,
+                               std::vector<std::filesystem::path> &libraries, std::string &error);
 // Conservative early inspection; normal metadata validation still runs during linking.
 bool precompiledReferenceRequiresLld(const compilation::LibraryReference &reference,
                                      const compilation::ProjectLoadOptions &options);
