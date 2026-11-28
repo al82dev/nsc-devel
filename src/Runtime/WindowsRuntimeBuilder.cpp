@@ -386,6 +386,51 @@ bool buildStartFailurePaths(
     return true;
 }
 
+// CR2: the process exit hook that an entry started by the C runtime installs. The first requested exit calls the
+//     C runtime's `exit`, which runs the exit handlers, the C++ global destructors and the terminators once and then
+//     ends the process. Once termination has begun (a first requested exit, or `main` returning to the C runtime),
+//     a further request ends the process with ExitProcess, so no handler runs twice and `exit` is never re-entered.
+LLVMValueRef buildCrtProcessExit(
+    LLVMContextRef context,
+    LLVMModuleRef module,
+    LLVMValueRef exitProcess,
+    LLVMTypeRef exitProcessType,
+    LLVMValueRef& terminating)
+{
+    LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
+    LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
+    LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
+    LLVMTypeRef exitType = functionType(voidType, {i32Type});
+    LLVMValueRef crtExit = findOrDeclare(module, "exit", exitType);
+    terminating = LLVMAddGlobal(module, i8Type, "nsc_crt_terminating");
+    LLVMValueRef function = LLVMAddFunction(module, "nsc_crt_process_exit", exitType);
+    if (crtExit == nullptr || terminating == nullptr || function == nullptr)
+    {
+        return nullptr;
+    }
+    LLVMSetInitializer(terminating, LLVMConstInt(i8Type, 0, 0));
+    LLVMSetLinkage(terminating, LLVMInternalLinkage);
+    LLVMSetLinkage(function, LLVMInternalLinkage);
+    LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
+    LLVMBasicBlockRef normal = LLVMAppendBasicBlockInContext(context, function, "normal");
+    LLVMBasicBlockRef again = LLVMAppendBasicBlockInContext(context, function, "again");
+    LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
+    LLVMPositionBuilderAtEnd(builder, entry);
+    LLVMValueRef state = LLVMBuildLoad2(builder, i8Type, terminating, "terminating");
+    LLVMValueRef started = LLVMBuildICmp(builder, LLVMIntNE, state, LLVMConstInt(i8Type, 0, 0), "started");
+    LLVMBuildCondBr(builder, started, again, normal);
+    LLVMValueRef arguments[1] = {LLVMGetParam(function, 0)};
+    LLVMPositionBuilderAtEnd(builder, normal);
+    LLVMBuildStore(builder, LLVMConstInt(i8Type, 1, 0), terminating);
+    LLVMBuildCall2(builder, exitType, crtExit, arguments, 1, "");
+    LLVMBuildUnreachable(builder);
+    LLVMPositionBuilderAtEnd(builder, again);
+    LLVMBuildCall2(builder, exitProcessType, exitProcess, arguments, 1, "");
+    LLVMBuildUnreachable(builder);
+    LLVMDisposeBuilder(builder);
+    return function;
+}
+
 // EN: T15. `startSymbol` is `__nativesharp_start` (the PE entry, which ends the process with the result) or
 //     `main` (called by the C runtime startup, which returns the result so the C runtime runs the exit
 //     handlers and the C++ global destructors). Panics and a failed EH initialization end the process in both.
@@ -443,6 +488,21 @@ bool buildStart(
 
     LLVMPositionBuilderAtEnd(builder, runMain);
     LLVMSetPersonalityFn(start, personality);
+    // CR2: `main` called by the C runtime installs the C runtime's termination as the process exit hook.
+    LLVMValueRef terminating = nullptr;
+    if (returnsResult)
+    {
+        LLVMValueRef crtProcessExit = buildCrtProcessExit(context, module, exitProcess, exitProcessType, terminating);
+        LLVMTypeRef installType = functionType(voidType, {pointerType});
+        LLVMValueRef install = findOrDeclare(module, "__nativesharp_process_exit_install", installType);
+        if (crtProcessExit == nullptr || install == nullptr)
+        {
+            LLVMDisposeBuilder(builder);
+            return false;
+        }
+        LLVMValueRef installArguments[1] = {crtProcessExit};
+        LLVMBuildCall2(builder, installType, install, installArguments, 1, "");
+    }
     MainArgumentsState mainArguments;
     if (passArguments && !buildMainArguments(context, module, builder, start, initFailed, mainArguments))
     {
@@ -461,7 +521,11 @@ bool buildStart(
         LLVMBuildCall2(builder, mainArguments.cleanupType, mainArguments.cleanup, cleanupArgs, 3, "");
     }
     if (returnsResult)
+    {
+        // CR2: returning hands termination to the C runtime; a later requested exit must not start it again.
+        LLVMBuildStore(builder, LLVMConstInt(LLVMInt8TypeInContext(context), 1, 0), terminating);
         LLVMBuildRet(builder, result);
+    }
     else
     {
         LLVMValueRef arguments[1] = {result};
@@ -1131,15 +1195,44 @@ bool buildEnvironmentExit(
         return false;
     }
 
-    LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
+    // CR2: the process exit hook of the image. An entry that starts through the C runtime installs the C runtime's
+    //     normal termination here, so a requested exit runs the C runtime exit handlers and C++ global destructors
+    //     once. Without a hook (the NativeSharp entry, a NativeSharp DLL) the process ends with ExitProcess, as
+    //     before.
+    LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
+    LLVMValueRef hook = LLVMAddGlobal(module, pointerType, "nsc_process_exit_hook");
+    LLVMTypeRef installType = functionType(voidType, {pointerType});
+    LLVMValueRef install = findOrDeclare(module, "__nativesharp_process_exit_install", installType);
+    if (hook == nullptr || install == nullptr)
+    {
+        return false;
+    }
+    LLVMSetInitializer(hook, LLVMConstNull(pointerType));
+    LLVMSetLinkage(hook, LLVMInternalLinkage);
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
+    LLVMBasicBlockRef installEntry = LLVMAppendBasicBlockInContext(context, install, "entry");
+    LLVMPositionBuilderAtEnd(builder, installEntry);
+    LLVMBuildStore(builder, LLVMGetParam(install, 0), hook);
+    LLVMBuildRetVoid(builder);
+
+    LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
+    LLVMBasicBlockRef hooked = LLVMAppendBasicBlockInContext(context, function, "hooked");
+    LLVMBasicBlockRef direct = LLVMAppendBasicBlockInContext(context, function, "direct");
     LLVMPositionBuilderAtEnd(builder, entry);
+    LLVMValueRef installed = LLVMBuildLoad2(builder, pointerType, hook, "exit_hook");
+    LLVMValueRef hasHook = LLVMBuildICmp(
+        builder, LLVMIntNE, installed, LLVMConstNull(pointerType), "has_exit_hook");
+    LLVMBuildCondBr(builder, hasHook, hooked, direct);
+    LLVMValueRef arguments[1] = {LLVMGetParam(function, 0)};
+    LLVMPositionBuilderAtEnd(builder, hooked);
+    LLVMBuildCall2(builder, exitProcessType, installed, arguments, 1, "");
+    LLVMBuildUnreachable(builder);
+    LLVMPositionBuilderAtEnd(builder, direct);
     // Exactly buildTrap's shape (above in this same file) minus the "+128" abnormal-exit-code
     // offset: this is a NORMAL, user-requested exit, so the caller's exit code is passed to
     // ExitProcess completely unmodified. ExitProcess never returns control to the caller, so
     // the block ends in an LLVM "unreachable" terminator rather than a ret -- there is no
     // meaningful value to return past a call that terminates the whole process.
-    LLVMValueRef arguments[1] = {LLVMGetParam(function, 0)};
     LLVMBuildCall2(builder, exitProcessType, exitProcess, arguments, 1, "");
     LLVMBuildUnreachable(builder);
     LLVMDisposeBuilder(builder);
