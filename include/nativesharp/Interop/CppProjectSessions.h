@@ -43,6 +43,19 @@ struct CppProjectSessionFailure
 
 using CppProjectSessionsResult = std::variant<CppProjectSessions, CppProjectSessionFailure>;
 
+// EN: H1. The translation unit Clang analyzes for a reference: its header file, or for a group of headers a virtual
+//     unit beside the first one that includes each header by absolute path in declaration order. The unit's path
+//     and contents are part of the session's configuration identity, so the order and the headers distinguish it.
+// ES: H1. La unidad que Clang analiza para una referencia: su archivo de encabezado o, para un grupo, una unidad
+//     virtual junto al primero que incluye cada encabezado por ruta absoluta en el orden declarado. Su ruta y
+//     contenido forman parte de la identidad de configuracion de la sesion.
+std::variant<CppFileInput, CppBufferInput> cppLibraryReferenceInput(const compilation::CppLibraryReference& reference);
+
+// EN: H1. Whether a session input is the one cppLibraryReferenceInput gives for the reference.
+// ES: H1. Si una entrada de sesion es la que cppLibraryReferenceInput da para la referencia.
+bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>& input,
+                                const compilation::CppLibraryReference& reference);
+
 CppProjectSessionsResult openCppProjectSessions(
     std::span<const compilation::CppLibraryReference> references,
     const CppProjectSessionEnvironment& environment,

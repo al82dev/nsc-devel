@@ -440,6 +440,9 @@ void CompilationInputManifest::collectGraphInputs(const ProjectGraph& graph)
         for (const CppLibraryReference& reference : project.cppLibraryReferences())
         {
             if (!reference.headerPath.empty()) inputFiles_.push_back(reference.headerPath);
+            // H1: every header of a group. / Cada encabezado de un grupo.
+            for (std::size_t header = 1; header < reference.headerPaths.size(); ++header)
+                inputFiles_.push_back(reference.headerPaths[header]);
             if (!reference.libraryPath.empty()) inputFiles_.push_back(reference.libraryPath);
             for (const auto& additional : reference.additionalLibraryPaths) inputFiles_.push_back(additional);
             if (!reference.runtimePath.empty()) inputFiles_.push_back(reference.runtimePath);

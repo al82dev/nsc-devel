@@ -736,13 +736,13 @@ bool parseCppLibraryReferenceItem(
     const auto* header = attribute(item, "Header");
     const auto* language = attribute(item, "Language");
     const auto* standard = attribute(item, "Standard");
-    if (!header || trim(*header).empty() || !language || !standard || trim(*standard).empty())
+    if ((header && trim(*header).empty()) || !language || !standard || trim(*standard).empty())
     {
         error = "CppLibraryReference requires non-empty Header, Language and Standard attributes";
         return false;
     }
     CppLibraryReferenceDescriptor reference;
-    reference.header = trim(*header);
+    if (header) reference.headers.push_back(trim(*header));
     reference.languageStandard = trim(*standard);
     if (const auto* mode = attribute(item, "VolatileMode"))
     {
@@ -834,6 +834,20 @@ bool parseCppLibraryReferenceItem(
             }
             reference.includePaths.push_back({pathFromUtf8(trim(*path)), includeKind});
         }
+        // EN: H1. `<Header Path="..." />` children group several headers into one translation unit, in order.
+        // ES: H1. Los hijos `<Header Path="..." />` agrupan varios encabezados en una sola unidad, en orden.
+        else if (child.name == "Header")
+        {
+            if (!hasOnlyAttributes(child, {"Path"}, error)) return false;
+            const auto* path = attribute(child, "Path");
+            if (!path || trim(*path).empty()) { error = "Header requires Path"; return false; }
+            if (header)
+            {
+                error = "CppLibraryReference takes either a Header attribute or <Header> children, not both";
+                return false;
+            }
+            reference.headers.push_back(trim(*path));
+        }
         else if (child.name == "Library")
         {
             if (!hasOnlyAttributes(child, {"Path"}, error)) return false;
@@ -920,6 +934,18 @@ bool parseCppLibraryReferenceItem(
             error = "unsupported CppLibraryReference child '" + child.name + "'";
             return false;
         }
+    }
+    if (reference.headers.empty())
+    {
+        error = "CppLibraryReference requires a Header attribute or at least one <Header Path=\"...\" /> child";
+        return false;
+    }
+    // EN: H1. PublicTypes="Header" publishes the types of one header's directory; a group has several.
+    // ES: H1. PublicTypes="Header" publica los tipos del directorio de un encabezado; un grupo tiene varios.
+    if (reference.publicTypes && reference.headers.size() > 1)
+    {
+        error = "CppLibraryReference PublicTypes requires a single header";
+        return false;
     }
     descriptor.cppLibraryReferences.push_back(std::move(reference));
     return true;
@@ -1686,12 +1712,28 @@ std::optional<std::vector<CppLibraryReference>> loadCppLibraryReferences(
     {
         CppLibraryReference reference;
         std::error_code ec;
-        reference.headerPath = std::filesystem::weakly_canonical(projectDirectory / pathFromUtf8(input.header), ec);
-        if (ec || !std::filesystem::is_regular_file(reference.headerPath, ec) || ec)
+        // H1: every header of the reference, in declaration order. / Cada encabezado, en el orden declarado.
+        for (const auto& header : input.headers)
         {
-            error = "CppLibraryReference header does not exist: '" + input.header + "'";
-            return std::nullopt;
+            ec.clear();
+            auto path = std::filesystem::weakly_canonical(projectDirectory / pathFromUtf8(header), ec);
+            if (ec || !std::filesystem::is_regular_file(path, ec) || ec)
+            {
+                error = "CppLibraryReference header does not exist: '" + header + "'";
+                return std::nullopt;
+            }
+            for (const auto& previous : reference.headerPaths)
+            {
+                std::error_code same;
+                if (std::filesystem::equivalent(previous, path, same) && !same)
+                {
+                    error = "CppLibraryReference lists header '" + header + "' more than once";
+                    return std::nullopt;
+                }
+            }
+            reference.headerPaths.push_back(std::move(path));
         }
+        reference.headerPath = reference.headerPaths.front();
         if (input.library)
         {
             const auto library = resolveLibraryReferencePath(projectDirectory, descriptor, options, *input.library,

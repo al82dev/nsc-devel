@@ -23,6 +23,35 @@
 namespace nativesharp::interop
 {
 
+std::variant<CppFileInput, CppBufferInput> cppLibraryReferenceInput(const compilation::CppLibraryReference& reference)
+{
+    if (reference.headerPaths.size() <= 1) return CppFileInput{reference.headerPath};
+    std::string contents;
+    for (const auto& header : reference.headerPaths)
+    {
+        const auto spelled = header.generic_u8string();
+        contents += "#include \"";
+        contents.append(reinterpret_cast<const char*>(spelled.data()), spelled.size());
+        contents += "\"\n";
+    }
+    return CppBufferInput{reference.headerPaths.front().parent_path() / "__nsc_header_group.h", std::move(contents)};
+}
+
+bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>& input,
+                                const compilation::CppLibraryReference& reference)
+{
+    const auto expected = cppLibraryReferenceInput(reference);
+    if (input.index() != expected.index()) return false;
+    if (const auto* file = std::get_if<CppFileInput>(&input))
+    {
+        std::error_code ec;
+        return std::filesystem::equivalent(file->path, std::get<CppFileInput>(expected).path, ec) && !ec;
+    }
+    const auto& buffer = std::get<CppBufferInput>(input);
+    const auto& wanted = std::get<CppBufferInput>(expected);
+    return buffer.virtualPath == wanted.virtualPath && buffer.contents == wanted.contents;
+}
+
 CppProjectSessionsResult openCppProjectSessions(
     std::span<const compilation::CppLibraryReference> references,
     const CppProjectSessionEnvironment& environment,
@@ -76,7 +105,7 @@ CppProjectSessionsResult openCppProjectSessions(
             options.includePaths.push_back({path, CppIncludeKind::System});
         options.macros = reference.macros;
         options.capturePreprocessingFingerprint = environment.capturePreprocessingFingerprint;
-        options.input = CppFileInput{reference.headerPath};
+        options.input = cppLibraryReferenceInput(reference); // H1
 
         auto opened = factory.open(std::move(options), cancellation);
         if (auto* failure = std::get_if<CppSessionOpenFailure>(&opened))
