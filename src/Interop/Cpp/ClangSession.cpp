@@ -4375,6 +4375,19 @@ public:
                                     if (wanted.contains(adapter) && found.insert(adapter).second)
                                         requests.push_back({std::move(adapter), record, method, false, nullptr,
                                                             method->getNumParams(), false, false, true});
+                                    // DV1: a constructor called with fewer arguments than it declares (T19-006) has
+                                    //     a lifetime adapter per number of written arguments, named after the
+                                    //     default-argument adapter's identity; Clang supplies the remaining
+                                    //     defaults.
+                                    if (llvm::isa<clang::CXXConstructorDecl>(method) && !method->isImplicit())
+                                        for (const auto arity : defaultArities(*method))
+                                        {
+                                            auto defaulted = cppVirtualBaseLifetimeSymbol(
+                                                *recordUsr, cppDefaultArgumentThunkUsr(*usr, arity));
+                                            if (wanted.contains(defaulted) && found.insert(defaulted).second)
+                                                requests.push_back({std::move(defaulted), record, method, false,
+                                                                    nullptr, arity, false, false, true});
+                                        }
                                 }
                                 // T19-006: the record's own methods with default arguments. / Los propios.
                                 if (current == record)
