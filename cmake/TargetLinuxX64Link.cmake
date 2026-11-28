@@ -41,9 +41,12 @@ message(STATUS "linux-x64 link: C library ${NSC_LINUX_LIBC_DIRECTORY}, compiler 
     "${NSC_LINUX_COMPILER_RT_DIRECTORY}, unwinder ${NSC_LINUX_UNWIND_DIRECTORY}")
 
 add_library(nsc_linux_backend STATIC
+    src/Linker/ElfArchiveVerifier.cpp
     src/Linker/ElfExecutableLinker.cpp
     src/Linker/ElfExecutableVerifier.cpp
+    src/Linker/Internal/ElfArchiveWriter.cpp
     src/Linker/LinuxExecutableBuilder.cpp
+    src/Linker/LinuxLibraryBuilder.cpp
     src/Linker/LinuxStaticToolchain.cpp)
 target_include_directories(nsc_linux_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/Linker)
@@ -52,9 +55,11 @@ target_compile_definitions(nsc_linux_backend PRIVATE
     NSC_LINUX_LIBC_DIRECTORY_DEFAULT="${NSC_LINUX_LIBC_DIRECTORY}"
     NSC_LINUX_COMPILER_RT_DIRECTORY_DEFAULT="${NSC_LINUX_COMPILER_RT_DIRECTORY}"
     NSC_LINUX_UNWIND_DIRECTORY_DEFAULT="${NSC_LINUX_UNWIND_DIRECTORY}")
-# ElfExecutableLinker.cpp uses the C++ API of LLD; it is compiled without RTTI like the LLVM libraries.
+# ElfExecutableLinker.cpp and ElfArchiveWriter.cpp use the C++ API of LLD and LLVM; they are compiled
+# without RTTI like those libraries.
 if(NOT LLVM_ENABLE_RTTI)
-    set_source_files_properties(src/Linker/ElfExecutableLinker.cpp PROPERTIES COMPILE_OPTIONS -fno-rtti)
+    set_source_files_properties(src/Linker/ElfExecutableLinker.cpp src/Linker/Internal/ElfArchiveWriter.cpp
+        PROPERTIES COMPILE_OPTIONS -fno-rtti)
 endif()
 target_link_libraries(nsc_linux_backend PUBLIC nsc_linker nsc_runtime nsc_llvm PRIVATE lldELF)
 target_compile_features(nsc_linux_backend PUBLIC cxx_std_20)

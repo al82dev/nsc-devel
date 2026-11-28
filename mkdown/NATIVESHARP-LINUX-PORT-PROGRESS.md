@@ -5,26 +5,67 @@ updated "Next" list. The "Next" list below is the single queue of work.
 
 ## Next
 
-1. Select `LinuxExecutableBuilder` from the target in the driver (`--emit-exe`, `--emit-project-oop-exe`,
-   `nsc build`) in place of the Windows builder, with the library list of the project. The builder itself is
-   done (2026-11-28 linker entry); every NativeSharp executable links NativeSharp.Core, so the end-to-end test
-   waits for item 2.
-2. ELF static library builder for `linux-x64` (archive of ELF objects plus `.nsmeta`), so NativeSharp.Core and
-   the stdlib packages build for Linux (`--emit-project-oop-lib`); copies of the library sources go to
-   `/root/nsc-linux-work`. Point `NSC_CORE_LIBRARY_ROOT` at the result.
-3. G3: first static `linux-x64` executable for a program without exceptions; record output at O0-O3.
-4. Exception handling strategy seam and `landingpad` lowering (audit 6.6), with a personality routine in the
+1. Exception handling strategy seam and `landingpad` lowering (audit 6.6), with a personality routine in the
    Linux runtime (a name outside the `__nativesharp_` prefix). Revisit the provisional runtime pieces recorded
    in the decisions log: `__nativesharp_throw` raises a foreign Itanium exception, the SEH filters decline
    everything, an unhandled exception aborts. Panics: the lowering declares `RaiseException` directly
    (`OopLlvmRuntimeDeclarations.cpp:669`); the Linux lowering needs its own panic path (exit code 142 on
    Win64).
-5. Remaining runtime pieces of the Win64 builder not yet on Linux: sanitizer entry/heap adapters and the
+2. Remaining runtime pieces of the Win64 builder not yet on Linux: sanitizer entry/heap adapters and the
    dynamic library anchor. Then G4 through NativeSharp programs (the runtime functions themselves pass the
    probe, see the 2026-11-28 runtime entry).
-6. Core and stdlib on Linux; tutorials end to end; G5.
-7. System V interop; G6.
-8. Merge-readiness review; G7.
+3. Library tooling still COFF-only on `linux-x64`: the library artifact verification command
+   (`DriverLibraryCommands.cpp`), ThinLTO library archives (`ThinLtoLibraryLinking.cpp` `usableArchive`, and
+   `UseInitArray` in the target options of `ThinLtoBackend.cpp`), and the libraries build driver
+   (`nativesharp_libraries.py` in `/root/nativesharp-libraries`, branch `linux`, which knows only the
+   `windows-x64` platform and `.lib` names). Decide the linux-x64 package layout and file names.
+4. The other packages of `/root/nativesharp-libraries` on Linux; tutorials 12 and 19 after item 1; G5.
+5. System V interop; G6.
+6. Merge-readiness review; G7.
+
+## 2026-11-28 — linux-x64 static libraries, NativeSharp.Core and first NativeSharp executables (G3)
+
+What was done:
+
+- `LinuxLibraryBuilder` (`include/nativesharp/Linker/LinuxLibraryBuilder.h`): `--emit-project-oop-lib` writes a
+  GNU archive with a symbol table from the ELF program objects (`src/Linker/Internal/ElfArchiveWriter.cpp`, LLVM's
+  archive writer, deterministic, member names without the temporary directory). The runtime is not put in the
+  archive: the executable adds it once.
+- `ElfArchiveVerifier` / `ElfArchiveInfo`: GNU archive with a symbol table (`/` or `/SYM64/`) whose object members
+  are x86-64 ELF relocatable objects; returns the member count and the symbol names.
+- Driver, guarded by `NSC_DEFAULT_TARGET_LINUX_X64` (Windows lines unchanged in the `#else` branches):
+  - `DriverArtifactGeneration.cpp`: static library build through `LinuxLibraryBuilder` and its result lines
+    (`format: GNU archive`, `machine-members: x86-64 ELF`); executables through `LinuxExecutableBuilder` with the
+    validated precompiled libraries (`publishLinuxExecutableArtifact`), which replaces the PE-specific
+    publication (C/C++ runtimes, PDB, incremental link).
+  - `LibraryReferenceValidation.cpp`: precompiled library references are checked with `ElfArchiveVerifier` (alias
+    `PrecompiledArchiveVerifier`); the C/C++ import-library checks stay COFF.
+  - `CMakeLists.txt`: `nsc_driver` links `nsc_linux_backend` when that target exists.
+- `/root/nativesharp-libraries` (branch `linux`) was read only; nothing there was changed. Its outputs went to
+  `/root/nsc-linux-work`.
+
+Evidence:
+
+- [V] `ninja nsc`: no new warnings.
+- [V] NativeSharp.Core (`stdlib/NativeSharp.Core/NativeSharp.Core.nsproj`) builds with
+  `--emit-project-oop-lib` at O0, O1, O2 and O3 (`/root/nsc-linux-work/core-O<n>`): `.lib` (GNU archive, members
+  `program-<n>.obj`), `.nsmeta`, `.h`, `.nsproducts`. The archive's undefined symbols outside itself are runtime
+  functions (`__nativesharp_*`) plus `memcpy` and `memset`.
+- [V] With `--library-reference-root`, the five stdlib packages build at O0 (`/root/nsc-linux-work/stdlib-O0`):
+  Core, Core.Collections.Generic, Core.Threading, Core.IO, Core.Diagnostics.
+- [V] G3: `nsc --emit-exe examples/tutorial_<nn>/Main.ns -O<n>` with `NSC_CORE_LIBRARY_ROOT` at the Core of the
+  same level gives static ELF executables (`ET_EXEC`, no interpreter). Results in
+  `/root/nsc-linux-work/tutorials`:
+
+  | Tutorials | O0-O3 |
+  | --- | --- |
+  | 01-11, 13, 14, 17, 18, 20, 21, 22 (18) | build and run; exit code and output identical at the four levels |
+  | 12, 19 | build; abort (exit 134) with "Unhandled NativeSharp exception." at the first `try`/`throw`: no landing pads on Linux yet (Next 1) |
+  | 15, 16, 23 | same 3 language errors as the `--check` baseline |
+
+  Example: tutorial 01 prints "Hola, mundo desde NativeSharp" / "Longitud del saludo: 29" and exits with 29.
+- [NV] Outputs compared with the Windows build of the same tutorials.
+- [NV] Windows build of the shared-file changes.
 
 ## 2026-11-28 — linux-x64 executable builder with in-process lld
 

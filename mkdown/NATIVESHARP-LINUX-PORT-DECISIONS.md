@@ -2,6 +2,23 @@
 
 Newest first. Each entry: date, context, options, choice, reason, how to revert.
 
+## 2026-11-28 — linux-x64 static libraries without the runtime
+
+- Context: the Win64 static library contains the runtime object unless a separate runtime library is configured;
+  the Linux executable builder always links the runtime module.
+- Options: put the runtime support object in every library archive; keep it only in the executable.
+- Choice: only in the executable. A program that links several libraries then has one runtime, and the library
+  archives only hold program code.
+- Revert: add the support module of `LinuxRuntimeBuilder::buildSupport` to the archive in `LinuxLibraryBuilder`.
+
+## 2026-11-28 — GNU archives written by LLVM; file names unchanged for now
+
+- Context: the static library needs a symbol table that lld reads.
+- Choice: `llvm::writeArchive` (GNU format, deterministic). The archive keeps the name given with `-o`
+  (`NativeSharpCore.lib` in the current projects and `NSC_CORE_LIBRARY_ROOT`); the linux-x64 package layout and
+  names are decided with the libraries build driver (Next 3).
+- Revert: change `ElfArchiveWriter`.
+
 ## 2026-11-28 — static link inputs of linux-x64 executables
 
 - Context: a static executable needs C startup files, a constructor/destructor frame (crtbegin/crtend), the

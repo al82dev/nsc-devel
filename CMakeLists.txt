@@ -1334,6 +1334,10 @@ add_library(nsc_driver STATIC
 
 target_include_directories(nsc_driver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(nsc_driver PUBLIC nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target nsc_basic nsc_precompiled)
+# linux-x64 builds: ELF library and executable builders (cmake/TargetLinuxX64Link.cmake).
+if(TARGET nsc_linux_backend)
+    target_link_libraries(nsc_driver PRIVATE nsc_linux_backend)
+endif()
 if(NSC_ENABLE_CPP_INTEROP)
     target_link_libraries(nsc_driver PRIVATE nsc_cpp_interop)
     target_compile_definitions(nsc_driver PRIVATE NSC_ENABLE_CPP_INTEROP=1)

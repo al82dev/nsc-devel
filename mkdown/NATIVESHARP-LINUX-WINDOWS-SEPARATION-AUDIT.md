@@ -637,3 +637,15 @@ New Linux-only files: `include/nativesharp/Runtime/LinuxRuntimeBuilder.h`, `src/
 New Linux-only files: `src/LLVM/Internal/ElfTargetMachineOptions.{h,cpp}`, `include/nativesharp/Linker/` and
 `src/Linker/` `ElfExecutableInfo`, `ElfExecutableLinker`, `ElfExecutableVerifier`, `LinuxExecutableBuilder`,
 `LinuxStaticToolchain`, `cmake/TargetLinuxX64Link.cmake`, `tests/linux-runtime/LinuxLinkProbe.cpp`.
+
+### 12.3 Shared-file changes for linux-x64 libraries and executables in the driver (2026-11-28)
+
+| File | Change | Win64 equivalence |
+| --- | --- | --- |
+| `CMakeLists.txt` | `if(TARGET nsc_linux_backend)` link of `nsc_driver` with `nsc_linux_backend` | [I] The target exists only when `NSC_DEFAULT_TARGET` is `linux-x64`. |
+| `src/Driver/DriverArtifactGeneration.cpp` | Guarded includes; `publishLinuxExecutableArtifact`; `#if`/`#else` around the static-library build, its result lines and the executable publication | [I] Preprocessed text identical on `win64`. |
+| `src/Driver/LibraryReferenceValidation.cpp` | Guarded include; `PrecompiledArchiveVerifier` alias (`CoffArchiveVerifier` on `win64`) and `kPrecompiledArchiveFormat` (`"COFF archive"` on `win64`) | [I] Same type and same message text on `win64`. |
+
+New Linux-only files: `include/nativesharp/Linker/ElfArchiveInfo.h`, `ElfArchiveVerifier.h`,
+`LinuxLibraryBuilder.h`, `src/Linker/ElfArchiveVerifier.cpp`, `src/Linker/LinuxLibraryBuilder.cpp`,
+`src/Linker/Internal/ElfArchiveWriter.{h,cpp}`.

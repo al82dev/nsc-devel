@@ -4,6 +4,10 @@
 #include "../LLVM/Internal/CppTlsDllAlias.h"
 
 #include "nativesharp/Linker/ExternalImportValidation.h"
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+#include "nativesharp/Linker/LinuxExecutableBuilder.h"
+#include "nativesharp/Linker/LinuxLibraryBuilder.h"
+#endif
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "nativesharp/Basic/Sha256.h"
@@ -1095,6 +1099,51 @@ bool publishExecutableArtifact(std::string_view outputPath, const frontend::Proj
     return true;
 }
 
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+// linux-x64: the program objects, the precompiled libraries and the runtime module are linked into a static
+// ELF executable by LLD inside nsc (LinuxExecutableBuilder).
+static bool publishLinuxExecutableArtifact(std::string_view outputPath,
+                                           const frontend::ProjectOopMirFunction &entryFunction,
+                                           const llvm_backend::ProjectOopObjectBundle &objectBundle,
+                                           llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                           const std::vector<std::filesystem::path> &linkLibraries,
+                                           std::ostream &output, std::ostream &error)
+{
+    std::string buildError;
+    const std::filesystem::path destination = pathFromUtf8(outputPath);
+    ArtifactPublisher artifactPublisher;
+    ExecutablePublication publication;
+    if (!artifactPublisher.prepareExecutable(destination, false, false, publication, buildError))
+    {
+        error << "nsc: error: executable output preflight failed: " << buildError << '\n';
+        return false;
+    }
+    linker::LinuxExecutableBuilder builder;
+    builder.setMainArguments(!entryFunction.parameterTypeKeys.empty());
+    builder.setLinkLibraries(linkLibraries);
+    if (!builder.buildObjects(objectBundle.objectFiles(), publication.stage, optimizationLevel,
+                              entryFunction.mangledName, buildError))
+    {
+        error << "nsc: error: OOP linux-x64 executable generation failed: " << buildError << '\n';
+        return false;
+    }
+    if (!artifactPublisher.commit(buildError))
+    {
+        error << "nsc: error: executable publication failed: " << buildError << '\n';
+        return false;
+    }
+    output << "project OOP executable emission: ok\n"
+           << "format: static ELF executable (linux-x64)\n"
+           << "entry: " << entryFunction.mangledName << '\n'
+           << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
+           << "code-units: " << objectBundle.codeUnitCount() << '\n'
+           << "link-libraries: " << linkLibraries.size() << '\n';
+    if (!builder.linkerMessages().empty())
+        error << builder.linkerMessages();
+    return true;
+}
+#endif
+
 ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, std::string_view outputPath,
                                                    llvm_backend::LlvmOptimizationLevel optimizationLevel,
                                                    llvm_backend::DebugInformationKind debugInformation,
@@ -1176,6 +1225,12 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
     builder.setExtraLinkLibraries(linkLibraries);
     if (!rejectUnstartedCrtInitializers(objectBundle->objectFiles(), linkLibraries, true, error))
         return ExitCode::CompilationError;
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+    std::ostringstream resultOutput;
+    if (!publishLinuxExecutableArtifact(outputPath, *entryFunction, *objectBundle, optimizationLevel, linkLibraries,
+                                        resultOutput, error))
+        return ExitCode::CompilationError;
+#else
     builder.setRemoveUnreferencedSections(objectBundle->thinLtoInternalized());
     CppTlsRuntimeAliases aliases;
     if (!publishExecutableArtifact(outputPath, compilation, *entryFunction, *objectBundle, optimizationLevel, debugInformation,
@@ -1189,6 +1244,7 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
     printExecutableGenerationResult(*entryFunction, *objectBundle, builder, optimizationLevel, debugInformation,
                                     linkTimeOptimization, incrementalLink, subsystem, linkLibraries.size(),
                                     packagedRuntimes.size(), resultOutput);
+#endif
     thinLtoLibraries.printResult(resultOutput);
     if (activeExecutionScope != nullptr && !activeExecutionScope->addressSanitizerClang.empty())
         resultOutput << "address-sanitizer: enabled (precompiled libraries are not instrumented)\n";
@@ -1485,6 +1541,17 @@ bool publishStaticLibraryArtifact(std::string_view outputPath, const frontend::P
         error << "nsc: error: static-library output preflight failed: " << buildError << '\n';
         return false;
     }
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+    // linux-x64: a GNU archive of the ELF program objects. The runtime stays out of the archive; the
+    // executable that links the library adds it once.
+    (void)optimizationLevel;
+    linker::LinuxLibraryBuilder linuxBuilder;
+    if (!linuxBuilder.buildStaticObjects(objectBundle.objectFiles(), publication.stage, buildError))
+    {
+        error << "nsc: error: NativeSharp static-library generation failed: " << buildError << '\n';
+        return false;
+    }
+#else
     if (!measureDriverPhase("static-library-build",
                             [&]
                             {
@@ -1495,6 +1562,7 @@ bool publishStaticLibraryArtifact(std::string_view outputPath, const frontend::P
         error << "nsc: error: NativeSharp static-library generation failed: " << buildError << '\n';
         return false;
     }
+#endif
     interop::CHeaderGenerator headerGenerator;
     std::string headerError;
     if (!measureDriverPhase("host-header", [&]
@@ -1577,8 +1645,13 @@ void printStaticLibraryGenerationResult(const llvm_backend::ProjectOopObjectBund
                                         std::size_t referencedLibraryCount, std::ostream &output)
 {
     output << "project OOP static library emission: ok\n"
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+           << "format: GNU archive\n"
+           << "machine-members: x86-64 ELF\n"
+#else
            << "format: COFF archive (.lib)\n"
            << "machine-members: AMD64 COFF\n"
+#endif
            << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
            << "debug-information: " << llvm_backend::debugInformationKindName(debugInformation) << '\n'
            << "link-time-optimization: " << llvm_backend::linkTimeOptimizationModeName(linkTimeOptimization) << '\n'

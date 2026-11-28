@@ -1,4 +1,7 @@
 #include "Internal/DriverInternal.h"
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+#include "nativesharp/Linker/ElfArchiveVerifier.h"
+#endif
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "../Frontend/Internal/IndexShadowCheckSwitch.h"
 #include "../Frontend/Internal/IndexShadowMismatch.h"
@@ -231,17 +234,26 @@ void ExternalImportListBuilder::append(const std::string &dllName, const std::st
         modules_[module->second].symbols.push_back(symbol);
 }
 
+// The archive format of precompiled libraries follows the default target.
+#if defined(NSC_DEFAULT_TARGET_LINUX_X64)
+using PrecompiledArchiveVerifier = linker::ElfArchiveVerifier;
+constexpr const char *kPrecompiledArchiveFormat = "GNU archive of x86-64 ELF objects";
+#else
+using PrecompiledArchiveVerifier = linker::CoffArchiveVerifier;
+constexpr const char *kPrecompiledArchiveFormat = "COFF archive";
+#endif
+
 bool loadLibraryReferenceMetadata(const compilation::LibraryReference &reference,
                                    const compilation::LibraryMetadataRepository &repository,
                                   interop::LibraryMetadataCodec &metadataCodec,
-                                   linker::CoffArchiveVerifier &archiveVerifier,
+                                   PrecompiledArchiveVerifier &archiveVerifier,
                                    std::shared_ptr<const interop::LibraryMetadata> &metadata,
                                   std::string &error)
 {
     if (!archiveVerifier.verify(reference.libraryPath))
     {
         error = "precompiled library '" + reference.libraryPath.string() +
-                "' is not a valid COFF archive: " + archiveVerifier.error();
+                "' is not a valid " + kPrecompiledArchiveFormat + ": " + archiveVerifier.error();
         return false;
     }
     std::string metadataError;
@@ -284,7 +296,7 @@ bool loadLibraryReferenceMetadata(const compilation::LibraryReference &reference
 }
 
 bool validateLibraryReferenceSymbols(const compilation::LibraryReference &reference,
-                                     const linker::CoffArchiveVerifier &archiveVerifier,
+                                     const PrecompiledArchiveVerifier &archiveVerifier,
                                      const interop::LibraryMetadata &metadata,
                                      std::unordered_map<std::string, std::string> &publishedNativeMethods,
                                      std::vector<std::string> &nativeSymbols, std::string &error)
@@ -458,7 +470,7 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
                 "' is referenced with different metadata or runtime files";
         return false;
     }
-    linker::CoffArchiveVerifier archiveVerifier;
+    PrecompiledArchiveVerifier archiveVerifier;
     std::shared_ptr<const interop::LibraryMetadata> metadata;
     if (!loadLibraryReferenceMetadata(
             reference, repository, metadataCodec, archiveVerifier, metadata, error))
