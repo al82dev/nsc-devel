@@ -9811,6 +9811,19 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
                 : std::string_view(parameter.typeKey);
             ProjectImplicitConversion conversion = classifyImportedFlexibleConversion(
                 arguments[argumentOrdinal], conversionTarget);
+            // EN: OU1. A place of a C++ record binds a C++ operator's `T&` or `const T&` operand of a public
+            //     non-virtual base, as in C++: its address converts by the record pointer upcast (T12-003), as
+            //     `ref place` does for a call. A temporary does not; it would be materialized as the derived type.
+            // ES: OU1. Un lugar de un record C++ enlaza un operando `T&` o `const T&` de un operador C++ de una base
+            //     publica no virtual, como en C++: su direccion se convierte con el upcast de punteros de record
+            //     (T12-003), como lo hace `ref lugar` en una llamada. Un temporal no.
+            if (!conversion.exists() && implicitOperatorReference && arguments[argumentOrdinal].addressable &&
+                !parameter.cppRvalueReference && parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*')
+            {
+                const ProjectImplicitConversion upcast =
+                    classifyImplicit(arguments[argumentOrdinal].typeKey + "*", parameter.typeKey);
+                if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+            }
             // X2: a literal reaches a C++ operator's `const char*` (`s += "text"`), as a C/C++ function's (Item 3.2).
             //     / Un literal llega al `const char*` de un operador C++, como al de una funcion C/C++.
             if (!conversion.exists() && arguments[argumentOrdinal].typeKey == "string-literal" &&
@@ -9826,7 +9839,8 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
             if (!conversion.exists() ||
                 (arguments[argumentOrdinal].readonlyBorrowedObject &&
                  !(implicitOperatorReference && parameter.passKind == ParameterPassKind::In)) ||
-                (implicitOperatorReference && conversion.kind != ProjectConversionKind::Identity) ||
+                (implicitOperatorReference && conversion.kind != ProjectConversionKind::Identity &&
+                 conversion.kind != ProjectConversionKind::CppPointerUpcast) || // OU1
                 (candidate.isUserOperator && parameter.passKind == ParameterPassKind::In &&
                  !arguments[argumentOrdinal].addressable &&
                  (typeKeyIsViewLike(candidate.declaredTypeKey) ||
