@@ -1751,9 +1751,46 @@ if (operation != TokenKind::Amp && operation != TokenKind::Star &&
     {
         std::vector<std::size_t> candidates = stage38OperatorCandidates(
             operatorTraitKey, operatorName, operand.typeKey, std::nullopt);
+        // UO1: A C++ record operand may take a unary operator function template of its namespace
+        //     (`template<class T> R<T> operator-(R<T> const&)`). When no overload accepts it, the operand type is
+        //     recorded for Clang to deduce one and the bodies are analyzed again, as for a binary operator (X2).
+        const auto recordUnaryOperatorTemplateDeduction = [&] {
+            if (namespaceFunctionModel_ == nullptr || nameLookup_ == nullptr) return;
+            std::string spelling;
+            switch (operation)
+            {
+            case TokenKind::Minus: spelling = "-"; break;
+            case TokenKind::Plus: spelling = "+"; break;
+            case TokenKind::Tilde: spelling = "~"; break;
+            default: return;
+            }
+            std::string_view identity = operand.typeKey;
+            if (!identity.starts_with("type:")) return;
+            identity.remove_prefix(5);
+            const auto ordinal = nameLookup_->typeOrdinalForIdentity(identity);
+            const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+            if (imported == nullptr || imported->origin != CppImportedTypeOrigin::CppRecord || !imported->clangUsr)
+                return;
+            CppTemplateDeductionRequest request;
+            request.syntax = expression;
+            request.range = expression->range();
+            request.projectOrdinal = nameLookup_->namedTypes()[*ordinal].projectOrdinal;
+            request.qualifiedNames.push_back("@operator:" + *imported->clangUsr + "::operator" + spelling);
+            request.argumentTypeKeys.push_back((operand.addressable ? "lvalue:" : "") + operand.typeKey);
+            namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+        };
+        if (candidates.empty()) recordUnaryOperatorTemplateDeduction();
         if (!candidates.empty())
         {
             const std::vector<ExpressionResult> arguments = {operand};
+            {
+                diagnostics::DiagnosticEngine probe;
+                std::vector<std::size_t> probeCandidates = candidates;
+                if (!resolveSyntheticCall(expression, methodMemberOrdinal, scopeOrdinal, operatorName,
+                        std::move(probeCandidates), arguments, nullptr, {}, std::nullopt, false, false, probe,
+                        true).valid)
+                    recordUnaryOperatorTemplateDeduction();
+            }
             ExpressionResult overloaded = resolveSyntheticCall(
                 expression,
                 methodMemberOrdinal,
