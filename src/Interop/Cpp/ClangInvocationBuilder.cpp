@@ -25,6 +25,7 @@ std::vector<std::string> buildClangInvocationArguments(const CppSessionOptions& 
     else if (options.volatileMode == CppVolatileMode::Iso) args.push_back("-fno-ms-volatile");
     if (!options.rtti && options.language == CppLanguageMode::Cpp) args.push_back("-fno-rtti");
     if (!options.exceptions && options.language == CppLanguageMode::Cpp) args.push_back("-fno-exceptions");
+    if (cppSessionUsesMsvcDllRuntime(options)) args.push_back("-fms-runtime-lib=dll"); // MR1
     for (const auto& path : options.includePaths)
     {
         args.push_back(path.kind == CppIncludeKind::System ? "-isystem" : "-I");
