@@ -869,6 +869,23 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         temporary->children.push_back(std::move(argument));
         argument = std::move(temporary);
     }
+    // EN: OU1. A place bound by reference to a C++ operator's operand of a base class is lowered in address
+    //     context; its address is taken explicitly so the pointer upcast applies to it and the operator receives the
+    //     base subobject's address, as `ref place` passes it to a call.
+    // ES: OU1. Un lugar enlazado por referencia al operando de una clase base de un operador C++ se baja en contexto
+    //     de direccion; su direccion se toma explicitamente para que el upcast de punteros se le aplique.
+    if (argument != nullptr && target != nullptr && target->isUserOperator &&
+        argumentIndex < target->parameters.size() &&
+        target->parameters[argumentIndex].passKind != ParameterPassKind::Value &&
+        argumentIndex < binding.selectedConversions.size() &&
+        binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
+        !argument->typeKey.ends_with('*'))
+    {
+        auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
+                                binding.selectedConversions[argumentIndex].sourceTypeKey);
+        address->children.push_back(std::move(argument));
+        argument = std::move(address);
+    }
     if (argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind != ProjectConversionKind::Identity)
     {
