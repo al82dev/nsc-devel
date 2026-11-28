@@ -5460,10 +5460,11 @@ bool ProjectCompilation::compileSyntaxCore(
             {
                 const auto& reference = project.cppLibraryReferences()[i];
                 const auto options = group->sessions[i]->optionsSnapshot();
-                const auto* input = std::get_if<interop::CppFileInput>(&options.input);
                 std::error_code ec;
-                valid = group->sessions[i]->state() == interop::CppSessionState::Ready && input != nullptr &&
-                    std::filesystem::equivalent(input->path, reference.headerPath, ec) && !ec &&
+                // H1: the session analyzes the reference's header or its group of headers. / La sesion analiza el
+                //     encabezado de la referencia o su grupo de encabezados.
+                valid = group->sessions[i]->state() == interop::CppSessionState::Ready &&
+                    interop::isCppLibraryReferenceInput(options.input, reference) &&
                     options.language == reference.language && options.languageStandard == reference.languageStandard &&
                     options.volatileMode == reference.volatileMode &&
                     options.targetTriple == "x86_64-pc-windows-msvc" &&

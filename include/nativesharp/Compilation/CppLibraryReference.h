@@ -13,7 +13,15 @@ namespace nativesharp::compilation
 // Separate from NativeSharp's metadata-backed LibraryReference contract.
 struct CppLibraryReference final
 {
+    // The first (or only) header of the reference. / El primer (o unico) encabezado de la referencia.
     std::filesystem::path headerPath;
+    // EN: H1. Every header of the reference in declaration order when it groups several (`<Header>` children);
+    //     Clang analyzes them as one translation unit that includes them in that order. Empty or a single element
+    //     means the reference has only headerPath.
+    // ES: H1. Todos los encabezados de la referencia en el orden declarado cuando agrupa varios (hijos `<Header>`);
+    //     Clang los analiza como una sola unidad que los incluye en ese orden. Vacio o un solo elemento significa
+    //     que la referencia solo tiene headerPath.
+    std::vector<std::filesystem::path> headerPaths;
     std::filesystem::path libraryPath{};
     std::filesystem::path runtimePath;
     // EN: T08-D04b. With RuntimeTls="ImportDirectory", the DLL as declared; runtimePath is then NSC's adapted copy.

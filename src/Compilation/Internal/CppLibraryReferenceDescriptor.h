@@ -11,7 +11,10 @@ namespace nativesharp::compilation
 {
 struct CppLibraryReferenceDescriptor final
 {
-    std::string header;
+    // H1: the headers of the reference in declaration order: the `Header` attribute, or one or more `<Header>`
+    //     children that Clang analyzes as one translation unit. / Los encabezados de la referencia en el orden
+    //     declarado: el atributo `Header`, o uno o mas hijos `<Header>` que Clang analiza como una sola unidad.
+    std::vector<std::string> headers;
     std::optional<std::string> library;
     std::optional<std::string> runtime;
     // EN: T08-D04b. RuntimeTls="ImportDirectory": distribute an adapted copy with an empty import directory.
