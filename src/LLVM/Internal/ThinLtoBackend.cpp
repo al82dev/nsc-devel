@@ -391,8 +391,25 @@ bool ThinLtoBackend::requiresLldForStaticInput(
     return inspect(*binary->getBinary());
 }
 
-// EN: T16-003. The first input the link takes with a C or C++ dynamic initializer: a pointer in `.CRT$XCU` or
-//     `.CRT$XIU`, which only the C runtime startup calls. The objects are always linked; an archive member only
+namespace
+{
+// CR1: a section whose entries only the C runtime startup and termination process: the C initializers
+//     (`.CRT$XI*`), the C++ dynamic initializers (`.CRT$XC*`, at any priority such as `XCU` for the program and
+//     `XCL` for libraries), the dynamic TLS initializers (`.CRT$XD*`), the pre-terminators (`.CRT$XP*`) and the
+//     terminators (`.CRT$XT*`). The runtime's own boundary markers (`A` and `Z`, which hold no entry) do not count.
+//     TLS callbacks (`.CRT$XL*`) are called by the loader and need no C runtime startup.
+bool isCrtStartupSection(llvm::StringRef name)
+{
+    if (!name.starts_with(".CRT$X") || name.size() < 8) return false;
+    const char group = name[6];
+    if (group != 'I' && group != 'C' && group != 'D' && group != 'P' && group != 'T') return false;
+    const llvm::StringRef suffix = name.substr(7);
+    return suffix != "A" && suffix != "Z";
+}
+}
+
+// EN: T16-003. The first input the link takes with a C or C++ dynamic initializer: an entry in a C runtime startup
+//     section (CR1: `isCrtStartupSection`), which only the C runtime startup calls. The objects are always linked; an archive member only
 //     when it defines a symbol that the linked inputs still need, as the linker selects it, so a library whose
 //     member with initializers is not used (`excptptr.obj` of libcpmt, for instance) does not count. Bitcode and
 //     import members have none.
@@ -425,7 +442,7 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
                 error = llvm::toString(name.takeError());
                 return false;
             }
-            if (*name == ".CRT$XCU" || *name == ".CRT$XIU") initializers = true;
+            if (isCrtStartupSection(*name)) initializers = true;
         }
         for (const llvm::object::SymbolRef& symbol : object->symbols())
         {
