@@ -4210,8 +4210,14 @@ private:
                 const std::size_t start = index;
                 std::string path(tokens_[index].lexeme());
                 ++index;
+                // TA1: as in the template name (X2), a keyword after a dot names a namespace member, so
+                //     `std.string` is one argument. / Como en el nombre de plantilla (X2), una palabra clave tras un
+                //     punto nombra un miembro de namespace, asi `std.string` es un solo argumento.
                 while (index + 1 < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Dot &&
-                       tokens_[index + 1].kind() == lexer::TokenKind::Identifier)
+                       (tokens_[index + 1].kind() == lexer::TokenKind::Identifier ||
+                        tokens_[index + 1].kind() == lexer::TokenKind::KwSet ||
+                        tokens_[index + 1].kind() == lexer::TokenKind::KwGet ||
+                        tokens_[index + 1].kind() == lexer::TokenKind::KwString))
                 {
                     path += '.';
                     path += tokens_[index + 1].lexeme();
