@@ -7392,13 +7392,13 @@ private:
         }
         return names;
     }
-    // EN: T14-001, T14-002. The object-like macros that the header and the headers it includes define (not the
-    //     system headers, the compiler or the command line) are evaluated by Clang: the source is analyzed again
+    // EN: T14-001, T14-002. The object-like macros that the header and the headers it includes define (including
+    //     system headers, but not compiler builtins or the command line) are evaluated by Clang: the source is analyzed again
     //     with one constant per macro initialized with its expansion, and a macro whose expansion is a scalar
     //     constant (integer, enum, bool, floating) becomes a constant with the type Clang deduces. Function-like
     //     macros and other expansions are named so NativeSharp can say why they are not imported.
-    // ES: T14-001, T14-002. Las macros de objeto que definen el encabezado y los que incluye (no los del sistema,
-    //     el compilador ni la linea de ordenes) las evalua Clang: la fuente se analiza otra vez con una constante
+    // ES: T14-001, T14-002. Las macros de objeto que definen el encabezado y los que incluye (tambien los del sistema,
+    //     pero no las predefinidas ni las de linea de ordenes) las evalua Clang: la fuente se analiza otra vez con una constante
     //     por macro inicializada con su expansion, y una macro cuya expansion es una constante escalar (entera,
     //     enum, bool, flotante) pasa a ser una constante con el tipo que deduce Clang. Las macros de funcion y
     //     las demas expansiones se nombran para que NativeSharp diga por que no se importan.
@@ -7425,30 +7425,7 @@ private:
             const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
             if (!info || info->isBuiltinMacro() || info->getNumTokens() == 0) continue;
             const auto location = info->getDefinitionLoc();
-            // EN: L-047. The system headers stay out (thousands of macros), except an object-like macro whose whole
-            //     expansion is a call, `(f(...))` or `(*f(...))`: the C runtime's `stdin`, `stdout`, `stderr`
-            //     (`(__acrt_iob_func(2))`) and `errno` (`(*_errno())`). They become accessors like any other macro
-            //     that is not a constant (T19-041).
-            // ES: L-047. Los encabezados del sistema quedan fuera, salvo una macro de objeto cuya expansion entera es
-            //     una llamada, `(f(...))` o `(*f(...))`: `stdin`, `stdout`, `stderr` y `errno` del runtime de C.
-            const auto systemCallMacro = [&] {
-                if (info->isFunctionLike() || info->getNumTokens() < 5) return false;
-                const auto& tokens = info->tokens();
-                std::size_t index = 0;
-                if (!tokens[index++].is(clang::tok::l_paren)) return false;
-                if (tokens[index].is(clang::tok::star)) ++index;
-                if (index + 2 >= tokens.size() || !tokens[index].is(clang::tok::identifier) ||
-                    !tokens[index + 1].is(clang::tok::l_paren)) return false;
-                int depth = 0;
-                for (std::size_t position = index + 1; position + 1 < tokens.size(); ++position)
-                {
-                    if (tokens[position].is(clang::tok::l_paren)) ++depth;
-                    else if (tokens[position].is(clang::tok::r_paren) && --depth == 0)
-                        return position + 2 == tokens.size() && tokens.back().is(clang::tok::r_paren);
-                }
-                return false;
-            };
-            if (location.isInvalid() || (sources.isInSystemHeader(location) && !systemCallMacro()) ||
+            if (location.isInvalid() ||
                 sources.isWrittenInBuiltinFile(location) ||
                 sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location)) continue;
             const std::string name = identifier->getName().str();
@@ -8170,7 +8147,7 @@ private:
         const bool functionAlias = info && !info->isFunctionLike() && macroAliasesFunction(*info);
         if (!info || (!info->isFunctionLike() && !functionAlias) || info->isBuiltinMacro()) return std::nullopt;
         const auto definition = info->getDefinitionLoc();
-        if (definition.isInvalid() || sources.isInSystemHeader(definition) ||
+        if (definition.isInvalid() ||
             sources.isWrittenInBuiltinFile(definition) || sources.isWrittenInCommandLineFile(definition) ||
             sources.isWrittenInScratchSpace(definition) || name.starts_with("__nsc_")) return std::nullopt;
         CppTemplateInstantiation result;
