@@ -19,6 +19,13 @@ LinuxStaticToolchain. ThinLTO keeps every definition (`preservedSymbols` returns
 built with the program after ThinLTO; that was already the effective behavior, since the Windows runtime library
 path it read does not exist on Linux.
 
+## L5 (2026-11-29) LLD until NSLink and NSAsm exist for Linux
+
+nsc does not use NSLink or NSAsm; they are NativeSharp tools for later. Until they are built for Linux, LLD is the
+linker: `ld.lld` links nsc (`-fuse-ld=lld`) and the LLD inside nsc links its products. `lld-link` is the Windows (PE/
+COFF) mode of LLD and is not used on Linux. The NSLink and NSAsm settings and the `nslink` discovery stay so the
+Linux versions can be plugged in.
+
 ## L2 (2026-11-29) Libraries source root
 
 `NSC_LIBRARIES_SOURCE_ROOT` defaults to `../../nativesharp-libraries` from `Linux/`, the checkout next to the

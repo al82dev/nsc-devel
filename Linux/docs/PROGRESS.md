@@ -36,7 +36,11 @@ Legend: [V] verified, [I] inferred, [NV] not verified.
 
 ## NSLink and NSAsm
 
-They stay in the Linux compiler: `NSC_NSLINK_EXECUTABLE`, `NSC_NSLINK_ROOT` and `NSC_NSASM_EXECUTABLE` in
+nsc does not depend on NSLink or on the NativeSharp assembler (NSAsm): they are NativeSharp tools for later. Until
+their Linux versions exist, LLD (`ld.lld`, ELF) is the linker on Linux: nsc itself is linked with it, and nsc links
+the programs and libraries it produces with the LLD inside it.
+
+The hooks for them stay in the Linux compiler: `NSC_NSLINK_EXECUTABLE`, `NSC_NSLINK_ROOT` and `NSC_NSASM_EXECUTABLE` in
 `Linux/CMakeLists.txt`, the external linker discovery and `--linker` selection (`LldLinker`), reported by
 `--print-linker` and part of the bundle identity. Discovery looks for the Linux `nslink` (NSC_LINKER, beside nsc,
 PATH), not the Windows `nslink.exe` that PATH can reach through a mounted Windows drive. Linux products are linked

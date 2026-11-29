@@ -32,6 +32,12 @@ ninja -C /root/nsc-build-linux-compiler nsc
 
 `NSC_LIBRARIES_SOURCE_ROOT` defaults to the `nativesharp-libraries` checkout next to the repository.
 
+## Linker
+
+LLD (`ld.lld`, ELF) links nsc and, from inside nsc, the products it generates. NSLink and NSAsm are NativeSharp
+tools for later; nsc does not depend on them, and their Linux versions will plug into the existing settings
+(`NSC_NSLINK_EXECUTABLE`, `NSC_NSASM_EXECUTABLE`, `NSC_LINKER`).
+
 ## State of the copy
 
 `Linux/` builds only the Linux platform box and its default target is always `linux-x64`. The Windows code that
