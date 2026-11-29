@@ -60,6 +60,17 @@ if(NOT NSC_NSLINK_EXECUTABLE OR NOT EXISTS "${NSC_NSLINK_EXECUTABLE}")
         "NSLink is required to build NativeSharp-generated products; set "
         "NSC_NSLINK_EXECUTABLE to nslink.exe or NSC_NSLINK_ROOT to its root")
 endif()
+# EN: The target a compilation uses when it selects none. It selects the platform box compiled into nsc:
+#     src/Platform/Windows for win64. The common sources never test it with the preprocessor.
+# ES: El destino de una compilacion que no elige ninguno. Elige la caja de plataforma que se compila en nsc:
+#     src/Platform/Windows para win64. Las fuentes comunes nunca lo prueban con el preprocesador.
+set(NSC_DEFAULT_TARGET "win64" CACHE STRING "Default compilation target and platform box: win64")
+set_property(CACHE NSC_DEFAULT_TARGET PROPERTY STRINGS win64)
+if(NSC_DEFAULT_TARGET STREQUAL "win64")
+    set(NSC_PLATFORM_BOX "Windows")
+else()
+    message(FATAL_ERROR "NSC_DEFAULT_TARGET must be win64")
+endif()
 set(NSC_HOST_LINKAGE "STATIC" CACHE STRING
     "LLVM linkage for nsc.exe: STATIC (distributable) or DYNAMIC (development only)")
 set_property(CACHE NSC_HOST_LINKAGE PROPERTY STRINGS STATIC DYNAMIC)
@@ -317,7 +328,8 @@ nsc_enable_warnings(nsc_compilation)
 
 add_library(nsc_target STATIC
     src/Target/TargetInfo.cpp
-    src/Target/TargetDataLayout.cpp)
+    src/Target/TargetDataLayout.cpp
+    src/Platform/${NSC_PLATFORM_BOX}/Target/DefaultTarget.cpp)
 
 target_include_directories(nsc_target PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(nsc_target PUBLIC cxx_std_20)

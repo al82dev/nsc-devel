@@ -1,0 +1,43 @@
+# NativeSharp Linux, branch linux-clean: progress
+
+Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
+
+## Setup (2026-11-29)
+
+- [V] Branch `linux-clean` in `/root/nsc-devel` from `cb67d3bf8`, and in `/root/nativesharp-libraries` from
+  `9e3a9b2`.
+- [V] `/root/nsc-build-linux-base-win64/build/bin/nsc`: `cb67d3bf8` unchanged, win64 (decision D2).
+- [V] Reference objects: `tools-clean/coffref.sh` gives 80 COFF objects (20 tutorials x O0-O3); tutorials 15,
+  16 and 23 fail with language errors, as on the reference branch. Two runs are identical byte by byte.
+- [V] `tools-clean/`: copies of the scripts, with `/root/nsc-build-linux-clean`, `/tmp/nscclean` and
+  `/root/nsc-linux-work/clean-*`; new `coffref.sh`, `coffcmp.sh` and `corewin.sh`.
+- Build trees: `/root/nsc-build-linux-clean-win64` (win64), `/root/nsc-build-linux-clean` (linux-x64, once the
+  Linux box exists).
+
+## Architecture
+
+- [V] Step 1 (2026-11-29): default target through the box. `TargetInfo::DefaultX64`,
+  `TargetDataLayout::DefaultX64` declared in common code, defined by
+  `src/Platform/Windows/Target/DefaultTarget.cpp`;
+  `LlvmTargetMachine::createDefaultX64` in common code. Common callers (parser, frontend, HIR/MIR, LLVM
+  lowering, driver, language service) use `DefaultX64`; the Windows builders and runtime keep `WindowsX64`.
+  CMake: `NSC_DEFAULT_TARGET` (only `win64` for now) selects `NSC_PLATFORM_BOX`, no compile definition.
+  Evidence: `ninja nsc` in `/root/nsc-build-linux-clean-win64` with no warning on the changed lines;
+  `tools-clean/coffcmp.sh`: 80/80 tutorial COFF objects identical to the base, same exit codes; win64
+  NativeSharp.Core O0-O3: every object member identical, only the long-name member (`//`, temporary paths
+  derived from the compiler identity) differs.
+
+## Next
+
+1. Architecture, step 2: object verifier interface; move COFF verification into `src/Platform/Windows/`.
+2. Architecture, step 3: archive, executable, library and runtime interfaces; move the rest of the Windows box.
+3. Linux box: target layer, runtime, ELF verification, linker and static toolchain, GNU archives, driver,
+   landing pads and panics, ThinLTO, temporary names, project paths (from `nativesharp-linux`).
+4. Libraries: per-platform items in `.nsproj`; Memory, Jobs, Logging, Path; then System, Diagnostics,
+   ConsoleUtils, Math, Net, Transfer.
+5. G6: System V classification of records by value.
+6. G7: script that finds platform `#if` in common code; Windows box identical to the base; architecture document.
+
+## Blocked
+
+(none)

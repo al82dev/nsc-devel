@@ -439,7 +439,7 @@ std::unique_ptr<LlvmTargetMachine> configureCodeUnitTarget(
 {
     const PhaseClock targetSetup;
     std::unique_ptr<LlvmTargetMachine> targetMachine =
-        LlvmTargetMachine::createWindowsX64(optimizationLevel, moduleError);
+        LlvmTargetMachine::createDefaultX64(optimizationLevel, moduleError);
     const bool configured = targetMachine != nullptr &&
         targetMachine->configureModuleForTarget(module, moduleError);
     telemetry.targetMicros += targetSetup.elapsedMicros();
@@ -1139,7 +1139,7 @@ bool runThinLtoBackends(
     std::string& error)
 {
     std::unique_ptr<LlvmTargetMachine> targetMachine =
-        LlvmTargetMachine::createWindowsX64(optimizationLevel, error);
+        LlvmTargetMachine::createDefaultX64(optimizationLevel, error);
     if (targetMachine == nullptr) return false;
     if (!thinLto.run(objectFiles, *targetMachine, optimizationLevel, workerCount, cacheDirectory, error))
         return false;
@@ -1199,7 +1199,7 @@ bool ProjectOopObjectGenerator::thinLtoCompatibility(
     std::string& identity,
     std::string& error)
 {
-    std::unique_ptr<LlvmTargetMachine> targetMachine = LlvmTargetMachine::createWindowsX64(level, error);
+    std::unique_ptr<LlvmTargetMachine> targetMachine = LlvmTargetMachine::createDefaultX64(level, error);
     if (targetMachine == nullptr) return false;
     identity = ThinLtoBackend::compatibilityIdentity(*targetMachine, level) +
         "debug " + std::string(debugInformationKindName(debugInformation)) + "\n" +

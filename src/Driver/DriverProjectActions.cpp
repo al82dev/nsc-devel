@@ -572,7 +572,7 @@ bool lowerOopCodeModule(frontend::ProjectCompilation &compilation,
         "target-configuration",
         [&]
         {
-            targetMachine = llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
+            targetMachine = llvm_backend::LlvmTargetMachine::createDefaultX64(optimizationLevel, targetError);
             return targetMachine != nullptr && targetMachine->configureModuleForTarget(*module, targetError);
         });
     if (!targetConfigured)

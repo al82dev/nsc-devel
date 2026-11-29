@@ -1,0 +1,69 @@
+# NativeSharp platform architecture: common part, Windows box, Linux box
+
+Branch `linux-clean` (from `cb67d3bf8`). Replaces the strategy of `nativesharp-linux`, where Linux code was
+placed next to Windows code behind `#if defined(NSC_DEFAULT_TARGET_LINUX_X64)`. That branch is kept only as a
+reference of code that already works on Linux.
+
+## 1. Rule
+
+- Common code (language, lexer, parser, semantics, HIR/MIR, lowering to LLVM, driver logic, project loading) has
+  no new platform `#if`. When it needs something of the platform, it calls an interface declared in the common
+  part.
+- Each box implements those interfaces in its own folder. The build system chooses one box:
+  - compiler: CMake, from `NSC_DEFAULT_TARGET` (`win64` or `linux-x64`);
+  - libraries: the `.nsproj` of each library, with one `.nsproj` per library.
+- Pre-existing `#if _WIN32` in code that already was Windows-only is not changed unless that code moves into the
+  Windows box.
+- Host and target are different things: the host is where `nsc` runs (Windows or Linux), the target is what it
+  produces (win64 or linux-x64). The win64 box must keep building on a Linux host, so that the Windows output
+  can be compared byte by byte from Linux.
+
+## 2. Layout of the compiler
+
+| Part | Folder | Content |
+| --- | --- | --- |
+| Common | `src/*`, `include/nativesharp/*` (except the folders below) | language, frontend, HIR/MIR, LLVM lowering, driver, interfaces in `include/nativesharp/Platform/` |
+| Windows box | `src/Platform/Windows/`, `include/nativesharp/Platform/Windows/` | COFF, PE, PDB, archives, NSLink/lld-link, Win32 runtime, funclet exceptions |
+| Linux box | `src/Platform/Linux/`, `include/nativesharp/Platform/Linux/` | ELF, GNU archives, lld ELF, Linux runtime, landing pads, static toolchain |
+
+The move into the folders is incremental: each step moves one group of files and keeps the win64 output byte
+identical (section 5). Until a group is moved, it stays at its current path and is listed in section 6.
+
+## 3. Interfaces (declared in the common part)
+
+| Interface | Purpose | Status |
+| --- | --- | --- |
+| Default target | `TargetInfo::DefaultX64`, `TargetDataLayout::DefaultX64` (box: `Target/DefaultTarget.cpp`); `LlvmTargetMachine::createDefaultX64` (common) | done |
+| Object verifier | verifies an emitted object (COFF or ELF): format name, machine, section count | planned |
+| Archive verifier and writer | static library archives (COFF `.lib` or GNU `.a`) | planned |
+| Executable linker | links an executable from objects, libraries and the runtime | planned |
+| Library builder | builds a static library from a project | planned |
+| Runtime | builds or locates the runtime the target links | planned |
+| Exception lowering | funclets (Windows) or landing pads (Linux) | planned |
+| LLVM machine options | target machine options of the box | planned |
+| ThinLTO | archive format of ThinLTO libraries | planned |
+| Temporary names | process-unique names of temporary files | planned |
+| Project paths | separators of paths inside `.nsproj` files | planned |
+
+## 4. How the build chooses the box
+
+- CMake: `NSC_DEFAULT_TARGET` selects which `src/Platform/<Box>/` sources are compiled into `nsc`. The common
+  sources never test the target with the preprocessor.
+- Libraries: each `.nsproj` lists its common sources and its per-platform sources; the project loader of the
+  compiler keeps the items of the platform being compiled.
+
+## 5. Verification of the Windows box
+
+`/root/nsc-build-linux-base-win64` holds `nsc` built from `cb67d3bf8` without source changes (only CMake cache
+values: static `libz`/`libzstd`, `NSC_NSLINK_EXECUTABLE=/opt/clang-llvm/bin/lld-link`, its own install prefix).
+`/root/nsc-build-linux-clean-win64` builds `linux-clean` with the same options. `tools-clean/coffcmp.sh` emits
+the COFF object of every tutorial at O0-O3 with both compilers, against the same win64 NativeSharp.Core, and
+compares them byte by byte.
+
+## 6. Files still to move into the Windows box
+
+COFF: `LLVM/CoffObjectVerifier`, `LLVM/Internal/Coff*`, `Linker/CoffArchiveVerifier`. PE/PDB:
+`Linker/PeExecutableVerifier`, `Linker/PdbVerifier`, `Linker/PeImportedSymbol`, `Linker/PeExecutableInfo`.
+Linking: `Linker/LldLinker`, `Linker/WindowsExecutableBuilder`, `Linker/WindowsLibraryBuilder`,
+`Linker/WindowsExecutableSubsystem`. Runtime: `Runtime/WindowsRuntimeBuilder`, `Linker/WindowsRuntimeLibrary`,
+`Linker/WindowsRuntimeImports`, `Linker/GenerateWindowsRuntimeImports`.

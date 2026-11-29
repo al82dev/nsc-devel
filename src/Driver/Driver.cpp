@@ -187,7 +187,7 @@ ExitCode Driver::printCodeGeneration(
 {
     std::string targetError;
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine =
-        llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
+        llvm_backend::LlvmTargetMachine::createDefaultX64(optimizationLevel, targetError);
     if (targetMachine == nullptr)
     {
         error << "nsc: internal error: target machine creation failed: " << targetError << '\n';
@@ -234,7 +234,7 @@ bool optimizeCodeGenerationModule(
     std::ostream& error)
 {
     std::string targetError;
-    targetMachine = llvm_backend::LlvmTargetMachine::createWindowsX64(optimizationLevel, targetError);
+    targetMachine = llvm_backend::LlvmTargetMachine::createDefaultX64(optimizationLevel, targetError);
     if (targetMachine == nullptr)
     {
         error << "nsc: internal error: target machine creation failed: " << targetError << '\n';
@@ -430,7 +430,7 @@ void Driver::printCompilerIdentity(std::ostream &output)
 
 void Driver::printTarget(std::ostream &output)
 {
-    const target::TargetInfo targetInfo = target::TargetInfo::WindowsX64();
+    const target::TargetInfo targetInfo = target::TargetInfo::DefaultX64();
     output << "architecture: " << targetInfo.architectureName() << '\n'
            << "os:           " << targetInfo.operatingSystemName() << '\n'
            << "object:       " << targetInfo.objectFormatName() << '\n'
