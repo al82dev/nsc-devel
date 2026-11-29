@@ -110,10 +110,13 @@ inline bool cppRecordValueOperationsEligible(const CppRecordValueTraits& traits,
 // ES: Item 10.1 (T16). Pasar, devolver y copiar un valor solo necesita que sus bytes sean el objeto: trivialmente
 //     copiable con copia, asignacion y destruccion triviales. Un constructor por defecto no trivial solo importa
 //     cuando NativeSharp inicializa por defecto un local, que sigue exigiendo construccion.
+// VT1: whether a type is literal (usable in constant expressions) says nothing about its bytes. A trivially copyable
+//     record whose base has no constexpr constructor is still copied, passed and returned as its bytes, and Clang
+//     passes it that way; only a volatile field or base keeps the record out.
 inline bool cppRecordValueTransportEligible(const CppRecordValueTraits& traits,
                                             const CppRecordValueOperations& operations) noexcept
 {
-    if (traits.hasNonLiteralOrVolatileFieldsOrBases || !traits.triviallyCopyable || !traits.trivialDestructor)
+    if (traits.hasVolatileFieldsOrBases || !traits.triviallyCopyable || !traits.trivialDestructor)
         return false;
     const auto valid = [](const CppSpecialMemberSelection& operation) {
         return operation.status == CppSpecialMemberSelectionStatus::Selected &&

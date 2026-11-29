@@ -138,6 +138,9 @@ struct CppRecordValueTraits
     bool trivialDestructor = false;
     bool plainOldData = false;
     bool hasNonLiteralOrVolatileFieldsOrBases = false;
+    // VT1: a field or base, at any depth, whose type is volatile-qualified. Unlike the flag above, a non-literal
+    //     type alone (a record whose constructors are not constexpr) does not set it.
+    bool hasVolatileFieldsOrBases = false;
     bool operator==(const CppRecordValueTraits&) const = default;
 };
 
