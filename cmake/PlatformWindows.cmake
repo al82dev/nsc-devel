@@ -8,3 +8,5 @@ set(NSC_PLATFORM_LLVM_SOURCES
 set(NSC_PLATFORM_LINKER_SOURCES
     src/Platform/Windows/Linker/CoffArchiveVerifier.cpp
     src/Platform/Windows/Linker/TargetArchiveVerifier.cpp)
+set(NSC_PLATFORM_DRIVER_SOURCES
+    src/Platform/Windows/Driver/WindowsProductGeneration.cpp)

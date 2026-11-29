@@ -38,6 +38,14 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   reference validation, `--verify-library-artifacts` and the ThinLTO archive reuse check. Evidence: `coffcmp.sh`
   as in step 2; `--verify-library-artifacts` of Core O0 with a valid and an invalid archive: same output as the
   base.
+- [V] Step 3b (2026-11-29): product generation. The executable, static library and DLL generation of the driver
+  (`printExecutableGenerationResult`, `prepareExecutableBuilder`, `publishExecutableArtifact`, receiver contracts,
+  `publishStaticLibraryArtifact`, the DLL builder and the three `Driver::runProjectOop*Generation`) moved
+  verbatim to `src/Platform/Windows/Driver/WindowsProductGeneration.cpp`; the common steps they call are declared
+  in `src/Driver/Internal/ProductGeneration.h` (only `static` and default arguments changed). Evidence: script
+  check that the moved blocks equal the base lines; `coffcmp.sh` as before; Core O0 and O3 build output equal
+  to the base; `--emit-exe` fails the same way as the base (missing import libraries, decision D5).
+  [NV] PE executables and DLLs (cannot be linked on this host).
 
 ## Next
 

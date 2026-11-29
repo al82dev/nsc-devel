@@ -42,8 +42,7 @@ identical (section 5). Until a group is moved, it stays at its current path and 
 | Archive verifier | `Linker/TargetArchiveVerifier.h`: members, symbols, error, format name (box: `Linker/TargetArchiveVerifier.cpp`) | done |
 | Archive writer | static library archives (COFF `.lib` or GNU `.a`) | planned |
 | Native runtime identity | DLL names of C/C++ import libraries (`readImportDllNames` in `LibraryReferenceValidation`) | planned |
-| Executable linker | links an executable from objects, libraries and the runtime | planned |
-| Library builder | builds a static library from a project | planned |
+| Product generation | `Driver::runProjectOopExecutableGeneration`, `...StaticLibraryGeneration`, `...DynamicLibraryGeneration` declared in `Driver.h`, defined by the box (`Driver/WindowsProductGeneration.cpp`); common steps in `src/Driver/Internal/ProductGeneration.h` | done (Windows) |
 | Runtime | builds or locates the runtime the target links | planned |
 | Exception lowering | funclets (Windows) or landing pads (Linux) | planned |
 | LLVM machine options | target machine options of the box | planned |
@@ -73,6 +72,13 @@ compares them byte by byte.
 COFF: `LLVM/Internal/Coff*` with `LLVM/Internal/CodeViewProcedureRanges` (CodeView post-processing, called by
 `LlvmTargetMachine` and `ProjectOopObjectGenerator`), `Linker/CoffArchiveVerifier` (only `readImportDllNames`, still called by `LibraryReferenceValidation`). PE/PDB:
 `Linker/PeExecutableVerifier`, `Linker/PdbVerifier`, `Linker/PeImportedSymbol`, `Linker/PeExecutableInfo`.
-Linking: `Linker/LldLinker`, `Linker/WindowsExecutableBuilder`, `Linker/WindowsLibraryBuilder`,
+Linking (now called only from `src/Platform/Windows/Driver/`, still compiled from `src/Linker/`): `Linker/LldLinker`,
+`Linker/WindowsExecutableBuilder`, `Linker/WindowsLibraryBuilder`,
 `Linker/WindowsExecutableSubsystem`. Runtime: `Runtime/WindowsRuntimeBuilder`, `Linker/WindowsRuntimeLibrary`,
 `Linker/WindowsRuntimeImports`, `Linker/GenerateWindowsRuntimeImports`.
+
+## 7. Host checks inside the Windows box
+
+Code moved into the Windows box keeps its pre-existing `#if defined(_WIN32)`: they test the host (C/C++
+interoperability and receiver contracts exist only on Windows hosts), not the target, and the Windows box also
+builds on Linux hosts.

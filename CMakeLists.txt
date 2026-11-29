@@ -1278,6 +1278,7 @@ add_library(nsc_driver STATIC
     src/Driver/ExecutableMigrationGuide.cpp
     src/Driver/Driver.cpp
     src/Driver/DriverArtifactGeneration.cpp
+    ${NSC_PLATFORM_DRIVER_SOURCES}
     src/Driver/DriverExecution.cpp
     src/Driver/DriverHelp.cpp
     src/Driver/DriverImplicitProject.cpp

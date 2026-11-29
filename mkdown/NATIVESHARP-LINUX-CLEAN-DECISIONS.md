@@ -33,3 +33,13 @@ Choice: only the sources move to `src/Platform/Windows/`; the public headers kee
 reaches the box through common interfaces (`TargetObjectVerifier.h`, ...) and stops including Windows headers;
 the G7 script checks it.
 Revert: move the headers to `include/nativesharp/Platform/Windows/` and update the includes of tests.
+
+## D5 (2026-11-29) Evidence for code of the Windows box that cannot run on Linux
+
+Context: on this host the external `lld-link` does not start (`libicui18n.so.70` is missing), and the Win32
+import libraries are generated only on Windows hosts, so neither the base nor `linux-clean` can link PE
+executables or DLLs here.
+Choice: code that only links PE products is moved verbatim, and a script checks that the moved blocks are
+identical to the base; everything that can run here (objects, COFF static libraries, driver messages,
+`--verify-library-artifacts`) is compared byte by byte with the base. Executables and DLLs have to be checked
+on Windows before merging.
