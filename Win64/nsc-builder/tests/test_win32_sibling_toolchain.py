@@ -115,7 +115,7 @@ class Win32SiblingToolchainTests(unittest.TestCase):
             )
 
     def test_unknown_sibling_product_is_rejected(self) -> None:
-        config = SimpleNamespace(compiler_build_root="A:/nsc-devel/build-clang")
+        config = SimpleNamespace(compiler_build_root="A:/nsc-devel/Win64/build-clang")
         with self.assertRaisesRegex(ValueError, "unsupported NativeSharp sibling tool"):
             build.compiler_sibling_output(config, "Release", "other")
 

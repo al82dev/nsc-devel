@@ -272,7 +272,7 @@ class SuiteAdapter:
 
     def _rebase_repo(self, value: str) -> str:
         normalized = value.replace("\\", "/")
-        old_root = "A:/nsc-devel"
+        old_root = "A:/nsc-devel/Win64"
         if normalized.lower() == old_root.lower():
             return self.repo_root.as_posix()
         prefix = old_root + "/"

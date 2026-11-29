@@ -83,7 +83,7 @@ class CanonicalModelTests(unittest.TestCase):
             status="PASS",
         )
         run = Run(
-            root=Path("A:/nsc-devel/_nscbuilder3/history/synthetic"),
+            root=Path("A:/nsc-devel/Win64/_nscbuilder3/history/synthetic"),
             metadata={"run_id": "synthetic"},
             status="PASSED",
             cases=(case,),

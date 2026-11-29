@@ -9,6 +9,9 @@ from .constants import APP_NAME, DEFAULT_COMPILER_LLVM_ROOT
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2]
+# The Windows compiler lives in <repository>/Win64; sibling projects such as nativesharp-libraries are next to the
+# repository, one level above it.
+WORKSPACE_ROOT = SOURCE_ROOT.parents[1]
 MODULAR_ROOT = Path(__file__).resolve().parents[1]
 SUITE_ROOT = SOURCE_ROOT / "tests" / "compiler-suite"
 INVENTORY_ROOT = SOURCE_ROOT / "docs" / "compiler-testing-reengineering" / "inventory"

@@ -97,7 +97,7 @@ class ReleaseOperationPlanTests(unittest.TestCase):
 
         self.assertEqual(plan.optimizations, ("O0", "O1", "O2", "O3"))
         self.assertIn(
-            str(Path(baseline.os.environ.get("NSC_LIBRARIES_SOURCE_ROOT", REPOSITORY_ROOT.parent / "nativesharp-libraries"))
+            str(Path(baseline.os.environ.get("NSC_LIBRARIES_SOURCE_ROOT", REPOSITORY_ROOT.parents[1] / "nativesharp-libraries"))
                 / "stdlib" / "NativeSharp.Core" / "NativeSharp.Core.nsproj"),
             plan.bootstrap_command[1],
         )
@@ -110,7 +110,7 @@ class ReleaseOperationPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must come from A"):
             baseline.snapshot_baseline_comparison(
                 Path("C:/native-sharp/bin/nsc.exe"),
-                Path("A:/nsc-devel/_nscbuilder3/comparison-nsc.exe"),
+                Path("A:/nsc-devel/Win64/_nscbuilder3/comparison-nsc.exe"),
             )
         with tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as temporary:
             source = Path(temporary) / "nsc.exe"

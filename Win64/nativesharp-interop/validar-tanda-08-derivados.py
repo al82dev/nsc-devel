@@ -49,7 +49,7 @@ def main():
     failed = []
     for relative, changes in CHANGES.items():
         apply_changes(relative, changes)
-        result = subprocess.run(["cmd.exe", "/d", "/c", str(target_root / relative)], cwd=r"A:\nsc-devel",
+        result = subprocess.run(["cmd.exe", "/d", "/c", str(target_root / relative)], cwd=r"A:\nsc-devel\Win64",
                                 text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
         status = "correcto" if result.returncode == 0 else f"FALLO ({result.returncode})"

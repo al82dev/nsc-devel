@@ -17,7 +17,7 @@ set "TASK_BUILD=A:\nsc-interop-build\tanda1-%~1"
 if not exist A:\nsc-interop-build\temp mkdir A:\nsc-interop-build\temp
 set "TEMP=A:\nsc-interop-build\temp"
 set "TMP=%TEMP%"
-cmake -S A:/nsc-devel -B "%TASK_BUILD%" -G Ninja ^
+cmake -S A:/nsc-devel/Win64 -B "%TASK_BUILD%" -G Ninja ^
   -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_C_COMPILER=A:/al82dev-clang/bin/clang-cl.exe ^
   -DCMAKE_CXX_COMPILER=A:/al82dev-clang/bin/clang-cl.exe ^
@@ -26,7 +26,7 @@ cmake -S A:/nsc-devel -B "%TASK_BUILD%" -G Ninja ^
   -DCMAKE_RC_COMPILER=A:/al82dev-clang/bin/llvm-rc.exe ^
   -DLLVM_DIR=A:/al82dev-clang/lib/cmake/llvm ^
   -DClang_DIR=A:/al82dev-clang/lib/cmake/clang ^
-  -DNSC_NSLINK_EXECUTABLE=A:/nsc-devel/build-clang/bin/nslink.exe ^
+  -DNSC_NSLINK_EXECUTABLE=A:/nsc-devel/Win64/build-clang/bin/nslink.exe ^
   -DNSC_HOST_LINKAGE=STATIC ^
   -DNSC_BUILD_TESTS=OFF ^
   -DNSC_ENABLE_CPP_INTEROP=%~1 ^

@@ -1,30 +1,31 @@
-/build/
 /build-*/
-/_clean/
-/_scratch/
-/_targeted/
-/_test-harness/
-/_nscbuilder/
-/_nscbuilder3/
-/_logs/
-/_logs_lldlink/
-/_logs_nslink/
-/_logs_nslink_solo/
-/_evidencia/
-/_pdb_local/
-/1/
-/tmp/
-/selfhost/out/
-/selfhost/evidence/runs/
-/nsc-devel.zip
-/examples/**/bin/
-/examples/**/obj/
+/Win64/build/
+/Win64/build-*/
+/Win64/_clean/
+/Win64/_scratch/
+/Win64/_targeted/
+/Win64/_test-harness/
+/Win64/_nscbuilder/
+/Win64/_nscbuilder3/
+/Win64/_logs/
+/Win64/_logs_lldlink/
+/Win64/_logs_nslink/
+/Win64/_logs_nslink_solo/
+/Win64/_evidencia/
+/Win64/_pdb_local/
+/Win64/1/
+/Win64/tmp/
+/Win64/selfhost/out/
+/Win64/selfhost/evidence/runs/
+/Win64/nsc-devel.zip
+/Win64/examples/**/bin/
+/Win64/examples/**/obj/
 __pycache__/
 *.py[cod]
 *.log 
-Claude outputs/nsc-all-commits.txt
-/Claude outputs
+Win64/Claude outputs/nsc-all-commits.txt
+/Win64/Claude outputs
 *.obj
-/lib/**/obj/
-/tests/**/obj/
-/selfhost/**/obj/
+/Win64/lib/**/obj/
+/Win64/tests/**/obj/
+/Win64/selfhost/**/obj/

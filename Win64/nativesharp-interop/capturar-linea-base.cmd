@@ -1,13 +1,13 @@
 @echo off
 setlocal
-cd /d A:\nsc-devel\nativesharp-interop
+cd /d A:\nsc-devel\Win64\nativesharp-interop
 if not exist evidencia mkdir evidencia
 if not exist temp mkdir temp
-set "TEMP=A:\nsc-devel\nativesharp-interop\temp"
-set "TMP=A:\nsc-devel\nativesharp-interop\temp"
+set "TEMP=A:\nsc-devel\Win64\nativesharp-interop\temp"
+set "TMP=A:\nsc-devel\Win64\nativesharp-interop\temp"
 git -C A:\llvm-project-al82dev rev-parse HEAD > evidencia\llvm-commit.txt 2>&1
 git -C A:\llvm-project-al82dev status --short > evidencia\llvm-status.txt 2>&1
-git -C A:\nsc-devel rev-parse HEAD > evidencia\nsc-commit.txt 2>&1
+git -C A:\nsc-devel\Win64 rev-parse HEAD > evidencia\nsc-commit.txt 2>&1
 nsc --version > evidencia\nsc-version.txt 2>&1
 for %%G in (nsc.exe) do set "NSC_EXE=%%~$PATH:G"
 if not defined NSC_EXE exit /b 2

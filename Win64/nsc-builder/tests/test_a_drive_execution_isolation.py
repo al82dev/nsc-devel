@@ -211,7 +211,7 @@ class ADriveExecutionIsolationTests(unittest.TestCase):
         ):
             satisfied, _detail = module.run_package_native_sharp(
                 SimpleNamespace(
-                    repository_root=Path("A:/nsc-devel"),
+                    repository_root=Path("A:/nsc-devel/Win64"),
                     installation_root=case_root / "source-installation",
                     archive_executable=archive,
                 ),
