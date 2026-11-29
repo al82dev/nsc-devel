@@ -32,8 +32,7 @@ ninja -C /root/nsc-build-linux-compiler nsc
 
 `NSC_LIBRARIES_SOURCE_ROOT` defaults to the `nativesharp-libraries` checkout next to the repository.
 
-## Next cleanups inside `Linux/`
+## State of the copy
 
-- Remove the Windows box from the copy (`src/Platform/Windows`, COFF/PE/PDB readers, NSLink, Win32 runtime) once
-  no Linux path reaches it, so `Linux/` builds only what Linux uses.
-- Drop the `NSC_DEFAULT_TARGET` choice from `Linux/CMakeLists.txt` (always `linux-x64`).
+`Linux/` builds only the Linux platform box and its default target is always `linux-x64`. The Windows code that
+remains is listed in PROGRESS.md ("Windows code still in `Linux/`").

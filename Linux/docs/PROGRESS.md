@@ -20,8 +20,36 @@ Legend: [V] verified, [I] inferred, [NV] not verified.
 - Build note: a static host build needs `-DZLIB_LIBRARY=/usr/lib/x86_64-linux-gnu/libz.a` and
   `-Dzstd_LIBRARY=/usr/lib/x86_64-linux-gnu/libzstd.a`.
 
+- [V] Windows removed from the Linux build (2026-11-29):
+  - no Windows platform box (`src/Platform/Windows`, `cmake/PlatformWindows*`) and no Windows host services;
+  - `Linux/CMakeLists.txt` without MSVC/WIN32 branches, NSLink, the Win32 runtime library step or the
+    registration of the Windows test suite (9,717 -> 1,224 lines; 116 helper scripts removed);
+  - `--print-linker` and `--dump-runtime-llvm` describe the Linux toolchain and runtime; the Windows runtime
+    library and PE verification commands and the `/subsystem` option are gone;
+  - bundle identity: LLD inside nsc plus the static C library, compiler runtime and unwinder files; ThinLTO
+    runtime line `runtime embedded`.
+- [V] Validation after the removal: probe 91/91 at O0-O3, Core O0-O3, stdlib O0, examples equal to the baseline,
+  ThinLTO fixtures at O2 69/70 (c31 refers to a library path that only exists in the Windows tree), 33 library
+  packages, regression O0: 120 exit 0 (lib-394 now ends within the limit), the rest case by case as before.
+
+## Windows code still in `Linux/`
+
+Reached only by C/C++ interop with MSVC runtime DLLs, DLL products and PE/PDB inspection:
+- `src/Linker`: `LldLinker` (lld-link/NSLink discovery, `--linker` selection), `WindowsExecutableBuilder`,
+  `WindowsLibraryBuilder`, `WindowsRuntimeLibrary`, `WindowsRuntimeImports`, `PeExecutableVerifier`, `PdbVerifier`,
+  `UnicodeDllLoader`, `CoffArchiveVerifier`, `ExternalImportValidation`; `src/LLVM/CoffObjectVerifier`;
+  `GenerateWindowsRuntimeImports.cpp` is no longer built.
+- `src/Runtime/WindowsRuntimeBuilder`: the frontend and the LLVM lowering still take runtime symbol names from it.
+- Driver: `--emit-project-oop-dll`, C++ runtime closure packaging (`RuntimeClosurePackaging`), PE runtimes and DLL
+  names in `LibraryReferenceValidation`, C runtime startup and TLS aliases in `DriverArtifactGeneration`, runtime
+  library PE/PDB report in `DriverLibraryCommands`, `--validate-system-imports`.
+- Directories copied with the build inputs that Linux does not use: `sdk/win64`, `selfhost` (Windows bootstrap).
+
+Pending decision: C/C++ interop on Linux either rejects MSVC runtime DLLs and DLL products (and the code above is
+removed), or is ported to ELF shared objects.
+
 ## Next
 
-1. Remove the Windows box from `Linux/`.
+1. Decide the C/C++ interop question above and remove or port that code.
 2. Libraries for Linux (System, Diagnostics, ConsoleUtils, Math, Net, Transfer).
 3. SysV classification of records passed by value (G6).

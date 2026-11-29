@@ -6,6 +6,19 @@
 Windows sources and is adapted in place; no file outside `Linux/` changes for Linux, apart from the root
 `CMakeLists.txt` that selects the tree of the host.
 
+## L3 (2026-11-29) No Windows test suite in the Linux build
+
+The tests of `Win64/` are not copied into `Linux/`, so `Linux/CMakeLists.txt` no longer registers them. The Linux
+compiler is validated with the runtime probe (`Linux/tests/linux-runtime`) and the scripts in
+`/root/nsc-linux-work/tools-compiler`, which read the examples and fixtures of `Win64/` without changing them.
+
+## L4 (2026-11-29) Link identity of Linux products
+
+The bundle identity names LLD inside nsc (covered by the compiler identity) and, for executables, the files of
+LinuxStaticToolchain. ThinLTO keeps every definition (`preservedSymbols` returns none) because the Linux runtime is
+built with the program after ThinLTO; that was already the effective behavior, since the Windows runtime library
+path it read does not exist on Linux.
+
 ## L2 (2026-11-29) Libraries source root
 
 `NSC_LIBRARIES_SOURCE_ROOT` defaults to `../../nativesharp-libraries` from `Linux/`, the checkout next to the
