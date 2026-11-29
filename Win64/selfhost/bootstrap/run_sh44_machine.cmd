@@ -77,7 +77,7 @@ echo Usage:
 echo   run_sh44_machine.cmd SOURCE_ROOT SH41_OUTPUT OUTPUT_DIR INSTALL_ROOT LLVM_ROOT [PEER_ATTESTATION]
 echo.
 echo Example for the development machine:
-echo   run_sh44_machine.cmd A:\nsc-devel A:\nsc-devel\selfhost\out\tests-lld\selfhost-sh41 A:\nsc-devel\selfhost\out\sh44-machine A:\native-sharp C:\clang-llvm
+echo   run_sh44_machine.cmd A:\nsc-devel\Win64 A:\nsc-devel\Win64\selfhost\out\tests-lld\selfhost-sh41 A:\nsc-devel\Win64\selfhost\out\sh44-machine A:\native-sharp C:\clang-llvm
 echo.
 echo The optional sixth argument closes SH44 only when it is a matching attestation from a different machine.
 exit /b 2

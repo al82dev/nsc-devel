@@ -11,7 +11,7 @@ from typing import Iterable
 
 from .build import compiler_build_commands, compiler_configure_commands
 from .configuration import BuilderConfig
-from .paths import SOURCE_ROOT
+from .paths import SOURCE_ROOT, WORKSPACE_ROOT
 from .toolchain import discover_compiler_build_tools
 from .utils import sha256_file
 
@@ -77,7 +77,7 @@ def create_baseline_plan(
         SOURCE_ROOT,
     )
     bootstrap_output = staging / "lib" / "NativeSharpCore.lib"
-    libraries_root = Path(os.environ.get("NSC_LIBRARIES_SOURCE_ROOT", SOURCE_ROOT.parent / "nativesharp-libraries"))
+    libraries_root = Path(os.environ.get("NSC_LIBRARIES_SOURCE_ROOT", WORKSPACE_ROOT / "nativesharp-libraries"))
     bootstrap = (
         "Construir bibliotecas bootstrap",
         [

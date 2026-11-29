@@ -36,8 +36,8 @@ class SuiteAdapterTests(unittest.TestCase):
                                     "cmake",
                                     "-DNSC_EXECUTABLE=A:/native-sharp-3.0-baseline/bin/nsc.exe",
                                     "-DNSLINK_EXECUTABLE=A:/nslink-devel/bin/release/nslink.exe",
-                                    "-DSOURCE_ROOT=A:/nsc-devel",
-                                    "-DOUTPUT_DIR=A:/nsc-devel/build-test-nslink/selfhost-test",
+                                    "-DSOURCE_ROOT=A:/nsc-devel/Win64",
+                                    "-DOUTPUT_DIR=A:/nsc-devel/Win64/build-test-nslink/selfhost-test",
                                     "-P",
                                     owner.as_posix(),
                                 ],
@@ -138,7 +138,7 @@ class SuiteAdapterTests(unittest.TestCase):
                                     "--compiler",
                                     "A:/native-sharp-3.0-baseline/bin/nsc.exe",
                                     "--work-root",
-                                    "A:/nsc-devel/build-test-nslink/old-work",
+                                    "A:/nsc-devel/Win64/build-test-nslink/old-work",
                                 ],
                             }
                         ]

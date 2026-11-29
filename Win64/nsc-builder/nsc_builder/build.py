@@ -732,7 +732,7 @@ def compiler_library_build_commands(
     config: BuilderConfig, modes: Sequence[str]
 ) -> list[tuple[str, list[str], Path]]:
     """Build standard packages after their corresponding compiler has been built."""
-    libraries = Path(os.environ.get('NSC_LIBRARIES_SOURCE_ROOT', SOURCE_ROOT.parent / 'nativesharp-libraries'))
+    libraries = Path(os.environ.get('NSC_LIBRARIES_SOURCE_ROOT', WORKSPACE_ROOT / 'nativesharp-libraries'))
     helper = SOURCE_ROOT / 'nsc-builder' / 'nsc_builder' / 'stdlib_build.py'
     commands: list[tuple[str, list[str], Path]] = []
     for mode in modes:
