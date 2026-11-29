@@ -14,6 +14,81 @@
 static int nsrt_saved_argument_count = 0;
 static char** nsrt_saved_argument_values = NULL;
 
+// The exit handlers of the image: the destructors that run at normal termination, last registered first. A
+// registration is a node { next; handler } that the caller owns for the life of the process (the compiler gives
+// each static local its own), so registering never allocates and never fails.
+// - __nativesharp_at_exit_install hands over the C library's atexit: every later registration goes to the C
+//   library's own list, and the image's list is registered there too, for the handlers registered before it.
+// - Without it the node is pushed on the image's list with an atomic exchange, so threads may register concurrently.
+// - nsrt_run_at_exit runs that list once: the first call claims termination and the later ones return at once. A
+//   handler registered while the list runs (a static local first reached by a destructor) runs too.
+// The C library runs the list when the entry returns or exit is called (see nsrt_capture_process_state); a
+// requested exit runs it before ending the process. A trap runs no handler.
+typedef struct NsrtAtExitNode
+{
+    struct NsrtAtExitNode* next;
+    void (*handler)(void);
+} NsrtAtExitNode;
+
+typedef int (*NsrtAtExitForward)(void (*handler)(void));
+typedef void (*NsrtProcessExitHook)(int32_t exitCode);
+
+static NsrtAtExitNode* nsrt_at_exit_head = NULL;
+static NsrtAtExitForward nsrt_at_exit_forward = NULL;
+static unsigned char nsrt_at_exit_started = 0;
+static NsrtProcessExitHook nsrt_process_exit_hook = NULL;
+
+static void nsrt_run_at_exit(void)
+{
+    if (__atomic_exchange_n(&nsrt_at_exit_started, 1, __ATOMIC_SEQ_CST) != 0)
+    {
+        return;
+    }
+    NsrtAtExitNode* entry = __atomic_exchange_n(&nsrt_at_exit_head, NULL, __ATOMIC_SEQ_CST);
+    while (entry != NULL)
+    {
+        NsrtAtExitNode* next = entry->next;
+        entry->handler();
+        entry = next;
+        if (entry == NULL)
+        {
+            entry = __atomic_exchange_n(&nsrt_at_exit_head, NULL, __ATOMIC_SEQ_CST);
+        }
+    }
+}
+
+void __nativesharp_at_exit_install(void* atExit)
+{
+    NsrtAtExitForward forward = (NsrtAtExitForward)atExit;
+    __atomic_store_n(&nsrt_at_exit_forward, forward, __ATOMIC_SEQ_CST);
+    forward(nsrt_run_at_exit);
+}
+
+void __nativesharp_at_exit(void* registration)
+{
+    NsrtAtExitNode* node = (NsrtAtExitNode*)registration;
+    NsrtAtExitForward forward = __atomic_load_n(&nsrt_at_exit_forward, __ATOMIC_SEQ_CST);
+    if (forward != NULL)
+    {
+        forward(node->handler);
+        return;
+    }
+    NsrtAtExitNode* current = __atomic_load_n(&nsrt_at_exit_head, __ATOMIC_SEQ_CST);
+    do
+    {
+        node->next = current;
+    }
+    while (!__atomic_compare_exchange_n(
+        &nsrt_at_exit_head, &current, node, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
+}
+
+// The process exit hook of the image. An entry that hands termination to the C library installs its normal
+// termination here, so a requested exit runs the C library's exit handlers once.
+void __nativesharp_process_exit_install(void* hook)
+{
+    __atomic_store_n(&nsrt_process_exit_hook, (NsrtProcessExitHook)hook, __ATOMIC_SEQ_CST);
+}
+
 // The C library calls the functions of .init_array with (argc, argv, envp), also in static executables.
 // Capturing them here keeps the command line available to every runtime function without a
 // dependency on the entry module, the same way GetCommandLineW is available on Win64.
@@ -27,6 +102,7 @@ __attribute__((constructor)) static void nsrt_capture_process_state(int count, c
     nsrt_saved_argument_count = count;
     nsrt_saved_argument_values = values;
     signal(SIGPIPE, SIG_IGN);
+    atexit(nsrt_run_at_exit);
 }
 
 int nsrt_argument_count(void)
@@ -155,6 +231,12 @@ void __nativesharp_trap(int32_t code)
 
 void __nativesharp_environment_exit(int32_t exitCode)
 {
+    NsrtProcessExitHook hook = __atomic_load_n(&nsrt_process_exit_hook, __ATOMIC_SEQ_CST);
+    if (hook != NULL)
+    {
+        hook(exitCode);
+    }
+    nsrt_run_at_exit();
     nsrt_terminate(exitCode);
 }
 

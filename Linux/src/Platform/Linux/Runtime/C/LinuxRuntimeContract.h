@@ -11,6 +11,8 @@
 #include <stdint.h>
 
 void* __nativesharp_alloc(int64_t size);
+void __nativesharp_at_exit(void* registration);
+void __nativesharp_at_exit_install(void* atExit);
 int32_t __nativesharp_atomic_load_int32(void* location);
 int64_t __nativesharp_atomic_load_int64(void* location);
 void __nativesharp_atomic_store_int32(void* location, int32_t value);
@@ -82,6 +84,7 @@ void __nativesharp_mutex_lock(int64_t handle);
 void __nativesharp_mutex_unlock(int64_t handle);
 int32_t __nativesharp_panic_eh_filter(void* exceptionPointers, void* frame);
 void* __nativesharp_path_get_full_path(void* path);
+void __nativesharp_process_exit_install(void* hook);
 int64_t __nativesharp_process_get_current_process_id(void);
 int64_t __nativesharp_process_get_kernel_time(void);
 int64_t __nativesharp_process_get_priority_class(void);
