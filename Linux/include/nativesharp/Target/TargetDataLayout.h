@@ -20,6 +20,10 @@ class TargetDataLayout final
 public:
     static TargetDataLayout WindowsX64();
     static TargetDataLayout WindowsArm64();
+    static TargetDataLayout LinuxX64();
+    // EN: The layout of TargetInfo::DefaultX64(), defined by the platform box the build selects.
+    // ES: El layout de TargetInfo::DefaultX64(), definido por la caja de plataforma que elige el build.
+    static TargetDataLayout DefaultX64();
 
     TypeLayout layoutOf(BuiltinLayoutKind kind) const noexcept;
     std::optional<std::uint64_t> strideOf(TypeLayout element) const noexcept;

@@ -3,6 +3,7 @@
 #include "Internal/DriverInternal.h"
 
 #include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Linker/TargetArchiveWriter.h"
 #include "nativesharp/LLVM/ThinLtoLibrarySidecar.h"
 #include "nativesharp/LLVM/ThinLtoLibrarySidecarCodec.h"
 
@@ -178,7 +179,7 @@ bool usableArchive(const std::filesystem::path& archive)
 {
     std::error_code error;
     if (!std::filesystem::is_regular_file(archive, error)) return false;
-    linker::CoffArchiveVerifier verifier;
+    linker::TargetArchiveVerifier verifier;
     return verifier.verify(archive);
 }
 
@@ -278,11 +279,12 @@ bool publishLibraryArchive(
     // Los objetos viven en el directorio temporal privado de esta generacion, cuyo nombre es unico.
     const std::filesystem::path objectDirectory = library.objectFiles.front().parent_path();
     const std::filesystem::path staged = objectDirectory / ("thinlto-library-" + digest + ".lib");
-    std::unique_ptr<linker::LldLinker> librarian = linker::LldLinker::discover(error);
-    if (librarian == nullptr || !librarian->createStaticLibrary(library.objectFiles, staged, error)) return false;
+    if (!linker::TargetArchiveWriter::write(library.objectFiles, staged, error)) return false;
     if (!usableArchive(staged))
     {
-        error = "the ThinLTO archive of '" + library.libraryPath.string() + "' failed COFF verification";
+        linker::TargetArchiveVerifier format;
+        error = "the ThinLTO archive of '" + library.libraryPath.string() + "' failed " +
+            std::string(format.formatName()) + " verification";
         return false;
     }
     std::filesystem::path partial = archive;

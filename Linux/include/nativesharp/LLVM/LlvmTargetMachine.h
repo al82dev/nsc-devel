@@ -39,6 +39,17 @@ public:
         target::CpuFeatureLevel preferred,
         target::CpuFeatureLevel available,
         std::string& error);
+    // EN: Target machines of TargetInfo::DefaultX64(), with the same overloads as createWindowsX64.
+    // ES: Maquinas destino de TargetInfo::DefaultX64(), con las mismas sobrecargas que createWindowsX64.
+    static std::unique_ptr<LlvmTargetMachine> createDefaultX64(std::string& error);
+    static std::unique_ptr<LlvmTargetMachine> createDefaultX64(
+        LlvmOptimizationLevel level,
+        std::string& error);
+    static std::unique_ptr<LlvmTargetMachine> createDefaultX64(
+        LlvmOptimizationLevel level,
+        target::CpuFeatureLevel preferred,
+        target::CpuFeatureLevel available,
+        std::string& error);
     static std::unique_ptr<LlvmTargetMachine> createWindowsArm64(std::string& error);
     static std::unique_ptr<LlvmTargetMachine> createWindowsArm64(
         LlvmOptimizationLevel level,

@@ -7,7 +7,9 @@
 #include "Internal/RuntimeTlsImportDirectory.h"
 #include "Internal/StandardPackageLookup.h"
 
+#include "nativesharp/Basic/HostSystem.h"
 #include "nativesharp/Compilation/GlobPattern.h"
+#include "nativesharp/Target/TargetInfo.h"
 #include "nativesharp/Compilation/ImplicitProjectRegistry.h"
 #include "nativesharp/Compilation/PrecompiledProductSidecarPath.h"
 #include "nativesharp/Compilation/SimpleXmlParser.h"
@@ -155,7 +157,7 @@ std::string displayPathUtf8(const std::filesystem::path& path)
 
 std::filesystem::path pathFromUtf8(std::string_view value)
 {
-    return std::filesystem::path(std::u8string(value.begin(), value.end()));
+    return basic::hostProjectPath(value);
 }
 
 std::string pathKey(const std::filesystem::path& path)
@@ -534,23 +536,60 @@ bool parsePropertyGroup(
     return true;
 }
 
+// EN: Name of the default target in project files: the value of NSC_DEFAULT_TARGET that built this compiler.
+// ES: Nombre del destino por defecto en los archivos de proyecto: el valor de NSC_DEFAULT_TARGET que construyo
+//     este compilador.
+std::string_view defaultTargetPlatformName()
+{
+    if (target::TargetInfo::DefaultX64().operatingSystem() == target::OperatingSystem::Linux)
+    {
+        return "linux-x64";
+    }
+    return "win64";
+}
+
 bool parseCompileItem(
     const SimpleXmlElement& item,
     ProjectDescriptor& descriptor,
     std::string& error)
 {
     if (!validateEmptyBody(item, error) ||
-        !hasOnlyAttributes(item, {"Include", "Exclude", "Remove"}, error))
+        !hasOnlyAttributes(item, {"Include", "Exclude", "Remove", "Platform"}, error))
     {
         return false;
     }
     const std::string* include = attribute(item, "Include");
     const std::string* exclude = attribute(item, "Exclude");
     const std::string* remove = attribute(item, "Remove");
+    const std::string* platform = attribute(item, "Platform");
     if ((include == nullptr) == (remove == nullptr))
     {
         error = "Compile requires exactly one of Include or Remove";
         return false;
+    }
+    // EN: Platform="win64" or Platform="linux-x64" keeps the item only for that target; the sources of the other
+    //     platforms are not part of the project.
+    // ES: Platform="win64" o Platform="linux-x64" conserva el elemento solo para ese destino; las fuentes de las
+    //     otras plataformas no forman parte del proyecto.
+    if (platform != nullptr)
+    {
+        if (*platform != "win64")
+        {
+            if (*platform != "linux-x64")
+            {
+                error = "Compile Platform must be win64 or linux-x64";
+                return false;
+            }
+        }
+        if (remove != nullptr)
+        {
+            error = "Compile Remove cannot be combined with Platform";
+            return false;
+        }
+        if (*platform != defaultTargetPlatformName())
+        {
+            return true;
+        }
     }
     if (remove != nullptr)
     {
