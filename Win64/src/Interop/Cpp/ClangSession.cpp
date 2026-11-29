@@ -523,8 +523,257 @@ struct MacroParameterUses
     std::vector<bool> written;
 };
 
-MacroParameterUses macroParameterUses(const clang::MacroInfo& info)
+// EN: MC2. How the argument written at one position of a nested function-like macro call reaches the parameter of
+//     that macro: as a value evaluated `evaluations` times, turned into a string, pasted, or written by the macro.
+//     The root body is one value evaluated once.
+struct MacroArgumentUse
 {
+    bool value = true;
+    unsigned evaluations = 1;
+    bool stringified = false;
+    bool pasted = false;
+    bool written = false;
+};
+
+// MC2: the evaluation counts saturate, as only "none", "once" and "more than once" matter.
+unsigned limitedMacroEvaluations(unsigned long long evaluations)
+{
+    return evaluations > 1000ULL ? 1000U : static_cast<unsigned>(evaluations);
+}
+
+// MC2: the index of the `)` that closes the `(` at `open`, or `end` when the group does not close before `end`.
+std::size_t macroClosingParenthesis(llvm::ArrayRef<clang::Token> tokens, std::size_t open, std::size_t end)
+{
+    int depth = 0;
+    for (std::size_t index = open; index < end; ++index)
+    {
+        if (tokens[index].is(clang::tok::l_paren))
+            ++depth;
+        else if (tokens[index].is(clang::tok::r_paren))
+        {
+            --depth;
+            if (depth == 0) return index;
+        }
+    }
+    return end;
+}
+
+// MC2: whether the tokens [begin, end) of the body of `info` are one of its parameters, maybe in parentheses.
+bool macroArgumentIsParameter(const clang::MacroInfo& info, std::size_t begin, std::size_t end)
+{
+    const auto tokens = info.tokens();
+    while (end > begin + 2 && tokens[begin].is(clang::tok::l_paren) && tokens[end - 1].is(clang::tok::r_paren) &&
+           macroClosingParenthesis(tokens, begin, end) == end - 1)
+    {
+        ++begin;
+        --end;
+    }
+    if (end != begin + 1) return false;
+    const auto* identifier = tokens[begin].getIdentifierInfo();
+    return identifier && info.getParameterNum(identifier) >= 0;
+}
+
+// MC2: whether the tokens [begin, end) of the body of `info` name the parameter `parameter`.
+bool macroRangeHasParameter(const clang::MacroInfo& info, std::size_t begin, std::size_t end, int parameter)
+{
+    const auto tokens = info.tokens();
+    for (std::size_t index = begin; index < end; ++index)
+    {
+        const auto* identifier = tokens[index].getIdentifierInfo();
+        if (!identifier) continue;
+        const int found = info.getParameterNum(identifier);
+        if (found >= 0 && (parameter < 0 || found == parameter)) return true;
+    }
+    return false;
+}
+
+// EN: MC2. The function-like macro that the identifier at `index` of the body of `info` calls when the body is
+//     rescanned: a defined function-like macro followed by `(`, not the operand of `#` or `##`, and not a macro
+//     being expanded (C does not expand a macro inside its own expansion). Null otherwise.
+const clang::MacroInfo* nestedFunctionMacro(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                                            const std::vector<const clang::MacroInfo*>& expanding, std::size_t index,
+                                            std::size_t end)
+{
+    const auto tokens = info.tokens();
+    const auto* identifier = tokens[index].getIdentifierInfo();
+    if (!identifier || index + 1 >= end || !tokens[index + 1].is(clang::tok::l_paren)) return nullptr;
+    if (index > 0 && tokens[index - 1].isOneOf(clang::tok::hash, clang::tok::hashhash)) return nullptr;
+    const clang::MacroInfo* nested = preprocessor.getMacroInfo(identifier);
+    if (!nested || nested->isBuiltinMacro() || !nested->isFunctionLike()) return nullptr;
+    if (std::find(expanding.begin(), expanding.end(), nested) != expanding.end()) return nullptr;
+    // MC2: a bound on the depth of nested expansions keeps the analysis finite for generated macro towers.
+    if (expanding.size() >= 64) return nullptr;
+    return nested;
+}
+
+using MacroParameterUsesCache = std::map<const clang::MacroInfo*, MacroParameterUses>;
+
+MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                                               std::vector<const clang::MacroInfo*>& expanding,
+                                               MacroParameterUsesCache& cache);
+
+void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                               std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
+                               std::size_t begin, std::size_t end, const MacroArgumentUse& context,
+                               MacroParameterUses& uses);
+
+// EN: MC2. The use of the argument at position `argument` of a call to `nested`, whose parameter uses are `inner`.
+//     When the argument holds the variable arguments of the calling macro, they spread over this and every later
+//     parameter of `nested`, so their uses are combined.
+MacroArgumentUse nestedMacroArgumentUse(const clang::MacroInfo& info, const clang::MacroInfo& nested,
+                                        const MacroParameterUses& inner, unsigned argument, std::size_t begin,
+                                        std::size_t end, const MacroArgumentUse& context, bool& conditional)
+{
+    MacroArgumentUse use = context;
+    const unsigned parameters = nested.getNumParams();
+    unsigned first = argument;
+    if (nested.isVariadic() && parameters > 0 && first >= parameters - 1) first = parameters - 1;
+    if (first >= parameters) return use;
+    unsigned last = first;
+    if (info.isVariadic() && info.getNumParams() > 0 &&
+        macroRangeHasParameter(info, begin, end, static_cast<int>(info.getNumParams() - 1)))
+        last = parameters - 1;
+    use.value = false;
+    use.evaluations = 0;
+    use.written = false;
+    for (unsigned parameter = first; parameter <= last; ++parameter)
+    {
+        use.value = use.value || inner.value[parameter];
+        use.evaluations = std::max(use.evaluations, limitedMacroEvaluations(
+            static_cast<unsigned long long>(context.evaluations) * inner.valueCount[parameter]));
+        use.stringified = use.stringified || inner.stringified[parameter];
+        use.pasted = use.pasted || inner.pasted[parameter];
+        use.written = use.written || inner.written[parameter];
+        if (inner.conditional && inner.valueCount[parameter] > 0 && macroRangeHasParameter(info, begin, end, -1))
+            conditional = true;
+    }
+    use.written = use.written && macroArgumentIsParameter(info, begin, end);
+    return use;
+}
+
+// EN: MC2. The arguments of the call to `nested` written between `open` and `close` in the body of `info`. C
+//     expands the call when it rescans the body, so each argument is used as `nested` uses its parameter.
+void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                            std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
+                            const clang::MacroInfo& nested, std::size_t open, std::size_t close,
+                            const MacroArgumentUse& context, MacroParameterUses& uses)
+{
+    const auto tokens = info.tokens();
+    expanding.push_back(&nested);
+    const auto inner = macroParameterUsesExpanding(nested, preprocessor, expanding, cache);
+    expanding.pop_back();
+    std::size_t argumentBegin = open + 1;
+    unsigned argument = 0;
+    int depth = 0;
+    for (std::size_t at = open + 1; at <= close; ++at)
+    {
+        if (at < close)
+        {
+            if (tokens[at].is(clang::tok::l_paren))
+                ++depth;
+            else if (tokens[at].is(clang::tok::r_paren))
+                --depth;
+            if (depth != 0 || !tokens[at].is(clang::tok::comma)) continue;
+        }
+        const auto use = nestedMacroArgumentUse(info, nested, inner, argument, argumentBegin, at, context,
+                                                uses.conditional);
+        collectMacroParameterUses(info, preprocessor, expanding, cache, argumentBegin, at, use, uses);
+        argumentBegin = at + 1;
+        ++argument;
+    }
+}
+
+void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                               std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
+                               std::size_t begin, std::size_t end, const MacroArgumentUse& context,
+                               MacroParameterUses& uses)
+{
+    // MC2: an argument the nested macro drops is not used at all.
+    if (!context.value && !context.stringified && !context.pasted) return;
+    const unsigned count = info.getNumParams();
+    const auto tokens = info.tokens();
+    for (std::size_t index = begin; index < end; ++index)
+    {
+        if (tokens[index].isOneOf(clang::tok::question, clang::tok::ampamp, clang::tok::pipepipe))
+            uses.conditional = true;
+        const auto* identifier = tokens[index].getIdentifierInfo();
+        const int parameter = identifier ? info.getParameterNum(identifier) : -1;
+        if (parameter < 0)
+        {
+            // EN: MC2. A function-like macro that the body calls is expanded with the body. An argument that is
+            //     only turned into a string or pasted is not expanded, so its calls stay plain tokens.
+            if (!identifier || !context.value) continue;
+            const auto* nested = nestedFunctionMacro(info, preprocessor, expanding, index, end);
+            if (!nested) continue;
+            const std::size_t close = macroClosingParenthesis(tokens, index + 1, end);
+            if (close == end) continue;
+            collectNestedMacroCall(info, preprocessor, expanding, cache, *nested, index + 1, close, context, uses);
+            index = close;
+            continue;
+        }
+        const bool hashBefore = index > 0 && tokens[index - 1].is(clang::tok::hash);
+        const bool pasteBefore = index > 0 && tokens[index - 1].is(clang::tok::hashhash);
+        const bool pasteAfter = index + 1 < tokens.size() && tokens[index + 1].is(clang::tok::hashhash);
+        const bool elision = pasteBefore && info.isVariadic() && static_cast<unsigned>(parameter) + 1 == count &&
+            index > 1 && tokens[index - 2].is(clang::tok::comma);
+        if (hashBefore)
+        {
+            uses.stringified[parameter] = true;
+            continue;
+        }
+        if ((pasteBefore && !elision) || pasteAfter)
+        {
+            uses.pasted[parameter] = true;
+            continue;
+        }
+        // MC2: the uses a nested macro gives the argument that holds this occurrence.
+        if (context.stringified) uses.stringified[parameter] = true;
+        if (context.pasted) uses.pasted[parameter] = true;
+        if (!context.value) continue;
+        uses.value[parameter] = true;
+        uses.valueCount[parameter] = limitedMacroEvaluations(
+            static_cast<unsigned long long>(uses.valueCount[parameter]) + context.evaluations);
+        if (context.written)
+        {
+            uses.written[parameter] = true;
+            continue;
+        }
+        // The parameter may be wrapped in parentheses: `(x) = 0`. / El parametro puede ir entre parentesis.
+        // MC2: the parentheses of a call (`f(x)`, also a nested macro) are not grouping parentheses.
+        std::size_t after = index + 1;
+        std::size_t before = index;
+        while (after < tokens.size() && before > 0 && tokens[after].is(clang::tok::r_paren) &&
+               tokens[before - 1].is(clang::tok::l_paren) &&
+               (before < 2 || !tokens[before - 2].isOneOf(clang::tok::identifier, clang::tok::r_paren,
+                                                          clang::tok::r_square)))
+        {
+            ++after;
+            --before;
+        }
+        const bool assignedAfter = after < tokens.size() &&
+            tokens[after].isOneOf(clang::tok::equal, clang::tok::plusequal, clang::tok::minusequal,
+                clang::tok::starequal, clang::tok::slashequal, clang::tok::percentequal, clang::tok::ampequal,
+                clang::tok::pipeequal, clang::tok::caretequal, clang::tok::lesslessequal,
+                clang::tok::greatergreaterequal, clang::tok::plusplus, clang::tok::minusminus);
+        const bool modifiedBefore = before > 0 &&
+            tokens[before - 1].isOneOf(clang::tok::plusplus, clang::tok::minusminus, clang::tok::amp) &&
+            (before < 2 || !tokens[before - 2].isOneOf(clang::tok::identifier, clang::tok::r_paren,
+                                                       clang::tok::numeric_constant));
+        // EN: `*(p) = 5` writes through the pointer, not the parameter: a unary `*` before it is a dereference.
+        // ES: `*(p) = 5` escribe a traves del puntero, no en el parametro: un `*` unario antes es una
+        //     desreferencia.
+        const bool dereferenced = before > 0 && tokens[before - 1].is(clang::tok::star) &&
+            (before < 2 || !tokens[before - 2].isOneOf(clang::tok::identifier, clang::tok::r_paren,
+                                                       clang::tok::numeric_constant));
+        if ((assignedAfter && !dereferenced) || modifiedBefore) uses.written[parameter] = true;
+    }
+}
+
+MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                                               std::vector<const clang::MacroInfo*>& expanding,
+                                               MacroParameterUsesCache& cache)
+{
+    if (const auto found = cache.find(&info); found != cache.end()) return found->second;
     MacroParameterUses uses;
     const unsigned count = info.getNumParams();
     uses.value.assign(count, false);
@@ -532,56 +781,27 @@ MacroParameterUses macroParameterUses(const clang::MacroInfo& info)
     uses.pasted.assign(count, false);
     uses.valueCount.assign(count, 0);
     uses.written.assign(count, false);
-    const auto tokens = info.tokens();
-    for (std::size_t index = 0; index < tokens.size(); ++index)
-    {
-        if (tokens[index].isOneOf(clang::tok::question, clang::tok::ampamp, clang::tok::pipepipe))
-            uses.conditional = true;
-        const auto* identifier = tokens[index].getIdentifierInfo();
-        const int parameter = identifier ? info.getParameterNum(identifier) : -1;
-        if (parameter < 0) continue;
-        const bool hashBefore = index > 0 && tokens[index - 1].is(clang::tok::hash);
-        const bool pasteBefore = index > 0 && tokens[index - 1].is(clang::tok::hashhash);
-        const bool pasteAfter = index + 1 < tokens.size() && tokens[index + 1].is(clang::tok::hashhash);
-        const bool elision = pasteBefore && info.isVariadic() && static_cast<unsigned>(parameter) + 1 == count &&
-            index > 1 && tokens[index - 2].is(clang::tok::comma);
-        if (hashBefore) uses.stringified[parameter] = true;
-        else if ((pasteBefore && !elision) || pasteAfter) uses.pasted[parameter] = true;
-        else
-        {
-            uses.value[parameter] = true;
-            ++uses.valueCount[parameter];
-            // The parameter may be wrapped in parentheses: `(x) = 0`. / El parametro puede ir entre parentesis.
-            std::size_t after = index + 1;
-            std::size_t before = index;
-            while (after < tokens.size() && before > 0 && tokens[after].is(clang::tok::r_paren) &&
-                   tokens[before - 1].is(clang::tok::l_paren)) { ++after; --before; }
-            const bool assignedAfter = after < tokens.size() &&
-                tokens[after].isOneOf(clang::tok::equal, clang::tok::plusequal, clang::tok::minusequal,
-                    clang::tok::starequal, clang::tok::slashequal, clang::tok::percentequal, clang::tok::ampequal,
-                    clang::tok::pipeequal, clang::tok::caretequal, clang::tok::lesslessequal,
-                    clang::tok::greatergreaterequal, clang::tok::plusplus, clang::tok::minusminus);
-            const bool modifiedBefore = before > 0 &&
-                tokens[before - 1].isOneOf(clang::tok::plusplus, clang::tok::minusminus, clang::tok::amp) &&
-                (before < 2 || !tokens[before - 2].isOneOf(clang::tok::identifier, clang::tok::r_paren,
-                                                           clang::tok::numeric_constant));
-            // EN: `*(p) = 5` writes through the pointer, not the parameter: a unary `*` before it is a dereference.
-            // ES: `*(p) = 5` escribe a traves del puntero, no en el parametro: un `*` unario antes es una
-            //     desreferencia.
-            const bool dereferenced = before > 0 && tokens[before - 1].is(clang::tok::star) &&
-                (before < 2 || !tokens[before - 2].isOneOf(clang::tok::identifier, clang::tok::r_paren,
-                                                           clang::tok::numeric_constant));
-            if ((assignedAfter && !dereferenced) || modifiedBefore) uses.written[parameter] = true;
-        }
-    }
+    collectMacroParameterUses(info, preprocessor, expanding, cache, 0, info.getNumTokens(), MacroArgumentUse{},
+                              uses);
+    cache.emplace(&info, uses);
     return uses;
+}
+
+// EN: MC2. The parameter uses of a function-like macro, following the function-like macros its body calls as C
+//     expands them: an argument that a nested macro evaluates twice is evaluated twice, one it turns into a string
+//     or pastes is used as written, one it writes is written, and one it drops is not used.
+MacroParameterUses macroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor)
+{
+    std::vector<const clang::MacroInfo*> expanding{&info};
+    MacroParameterUsesCache cache;
+    return macroParameterUsesExpanding(info, preprocessor, expanding, cache);
 }
 
 // EN: T19-040. The named parameters NativeSharp passes as tokens: those the macro never uses as a value.
 // ES: T19-040. Los parametros con nombre que NativeSharp pasa como tokens: los que la macro nunca usa como valor.
-std::vector<unsigned> macroTokenParameters(const clang::MacroInfo& info)
+std::vector<unsigned> macroTokenParameters(const clang::MacroInfo& info, clang::Preprocessor& preprocessor)
 {
-    const auto uses = macroParameterUses(info);
+    const auto uses = macroParameterUses(info, preprocessor);
     std::vector<unsigned> result;
     const unsigned named = info.isVariadic() ? info.getNumParams() - 1 : info.getNumParams();
     for (unsigned parameter = 0; parameter < named; ++parameter)
@@ -7521,7 +7741,7 @@ private:
             const std::string name = identifier->getName().str();
             if (name.starts_with("__nsc_")) continue;
             if (info->isFunctionLike())
-                macroConstants_->names.push_back({name, true, false, macroTokenParameters(*info)});
+                macroConstants_->names.push_back({name, true, false, macroTokenParameters(*info, preprocessor)});
             // EN: C2-09. An object-like macro whose whole expansion names a function of the header
             //     (`#define compress LZ4_compress_default`) is an alias of it: a call through the macro is expanded
             //     like a function-like macro call, so C resolves the function.
@@ -7533,7 +7753,7 @@ private:
                 // MC1: an alias of a function-like macro takes the token parameters of that macro.
                 const auto end = macroAliasEnd(*info, preprocessor);
                 macroConstants_->names.push_back({name, true, false,
-                    end.macro ? macroTokenParameters(*end.macro) : std::vector<unsigned>{}});
+                    end.macro ? macroTokenParameters(*end.macro, preprocessor) : std::vector<unsigned>{}});
             }
             else
             {
@@ -8306,7 +8526,7 @@ private:
         // ES: T19-040. Un parametro usado solo con `#` o `##` recibe el argumento tal como lo escribio la llamada;
         //     uno usado tambien como valor recibe el valor, y su `#x` el texto de la llamada. Los argumentos
         //     variables siguen pasandose solo como valores.
-        const auto uses = macroParameterUses(expanded);
+        const auto uses = macroParameterUses(expanded, preprocessor);
         // EN: Item 16.8, C2-06. __FILE__ and __LINE__ describe the invocation: with the NativeSharp call site the
         //     wrapper of that call is generated under `#line <line> "<file>"`, so they expand to the call's file and
         //     line, as in C. __func__ names the enclosing C function, and a NativeSharp call has none: rejected.
