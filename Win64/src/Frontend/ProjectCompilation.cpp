@@ -2336,7 +2336,10 @@ bool ProjectCompilation::compileProjectOopHir(
                 const auto valueOrdinal = node->typeKey.starts_with("type:")
                     ? nameLookup_->typeOrdinalForIdentity(std::string_view(node->typeKey).substr(5)) : std::nullopt;
                 const auto* importedValue = valueOrdinal ? nameLookup_->cppImportedType(*valueOrdinal) : nullptr;
-                const bool cppValue = importedValue && importedValue->origin != CppImportedTypeOrigin::CppEnum;
+                // EN: CO1. Only a C++ record has constructors, copies and a destructor whose lifetime these checks
+                //     govern. A C struct or union is plain storage (`new S()` is its zero value, T19-002), and a C or
+                //     C++ enum is a scalar, so neither takes the C++ construction and cleanup rules.
+                const bool cppValue = importedValue && importedValue->origin == CppImportedTypeOrigin::CppRecord;
                 const bool guardedCppValue = cppValue && !nameLookup_->cppTrivialValueEligible(*valueOrdinal);
                 // EN: Item 10.1. A local of a C++ type whose default constructor is not trivial
                 //     (`ImVec2() : x(0), y(0) {}`) cannot be default-initialized as bytes: it is constructed
@@ -2468,6 +2471,9 @@ bool ProjectCompilation::compileProjectOopHir(
                     node->kind == ProjectOopHirNodeKind::PlacementConstruction;
                 if (!construction || !node->targetTypeOrdinal ||
                     !nameLookup_->cppImportedType(*node->targetTypeOrdinal)) continue;
+                // CO1: only the construction of a C++ record has a constructor and a destructor to bind.
+                if (nameLookup_->cppImportedType(*node->targetTypeOrdinal)->origin != CppImportedTypeOrigin::CppRecord)
+                    continue;
                 // X1-05: a trivial C++ record materialized as a temporary needs no destructor; its bytes are its value.
                 //     / Un record C++ trivial materializado como temporal no necesita destructor.
                 // EN: The same holds for any other position (a call argument, `: this(new glm.vec3(...))`): a trivial
