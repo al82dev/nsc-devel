@@ -222,7 +222,7 @@ std::string executableName(std::filesystem::path executable)
 bool isNsLinkExecutable(const std::filesystem::path& executable)
 {
     const std::string name = executableName(executable);
-    return name == "nslink" || name == "nslink.exe";
+    return name == "nslink";
 }
 
 bool isLldLinkExecutable(const std::filesystem::path& executable)
@@ -260,9 +260,9 @@ std::filesystem::path resolveConfiguredNsLink(
     std::string& error)
 {
     const std::filesystem::path candidate(configured);
-    if (!isNsLinkExecutable(candidate) && !isLldLinkExecutable(candidate))
+    if (!isNsLinkExecutable(candidate))
     {
-        error = "NSC_LINKER must name nslink.exe or lld-link.exe: '" + std::string(configured) + "'";
+        error = "NSC_LINKER must name nslink: '" + std::string(configured) + "'";
         return {};
     }
     if (candidate.has_parent_path())
@@ -297,10 +297,12 @@ std::filesystem::path findNsLink(std::string& error)
     if (!overridePath.empty())
         return resolveConfiguredNsLink(overridePath, error);
 
+    // The Linux NSLink is `nslink`, beside nsc or in PATH. The Windows `nslink.exe` that PATH can reach through
+    // a mounted Windows drive is not a Linux linker.
     const std::filesystem::path compiler = currentExecutablePath();
     if (!compiler.empty())
     {
-        const std::filesystem::path sibling = compiler.parent_path() / "nslink.exe";
+        const std::filesystem::path sibling = compiler.parent_path() / "nslink";
         std::error_code error;
         if (std::filesystem::is_regular_file(sibling, error) && !error)
         {
@@ -308,7 +310,7 @@ std::filesystem::path findNsLink(std::string& error)
         }
     }
 
-    for (const std::string_view name : {std::string_view("nslink"), std::string_view("nslink.exe")})
+    for (const std::string_view name : {std::string_view("nslink")})
     {
         for (const std::filesystem::path& candidate : pathCandidates(name))
         {
@@ -565,7 +567,7 @@ std::unique_ptr<LldLinker> LldLinker::discover(std::string& error)
     if (executable.empty())
     {
         if (error.empty())
-            error = "NSLink was not found beside nsc.exe or in PATH; set NSC_LINKER to nslink.exe";
+            error = "NSLink was not found beside nsc or in PATH; set NSC_LINKER to nslink";
         return nullptr;
     }
     if (containsQuote(executable))

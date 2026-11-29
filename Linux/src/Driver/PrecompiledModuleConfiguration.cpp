@@ -210,20 +210,26 @@ void addLinkToolInput(
 }
 
 /// EN: Adds the link tools of the manifest's product to its bundle identity. Linux products are linked by LLD
-///     inside nsc, which the compiler identity already covers; executables also read the static C library,
+///     inside nsc, which the compiler identity already covers; the external linker selected for the product
+///     (NSLink, NSC_LINKER, --linker) is an input too; executables also read the static C library,
 ///     compiler runtime and unwinder files of LinuxStaticToolchain, which become inputs of the manifest.
 ///     Static libraries are GNU archives written by nsc and read no tool file.
 ///     Precondition: addCompilationProductIdentity already set the bundle product kind.
 /// ES: Agrega a la identidad del bundle las herramientas de enlace del producto. Los productos de Linux se
-///     enlazan con LLD dentro de nsc, que ya cubre la identidad del compilador; los ejecutables tambien leen
+///     enlazan con LLD dentro de nsc, que ya cubre la identidad del compilador; el enlazador externo elegido
+///     para el producto (NSLink, NSC_LINKER, --linker) tambien es entrada; los ejecutables tambien leen
 ///     los archivos estaticos de la biblioteca de C, del runtime del compilador y del unwinder de
 ///     LinuxStaticToolchain, que se vuelven entradas del manifiesto. Las bibliotecas estaticas son archivos GNU
 ///     que escribe nsc y no leen ningun archivo de herramienta.
 ///     Precondicion: addCompilationProductIdentity ya fijo el tipo de producto del bundle.
 void addCompilationLinkToolIdentity(compilation::CompilationInputManifest& manifest, std::string_view linkerSelection)
 {
-    static_cast<void>(linkerSelection);
     manifest.addIdentityField("link-tool-linker", "lld-inside-nsc");
+    std::string linkerError;
+    const std::unique_ptr<linker::LldLinker> external =
+        linker::LldLinker::discoverSelected(linkerSelection, linkerError);
+    addLinkToolInput(
+        manifest, "external-linker", external != nullptr ? external->executablePath() : std::filesystem::path());
     if (manifest.bundleProductKind() == "static-library")
     {
         return;

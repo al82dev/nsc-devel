@@ -349,8 +349,8 @@ ExitCode Driver::runCodeGeneration(std::string_view action,
     return ExitCode::Success;
 }
 
-// The Linux compiler links ELF executables with LLD inside nsc and writes GNU archives itself, so there is no
-// external linker or librarian to discover.
+// The Linux compiler links ELF executables with LLD inside nsc and writes GNU archives itself. The external
+// linker (NSLink, NSC_LINKER) is still discovered and reported.
 ExitCode Driver::printLinker(std::ostream &output, std::ostream &error)
 {
     static_cast<void>(error);
@@ -358,6 +358,16 @@ ExitCode Driver::printLinker(std::ostream &output, std::ostream &error)
            << "librarian: GNU archive writer (inside nsc)\n"
            << "flavor: ELF\n"
            << "target: x86_64-unknown-linux-gnu\n";
+    std::string linkerError;
+    const std::unique_ptr<linker::LldLinker> external = linker::LldLinker::discover(linkerError);
+    if (external != nullptr)
+    {
+        output << "external linker: " << external->executablePath().string() << '\n';
+    }
+    else
+    {
+        output << "external linker: unavailable (" << linkerError << ")\n";
+    }
     return ExitCode::Success;
 }
 

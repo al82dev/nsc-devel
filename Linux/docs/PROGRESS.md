@@ -17,8 +17,10 @@ Legend: [V] verified, [I] inferred, [NV] not verified.
   - the 33 library packages at O0, no failures;
   - regression cases at O0: 119 exit 0 and lib-394 over the 120 s limit, case by case the same as `linux-clean`;
   - configuring from the root `CMakeLists.txt` selects `Linux/`.
-- Build note: a static host build needs `-DZLIB_LIBRARY=/usr/lib/x86_64-linux-gnu/libz.a` and
-  `-Dzstd_LIBRARY=/usr/lib/x86_64-linux-gnu/libzstd.a`.
+- Build: nsc is compiled with Clang 23 (`/opt/clang-llvm`) and linked with LLD:
+  `-DCMAKE_EXE_LINKER_FLAGS="-static -fuse-ld=lld --ld-path=/usr/bin/ld.lld"`. The `ld.lld` of `/opt/clang-llvm`
+  needs ICU 70, which this Ubuntu does not have, so the distribution LLD (21) links. A static host build also needs
+  `-DZLIB_LIBRARY=/usr/lib/x86_64-linux-gnu/libz.a` and `-Dzstd_LIBRARY=/usr/lib/x86_64-linux-gnu/libzstd.a`.
 
 - [V] Windows removed from the Linux build (2026-11-29):
   - no Windows platform box (`src/Platform/Windows`, `cmake/PlatformWindows*`) and no Windows host services;
@@ -32,10 +34,18 @@ Legend: [V] verified, [I] inferred, [NV] not verified.
   ThinLTO fixtures at O2 69/70 (c31 refers to a library path that only exists in the Windows tree), 33 library
   packages, regression O0: 120 exit 0 (lib-394 now ends within the limit), the rest case by case as before.
 
+## NSLink and NSAsm
+
+They stay in the Linux compiler: `NSC_NSLINK_EXECUTABLE`, `NSC_NSLINK_ROOT` and `NSC_NSASM_EXECUTABLE` in
+`Linux/CMakeLists.txt`, the external linker discovery and `--linker` selection (`LldLinker`), reported by
+`--print-linker` and part of the bundle identity. Discovery looks for the Linux `nslink` (NSC_LINKER, beside nsc,
+PATH), not the Windows `nslink.exe` that PATH can reach through a mounted Windows drive. Linux products are linked
+with LLD inside nsc until a Linux NSLink is used.
+
 ## Windows code still in `Linux/`
 
 Reached only by C/C++ interop with MSVC runtime DLLs, DLL products and PE/PDB inspection:
-- `src/Linker`: `LldLinker` (lld-link/NSLink discovery, `--linker` selection), `WindowsExecutableBuilder`,
+- `src/Linker`: `WindowsExecutableBuilder`,
   `WindowsLibraryBuilder`, `WindowsRuntimeLibrary`, `WindowsRuntimeImports`, `PeExecutableVerifier`, `PdbVerifier`,
   `UnicodeDllLoader`, `CoffArchiveVerifier`, `ExternalImportValidation`; `src/LLVM/CoffObjectVerifier`;
   `GenerateWindowsRuntimeImports.cpp` is no longer built.
