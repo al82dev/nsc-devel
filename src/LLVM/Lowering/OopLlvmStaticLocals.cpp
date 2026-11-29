@@ -177,6 +177,12 @@ bool OopLlvmImplementation::emitStaticLocalDestruction(
 {
         if (node == nullptr || storage == nullptr)
             return fail(error, "T01-F06 static-local destructor lost its declaration storage");
+        // SL2: a C++ record is stored in place; its C++ destructor runs on that storage (none when it is trivial).
+        const auto cppOrdinal = !node->referenceLocal && node->typeKey.starts_with("type:")
+            ? nameLookup_.typeOrdinalForIdentity(std::string_view(node->typeKey).substr(5)) : std::nullopt;
+        const auto* cppType = cppOrdinal ? nameLookup_.cppImportedType(*cppOrdinal) : nullptr;
+        if (cppType != nullptr && cppType->origin == frontend::CppImportedTypeOrigin::CppRecord)
+            return emitValueDropAddress(storage, node->typeKey, "static.local.value", error);
         if (memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(node->typeKey))
             return emitValueDropAddress(storage, node->typeKey, "static.local.value", error);
         if (!node->automaticDestruction) return true;

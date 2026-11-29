@@ -2368,20 +2368,34 @@ bool ProjectCompilation::compileProjectOopHir(
                     //     item 10.1, it is constructed explicitly or initialized from a value.
                     // CL1: un local sin inicializador no tiene una construccion a la cual ligar su limpieza; como en
                     //     el item 10.1, se construye explicitamente o se inicializa con un valor.
-                    if (!node->staticLocal &&
-                        (node->children.empty() || !node->children[0] ||
-                         node->children[0]->kind == ProjectOopHirNodeKind::DefaultValue))
+                    // SL2: a static local too: its first use constructs it.
+                    if (node->children.empty() || !node->children[0] ||
+                        node->children[0]->kind == ProjectOopHirNodeKind::DefaultValue)
                     {
                         const std::string typeName = importedValue->identity.fullyQualifiedName();
                         loadError = located(node, "C++ type '" + typeName + "' has a non-trivial copy or "
                             "destruction; initialize the local with 'new " + typeName + "()' or with a value");
                         return false;
                     }
-                    if (node->staticLocal || !node->localOrdinal || !node->cleanupRegionOrdinal ||
-                        !node->automaticDestruction || node->children.size() != 1 || !node->children[0] ||
-                        (!constructedCall &&
-                         (node->children[0]->kind != ProjectOopHirNodeKind::ValueConstruction ||
-                          node->children[0]->targetTypeOrdinal != valueOrdinal)))
+                    // EN: SL2. A static local is constructed in place in its module storage the first time its
+                    //     declaration is reached, under the static-local initialization guard, and destroyed at
+                    //     normal termination through the exit handler registered once its construction completes
+                    //     (SL1). It has no lexical cleanup region; an automatic local needs one.
+                    const bool directConstruction = node->children.size() == 1 && node->children[0] &&
+                        (constructedCall || (node->children[0]->kind == ProjectOopHirNodeKind::ValueConstruction &&
+                                             node->children[0]->targetTypeOrdinal == valueOrdinal));
+                    const bool staticConstruction = node->staticLocal && node->localOrdinal &&
+                        node->automaticDestruction && directConstruction;
+                    const bool automaticConstruction = !node->staticLocal && node->localOrdinal &&
+                        node->cleanupRegionOrdinal && node->automaticDestruction && directConstruction;
+                    if (node->staticLocal && !staticConstruction)
+                    {
+                        loadError = located(node, "a static C++ local requires direct construction: initialize it "
+                            "with 'new " + importedValue->identity.fullyQualifiedName() + "(...)' or with a call that "
+                            "constructs it");
+                        return false;
+                    }
+                    if (!node->staticLocal && !automaticConstruction)
                     {
                         loadError = located(node, "experimental C++ local requires direct automatic construction and cleanup");
                         return false;
