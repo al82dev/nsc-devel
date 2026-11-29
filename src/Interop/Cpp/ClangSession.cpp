@@ -44,6 +44,7 @@
 #include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/VirtualFileSystem.h>
+#include <llvm/Demangle/Demangle.h>
 #include <llvm/Support/raw_ostream.h>
 
 #include <algorithm>
@@ -4258,6 +4259,7 @@ public:
         }
         if (selected->isInvalidDecl() || !selected->doesThisDeclarationHaveABody()) return std::nullopt;
         llvm::LLVMContext llvmContext;
+        clearEarlierErrorsLocked(); // SE1
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
             ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
             ast_->getCodeGenOpts(), llvmContext);
@@ -6175,6 +6177,71 @@ public:
         return result;
     }
 
+    std::vector<CppInstantiationFailure> cppInstantiationFailures() const override
+    {
+        std::lock_guard lock(mutex_);
+        return instantiationFailures_;
+    }
+
+    // SE1: the errors Clang reported from the diagnostic at `first` on, each followed by its notes.
+    std::vector<std::string> describeErrorsSinceLocked(std::size_t first) const
+    {
+        std::vector<std::string> lines;
+        for (auto index = first; index < diagnostics_.size(); ++index)
+        {
+            const auto& diagnostic = diagnostics_[index];
+            if (diagnostic.severity != CppSessionDiagnosticSeverity::Error &&
+                diagnostic.severity != CppSessionDiagnosticSeverity::Fatal) continue;
+            lines.push_back(describeCppDiagnostic(diagnostic));
+            for (const auto& note : diagnostic.notes) lines.push_back(describeCppDiagnostic(note));
+        }
+        return lines;
+    }
+
+    // SE1: the qualified name of a declaration with its template arguments, as Clang writes it in a diagnostic.
+    static std::string declarationNameForDiagnostic(const clang::Decl& declaration)
+    {
+        const auto* named = llvm::dyn_cast<clang::NamedDecl>(&declaration);
+        if (named == nullptr) return {};
+        std::string name;
+        llvm::raw_string_ostream stream(name);
+        named->getNameForDiagnostic(stream, named->getASTContext().getPrintingPolicy(), true);
+        return name;
+    }
+
+    // SE1: records that the definition of `symbol`, the C++ declaration `declaration`, could not be produced, with
+    //     the reason Clang gave or, when it gave none, `fallback`.
+    void recordInstantiationFailureLocked(const std::string& symbol, const clang::Decl& declaration,
+                                          std::vector<std::string> diagnostics, std::string_view fallback) const
+    {
+        CppInstantiationFailure failure;
+        failure.symbol = symbol;
+        failure.declaration = declarationNameForDiagnostic(declaration);
+        failure.diagnostics = std::move(diagnostics);
+        if (failure.diagnostics.empty()) failure.diagnostics.emplace_back(fallback);
+        instantiationFailures_.push_back(std::move(failure));
+    }
+
+    // SE1: records a failure for every requested definition of a module that Clang did not produce.
+    void recordModuleFailureLocked(const std::vector<std::pair<clang::GlobalDecl, std::string>>& selected,
+                                   std::size_t firstDiagnostic, std::string_view fallback) const
+    {
+        const auto diagnostics = describeErrorsSinceLocked(firstDiagnostic);
+        for (const auto& [declaration, name] : selected)
+            recordInstantiationFailureLocked(name, *declaration.getDecl(), diagnostics, fallback);
+    }
+
+    // EN: SE1. Clang's code generator discards its whole module when the diagnostics engine has recorded an error.
+    //     An error recorded before code generation starts belongs to an earlier request of this session (a
+    //     completion or a deduction that NSC tried and that already received its result); it says nothing about the
+    //     definitions emitted now. Code generation therefore starts with a clean error count, so that an error
+    //     counted while it runs belongs to that emission. A fatal error leaves the session unusable and is kept.
+    void clearEarlierErrorsLocked() const
+    {
+        auto& engine = ast_->getDiagnostics();
+        if (engine.hasErrorOccurred() && !engine.hasFatalErrorOccurred()) engine.Reset(/*soft=*/true);
+    }
+
     std::optional<std::string> emitCppInlineIR(
         const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
         CppDebugInformation debugInformation) const override
@@ -6190,6 +6257,8 @@ public:
         emitted.clear();
         std::lock_guard lock(mutex_);
         if (!ast_ || symbols.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
+        clearEarlierErrorsLocked();
+        const auto emissionDiagnostics = diagnostics_.size();
         auto& context = ast_->getASTContext();
         const std::set<std::string> wanted(symbols.begin(), symbols.end());
         llvm::LLVMContext llvmContext;
@@ -6424,12 +6493,17 @@ public:
                     function && !function->getDefinition() && function->isImplicitlyInstantiable())
                 {
                     const auto errorsBefore = engine.getNumErrors();
+                    const auto diagnosticsBefore = diagnostics_.size();
                     sema.InstantiateFunctionDefinition(function->getLocation(), function, true, false, true);
                     sema.PerformPendingInstantiations();
                     if (engine.getNumErrors() > errorsBefore)
                     {
                         function->setInvalidDecl();
                         failed.insert(function);
+                        // SE1: what Clang reported is kept, so that a program that needs this definition is told
+                        //     why it has none.
+                        recordInstantiationFailureLocked(name, *function, describeErrorsSinceLocked(diagnosticsBefore),
+                            "Clang counted an error while instantiating it but kept no diagnostic text");
                         if (errorsBefore == 0) engine.Reset(/*soft=*/true);
                     }
                 }
@@ -6464,7 +6538,12 @@ public:
                 if (method->isInvalidDecl() || !method->doesThisDeclarationHaveABody()) continue;
             }
             if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return std::nullopt;
-            if (!generator->GetAddrOfGlobal(declaration, false)) return std::nullopt;
+            if (!generator->GetAddrOfGlobal(declaration, false))
+            {
+                recordModuleFailureLocked(selected, emissionDiagnostics,
+                    "Clang's code generator could not form the address of one of the requested definitions");
+                return std::nullopt;
+            }
         }
         // T15-014: the deferred definitions the emitted bodies may reach, collected after Sema instantiated the
         //     requested members and what their bodies use. / Las definiciones diferidas que pueden alcanzar los
@@ -6502,6 +6581,8 @@ public:
         // ES: X2. Las especializaciones de plantillas de funcion nunca definidas no tienen definicion; un cuerpo
         //     emitido que llama a una (que C++ nunca usa) queda como declaracion, y tambien lo que lo llama.
         std::set<std::string> undefinable;
+        // SE1: the declaration behind each such specialization, to explain a requested definition left out for it.
+        std::map<std::string, std::string> undefinableDeclarations;
         {
             std::function<void(const clang::DeclContext&)> scan = [&](const clang::DeclContext& scope) {
                 for (const auto* declaration : scope.decls())
@@ -6511,7 +6592,13 @@ public:
                         if (!functionTemplate->getTemplatedDecl()->isDefined())
                             for (const auto* specialization : functionTemplate->specializations())
                                 if (!specialization->isDefined() && !specialization->isDependentContext())
-                                    undefinable.insert(generator->GetMangledName(clang::GlobalDecl(specialization)).str());
+                                {
+                                    const auto mangled =
+                                        generator->GetMangledName(clang::GlobalDecl(specialization)).str();
+                                    undefinable.insert(mangled);
+                                    undefinableDeclarations.emplace(mangled,
+                                        declarationNameForDiagnostic(*specialization));
+                                }
                     }
                     else if (llvm::isa<clang::NamespaceDecl>(declaration) || llvm::isa<clang::LinkageSpecDecl>(declaration) ||
                              llvm::isa<clang::ExportDecl>(declaration))
@@ -6522,21 +6609,30 @@ public:
         }
         generator->HandleTranslationUnit(context);
         auto module = generator->ReleaseModule();
-        if (!module) return std::nullopt;
+        if (!module)
+        {
+            recordModuleFailureLocked(selected, emissionDiagnostics,
+                "Clang's code generator discarded the module without a diagnostic");
+            return std::nullopt;
+        }
+        // SE1: for each definition left out below, the callee that made it unlinkable.
+        std::map<std::string, std::string> unlinkableCallee;
         for (bool changed = !undefinable.empty(); changed;)
         {
             changed = false;
             for (auto& function : *module)
             {
                 if (function.isDeclaration()) continue;
-                bool unlinkable = false;
+                std::string unlinkable;
                 for (auto& block : function)
                     for (auto& instruction : block)
                         if (const auto* call = llvm::dyn_cast<llvm::CallBase>(&instruction))
                             if (const auto* callee = call->getCalledFunction();
-                                callee && callee->isDeclaration() && undefinable.contains(callee->getName().str()))
-                                unlinkable = true;
-                if (!unlinkable) continue;
+                                unlinkable.empty() && callee && callee->isDeclaration() &&
+                                undefinable.contains(callee->getName().str()))
+                                unlinkable = callee->getName().str();
+                if (unlinkable.empty()) continue;
+                unlinkableCallee.emplace(function.getName().str(), unlinkable);
                 undefinable.insert(function.getName().str());
                 function.deleteBody();
                 function.setComdat(nullptr);
@@ -6558,6 +6654,25 @@ public:
         {
             auto* value = module->getNamedValue(name);
             auto* global = value ? llvm::dyn_cast<llvm::GlobalObject>(value) : nullptr;
+            // SE1: a requested definition left out because it reaches a function template specialization that has
+            //     no definition. The chain of calls goes down to that specialization.
+            if (unlinkableCallee.contains(name))
+            {
+                std::vector<std::string> chain;
+                std::string current = name;
+                while (unlinkableCallee.contains(current) && chain.size() < 64)
+                {
+                    current = unlinkableCallee.at(current);
+                    if (unlinkableCallee.contains(current))
+                        chain.push_back("it calls '" + llvm::demangle(current) + "'");
+                }
+                const auto leaf = undefinableDeclarations.find(current);
+                chain.push_back("it reaches '" +
+                    (leaf != undefinableDeclarations.end() ? leaf->second : llvm::demangle(current)) +
+                    "', a specialization of a function template that the header declares but never defines");
+                recordInstantiationFailureLocked(name, *declaration.getDecl(), std::move(chain), "");
+                continue;
+            }
             if (!global || global->isDeclaration() || global->hasAvailableExternallyLinkage()) continue;
             if (global->hasLinkOnceODRLinkage()) global->setLinkage(llvm::GlobalValue::WeakODRLinkage);
             // Item 15.6: an internal definition becomes a weak_odr one the program can link. / Una definicion interna
@@ -6570,7 +6685,16 @@ public:
             }
             emitted.push_back(name);
         }
-        if (emitted.empty() || llvm::verifyModule(*module, &llvm::errs())) { emitted.clear(); return std::nullopt; }
+        if (emitted.empty()) return std::nullopt;
+        std::string verifierMessage;
+        llvm::raw_string_ostream verifierStream(verifierMessage);
+        if (llvm::verifyModule(*module, &verifierStream))
+        {
+            emitted.clear();
+            recordModuleFailureLocked(selected, diagnostics_.size(),
+                "the module Clang generated does not pass the LLVM verifier: " + verifierMessage);
+            return std::nullopt;
+        }
         std::string ir;
         llvm::raw_string_ostream stream(ir);
         module->print(stream, nullptr);
@@ -6582,6 +6706,7 @@ public:
         if (!ast_ || ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         auto& context = ast_->getASTContext();
         llvm::LLVMContext llvmContext;
+        clearEarlierErrorsLocked(); // SE1
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.c.implementation",
             ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
             ast_->getCodeGenOpts(), llvmContext);
@@ -6684,6 +6809,7 @@ public:
             selectedGlobals.push_back(match);
         }
         llvm::LLVMContext llvmContext;
+        clearEarlierErrorsLocked(); // SE1
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.c.inline",
             ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
             ast_->getCodeGenOpts(), llvmContext);
@@ -8620,6 +8746,8 @@ private:
     mutable std::mutex mutex_;
     CppSessionOptions options_;
     std::vector<CppSessionDiagnostic> diagnostics_;
+    // SE1: see CppInteropSession::cppInstantiationFailures.
+    mutable std::vector<CppInstantiationFailure> instantiationFailures_;
     // T19-003: a translation unit adopted in a const reparse reports to it again. / Una unidad adoptada en un
     //     nuevo analisis const vuelve a informarle.
     mutable detail::DiagnosticCollector consumer_;
