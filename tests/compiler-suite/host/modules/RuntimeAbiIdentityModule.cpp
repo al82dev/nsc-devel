@@ -21,8 +21,8 @@ void abiCatalogueContract(TestContext& context, std::size_t variant)
         context.expect(kRuntimeAbiMajor == 1 && kRuntimeAbiMinor == 2,
             "runtime ABI version must remain 1.2");
     else if (variant == 2)
-        context.expect(kRuntimeSymbolSetVersion == 4 && kRuntimeAbiSymbols.size() == 99,
-            "runtime symbol set 4 must contain exactly 99 entries");
+        context.expect(kRuntimeSymbolSetVersion == 6 && kRuntimeAbiSymbols.size() == 102,
+            "runtime symbol set 6 must contain exactly 102 entries");
     else if (variant == 3)
         context.expect(std::ranges::none_of(kRuntimeAbiSymbols, [](const RuntimeAbiSymbol& symbol)
             { return symbol.name == "__nativesharp_future_when_all"; }),
@@ -57,7 +57,7 @@ void manifestContract(TestContext& context, std::size_t variant)
     using namespace runtime;
     const std::string manifest = runtimeAbiContractManifest();
     if (variant == 1)
-        context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=5\n"),
+        context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=6\n"),
             "manifest must start with the frozen ABI and symbol-set versions");
     else if (variant == 2)
         context.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&

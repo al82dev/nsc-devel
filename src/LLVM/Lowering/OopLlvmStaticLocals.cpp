@@ -87,7 +87,7 @@ std::optional<StaticLocalGuard> OopLlvmImplementation::beginStaticLocalInitializ
         LLVMSetOrdering(ownerStore, LLVMAtomicOrderingSequentiallyConsistent);
         LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
         staticInitializationFailureUnwindBlock_ = failureUnwind;
-        return StaticLocalGuard{storage->state, done, failed, failureUnwind};
+        return StaticLocalGuard{storage->state, done, failed, failureUnwind, *node->localOrdinal};
     }
 
 StaticLocalStorage* OopLlvmImplementation::findStaticLocalStorage(
@@ -134,6 +134,9 @@ bool OopLlvmImplementation::finishStaticLocalInitialization(const StaticLocalGua
         LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
         if (!terminated())
         {
+            // SL1: the destructor is registered before the value is published, so every thread that sees it
+            //     initialized also sees its destruction scheduled.
+            if (!emitStaticLocalExitRegistration(guard.ordinal, error)) return false;
             LLVMValueRef publish = LLVMBuildStore(builder_, LLVMConstInt(i8, 2, 0), guard.state);
             LLVMSetOrdering(publish, LLVMAtomicOrderingSequentiallyConsistent);
             LLVMBuildBr(builder_, guard.done);
@@ -189,6 +192,51 @@ bool OopLlvmImplementation::emitStaticLocalDestruction(
         return emitOwnedPointerDestroy(value, node->typeKey, "static.local.owner", error);
     }
 
+// SL1: the private destructor thunk of a static local, declared on first use and defined with the module.
+LLVMValueRef OopLlvmImplementation::staticLocalDestructor(std::size_t ordinal)
+{
+        const std::string name = "__nsc_static_local_destroy_" + std::to_string(ordinal);
+        LLVMValueRef function = LLVMGetNamedFunction(module_, name.c_str());
+        if (function != nullptr) return function;
+        LLVMTypeRef functionType = LLVMFunctionType(LLVMVoidTypeInContext(context_), nullptr, 0, 0);
+        function = LLVMAddFunction(module_, name.c_str(), functionType);
+        LLVMSetLinkage(function, LLVMPrivateLinkage);
+        return function;
+    }
+
+// EN: SL1. A static local that needs destruction registers its destructor thunk with the image's exit handlers
+//     (`__nativesharp_at_exit`) once its initialization completes. Only a value that was constructed is
+//     registered, at most once (the initialization guard runs this code once), and the handlers run in reverse
+//     order of registration at normal termination. The node the runtime links is a private global of the module,
+//     so registration needs no allocation.
+bool OopLlvmImplementation::emitStaticLocalExitRegistration(std::size_t ordinal, std::string& error)
+{
+        const auto found = staticLocalStorage_.find(ordinal);
+        if (found == staticLocalStorage_.end())
+            return fail(error, "SL1 static local registration cannot find module storage");
+        if (found->second.declaration == nullptr || !found->second.declaration->automaticDestruction) return true;
+        LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
+        LLVMTypeRef fields[] = {ptr, ptr};
+        LLVMTypeRef nodeType = LLVMStructTypeInContext(context_, fields, 2, 0);
+        LLVMValueRef node = found->second.exitNode;
+        if (node == nullptr)
+        {
+            const std::string nodeName = "__nsc_static_local_exit_" + std::to_string(ordinal);
+            node = LLVMAddGlobal(module_, nodeType, nodeName.c_str());
+            LLVMValueRef values[] = {LLVMConstNull(ptr), staticLocalDestructor(ordinal)};
+            LLVMSetInitializer(node, LLVMConstNamedStruct(nodeType, values, 2));
+            LLVMSetLinkage(node, LLVMPrivateLinkage);
+            LLVMSetAlignment(node, 8U);
+            found->second.exitNode = node;
+        }
+        LLVMTypeRef registerType = LLVMFunctionType(LLVMVoidTypeInContext(context_), &ptr, 1, 0);
+        LLVMValueRef registration = LLVMGetNamedFunction(module_, "__nativesharp_at_exit");
+        if (registration == nullptr) registration = LLVMAddFunction(module_, "__nativesharp_at_exit", registerType);
+        LLVMValueRef arguments[] = {node};
+        buildNoUnwindCall(registerType, registration, arguments, 1, "");
+        return true;
+    }
+
 bool OopLlvmImplementation::defineStaticLocalDestructors(std::string& error)
 {
         std::vector<std::size_t> ordinals;
@@ -200,16 +248,12 @@ bool OopLlvmImplementation::defineStaticLocalDestructors(std::string& error)
         std::ranges::sort(ordinals);
         if (ordinals.empty()) return true;
 
-        LLVMTypeRef voidType = LLVMVoidTypeInContext(context_);
-        LLVMTypeRef functionType = LLVMFunctionType(voidType, nullptr, 0, 0);
-        std::vector<LLVMValueRef> destructors;
-        destructors.reserve(ordinals.size());
         for (const std::size_t ordinal : ordinals)
         {
             StaticLocalStorage& item = staticLocalStorage_.at(ordinal);
-            const std::string name = "__nsc_static_local_destroy_" + std::to_string(ordinal);
-            LLVMValueRef function = LLVMAddFunction(module_, name.c_str(), functionType);
-            LLVMSetLinkage(function, LLVMPrivateLinkage);
+            LLVMValueRef function = staticLocalDestructor(ordinal);
+            if (!LLVMIsDeclaration(function))
+                return fail(error, "SL1 static local destructor is defined twice");
             applyUwtableAttribute(function);
             currentFunction_ = function;
             currentMirFunction_ = nullptr;
@@ -236,25 +280,10 @@ bool OopLlvmImplementation::defineStaticLocalDestructors(std::string& error)
             if (!terminated()) LLVMBuildBr(builder_, done);
             enterBlock(done);
             LLVMBuildRetVoid(builder_);
-            destructors.push_back(function);
         }
-
-        LLVMTypeRef i32 = LLVMInt32TypeInContext(context_);
-        LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
-        LLVMTypeRef fields[] = {i32, ptr, ptr};
-        LLVMTypeRef entryType = LLVMStructTypeInContext(context_, fields, 3, 0);
-        std::vector<LLVMValueRef> entries;
-        entries.reserve(destructors.size());
-        for (LLVMValueRef destructor : destructors)
-        {
-            LLVMValueRef values[] = {
-                LLVMConstInt(i32, 65535, 0), destructor, LLVMConstNull(ptr)};
-            entries.push_back(LLVMConstNamedStruct(entryType, values, 3));
-        }
-        LLVMTypeRef arrayType = LLVMArrayType2(entryType, entries.size());
-        LLVMValueRef table = LLVMAddGlobal(module_, arrayType, "llvm.global_dtors");
-        LLVMSetLinkage(table, LLVMAppendingLinkage);
-        LLVMSetInitializer(table, LLVMConstArray2(entryType, entries.data(), entries.size()));
+        // SL1: the destructors are registered when each static local is initialized
+        //     (emitStaticLocalExitRegistration), not listed in `llvm.global_dtors`: on Windows that table becomes a
+        //     C runtime terminator section, which only a C runtime termination runs.
         currentFunction_ = nullptr;
         return true;
     }

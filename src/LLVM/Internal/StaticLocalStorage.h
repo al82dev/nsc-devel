@@ -17,5 +17,7 @@ struct StaticLocalStorage final
     LLVMValueRef storage = nullptr;
     LLVMValueRef state = nullptr;
     LLVMValueRef owner = nullptr;
+    // SL1: the node that registers its destructor with the image's exit handlers, once created.
+    LLVMValueRef exitNode = nullptr;
 };
 }
