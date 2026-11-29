@@ -42,6 +42,12 @@ If the constructor throws, the guard records the failure (state 3) and no destru
 - A value that was never constructed is not destroyed.
 - A trivial C++ destructor is not called.
 
+### Lifetime planning
+
+The planning step selects which implicit C++ constructors and destructors the compiler generates. It accepts a
+static local without a lexical cleanup region, because the exit handler destroys the value. An automatic local
+still requires its cleanup region.
+
 ### Interaction with the C runtime
 
 - When the executable starts through the C runtime, the destructor is registered with the C runtime's `atexit`.

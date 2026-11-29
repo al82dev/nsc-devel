@@ -2232,8 +2232,9 @@ bool planCppImplicitLifetimeFromValues(
         if (const auto* imported = lookup.cppImportedType(*value->targetTypeOrdinal); !value->memberOrdinal &&
             (imported->origin == frontend::CppImportedTypeOrigin::CStruct ||
              imported->origin == frontend::CppImportedTypeOrigin::CUnion)) continue;
-        if (local && (!node->localOrdinal || !node->cleanupRegionOrdinal || !node->automaticDestruction ||
-            node->staticLocal || node->referenceLocal || node->typeKey != value->typeKey))
+        // SL2: a static local has no lexical cleanup region; it is destroyed by its exit handler (SL1).
+        if (local && (!node->localOrdinal || (!node->staticLocal && !node->cleanupRegionOrdinal) ||
+            !node->automaticDestruction || node->referenceLocal || node->typeKey != value->typeKey))
         { error = "C++ local lifetime has incomplete cleanup or type identity"; return false; }
         // X2-05: a factory call converted to its construction (an operator) has no construction binding. / Una
         //     llamada a fabrica convertida en su construccion (un operador) no tiene binding de construccion.
