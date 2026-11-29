@@ -453,6 +453,12 @@ public:
     virtual bool functionTemplateHasUnboundPack(std::string_view, std::size_t) const { return false; }
     // T14-001: the macros of the header and whether each is an imported constant. / Las macros del encabezado.
     virtual std::vector<CppMacroName> macrosSnapshot() const { return {}; }
+    // Evaluates one object-like macro in the original translation unit, preserving its Clang type and value.
+    // Evalua una macro de objeto en la unidad original, conservando el tipo y el valor de Clang.
+    virtual std::optional<CppGlobalDeclaration> evaluateObjectMacroConstant(std::string_view) const
+    {
+        return std::nullopt;
+    }
     // EN: C2-04. Evaluates a C/C++ expression written with the header's macros (`LZ4_COMPRESSBOUND(64)`) as an integer
     //     constant expression of the session's language, with the session's options; null when Clang does not accept
     //     it as one. The value is the two's complement bits with the expression's signedness.
