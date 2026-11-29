@@ -83,6 +83,14 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   `Platform/Windows/Which.ns` returns 64 on linux-x64 and compiles with one `Which` on win64; `Platform="mac"`
   is rejected. Win64: `coffcmp.sh` 80/80 objects and driver output identical, Core objects identical.
 
+## Separation check
+
+- [V] `tools/check_platform_separation.py` (2026-11-29): every `#if`/`#ifdef`/`#ifndef`/`#elif` on a platform
+  symbol in common sources (outside `src/Platform`, `include/nativesharp/Platform`, `src/Basic/Host`) must exist
+  with the same text in `cb67d3bf8`; common sources must not include box headers. `linux-clean`: 2026 common
+  files, 0 problems. Applied to four files of `nativesharp-linux` it reports their new
+  `NSC_DEFAULT_TARGET_LINUX_X64` conditions.
+
 ## Next
 
 1. Libraries (`/root/nativesharp-libraries`, `linux-clean`): per-platform files with `Platform` items; Linux
