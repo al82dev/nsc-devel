@@ -115,4 +115,22 @@ std::vector<std::string> LinuxStaticToolchain::linkArguments(
     arguments.push_back((libcDirectory_ / "crtn.o").string());
     return arguments;
 }
+
+std::vector<std::filesystem::path> LinuxStaticToolchain::inputFiles() const
+{
+    std::vector<std::filesystem::path> files;
+    for (const std::string_view file : kLibcFiles)
+    {
+        files.push_back(libcDirectory_ / std::string(file));
+    }
+    for (const std::string_view file : kCompilerRtFiles)
+    {
+        files.push_back(compilerRtDirectory_ / std::string(file));
+    }
+    for (const std::string_view file : kUnwindFiles)
+    {
+        files.push_back(unwindDirectory_ / std::string(file));
+    }
+    return files;
+}
 }

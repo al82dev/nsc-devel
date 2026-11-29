@@ -46,15 +46,13 @@ std::string dependencyMetadataName(const std::filesystem::path& metadata)
     return name;
 }
 
-// The compatibility line of the configured NativeSharp runtime library (item 53): the units call
-// it, so a different runtime makes the sidecar incompatible.
-// La linea de compatibilidad de la biblioteca de runtime de NativeSharp configurada (punto 53): las
-// unidades la llaman, asi que otro runtime vuelve incompatible el sidecar.
+// The compatibility line of the runtime (item 53): the units call it, so another runtime makes the sidecar
+// incompatible. The Linux runtime is embedded in nsc as IR and covered by the compiler identity.
+// La linea de compatibilidad del runtime (punto 53): las unidades lo llaman, asi que otro runtime vuelve
+// incompatible el sidecar. El runtime de Linux va dentro de nsc como IR y lo cubre la identidad del compilador.
 std::string thinLtoRuntimeIdentity()
 {
-    const std::filesystem::path runtime = linker::configuredWindowsRuntimeLibrary();
-    const std::string digest = runtime.empty() ? std::string("none") : fileDigest(runtime);
-    return "runtime " + (digest.empty() ? std::string("unreadable") : digest) + "\n";
+    return "runtime embedded\n";
 }
 
 // "name digest" lines, sorted, of the metadata of every library reference of `compilation`.
@@ -364,31 +362,13 @@ std::optional<std::vector<std::string>> ThinLtoLibraryLinking::preservedSymbols(
     std::span<const std::filesystem::path> linkLibraries,
     std::span<const std::string> roots) const
 {
-    if (!active_) return std::nullopt;
-    // Native sidecar objects are restored after the backend. Until their
-    // undefined symbols are included in the roots, retain all definitions.
-    for (const auto& library : libraries_)
-        if (!library.nativeObjects.empty()) return std::nullopt;
-    const std::filesystem::path runtime = linker::configuredWindowsRuntimeLibrary();
-    // Without a separate runtime library the runtime module is built with the program after
-    // ThinLTO, and nothing can scan what it references.
-    // Sin biblioteca de runtime aparte, el modulo de runtime se construye con el programa despues de
-    // ThinLTO y nada puede revisar lo que referencia.
-    if (runtime.empty()) return std::nullopt;
-    std::unordered_set<std::string> consumed;
-    for (const llvm_backend::ThinLtoLibraryUnits& library : libraries_)
-        consumed.insert(foldedPathKey(library.libraryPath));
-    std::vector<std::filesystem::path> inputs = {runtime};
-    for (const std::filesystem::path& library : linkLibraries)
-        if (!consumed.contains(foldedPathKey(library))) inputs.push_back(library);
-    std::vector<std::string> symbols(roots.begin(), roots.end());
-    for (const std::filesystem::path& input : inputs)
-    {
-        std::string ignored;
-        if (!llvm_backend::ProjectOopObjectGenerator::collectUndefinedSymbols(input, symbols, ignored))
-            return std::nullopt;
-    }
-    return symbols;
+    // The runtime module of a Linux program is built with the program after ThinLTO, so nothing can scan what
+    // it references and every definition is kept.
+    // El modulo de runtime de un programa de Linux se construye con el programa despues de ThinLTO, asi que
+    // nada puede revisar lo que referencia y se conservan todas las definiciones.
+    static_cast<void>(linkLibraries);
+    static_cast<void>(roots);
+    return std::nullopt;
 }
 
 std::vector<llvm_backend::ThinLtoLibraryUnits> ThinLtoLibraryLinking::takeLibraries()

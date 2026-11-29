@@ -1,4 +1,5 @@
 #include "Internal/CompilationInputManifestFactory.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxStaticToolchain.h"
 #include "Internal/DriverInternal.h"
 
 #include "nativesharp/Compilation/PrecompiledProjectPreparation.h"
@@ -148,7 +149,6 @@ void addCompilationCodegenIdentity(
     // que restaurar el bundle lo exige (parte 2, punto 48).
     if (manifest.bundleProductKind() == "static-library" &&
         llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(linkTimeOptimization, optimizationLevel) &&
-        !linker::configuredWindowsRuntimeLibrary().empty() &&
         !manifest.requiredBundleOutputNames().empty())
     {
         manifest.addRequiredBundleOutput(llvm_backend::ThinLtoLibrarySidecarCodec::pathFor(
@@ -209,43 +209,36 @@ void addLinkToolInput(
 }
 }
 
-/// EN: Adds the link tools of the manifest's product to its bundle identity, resolved exactly
-///     as the link step resolves them: NSLink (NSC_LINKER, beside nsc.exe, PATH), the
-///     librarian for static libraries and DLLs, the configured Windows runtime library, and
-///     the canonical Windows import libraries for executables and DLLs.
+/// EN: Adds the link tools of the manifest's product to its bundle identity. Linux products are linked by LLD
+///     inside nsc, which the compiler identity already covers; executables also read the static C library,
+///     compiler runtime and unwinder files of LinuxStaticToolchain, which become inputs of the manifest.
+///     Static libraries are GNU archives written by nsc and read no tool file.
 ///     Precondition: addCompilationProductIdentity already set the bundle product kind.
-/// ES: Agrega a la identidad del bundle las herramientas de enlace del producto, resueltas igual
-///     que las resuelve el enlace: NSLink (NSC_LINKER, junto a nsc.exe, PATH), el
-///     bibliotecario para bibliotecas estaticas y DLLs, la biblioteca de runtime de Windows
-///     configurada y las import libraries canonicas de Windows para ejecutables y DLLs.
+/// ES: Agrega a la identidad del bundle las herramientas de enlace del producto. Los productos de Linux se
+///     enlazan con LLD dentro de nsc, que ya cubre la identidad del compilador; los ejecutables tambien leen
+///     los archivos estaticos de la biblioteca de C, del runtime del compilador y del unwinder de
+///     LinuxStaticToolchain, que se vuelven entradas del manifiesto. Las bibliotecas estaticas son archivos GNU
+///     que escribe nsc y no leen ningun archivo de herramienta.
 ///     Precondicion: addCompilationProductIdentity ya fijo el tipo de producto del bundle.
 void addCompilationLinkToolIdentity(compilation::CompilationInputManifest& manifest, std::string_view linkerSelection)
 {
-    const std::string product(manifest.bundleProductKind());
-    std::string linkerError;
-    const std::unique_ptr<linker::LldLinker> linkTool = linker::LldLinker::discoverSelected(linkerSelection, linkerError);
-    addLinkToolInput(
-        manifest, "linker",
-        linkTool != nullptr ? linkTool->executablePath() : std::filesystem::path());
-    if (product == "static-library" || product == "dynamic-library")
+    static_cast<void>(linkerSelection);
+    manifest.addIdentityField("link-tool-linker", "lld-inside-nsc");
+    if (manifest.bundleProductKind() == "static-library")
     {
-        addLinkToolInput(
-            manifest, "librarian",
-            linkTool != nullptr ? linkTool->librarianExecutablePath() : std::filesystem::path());
-    }
-    addLinkToolInput(manifest, "runtime-library", linker::configuredWindowsRuntimeLibrary());
-    if (product == "static-library") return;
-    std::vector<std::filesystem::path> importLibraries;
-    std::string importError;
-    if (!linker::findCanonicalWindowsImportLibraries(importLibraries, importError))
-    {
-        manifest.addIdentityField("link-tool-import-libraries", "unavailable");
         return;
     }
-    for (std::size_t index = 0; index < importLibraries.size(); ++index)
+    linker::LinuxStaticToolchain toolchain;
+    std::string toolchainError;
+    if (!toolchain.locate(toolchainError))
     {
-        addLinkToolInput(
-            manifest, "import-library-" + std::to_string(index), importLibraries[index]);
+        manifest.addIdentityField("link-tool-toolchain", "unavailable");
+        return;
+    }
+    const std::vector<std::filesystem::path> files = toolchain.inputFiles();
+    for (std::size_t index = 0; index < files.size(); ++index)
+    {
+        addLinkToolInput(manifest, "toolchain-" + std::to_string(index), files[index]);
     }
 }
 

@@ -29,6 +29,10 @@ public:
         std::span<const std::filesystem::path> objects,
         std::span<const std::filesystem::path> libraries) const;
 
+    // The C library, compiler runtime and unwinder files that every link reads, in a fixed order. Valid after a
+    // successful locate.
+    std::vector<std::filesystem::path> inputFiles() const;
+
 private:
     std::filesystem::path libcDirectory_;
     std::filesystem::path compilerRtDirectory_;

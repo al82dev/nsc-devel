@@ -104,9 +104,9 @@ void addCompilationCodegenIdentity(
 void addCompilationLinkIdentity(
     compilation::CompilationInputManifest &manifest, bool incrementalLink,
     std::span<const std::filesystem::path> extraLinkLibraries, std::string_view linkerSelection);
-// Adds NSLink, the librarian, the Windows runtime library and the canonical import libraries
-// that the product's link step reads to the bundle identity. addCompilationLinkIdentity calls it
-// for executables and DLLs; static libraries call it directly.
+// Adds the link tools that the product's link step reads (LLD inside nsc and the static C library, compiler
+// runtime and unwinder files) to the bundle identity. addCompilationLinkIdentity calls it for executables;
+// static libraries call it directly.
 void addCompilationLinkToolIdentity(compilation::CompilationInputManifest &manifest, std::string_view linkerSelection);
 // `materializeDemandedSurface` is true for code generation: each precompiled module outside the
 // standard library then materializes only the declarations its sources can reach. Analysis dumps
