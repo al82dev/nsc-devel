@@ -58,9 +58,6 @@ struct CompilerInvocation final
     // ES: T19-036. --cpu-level=<nivel>, o el CpuLevel del proyecto raiz si falta la opcion.
     std::optional<std::string> cpuLevel;
     bool cpuLevelSeen = false;
-    linker::WindowsExecutableSubsystem subsystem =
-        linker::WindowsExecutableSubsystem::Console;
-    bool subsystemSeen = false;
     std::vector<std::filesystem::path> extraLinkLibraries;
     std::string linkerSelection;
 

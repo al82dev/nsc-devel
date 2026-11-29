@@ -195,7 +195,7 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
                                                    llvm_backend::DebugInformationKind debugInformation,
                                                    const std::vector<llvm_backend::DebugPrefixMap> &debugPrefixMaps,
                                                    llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
-                                                   bool incrementalLink, linker::WindowsExecutableSubsystem subsystem,
+                                                   bool incrementalLink,
                                                    const std::vector<std::filesystem::path> &extraLinkLibraries,
                                                    std::string_view linkerSelection,
                                                    std::ostream &output, std::ostream &error)
@@ -212,7 +212,7 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
     addCompilationProductIdentity(*manifest, "executable", pathFromUtf8(outputPath));
     addCompilationCodegenIdentity(*manifest, optimizationLevel, debugInformation, debugPrefixMaps,
                                   linkTimeOptimization);
-    addCompilationLinkIdentity(*manifest, incrementalLink, subsystem, extraLinkLibraries, selectedLinker);
+    addCompilationLinkIdentity(*manifest, incrementalLink, extraLinkLibraries, selectedLinker);
     frontend::ProjectCompilation compilation;
     compilation.setReceiverRequiresThinLtoSidecar(
         llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(linkTimeOptimization, optimizationLevel));

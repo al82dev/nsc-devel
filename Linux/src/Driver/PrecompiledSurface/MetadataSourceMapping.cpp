@@ -51,11 +51,6 @@ std::string foldedName(std::string value)
     return value;
 }
 
-std::string_view subsystemDisplayName(linker::WindowsExecutableSubsystem subsystem)
-{
-    return subsystem == linker::WindowsExecutableSubsystem::Windows ? "Windows GUI" : "Windows CUI";
-}
-
 std::string escapedStringLiteral(std::string_view value)
 {
     std::string result;

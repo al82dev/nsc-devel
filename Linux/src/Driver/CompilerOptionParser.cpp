@@ -661,31 +661,6 @@ OptionResult handleOptimizationBudget(OptionContext& context)
     return matched();
 }
 
-OptionResult handleSubsystem(OptionContext& context)
-{
-    if (!context.folded.starts_with("/subsystem:")) return noMatch();
-    if (context.invocation.subsystemSeen)
-    {
-        context.error << "nsc: error: " << compilerText(
-            "duplicate executable subsystem\n",
-            "el subsistema del ejecutable está repetido\n");
-        return matched(ExitCode::CommandLineError);
-    }
-    context.invocation.subsystemSeen = true;
-    if (context.folded == "/subsystem:console")
-        context.invocation.subsystem = linker::WindowsExecutableSubsystem::Console;
-    else if (context.folded == "/subsystem:windows")
-        context.invocation.subsystem = linker::WindowsExecutableSubsystem::Windows;
-    else
-    {
-        context.error << "nsc: error: unsupported executable subsystem '"
-                      << context.argument
-                      << "'; expected /subsystem:console or /subsystem:windows\n";
-        return matched(ExitCode::CommandLineError);
-    }
-    return matched();
-}
-
 OptionResult handleLinkLibrary(OptionContext& context)
 {
     if (context.argument != "--link-lib") return noMatch();
@@ -836,7 +811,6 @@ constexpr OptionHandler kOptionHandlers[] = {
     handleGenericCount,
     handleTimeout,
     handleOptimizationBudget,
-    handleSubsystem,
     handleLinkLibrary,
     handleLinkerSelection,
     handleDebugPrefixMap,

@@ -65,7 +65,6 @@ void appendCodeUnitTelemetry(std::ostream &output, const llvm_backend::ProjectOo
 void configureProjectExecution(frontend::ProjectCompilation &compilation);
 std::size_t effectiveCompilationJobs() noexcept;
 
-std::string_view subsystemDisplayName(linker::WindowsExecutableSubsystem subsystem);
 bool hasConsumerCallableAccessibility(std::uint8_t accessibility) noexcept;
 bool hasConsumerCallableAccessibility(frontend::ClassMemberAccessibility accessibility) noexcept;
 bool isConsumerCallableNativeMethod(const interop::LibraryMetadataMember &member) noexcept;
@@ -104,7 +103,6 @@ void addCompilationCodegenIdentity(
     llvm_backend::LinkTimeOptimizationMode linkTimeOptimization);
 void addCompilationLinkIdentity(
     compilation::CompilationInputManifest &manifest, bool incrementalLink,
-    linker::WindowsExecutableSubsystem subsystem,
     std::span<const std::filesystem::path> extraLinkLibraries, std::string_view linkerSelection);
 // Adds NSLink, the librarian, the Windows runtime library and the canonical import libraries
 // that the product's link step reads to the bundle identity. addCompilationLinkIdentity calls it

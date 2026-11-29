@@ -63,8 +63,7 @@ void printHelpUsagePart1(std::ostream &output)
               "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n"
            << "  nsc --emit-project-oop-exe <file.nsproj> [-O0|-O1|-O2|-O3] -o "
               "<file.exe> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
-              "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>] "
-              "[/subsystem:console|/subsystem:windows]\n";
+              "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n";
 }
 void printHelpUsagePart2(std::ostream &output)
 {
@@ -185,10 +184,8 @@ void printHelpUsagePart3(std::ostream &output)
 }
 void printHelpUsagePart4(std::ostream &output)
 {
-    output << "  nsc --emit-exe <file.ns> [-O0|-O1|-O2|-O3] -o <file.exe> "
-              "[/subsystem:console|/subsystem:windows]\n"
-           << "  nsc <file.ns> [-O0|-O1|-O2|-O3] -o <file.exe> "
-              "[/subsystem:console|/subsystem:windows]\n"
+    output << "  nsc --emit-exe <file.ns> [-O0|-O1|-O2|-O3] -o <file>\n"
+           << "  nsc <file.ns> [-O0|-O1|-O2|-O3] -o <file>\n"
            << "  nsc --print-codegen [-O0|-O1|-O2|-O3]\n"
            << "  nsc --print-llvm-pipeline [-O0|-O1|-O2|-O3]\n"
            << "  nsc --print-llvm-version\n"

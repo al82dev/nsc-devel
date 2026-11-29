@@ -252,14 +252,11 @@ void addCompilationLinkToolIdentity(compilation::CompilationInputManifest& manif
 void addCompilationLinkIdentity(
     compilation::CompilationInputManifest& manifest,
     bool incrementalLink,
-    linker::WindowsExecutableSubsystem subsystem,
     std::span<const std::filesystem::path> extraLinkLibraries,
     std::string_view linkerSelection)
 {
     manifest.addIdentityField(
         "incremental-link", incrementalLink ? "true" : "false");
-    manifest.addIdentityField(
-        "subsystem", std::string(subsystemDisplayName(subsystem)));
     if (incrementalLink && !manifest.requiredBundleOutputNames().empty())
     {
         manifest.addRequiredBundleOutput(

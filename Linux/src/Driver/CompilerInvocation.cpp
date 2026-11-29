@@ -211,11 +211,6 @@ ExitCode validateActionOptions(
     const InvocationCapabilities capabilities,
     std::ostream& error)
 {
-    if (invocation.subsystemSeen && !capabilities.executable)
-    {
-        error << "nsc: error: /subsystem is only valid when emitting an executable\n";
-        return ExitCode::CommandLineError;
-    }
     if (invocation.debugInformationSeen && !capabilities.debug)
     {
         error << "nsc: error: debug information is currently supported when emitting "
@@ -338,7 +333,6 @@ ExitCode validateCompilerInvocation(
         if (args.size() != 4U || args[0] != "--emit-project-oop-exe" || args[2] != "-o" ||
             invocation.linkTimeOptimizationSeen || invocation.incrementalLink ||
             invocation.debugInformation != llvm_backend::DebugInformationKind::None ||
-            invocation.subsystem != linker::WindowsExecutableSubsystem::Console ||
             invocation.artifactCacheSeen || invocation.artifactCacheMaximumSeen)
         {
             error << "nsc: error: --sanitize-address requires a project OOP console executable without LTO, PDB, incremental link or artifact cache\n";

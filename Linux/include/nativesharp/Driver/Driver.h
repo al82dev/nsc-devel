@@ -69,7 +69,6 @@ private:
         const std::vector<llvm_backend::DebugPrefixMap>& debugPrefixMaps,
         llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
         bool incrementalLink,
-        linker::WindowsExecutableSubsystem subsystem,
         const std::vector<std::filesystem::path>& extraLinkLibraries,
         std::string_view linkerSelection,
         std::ostream& output,
@@ -140,7 +139,6 @@ private:
         std::string_view inputPath,
         std::string_view outputPath,
         llvm_backend::LlvmOptimizationLevel optimizationLevel,
-        linker::WindowsExecutableSubsystem subsystem,
         std::ostream& output,
         std::ostream& error);
     static ExitCode runProject(
