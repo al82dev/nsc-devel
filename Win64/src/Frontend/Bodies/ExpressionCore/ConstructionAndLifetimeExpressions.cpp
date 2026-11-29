@@ -872,7 +872,17 @@ bool ProjectMethodBodyModel::validateRawAllocationElement(
     if (allocationValid && nameLookup_ != nullptr && element.starts_with("type:"))
     {
         const auto ordinal = nameLookup_->typeOrdinalForIdentity(element.substr(5));
-        if (ordinal && nameLookup_->cppImportedTypeIndex(*ordinal))
+        const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+        // EN: CO2. A complete C struct or union, or an enum with its integer base, is plain bytes with no lifetime:
+        //     raw storage of it needs neither a construction nor a destruction, and its element layout is the
+        //     imported one. A C++ record keeps the rejection.
+        const bool plainStorage = imported != nullptr && imported->objectLayout && !imported->isIncomplete &&
+            imported->deferredImportError.empty() &&
+            (imported->origin == CppImportedTypeOrigin::CStruct ||
+             imported->origin == CppImportedTypeOrigin::CUnion ||
+             ((imported->origin == CppImportedTypeOrigin::CEnum ||
+               imported->origin == CppImportedTypeOrigin::CppEnum) && imported->enumBase));
+        if (ordinal && nameLookup_->cppImportedTypeIndex(*ordinal) && !plainStorage)
         {
             diagnostics.report(
                 isStackalloc ? diagnostics::DiagnosticId::InvalidStackalloc
