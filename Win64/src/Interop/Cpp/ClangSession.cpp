@@ -521,6 +521,9 @@ struct MacroParameterUses
     // ES: Item 5.10. Si la macro escribe el parametro (`x = ...`, `x += ...`, `++x`, `x--`) o toma su direccion
     //     (`&x`): necesita el lugar del llamador, no una copia.
     std::vector<bool> written;
+    // EN: MC4. Whether the macro uses the parameter as a name that is not a value: a member after `.` or `->`, a
+    //     name next to `::`, or a type or member designator of a builtin such as `__builtin_offsetof`.
+    std::vector<bool> named;
 };
 
 // EN: MC2. How the argument written at one position of a nested function-like macro call reaches the parameter of
@@ -533,6 +536,8 @@ struct MacroArgumentUse
     bool stringified = false;
     bool pasted = false;
     bool written = false;
+    // MC4: the nested macro uses the parameter as a name.
+    bool named = false;
 };
 
 // MC2: the evaluation counts saturate, as only "none", "once" and "more than once" matter.
@@ -652,6 +657,55 @@ std::vector<bool> macroUnevaluatedTokens(llvm::ArrayRef<clang::Token> tokens)
     return unevaluated;
 }
 
+// EN: MC4. The first argument of the builtin `name` that is a type or a member designator and not a value: every
+//     argument of `__builtin_offsetof` and `__builtin_types_compatible_p`, and the second argument of
+//     `__builtin_va_arg` and `__builtin_convertvector`. -1 for any other name.
+int firstNamedBuiltinArgument(llvm::StringRef name)
+{
+    if (name == "__builtin_offsetof" || name == "__builtin_types_compatible_p") return 0;
+    if (name == "__builtin_va_arg" || name == "__builtin_convertvector") return 1;
+    return -1;
+}
+
+// EN: MC4. The tokens of a macro body that lie in an argument of a builtin that firstNamedBuiltinArgument
+//     describes as a type or a member designator.
+std::vector<bool> macroNamedTokens(llvm::ArrayRef<clang::Token> tokens)
+{
+    std::vector<bool> named(tokens.size(), false);
+    for (std::size_t index = 0; index + 1 < tokens.size(); ++index)
+    {
+        const auto* identifier = tokens[index].getIdentifierInfo();
+        if (!identifier || !tokens[index + 1].is(clang::tok::l_paren)) continue;
+        const int first = firstNamedBuiltinArgument(identifier->getName());
+        if (first < 0) continue;
+        int depth = 0;
+        int argument = 0;
+        for (std::size_t at = index + 1; at < tokens.size(); ++at)
+        {
+            if (tokens[at].isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace))
+                ++depth;
+            else if (tokens[at].isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace))
+                --depth;
+            if (depth <= 0) break;
+            if (depth == 1 && tokens[at].is(clang::tok::comma))
+            {
+                ++argument;
+                continue;
+            }
+            if (argument >= first) named[at] = true;
+        }
+    }
+    return named;
+}
+
+// MC4: whether the occurrence at `index` is a member after `.` or `->`, or a name next to `::`.
+bool macroParameterIsMemberName(llvm::ArrayRef<clang::Token> tokens, std::size_t index)
+{
+    if (index > 0 && tokens[index - 1].isOneOf(clang::tok::period, clang::tok::arrow, clang::tok::coloncolon))
+        return true;
+    return index + 1 < tokens.size() && tokens[index + 1].is(clang::tok::coloncolon);
+}
+
 using MacroParameterUsesCache = std::map<const clang::MacroInfo*, MacroParameterUses>;
 
 MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
@@ -660,8 +714,9 @@ MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, cla
 
 void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
                                std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
-                               const std::vector<bool>& unevaluated, std::size_t begin, std::size_t end,
-                               const MacroArgumentUse& context, MacroParameterUses& uses);
+                               const std::vector<bool>& unevaluated, const std::vector<bool>& names,
+                               std::size_t begin, std::size_t end, const MacroArgumentUse& context,
+                               MacroParameterUses& uses);
 
 // EN: MC2. The use of the argument at position `argument` of a call to `nested`, whose parameter uses are `inner`.
 //     When the argument holds the variable arguments of the calling macro, they spread over this and every later
@@ -690,6 +745,7 @@ MacroArgumentUse nestedMacroArgumentUse(const clang::MacroInfo& info, const clan
         use.stringified = use.stringified || inner.stringified[parameter];
         use.pasted = use.pasted || inner.pasted[parameter];
         use.written = use.written || inner.written[parameter];
+        use.named = use.named || inner.named[parameter];
         if (inner.conditional && inner.valueCount[parameter] > 0 && macroRangeHasParameter(info, begin, end, -1))
             conditional = true;
     }
@@ -701,9 +757,9 @@ MacroArgumentUse nestedMacroArgumentUse(const clang::MacroInfo& info, const clan
 //     expands the call when it rescans the body, so each argument is used as `nested` uses its parameter.
 void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
                             std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
-                            const std::vector<bool>& unevaluated, const clang::MacroInfo& nested,
-                            std::size_t open, std::size_t close, const MacroArgumentUse& context,
-                            MacroParameterUses& uses)
+                            const std::vector<bool>& unevaluated, const std::vector<bool>& names,
+                            const clang::MacroInfo& nested, std::size_t open, std::size_t close,
+                            const MacroArgumentUse& context, MacroParameterUses& uses)
 {
     const auto tokens = info.tokens();
     expanding.push_back(&nested);
@@ -724,7 +780,8 @@ void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& p
         }
         const auto use = nestedMacroArgumentUse(info, nested, inner, argument, argumentBegin, at, context,
                                                 uses.conditional);
-        collectMacroParameterUses(info, preprocessor, expanding, cache, unevaluated, argumentBegin, at, use, uses);
+        collectMacroParameterUses(info, preprocessor, expanding, cache, unevaluated, names, argumentBegin, at, use,
+                                  uses);
         argumentBegin = at + 1;
         ++argument;
     }
@@ -732,11 +789,12 @@ void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& p
 
 void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
                                std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
-                               const std::vector<bool>& unevaluated, std::size_t begin, std::size_t end,
-                               const MacroArgumentUse& context, MacroParameterUses& uses)
+                               const std::vector<bool>& unevaluated, const std::vector<bool>& names,
+                               std::size_t begin, std::size_t end, const MacroArgumentUse& context,
+                               MacroParameterUses& uses)
 {
     // MC2: an argument the nested macro drops is not used at all.
-    if (!context.value && !context.stringified && !context.pasted) return;
+    if (!context.value && !context.stringified && !context.pasted && !context.named) return;
     const unsigned count = info.getNumParams();
     const auto tokens = info.tokens();
     for (std::size_t index = begin; index < end; ++index)
@@ -754,8 +812,8 @@ void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor
             if (!nested) continue;
             const std::size_t close = macroClosingParenthesis(tokens, index + 1, end);
             if (close == end) continue;
-            collectNestedMacroCall(info, preprocessor, expanding, cache, unevaluated, *nested, index + 1, close,
-                                   context, uses);
+            collectNestedMacroCall(info, preprocessor, expanding, cache, unevaluated, names, *nested, index + 1,
+                                   close, context, uses);
             index = close;
             continue;
         }
@@ -777,6 +835,11 @@ void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor
         // MC2: the uses a nested macro gives the argument that holds this occurrence.
         if (context.stringified) uses.stringified[parameter] = true;
         if (context.pasted) uses.pasted[parameter] = true;
+        // EN: MC4. A member after `.` or `->`, a name next to `::`, or a type or designator of a builtin is passed
+        //     as written: the argument names something in the header and is not a NativeSharp value.
+        const bool directName = names[index] || macroParameterIsMemberName(tokens, index);
+        if (context.named || directName) uses.named[parameter] = true;
+        if (directName) continue;
         if (!context.value) continue;
         uses.value[parameter] = true;
         // MC3: an occurrence in an operand that is not evaluated is neither an evaluation nor a write.
@@ -831,8 +894,10 @@ MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, cla
     uses.pasted.assign(count, false);
     uses.valueCount.assign(count, 0);
     uses.written.assign(count, false);
+    uses.named.assign(count, false);
     const auto unevaluated = macroUnevaluatedTokens(info.tokens());
-    collectMacroParameterUses(info, preprocessor, expanding, cache, unevaluated, 0, info.getNumTokens(),
+    const auto names = macroNamedTokens(info.tokens());
+    collectMacroParameterUses(info, preprocessor, expanding, cache, unevaluated, names, 0, info.getNumTokens(),
                               MacroArgumentUse{}, uses);
     cache.emplace(&info, uses);
     return uses;
@@ -858,7 +923,9 @@ std::vector<unsigned> macroTokenParameters(const clang::MacroInfo& info, clang::
     for (unsigned parameter = 0; parameter < named; ++parameter)
         if (!uses.value[parameter]) result.push_back(parameter);
     // C2-06: variable arguments used only with `#` or `##`. / Argumentos variables usados solo con `#` o `##`.
-    if (info.isVariadic() && !uses.value.back() && (uses.stringified.back() || uses.pasted.back()))
+    // MC4: also variable arguments used only as names.
+    if (info.isVariadic() && !uses.value.back() &&
+        (uses.stringified.back() || uses.pasted.back() || uses.named.back()))
         result.push_back(kCppVariadicTokenParameters + named);
     return result;
 }
@@ -8639,7 +8706,8 @@ private:
             //     variables que solo se convierten en cadena o se pegan tambien son tokens.
             const bool variadicPart = variadic && parameterIndex + 1 == parameters;
             const bool tokenArgument = argument.token || (parameterIndex < uses.value.size() &&
-                !uses.value[parameterIndex] && (!variadicPart || uses.stringified.back() || uses.pasted.back()));
+                !uses.value[parameterIndex] &&
+                (!variadicPart || uses.stringified.back() || uses.pasted.back() || uses.named.back()));
             if (tokenArgument)
             {
                 if (!argument.token || argument.sourceSpelling.empty())
