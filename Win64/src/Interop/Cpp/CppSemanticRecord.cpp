@@ -1743,9 +1743,10 @@ bool equivalentCRecordsHaveValueLayout(std::span<const CppSemanticRecordEntry> i
     {
         if (index >= inventory.size()) return false;
         const auto& record = inventory[index].declaration;
+        // CO3: a forward declaration, also one seen by a C++ session, adds no definition to compare.
+        if (!record.complete) continue;
         if (record.isCxx || (record.kind != CppRecordKind::Struct && record.kind != CppRecordKind::Union) ||
             record.kind != selected.kind) return false;
-        if (!record.complete) continue;
         if (record.sizeBits != selected.sizeBits || record.alignmentBits != selected.alignmentBits) return false;
         ++complete;
     }
@@ -1808,6 +1809,8 @@ static CppCRecordSnapshotResult captureRecordSnapshot(
     std::optional<std::string> knownUsr;
     std::optional<CppRecordKind> kind;
     std::optional<bool> isCpp;
+    // CO3: the language that the forward declarations alone give.
+    std::optional<bool> declaredIsCpp;
     std::optional<bool> volatileMode;
     bool firstVolatileMode = true;
     bool volatileModeAgrees = true;
@@ -1834,8 +1837,11 @@ static CppCRecordSnapshotResult captureRecordSnapshot(
             (entry.declaration.kind != CppRecordKind::Struct && entry.declaration.kind != CppRecordKind::Union &&
              !(entry.declaration.isCxx && entry.declaration.kind == CppRecordKind::Class)) ||
             entry.targetTriple.empty()) return fail("record is not a consistent C declaration");
+        // EN: CO3. The definitions decide the language of the record; a forward declaration seen by a session of
+        //     the other language does not make the observations disagree.
+        auto& seenLanguage = entry.declaration.complete ? isCpp : declaredIsCpp;
         if ((target && *target != entry.targetTriple) || (kind && *kind != entry.declaration.kind) ||
-            (isCpp && *isCpp != entry.declaration.isCxx))
+            (seenLanguage && *seenLanguage != entry.declaration.isCxx))
             return fail("C record observations disagree on target or kind");
         const auto& usr = entry.declaration.clangUsr;
         if (usr && !usr->empty())
@@ -1848,8 +1854,10 @@ static CppCRecordSnapshotResult captureRecordSnapshot(
         else if (volatileMode != entry.microsoftVolatileSemantics) volatileModeAgrees = false;
         target = entry.targetTriple;
         kind = entry.declaration.kind;
-        isCpp = entry.declaration.isCxx;
+        seenLanguage = entry.declaration.isCxx;
     }
+    // CO3: a group with no definition takes the language of its forward declarations.
+    if (!isCpp) isCpp = declaredIsCpp;
     if ((group.status == CppRecordGroupStatus::ForwardOnly && completeCount != 0) ||
         (group.status == CppRecordGroupStatus::OneDefinition && completeCount != 1) ||
         (group.status == CppRecordGroupStatus::MultipleDefinitionsPointerCompatible && completeCount < 2) ||
@@ -4407,6 +4415,9 @@ CppRecordObservationResult prepareCppRecordObservation(
         std::optional<frontend::CppImportedTypeOrigin> knownOrigin;
         std::optional<std::string> knownTarget;
         bool originConflict = false;
+        // CO3: the origin that the forward declarations alone give.
+        std::optional<frontend::CppImportedTypeOrigin> declaredOrigin;
+        bool declaredOriginConflict = false;
         bool targetConflict = false;
         std::optional<frontend::CppImportedObjectLayout> objectLayout;
         bool usrConflict = false;
@@ -4426,8 +4437,13 @@ CppRecordObservationResult prepareCppRecordObservation(
             const auto origin = entry.declaration.isCxx ? frontend::CppImportedTypeOrigin::CppRecord :
                 entry.declaration.kind == CppRecordKind::Union ? frontend::CppImportedTypeOrigin::CUnion :
                 frontend::CppImportedTypeOrigin::CStruct;
-            if (knownOrigin && *knownOrigin != origin) originConflict = true;
-            else knownOrigin = origin;
+            // EN: CO3. A definition decides the origin. A forward declaration seen by a session of the other
+            //     language (`struct S;` in a C++ reference, with the definition in a C reference) gives no C or
+            //     C++ semantics of its own, so it does not make the origin unknown.
+            auto& seenOrigin = entry.declaration.complete ? knownOrigin : declaredOrigin;
+            bool& seenConflict = entry.declaration.complete ? originConflict : declaredOriginConflict;
+            if (seenOrigin && *seenOrigin != origin) seenConflict = true;
+            else seenOrigin = origin;
             if (!entry.targetTriple.empty())
             {
                 if (knownTarget && *knownTarget != entry.targetTriple) targetConflict = true;
@@ -4454,6 +4470,12 @@ CppRecordObservationResult prepareCppRecordObservation(
                     return CppRecordObservationFailure{"record dimensions or definition count are invalid"};
                 objectLayout = frontend::CppImportedObjectLayout{size, alignment};
             }
+        }
+        // CO3: a group with no definition takes the origin of its forward declarations.
+        if (!knownOrigin && !originConflict)
+        {
+            knownOrigin = declaredOrigin;
+            originConflict = declaredOriginConflict;
         }
         if (allAnonymousCInternal) deferred = false;
         // EN: T10-005. A public C++ record nested in another imported C++ record becomes a nested NativeSharp
