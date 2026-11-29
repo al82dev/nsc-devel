@@ -6973,6 +6973,66 @@ public:
                 { return !value.macro || !value.cMacroStorage.empty() || !value.cMacroAccessor.empty(); });
         return result;
     }
+    std::optional<CppGlobalDeclaration> evaluateObjectMacroConstant(std::string_view name) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (!ast_ || name.empty() || name.starts_with("__nsc_") ||
+            !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_') ||
+            !std::all_of(name.begin(), name.end(), [](char c) {
+                return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+            })) return std::nullopt;
+        auto& preprocessor = ast_->getPreprocessor();
+        auto* identifier = preprocessor.getIdentifierInfo(name);
+        const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+        if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() == 0)
+            return std::nullopt;
+        const auto& sources = ast_->getSourceManager();
+        const auto location = info->getDefinitionLoc();
+        if (location.isInvalid() || sources.isWrittenInBuiltinFile(location) ||
+            sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location))
+            return std::nullopt;
+        int depth = 0;
+        for (const auto& token : info->tokens())
+        {
+            if (token.isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace)) ++depth;
+            else if (token.isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace)) --depth;
+            else if (token.is(clang::tok::comma) && depth == 0) return std::nullopt;
+            if (const auto* tokenName = token.getIdentifierInfo())
+                if (const auto spelled = tokenName->getName(); spelled == "__FILE__" || spelled == "__LINE__" ||
+                    spelled == "__func__" || spelled == "__FUNCTION__" || spelled == "__builtin_FILE" ||
+                    spelled == "__builtin_LINE" || spelled == "__builtin_FUNCTION")
+                    return std::nullopt;
+        }
+        if (depth != 0) return std::nullopt;
+        const bool cpp = ast_->getASTContext().getLangOpts().CPlusPlus;
+        const std::string code = source_ + (cpp ? "\nconstexpr auto __nsc_macro_single = (" :
+                                                   "\nstatic const __auto_type __nsc_macro_single = (") +
+            std::string(name) + ");\n";
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
+        std::vector<CppSessionDiagnostic> diagnostics;
+        detail::DiagnosticCollector collector(diagnostics);
+        auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
+                                                  utf8(options_.driverReferencePath), &collector,
+                                                  std::move(filesystem), CppCancellationToken{});
+        if (!unit || unit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
+        auto& context = unit->getASTContext();
+        for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+        {
+            const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+            if (!variable || !variable->getIdentifier() || variable->getName() != "__nsc_macro_single") continue;
+            const auto constant = evaluateScalarConstant(*variable, context);
+            if (!constant) return std::nullopt;
+            CppGlobalDeclaration value;
+            value.name = std::string(name);
+            value.qualifiedName = value.name;
+            value.type = describeType(variable->getType(), context);
+            value.constantValue = constant;
+            value.macro = true;
+            return value;
+        }
+        return std::nullopt;
+    }
     std::optional<std::pair<std::uint64_t, bool>> evaluateIntegerConstantExpression(
         std::string_view expression) const override
     {

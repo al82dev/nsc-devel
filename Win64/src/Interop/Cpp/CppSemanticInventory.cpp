@@ -920,6 +920,48 @@ static bool provideGlobalsWithLookup(
         return false;
     }
     auto& entries = std::get<std::vector<CppSemanticGlobalEntry>>(inventory);
+    // An invalid macro in the shared probe must not hide a requested scalar macro that Clang can evaluate alone.
+    // Una macro invalida en el sondeo conjunto no debe ocultar una macro escalar solicitada que Clang evalua sola.
+    std::set<std::tuple<std::size_t, std::size_t, std::string>> observedMacros;
+    for (const auto& entry : entries)
+        if (entry.declaration.macro && entry.declaration.constantValue)
+            observedMacros.emplace(entry.projectOrdinal, entry.referenceIndex, entry.declaration.qualifiedName);
+    std::set<std::tuple<std::size_t, std::size_t, std::string>> attemptedMacros;
+    for (const auto& group : projects)
+    {
+        std::optional<std::size_t> owner;
+        for (std::size_t ordinal = 0; ordinal < graph.projects().size(); ++ordinal)
+        {
+            std::error_code ec;
+            if (std::filesystem::equivalent(group.projectFile, graph.projects()[ordinal].projectFile(), ec) && !ec)
+            { owner = ordinal; break; }
+        }
+        if (!owner) continue; // The inventory above already validates each project owner.
+        for (std::size_t index = 0; index < group.sessions.size(); ++index)
+        {
+            const auto& session = group.sessions[index];
+            if (!session) continue;
+            for (const auto& demand : demands)
+            {
+                if (demand.lookupName.empty() ||
+                    std::find(demand.visibleProjects.begin(), demand.visibleProjects.end(), *owner) ==
+                        demand.visibleProjects.end() ||
+                    std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") ==
+                        demand.lookupNamespaces.end()) continue;
+                const auto key = std::make_tuple(*owner, index, demand.lookupName);
+                if (observedMacros.contains(key) || !attemptedMacros.insert(key).second) continue;
+                auto declaration = session->evaluateObjectMacroConstant(demand.lookupName);
+                if (!declaration) continue;
+                const auto options = session->optionsSnapshot();
+                const bool cLanguage = options.language == CppLanguageMode::C;
+                auto projection = projectGlobalWithLookup(*declaration, *owner,
+                    graph.projects()[*owner].moduleName(), lookup, cLanguage);
+                entries.push_back({group.projectFile, index, *owner, options.targetTriple,
+                                   std::move(*declaration), std::move(projection), cLanguage,
+                                   session->microsoftVolatileSemantics()});
+            }
+        }
+    }
     if (lookup)
         for (auto& entry : entries)
             entry.projection = projectGlobalWithLookup(entry.declaration, entry.projectOrdinal,
