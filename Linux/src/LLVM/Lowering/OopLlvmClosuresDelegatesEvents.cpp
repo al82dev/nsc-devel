@@ -700,9 +700,9 @@ LLVMValueRef OopLlvmImplementation::lowerLambdaCreate(const frontend::ProjectOop
         {
             if (!node->children.empty())
                 return failValue(error, "E11 extern C lambda reached LLVM with captured state");
-            return callbackGuardThunk(
+            return sysvCallbackPointer(callbackGuardThunk(
                 node->calleeName, error, isVectorCallDelegateType(node->typeKey), true,
-                isSysVDelegateType(node->typeKey), node->typeKey);
+                isSysVDelegateType(node->typeKey), node->typeKey), node->calleeName, node->typeKey, error);
         }
 
         LLVMValueRef receiver = LLVMConstNull(LLVMPointerTypeInContext(context_, 0));
@@ -819,7 +819,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateCreate(const frontend::ProjectO
             //     (o la que se enlaza en ejecucion para un alias TLS), asi que `s->op == mul` se cumple en C. El
             //     codigo C no lanza excepciones NativeSharp, asi que no necesita frontera de callback.
             if (directCFunctionAddress(imported) && !imported->importRequiresRuntimeBinding)
-                return found->second.function;
+                return sysvExternalAddress(found->second.function);
             if (directCFunctionAddress(imported) && imported->importRequiresRuntimeBinding &&
                 imported->mangledName.starts_with("__nsc_cpp_tls_import_"))
             {
@@ -844,9 +844,9 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateCreate(const frontend::ProjectO
             // of unwinding into foreign frames. defineCallbackGuardThunks emitted it before any
             // body was lowered, and it is cached per target, so two conversions of the same method
             // still yield the same pointer.
-            return callbackGuardThunk(
+            return sysvCallbackPointer(callbackGuardThunk(
                 node->calleeName, error, isVectorCallDelegateType(node->typeKey), true,
-                isSysVDelegateType(node->typeKey), node->typeKey);
+                isSysVDelegateType(node->typeKey), node->typeKey), node->calleeName, node->typeKey, error);
         }
 
         LLVMValueRef receiver = LLVMConstNull(LLVMPointerTypeInContext(context_, 0));
@@ -1293,8 +1293,28 @@ LLVMValueRef OopLlvmImplementation::emitExternCDelegateCall(
             }
             callArguments.push_back(value);
         }
+        // System V: a plain C pointer whose signature has a record by value is called through an adapter that
+        // takes the pointer last, so the positions of the attributes below do not move.
+        LLVMValueRef callee = functionPointer;
+        LLVMTypeRef calleeType = functionType;
+        std::vector<bool> sysvRecords;
+        for (std::size_t index = 0; index < fixedParameterCount; ++index)
+            sysvRecords.push_back(sysvIsRecordTypeKey(argumentTypeKeys[index]));
+        const bool plainCPointer = !vectorCall && !sysvCall && !regCall && !preserveMost && !preserveAll &&
+            !preserveNone && !plannedConvention && !variadic && !cppMemoryReturn && !wideBitIntReturn;
+        if (plainCPointer && fixedParameterCount == argumentTypeKeys.size() &&
+            sysvBoundaryNeeded(argumentTypeKeys, sysvRecords, returnTypeKey))
+        {
+            LLVMTypeRef adapterType = nullptr;
+            LLVMValueRef adapter = sysvPointerCallAdapter(functionType, argumentTypeKeys, returnTypeKey, adapterType,
+                error);
+            if (adapter == nullptr) return nullptr;
+            callee = adapter;
+            calleeType = adapterType;
+            callArguments.push_back(functionPointer);
+        }
         LLVMValueRef call = LLVMBuildCall2(
-            builder_, functionType, functionPointer,
+            builder_, calleeType, callee,
             callArguments.empty() ? nullptr : callArguments.data(),
             static_cast<unsigned>(callArguments.size()),
             returnType == LLVMVoidTypeInContext(context_) ? "" : "cabi.callback.result");

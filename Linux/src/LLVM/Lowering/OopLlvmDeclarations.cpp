@@ -617,7 +617,29 @@ bool OopLlvmImplementation::declareFunction(
                 const auto existing = functions_.find(function.mangledName);
                 if (existing != functions_.end()) return true;
             }
-            LLVMValueRef llvmFunction = LLVMAddFunction(module_, function.mangledName.c_str(), functionType);
+            // System V: a plain C import whose signature has a record by value is called through a private adapter
+            // with this NativeSharp shape; the C symbol itself is declared with its System V signature.
+            LLVMValueRef llvmFunction = nullptr;
+            if (sysvPlainCImport(function))
+            {
+                std::vector<bool> recordByValue;
+                for (std::size_t index = 0; index < function.parameterTypeKeys.size(); ++index)
+                {
+                    const bool byValue = index >= function.parameterPassKinds.size() ||
+                        function.parameterPassKinds[index] == frontend::ParameterPassKind::Value;
+                    recordByValue.push_back(byValue && sysvIsRecordTypeKey(function.parameterTypeKeys[index]));
+                }
+                const std::string_view returnTypeKey =
+                    function.referenceReturn ? std::string_view{} : std::string_view(function.returnTypeKey);
+                if (sysvBoundaryNeeded(function.parameterTypeKeys, recordByValue, returnTypeKey))
+                {
+                    llvmFunction = sysvImportAdapter(function.mangledName, functionType, function.parameterTypeKeys,
+                        recordByValue, returnTypeKey, error);
+                    if (llvmFunction == nullptr) return false;
+                }
+            }
+            if (llvmFunction == nullptr)
+                llvmFunction = LLVMAddFunction(module_, function.mangledName.c_str(), functionType);
             if (llvmFunction == nullptr)
             {
                 error = "Stage 34 failed to declare LLVM function " + function.mangledName;

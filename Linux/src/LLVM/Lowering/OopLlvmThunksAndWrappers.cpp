@@ -1243,6 +1243,7 @@ bool OopLlvmImplementation::defineCAbiWrappers(std::string& error)
                 return fail(error, "Stage 47 C ABI wrapper lost internal function " + function.mangledName);
             }
             if (!defineCAbiWrapper(function, internal->second, error)) return false;
+            if (!sysvExportBoundary(function, error)) return false;
         }
         currentFunction_ = nullptr;
         currentMirFunction_ = nullptr;

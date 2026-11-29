@@ -62,3 +62,25 @@ SHA-256 for SPKI pins comes from NativeSharp.Hashing.
 
 nsc links Linux executables statically, so `LoadLibraryExW` of NativeSharp.System fails with
 `ERROR_MOD_NOT_FOUND` and symbolization through a debugging library is unavailable (Diagnostics reports it).
+
+## L10 (2026-11-29) System V records by value at `extern C` boundaries (G6)
+
+Inside the image NativeSharp keeps its own convention (records of 1, 2, 4 or 8 bytes by value, any other record by
+the address of a copy and through a hidden result pointer), the one the Win64 interop rules of the tree are built
+on; that rule is not changed. Each `extern C` boundary gets an adapter between it and the System V AMD64 ABI
+(`src/LLVM/Lowering/OopLlvmSysVAbi.cpp`):
+- an imported C function is declared with its System V signature and called through a private adapter;
+- an `export extern C` function keeps its exception boundary under a private name, and its C name is a System V
+  adapter;
+- the callback thunk of an `extern C delegate` is wrapped by a System V adapter, whose address C receives;
+- a call through a C function pointer goes through a private adapter that takes the pointer last.
+Classification: a record over 16 bytes or with a field off its natural alignment is MEMORY (`byval`, `sret`);
+otherwise each eightbyte is INTEGER or SSE and travels coerced (`iN`, `float`, `<2 x float>`, `double`); a record
+whose eightbytes do not fit in the registers left goes to memory whole. Integers narrower than 32 bits get
+`signext`/`zeroext`. Verified by `/root/nsc-linux-work/sysv` at O0-O3 against Clang 23 in both directions.
+Left out (provisional, unchanged behavior):
+- fixed-size arrays inside records are classified by their field type key, so an array of float is INTEGER;
+- the SIMD carriers of NativeSharp.Core.Numerics travel as records, not as `__m128`/`__m256`;
+- `_Float16`, `__int128`, `_BitInt` and `long double` fields inside records get no special class;
+- variadic C functions, C++ imports with a Clang plan, and `vectorcall`, `regcall`, `sysv_abi` and `preserve_*`
+  conventions keep their existing lowering.

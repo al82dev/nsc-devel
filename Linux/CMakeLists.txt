@@ -928,6 +928,7 @@ add_library(nsc_llvm STATIC
     src/LLVM/Lowering/OopLlvmStaticState.cpp
     src/LLVM/Lowering/OopLlvmStructuredExits.cpp
     src/LLVM/Lowering/OopLlvmThunksAndWrappers.cpp
+    src/LLVM/Lowering/OopLlvmSysVAbi.cpp
     src/LLVM/Lowering/OopLlvmTypesAbiAttributes.cpp
     src/LLVM/Lowering/Support/AtomicOrdering.cpp
     src/LLVM/Lowering/Support/DebugInfoEmission.cpp

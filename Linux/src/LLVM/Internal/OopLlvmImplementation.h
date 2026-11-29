@@ -471,6 +471,41 @@ private:
     // unwind foreign frames; the process stops here instead, with a defined exit code.
     bool emitCallbackBoundaryHandler(std::string& error);
 
+    // System V x86-64 C boundary (OopLlvmSysVAbi.cpp): adapters between the NativeSharp shape of a signature and
+    // the System V AMD64 ABI at `extern C` imports, exports, callback thunks and calls through C pointers.
+    enum class SysVPassing;
+    struct SysVBoundaryValue;
+    struct SysVBoundaryPlan;
+    bool sysvIsRecordTypeKey(std::string_view typeKey) const;
+    bool sysvBoundaryNeeded(const std::vector<std::string>& parameterTypeKeys,
+        const std::vector<bool>& recordByValue, std::string_view returnTypeKey) const;
+    bool sysvClassifyRecord(std::string_view typeKey, SysVBoundaryValue& value, std::string& error) const;
+    bool sysvBuildPlan(LLVMTypeRef internalType, const std::vector<std::string>& parameterTypeKeys,
+        const std::vector<bool>& recordByValue, std::string_view returnTypeKey, SysVBoundaryPlan& plan,
+        std::string& error) const;
+    void sysvApplyExternalAttributes(const SysVBoundaryPlan& plan, LLVMValueRef target, bool callSite) const;
+    LLVMValueRef sysvRecordSlot(LLVMValueRef function, const SysVBoundaryValue& value, const char* name);
+    void sysvLoadParts(const SysVBoundaryValue& value, LLVMValueRef address, std::vector<LLVMValueRef>& output);
+    void sysvStoreParts(LLVMValueRef address, const std::vector<LLVMValueRef>& parts);
+    void sysvCopyRecord(const SysVBoundaryValue& value, LLVMValueRef destination, LLVMValueRef source);
+    bool sysvEmitCallerBody(LLVMValueRef adapter, const SysVBoundaryPlan& plan, LLVMValueRef callee,
+        std::string& error);
+    bool sysvEmitCalleeBody(LLVMValueRef adapter, const SysVBoundaryPlan& plan, LLVMValueRef internal,
+        std::string& error);
+    LLVMValueRef sysvImportAdapter(const std::string& symbol, LLVMTypeRef internalType,
+        const std::vector<std::string>& parameterTypeKeys, const std::vector<bool>& recordByValue,
+        std::string_view returnTypeKey, std::string& error);
+    LLVMValueRef sysvPointerCallAdapter(LLVMTypeRef internalType, const std::vector<std::string>& parameterTypeKeys,
+        std::string_view returnTypeKey, LLVMTypeRef& adapterType, std::string& error);
+    LLVMValueRef sysvExportAdapter(LLVMValueRef internal, LLVMTypeRef internalType,
+        const std::vector<std::string>& parameterTypeKeys, std::string_view returnTypeKey, const std::string& name,
+        bool shared, std::string& error);
+    LLVMValueRef sysvExternalAddress(LLVMValueRef function) const;
+    bool sysvPlainCImport(const frontend::ProjectOopMirFunction& function) const;
+    bool sysvExportBoundary(const frontend::ProjectOopMirFunction& function, std::string& error);
+    LLVMValueRef sysvCallbackPointer(LLVMValueRef thunk, const std::string& calleeName,
+        std::string_view delegateTypeKey, std::string& error);
+
     LLVMValueRef callbackGuardThunk(
         const std::string& targetName,
         std::string& error,
@@ -3751,6 +3786,11 @@ private:
     // target's mangled name -- two `extern C delegate` conversions of the same method must yield
     // the SAME address, or delegate equality and host-side identity checks would break.
     std::unordered_map<std::string, FunctionInfo> callbackGuardThunks_;
+    // System V boundary adapters: import adapter -> C symbol, pointer-call adapters by signature, callback
+    // thunk -> its System V adapter.
+    std::unordered_map<LLVMValueRef, LLVMValueRef> sysvImportExternals_;
+    std::unordered_map<std::string, LLVMValueRef> sysvPointerCallAdapters_;
+    std::unordered_map<LLVMValueRef, LLVMValueRef> sysvCallbackAdapters_;
     // C5-07: the callback boundary being built is sysv_abi, whose 128-bit integers are LLVM's direct `i128` (not the
     //     Win64 address and XMM0). / El limite de callback en construccion es sysv_abi.
     bool callbackGuardSysV_ = false;
