@@ -39,3 +39,26 @@ builds a static ELF-only `ld.lld` from the LLD 23 archives of the toolchain; it 
 result is identical. The tool always runs the ELF driver, whatever its file name.
 Provisional: `NSC_NSLINK_EXECUTABLE` is left empty in the reproducible build (earlier builds pointed it at the
 toolchain `lld-link`, the PE/COFF driver, which Linux does not use).
+
+## L7 (2026-11-29) Libraries for Linux: copies under `nativesharp-libraries/Linux`
+
+Same model as the compiler: the files of the libraries repository are the Windows libraries and do not change.
+`Linux/` there holds a copy of the sources of each package that needs Linux code (same relative path, its own
+`.nsproj`, its Linux files in place of the Windows ones) and Linux copies of the build scripts, which read the root
+manifest and build a package from `Linux/` when its project exists there. Only `src/` is copied: tests stay in the
+shared tree and link the Linux build through their library references.
+Provisional: the copy duplicates the shared sources of each package; a later decision may reduce it to the
+platform files.
+
+## L8 (2026-11-29, provisional) TLS and certificates are blocked on Linux
+
+There is no TLS provider or certificate store on Linux without an external library, and writing TLS 1.2/1.3 and
+X.509 validation inside the libraries is out of reach for now. The Linux `Secur32`, `Crypt32` (Net) and the
+certificate functions of `TransferCrypt32` keep their members and fail (`SEC_E_UNSUPPORTED_FUNCTION`,
+`CRYPT_E_NOT_FOUND`), so TLS streams and certificate checks report an error; plain TCP, UDP, DNS and HTTP work.
+SHA-256 for SPKI pins comes from NativeSharp.Hashing.
+
+## L9 (2026-11-29, provisional) No shared libraries at run time
+
+nsc links Linux executables statically, so `LoadLibraryExW` of NativeSharp.System fails with
+`ERROR_MOD_NOT_FOUND` and symbolization through a debugging library is unavailable (Diagnostics reports it).

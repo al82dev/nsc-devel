@@ -37,6 +37,26 @@ Legend: [V] verified, [I] inferred, [NV] not verified.
   ThinLTO fixtures at O2 69/70 (c31 refers to a library path that only exists in the Windows tree), 33 library
   packages, regression O0: 120 exit 0 (lib-394 now ends within the limit), the rest case by case as before.
 
+## Libraries for Linux (`nativesharp-libraries`, branch `linux-compiler`)
+
+Model in DECISIONS.md (L7): the shared files are the Windows libraries; `Linux/` holds copies of the packages that
+need Linux code and Linux copies of the build scripts (`python3 Linux/nativesharp_libraries.py ... build`).
+
+- [V] `stdlib/NativeSharp.Core.IO` (Path with '/' only), Memory, Jobs, Logging (from `linux-clean`).
+- [V] NativeSharp.System: Linux `Kernel32`, `NtDll` and `BCrypt` over the C library (files, processes,
+  environment, events, mutexes, semaphores, named objects in `/dev/shm`, mappings, timers, volumes, processor
+  information, version, random). Smoke program in `/root/nsc-linux-work/systest`: every check passes.
+- [V] NativeSharp.Diagnostics: stack capture with the static unwinder, the executable as the only module.
+- [V] NativeSharp.ConsoleUtils: the Win32 console over a terminal; pseudo-terminal test in
+  `/root/nsc-linux-work/contest` (cursor, colors, MoveText, keys with scan codes) passes.
+- [V] NativeSharp.Math: no copy needed; 86 regression cases that use it exit 0.
+- [V] NativeSharp.Net: Winsock over BSD sockets (`select` over `poll`, ADDRINFOW records, Winsock error codes);
+  loopback test in `/root/nsc-linux-work/nettest` passes. TLS is blocked (L8).
+- [I] NativeSharp.Transfer: SHA-256 pins through NativeSharp.Hashing; certificate stores and chains blocked (L8).
+- [V] Regression O0 grew from 119 to 159 cases with exit 0 as the packages were added (System +24, Diagnostics +1,
+  ConsoleUtils through ConVision +15). Remaining failures are mostly language errors in the cases themselves and
+  Windows path assumptions (`lib-144` writes `dir\file`).
+
 ## NSLink and NSAsm
 
 nsc does not depend on NSLink or on the NativeSharp assembler (NSAsm): they are NativeSharp tools for later. Until
@@ -67,6 +87,12 @@ removed), or is ported to ELF shared objects.
 
 ## Next
 
-1. Decide the C/C++ interop question above and remove or port that code.
-2. Libraries for Linux (System, Diagnostics, ConsoleUtils, Math, Net, Transfer).
-3. SysV classification of records passed by value (G6).
+1. SysV classification of records passed by value (G6): `extern C`, `extern C delegate` and `export extern C`
+   (SSE classes, 9-16 byte records, larger records and sret) in the C ABI lowering of `src/LLVM/Lowering`
+   (`OopLlvmTypesAbiAttributes.cpp`, `OopLlvmCalls.cpp`). Probe: `/root/nsc-linux-work/sysv/run-compiler.sh`
+   (today: 14 failures and a crash at O0).
+2. Own tests in `Linux/tests` with ctest: runtime probe, examples matrix, ThinLTO fixtures, library regression.
+3. Libraries: run each package at O1-O3; a Linux test program per package next to the copies; terminal mode
+   restore at exit for ConsoleUtils.
+4. TLS for Net and Transfer (blocked without an external library, L8).
+5. Decide the C/C++ interop question above and remove or port that code.
