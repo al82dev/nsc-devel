@@ -569,6 +569,10 @@ bool validateProjectLibraryReferences(
     // System include directories also identify the matching Windows SDK and MSVC
     // toolset. Link their dynamic runtime import libraries for code instantiated
     // from C/C++ headers, rather than guessing individual runtime symbols.
+    // RT2: the Windows SDK user-mode library directory of the first system include directory that identifies it, and
+    //     whether an MSVC runtime library was linked.
+    std::filesystem::path sdkUserLibraries;
+    bool msvcRuntimeLinked = false;
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
             for (const auto &include : reference.includePaths)
@@ -583,7 +587,11 @@ bool validateProjectLibraryReferences(
                 };
                 std::error_code ec;
                 if (std::filesystem::is_regular_file(include.path / "corecrt.h", ec))
+                {
                     addRuntime(include.path.parent_path().parent_path() / "lib" / "ucrt" / "x64" / "ucrt.lib");
+                    if (sdkUserLibraries.empty())
+                        sdkUserLibraries = include.path.parent_path().parent_path() / "lib" / "um" / "x64";
+                }
                 ec.clear();
                 // RT1: a static C or C++ library (a Library with no Runtime DLL: its code is linked into the image)
                 //     compiled against the dynamic MSVC runtime (/MD, the default of MSVC and clang-cl) references the
@@ -603,8 +611,23 @@ bool validateProjectLibraryReferences(
                         addRuntime(runtime / "vcruntime.lib");
                     if (staticLibrary)
                         addRuntime(runtime / "msvcrt.lib");
+                    msvcRuntimeLinked = msvcRuntimeLinked || reference.language == interop::CppLanguageMode::Cpp ||
+                        staticLibrary;
                 }
             }
+    // EN: RT2. The static members of the MSVC runtime libraries (the startup and processor-feature support of
+    //     msvcrt.lib, among others) import Windows functions such as IsProcessorFeaturePresent from KERNEL32.dll,
+    //     which the MSVC linker resolves through kernel32.lib of its default libraries. The import library NativeSharp
+    //     generates for its own runtime covers only the functions that runtime calls, so the SDK's kernel32.lib is
+    //     linked with any MSVC runtime library. It comes after NativeSharp's runtime, so a function both import keeps
+    //     NativeSharp's import.
+    if (msvcRuntimeLinked && !sdkUserLibraries.empty())
+    {
+        const auto kernel32 = sdkUserLibraries / "kernel32.lib";
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(kernel32, ec) && linkedLibraries.insert(foldedPathKey(kernel32)).second)
+            libraries.push_back(kernel32);
+    }
     if (!validateCppImportRuntimes(cppRuntimeReferences, error)) return false;
     return true;
 }
