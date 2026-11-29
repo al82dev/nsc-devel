@@ -23,8 +23,12 @@ reference of code that already works on Linux.
 | Part | Folder | Content |
 | --- | --- | --- |
 | Common | `src/*`, `include/nativesharp/*` (except the folders below) | language, frontend, HIR/MIR, LLVM lowering, driver, interfaces in `include/nativesharp/Platform/` |
-| Windows box | `src/Platform/Windows/`, `include/nativesharp/Platform/Windows/` | COFF, PE, PDB, archives, NSLink/lld-link, Win32 runtime, funclet exceptions |
-| Linux box | `src/Platform/Linux/`, `include/nativesharp/Platform/Linux/` | ELF, GNU archives, lld ELF, Linux runtime, landing pads, static toolchain |
+| Windows box | `src/Platform/Windows/` | COFF, PE, PDB, archives, NSLink/lld-link, Win32 runtime, funclet exceptions |
+| Linux box | `src/Platform/Linux/` | ELF, GNU archives, lld ELF, Linux runtime, landing pads, static toolchain |
+
+Public headers of the Windows box (`CoffObjectVerifier.h`, `LldLinker.h`, ...) keep their paths under
+`include/nativesharp/`, because tests include them (decision D4); only box sources and box tests may include
+them. The sources of each box are listed in `cmake/Platform<Box>.cmake`.
 
 The move into the folders is incremental: each step moves one group of files and keeps the win64 output byte
 identical (section 5). Until a group is moved, it stays at its current path and is listed in section 6.
@@ -34,7 +38,7 @@ identical (section 5). Until a group is moved, it stays at its current path and 
 | Interface | Purpose | Status |
 | --- | --- | --- |
 | Default target | `TargetInfo::DefaultX64`, `TargetDataLayout::DefaultX64` (box: `Target/DefaultTarget.cpp`); `LlvmTargetMachine::createDefaultX64` (common) | done |
-| Object verifier | verifies an emitted object (COFF or ELF): format name, machine, section count | planned |
+| Object verifier | `LLVM/TargetObjectVerifier.h`: verify, error, format and machine names, machine, sections (box: `LLVM/TargetObjectVerifier.cpp`) | done |
 | Archive verifier and writer | static library archives (COFF `.lib` or GNU `.a`) | planned |
 | Executable linker | links an executable from objects, libraries and the runtime | planned |
 | Library builder | builds a static library from a project | planned |
@@ -47,8 +51,10 @@ identical (section 5). Until a group is moved, it stays at its current path and 
 
 ## 4. How the build chooses the box
 
-- CMake: `NSC_DEFAULT_TARGET` selects which `src/Platform/<Box>/` sources are compiled into `nsc`. The common
-  sources never test the target with the preprocessor.
+- CMake: `NSC_DEFAULT_TARGET` sets `NSC_PLATFORM_BOX` and includes `cmake/Platform<Box>.cmake`, whose lists
+  (`NSC_PLATFORM_TARGET_SOURCES`, `NSC_PLATFORM_LLVM_SOURCES`, ...) are added to the common libraries. There is
+  no compile definition: the common sources cannot test the target with the preprocessor. `src/Platform/*` is
+  part of the code generation identity, so a change in a box invalidates the artifact cache.
 - Libraries: each `.nsproj` lists its common sources and its per-platform sources; the project loader of the
   compiler keeps the items of the platform being compiled.
 
@@ -62,7 +68,8 @@ compares them byte by byte.
 
 ## 6. Files still to move into the Windows box
 
-COFF: `LLVM/CoffObjectVerifier`, `LLVM/Internal/Coff*`, `Linker/CoffArchiveVerifier`. PE/PDB:
+COFF: `LLVM/Internal/Coff*` with `LLVM/Internal/CodeViewProcedureRanges` (CodeView post-processing, called by
+`LlvmTargetMachine` and `ProjectOopObjectGenerator`), `Linker/CoffArchiveVerifier`. PE/PDB:
 `Linker/PeExecutableVerifier`, `Linker/PdbVerifier`, `Linker/PeImportedSymbol`, `Linker/PeExecutableInfo`.
 Linking: `Linker/LldLinker`, `Linker/WindowsExecutableBuilder`, `Linker/WindowsLibraryBuilder`,
 `Linker/WindowsExecutableSubsystem`. Runtime: `Runtime/WindowsRuntimeBuilder`, `Linker/WindowsRuntimeLibrary`,

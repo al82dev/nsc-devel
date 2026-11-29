@@ -13,7 +13,7 @@
 #include "nativesharp/Frontend/ProjectNameLookupDumper.h"
 #include "nativesharp/Frontend/ProjectOopMirModel.h"
 #include "nativesharp/LLVM/CompilationArtifactCache.h"
-#include "nativesharp/LLVM/CoffObjectVerifier.h"
+#include "nativesharp/LLVM/TargetObjectVerifier.h"
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/LLVM/LlvmOptimizationObservation.h"
 #include "nativesharp/LLVM/LlvmOptimizer.h"
@@ -282,7 +282,7 @@ bool restorePreLlvmObject(
     if (hit)
     {
         const PhaseClock verification;
-        CoffObjectVerifier verifier;
+        TargetObjectVerifier verifier;
         if (verifier.verify(objectFile))
         {
             telemetry.verificationMicros += verification.elapsedMicros();
@@ -553,7 +553,7 @@ bool restorePreOptimizationObject(
     telemetry.lookupMicros += lookup.elapsedMicros();
     if (!hit) return true;
     const PhaseClock verification;
-    CoffObjectVerifier verifier;
+    TargetObjectVerifier verifier;
     const bool verified = verifier.verify(objectFile);
     telemetry.verificationMicros += verification.elapsedMicros();
     if (!verified) return true;
@@ -596,7 +596,7 @@ bool restorePostLlvmObject(
     if (hit)
     {
         const PhaseClock verification;
-        CoffObjectVerifier verifier;
+        TargetObjectVerifier verifier;
         if (verifier.verify(objectFile))
         {
             telemetry.verificationMicros += verification.elapsedMicros();
@@ -629,7 +629,7 @@ void emitAndStoreCodeUnit(
         return;
     }
     telemetry.emissionMicros += emission.elapsedMicros();
-    CoffObjectVerifier verifier;
+    TargetObjectVerifier verifier;
     const PhaseClock verification;
     if (!verifier.verify(objectFile)) moduleError = verifier.error();
     telemetry.verificationMicros += verification.elapsedMicros();
@@ -1151,7 +1151,7 @@ bool runThinLtoBackends(
             error = "cannot write CodeView procedure ranges: " + rangesError;
             return false;
         }
-        CoffObjectVerifier verifier;
+        TargetObjectVerifier verifier;
         if (!verifier.verify(objectFile))
         {
             error = verifier.error();

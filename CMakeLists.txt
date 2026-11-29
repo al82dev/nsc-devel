@@ -71,6 +71,7 @@ if(NSC_DEFAULT_TARGET STREQUAL "win64")
 else()
     message(FATAL_ERROR "NSC_DEFAULT_TARGET must be win64")
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform${NSC_PLATFORM_BOX}.cmake")
 set(NSC_HOST_LINKAGE "STATIC" CACHE STRING
     "LLVM linkage for nsc.exe: STATIC (distributable) or DYNAMIC (development only)")
 set_property(CACHE NSC_HOST_LINKAGE PROPERTY STRINGS STATIC DYNAMIC)
@@ -184,7 +185,8 @@ file(GLOB_RECURSE NSC_CODEGEN_IDENTITY_INPUTS CONFIGURE_DEPENDS LIST_DIRECTORIES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/nativesharp/Runtime/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Linker/*"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/nativesharp/Linker/*")
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/nativesharp/Linker/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Platform/*")
 list(SORT NSC_CODEGEN_IDENTITY_INPUTS)
 # CONFIGURE_DEPENDS above only notices added or removed files. Editing one of these inputs must
 # also re-run configure; otherwise the identity keeps the old digest and the artifact cache accepts
@@ -329,7 +331,7 @@ nsc_enable_warnings(nsc_compilation)
 add_library(nsc_target STATIC
     src/Target/TargetInfo.cpp
     src/Target/TargetDataLayout.cpp
-    src/Platform/${NSC_PLATFORM_BOX}/Target/DefaultTarget.cpp)
+    ${NSC_PLATFORM_TARGET_SOURCES})
 
 target_include_directories(nsc_target PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(nsc_target PUBLIC cxx_std_20)
@@ -1172,7 +1174,7 @@ add_library(nsc_llvm STATIC
     src/LLVM/Internal/SourceDependencyIndex.cpp
     src/LLVM/Internal/ThinLtoBackend.cpp
     src/LLVM/ThinLtoLibrarySidecarCodec.cpp
-    src/LLVM/CoffObjectVerifier.cpp)
+    ${NSC_PLATFORM_LLVM_SOURCES})
 # ThinLtoBackend.cpp is the only file that uses LLVM's C++ API (llvm::lto); it is compiled without RTTI
 # like the LLVM libraries it links. ThinLtoBackend.cpp es el unico archivo con la API C++ de LLVM; se
 # compila sin RTTI, igual que las bibliotecas de LLVM que enlaza.

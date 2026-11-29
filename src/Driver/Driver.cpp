@@ -81,7 +81,7 @@
 #include "nativesharp/Language/SmartPointerSemantics.h"
 #include "nativesharp/Language/CoroutineSemantics.h"
 #include "nativesharp/Language/LanguageSurface.h"
-#include "nativesharp/LLVM/CoffObjectVerifier.h"
+#include "nativesharp/LLVM/TargetObjectVerifier.h"
 #include "nativesharp/LLVM/CompilationArtifactCache.h"
 #include "nativesharp/LLVM/CodegenIdentity.h"
 #include "nativesharp/LLVM/FloatingPointMode.h"
@@ -285,18 +285,19 @@ bool emitCodeGenerationArtifact(
 
     if (fileType == llvm_backend::LlvmCodeGenFileType::Object)
     {
-        llvm_backend::CoffObjectVerifier verifier;
+        llvm_backend::TargetObjectVerifier verifier;
         if (!verifier.verify(destination))
         {
-            error << "nsc: internal error: emitted COFF verification failed: " << verifier.error() << '\n';
+            error << "nsc: internal error: emitted " << verifier.formatName() << " verification failed: "
+                  << verifier.error() << '\n';
             std::error_code removeError;
             std::filesystem::remove(destination, removeError);
             return false;
         }
-        output << "COFF object emission: ok\n"
-               << "machine: AMD64 (0x8664)\n"
+        output << verifier.formatName() << " object emission: ok\n"
+               << "machine: " << verifier.machineName() << '\n'
                << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
-               << "sections: " << verifier.info().sectionCount << '\n';
+               << "sections: " << verifier.sectionCount() << '\n';
     }
     else
     {

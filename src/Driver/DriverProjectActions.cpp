@@ -1,4 +1,5 @@
 #include "Internal/DriverInternal.h"
+#include "nativesharp/LLVM/TargetObjectVerifier.h"
 
 namespace nativesharp::driver
 {
@@ -620,10 +621,11 @@ bool publishOopCodeObject(std::string_view outputPath, frontend::ProjectCompilat
         error << "nsc: error: " << targetError << '\n';
         return false;
     }
-    llvm_backend::CoffObjectVerifier verifier;
+    llvm_backend::TargetObjectVerifier verifier;
     if (!measureDriverPhase("coff-verification", [&] { return verifier.verify(publication.stage); }))
     {
-        error << "nsc: error: Stage 44 emitted invalid COFF object: " << verifier.error() << '\n';
+        error << "nsc: error: Stage 44 emitted invalid " << verifier.formatName() << " object: "
+              << verifier.error() << '\n';
         return false;
     }
     if (!compilation.completeCodeGeneration(loadError))
@@ -636,8 +638,8 @@ bool publishOopCodeObject(std::string_view outputPath, frontend::ProjectCompilat
         error << "nsc: error: object publication failed: " << targetError << '\n';
         return false;
     }
-    output << "project OOP object emission: ok (machine=0x" << std::hex << verifier.info().machine << std::dec
-           << ", sections=" << verifier.info().sectionCount << ")\n"
+    output << "project OOP object emission: ok (machine=0x" << std::hex << verifier.machine() << std::dec
+           << ", sections=" << verifier.sectionCount() << ")\n"
            << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
            << "debug-information: " << llvm_backend::debugInformationKindName(debugInformation) << '\n';
     return true;
