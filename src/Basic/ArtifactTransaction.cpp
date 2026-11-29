@@ -1,5 +1,6 @@
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "Internal/ArtifactCommitState.h"
+#include "nativesharp/Basic/HostSystem.h"
 
 #include <atomic>
 #include <fstream>
@@ -223,11 +224,7 @@ bool ArtifactTransaction::ensureStaging(std::string& error)
         error = "cannot resolve NativeSharp artifact staging directory: " + filesystemError.message();
         return false;
     }
-#if defined(_WIN32)
-    const unsigned long process = static_cast<unsigned long>(_getpid());
-#else
-    const unsigned long process = 0;
-#endif
+    const unsigned long process = hostProcessId();
     for (unsigned attempt = 0; attempt != 100; ++attempt)
     {
         stagingRoot_ = root / ("nsc-artifacts-" + std::to_string(process) + "-" +
@@ -461,11 +458,7 @@ bool ArtifactTransaction::commit(std::string& error)
     //     processes publishing the same destination do not reuse each other's names.
     // ES: LKF-241: los nombres hermano y de respaldo llevan el id del proceso además del ordinal, así
     //     que dos procesos que publican el mismo destino no reutilizan los nombres del otro.
-#if defined(_WIN32)
-    const unsigned long suffixProcess = static_cast<unsigned long>(_getpid());
-#else
-    const unsigned long suffixProcess = 0;
-#endif
+    const unsigned long suffixProcess = hostProcessId();
     const std::string suffix = ".nsc-transaction-" + std::to_string(suffixProcess) + "-" +
         std::to_string(transactionOrdinal.fetch_add(1, std::memory_order_relaxed));
     for (std::size_t index = 0; index < entries_.size(); ++index)

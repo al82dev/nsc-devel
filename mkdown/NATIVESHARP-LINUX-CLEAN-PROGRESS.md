@@ -66,19 +66,33 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   at O0-O3; NativeSharp.Core O0-O3 and stdlib O0 (5 packages) build; tutorial matrix identical to
   `tools-clean/c.txt` (80 runs; 15, 16, 23 fail with language errors). Win64 after the change: `coffcmp.sh`
   80/80 objects and driver output identical, Core objects identical.
+- [V] Step 5 (2026-11-29): host services, ThinLTO and per-platform project items.
+  - `Basic/HostSystem.h` (`hostProcessId`, `hostProjectPath`), `src/Basic/Host/Windows|Posix`, chosen by CMake
+    with `WIN32` (decision D6). Temporary names of artifact transactions and of the ThinLTO cache carry the
+    process id on Linux hosts; project paths written with '\\' work on Linux hosts.
+  - `LLVM/Internal/ThinLtoTargetFormat.h` (box): cached backend objects, sidecar native objects and LTO options
+    (`.init_array` on Linux); `Linker/TargetArchiveWriter.h` (box): archives of consumed ThinLTO libraries
+    (Windows: `LldLinker`; Linux: `ElfArchiveWriter`).
+  - `<Compile ... Platform="win64|linux-x64">` in `.nsproj`: the item counts only when it names the default
+    target of the compiler; other values are an error; projects without the attribute are unchanged.
+  Evidence: `g10.sh` as in step 4 (probe 91/91 O0-O3, Core O0-O3, stdlib O0, tutorials identical to `c.txt`).
+  ThinLTO (`tools-clean/cc1lto.sh O2`): the 5 stdlib packages build with `-O2 -flto=thin`, pass
+  `--verify-library-artifacts` and carry a sidecar; cc1 fixtures with `-flto=thin` 68/70 (`c31` calls kernel32,
+  `c26` needs the `Path` fix of the libraries; same as `nativesharp-linux` before that fix); fresh ThinLTO
+  archives are GNU archives of ELF objects. Platform items: a project with `Platform/Linux/Which.ns` and
+  `Platform/Windows/Which.ns` returns 64 on linux-x64 and compiles with one `Which` on win64; `Platform="mac"`
+  is rejected. Win64: `coffcmp.sh` 80/80 objects and driver output identical, Core objects identical.
 
 ## Next
 
-1. Linux box, remaining pieces from `nativesharp-linux`: ThinLTO (GNU archives, ELF objects in sidecars,
-   `.init_array`), process ids in temporary names (host interface, not `#if`), Windows separators in `.nsproj`
-   paths, `ArtifactTransaction`. Then the library regression cases (`tools-clean/regr.py`).
+1. Libraries (`/root/nativesharp-libraries`, `linux-clean`): per-platform files with `Platform` items; Linux
+   files for Memory, Jobs, Logging and the `Path` fix; then System, Diagnostics, ConsoleUtils, Math, Net,
+   Transfer; `tools-clean/libs.sh` and `regr.py` (at least 120 cases with exit 0, as `nativesharp-linux`).
 2. Architecture, rest of the Windows box (section 6 of the architecture document): runtime library and import
    libraries, PE/PDB checks of library artifacts, DLL names of import libraries, `LldLinker` users, runtime
    symbol names, POST_BUILD step; then stop compiling the COFF readers in the Linux build.
-3. Libraries: per-platform items in `.nsproj`; Memory, Jobs, Logging, Path; then System, Diagnostics,
-   ConsoleUtils, Math, Net, Transfer.
-4. G6: System V classification of records by value.
-5. G7: script that finds platform `#if` in common code; Windows box identical to the base; architecture document.
+3. G6: System V classification of records by value.
+4. G7: script that finds platform `#if` in common code; Windows box identical to the base; architecture document.
 
 ## Blocked
 

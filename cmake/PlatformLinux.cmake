@@ -9,12 +9,14 @@ set(NSC_PLATFORM_LLVM_SOURCES
     src/Platform/Linux/LLVM/TargetObjectVerifier.cpp
     src/Platform/Linux/LLVM/TargetCodeGeneration.cpp
     src/Platform/Linux/LLVM/Internal/ElfExceptionLowering.cpp
-    src/Platform/Linux/LLVM/Internal/ElfTargetMachineOptions.cpp)
+    src/Platform/Linux/LLVM/Internal/ElfTargetMachineOptions.cpp
+    src/Platform/Linux/LLVM/Internal/ThinLtoTargetFormat.cpp)
 # EN: These sources use the C++ API of LLVM and are compiled without RTTI, like the LLVM libraries.
 # ES: Estas fuentes usan la API C++ de LLVM y se compilan sin RTTI, como las bibliotecas de LLVM.
 set_source_files_properties(
     src/Platform/Linux/LLVM/Internal/ElfExceptionLowering.cpp
     src/Platform/Linux/LLVM/Internal/ElfTargetMachineOptions.cpp
+    src/Platform/Linux/LLVM/Internal/ThinLtoTargetFormat.cpp
     PROPERTIES COMPILE_OPTIONS "-fno-rtti")
 set(NSC_PLATFORM_LINKER_SOURCES
     src/Platform/Linux/Linker/ElfArchiveVerifier.cpp

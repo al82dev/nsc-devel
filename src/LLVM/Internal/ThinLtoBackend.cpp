@@ -1,6 +1,8 @@
 #include "ThinLtoBackend.h"
+#include "ThinLtoTargetFormat.h"
 #include "WinEhCatchSwitchPhiLegalization.h"
 
+#include "nativesharp/Basic/HostSystem.h"
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 
@@ -67,20 +69,14 @@ bool usableCachedThinLtoObject(const std::filesystem::path& entry)
     std::ifstream stream(entry, std::ios::binary);
     unsigned char header[20] = {};
     if (!stream.read(reinterpret_cast<char*>(header), sizeof(header))) return false;
-    const bool amd64 = header[0] == 0x64U && header[1] == 0x86U;
-    const bool bigObject = header[0] == 0x00U && header[1] == 0x00U && header[2] == 0xFFU && header[3] == 0xFFU;
-    return amd64 || bigObject;
+    return nativesharp::llvm_backend::ThinLtoTargetFormat::usableCachedObject(header);
 }
 
 // LKF-437: the temporary of a published entry carries the process id, like the artifact transaction.
 // LKF-437: el temporal de una entrada publicada lleva el id del proceso, como la transacción de artefactos.
 std::string thinLtoCacheProcessTag()
 {
-#if defined(_WIN32)
-    return std::to_string(static_cast<unsigned long>(_getpid()));
-#else
-    return "0";
-#endif
+    return std::to_string(nativesharp::basic::hostProcessId());
 }
 }
 #endif
@@ -269,14 +265,7 @@ bool ThinLtoBackend::validateNativeObject(std::string_view bytes, std::string& e
         error = "invalid native object in ThinLTO sidecar: " + llvm::toString(object.takeError());
         return false;
     }
-    const auto* coff = llvm::dyn_cast<llvm::object::COFFObjectFile>(object->get());
-    if (!coff || coff->getMachine() != llvm::COFF::IMAGE_FILE_MACHINE_AMD64 || coff->getNumberOfSections() == 0)
-    {
-        error = "native object in ThinLTO sidecar is not an AMD64 COFF object with sections";
-        return false;
-    }
-    error.clear();
-    return true;
+    return ThinLtoTargetFormat::validateNativeObject(*object->get(), error);
 }
 
 bool ThinLtoBackend::collectUndefinedSymbols(
@@ -749,6 +738,7 @@ bool ThinLtoBackend::run(
     // dato tiene su propia seccion (punto 50).
     config.Options.FunctionSections = internalize_;
     config.Options.DataSections = internalize_;
+    ThinLtoTargetFormat::configure(config);
     config.DiagHandler = [this](const llvm::DiagnosticInfo& info)
     {
         if (info.getSeverity() != llvm::DS_Error) return;

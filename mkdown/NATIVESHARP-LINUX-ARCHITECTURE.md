@@ -40,14 +40,12 @@ identical (section 5). Until a group is moved, it stays at its current path and 
 | Default target | `TargetInfo::DefaultX64`, `TargetDataLayout::DefaultX64` (box: `Target/DefaultTarget.cpp`); `LlvmTargetMachine::createDefaultX64` (common) | done |
 | Object verifier | `LLVM/TargetObjectVerifier.h`: verify, error, format and machine names, machine, sections (box: `LLVM/TargetObjectVerifier.cpp`) | done |
 | Archive verifier | `Linker/TargetArchiveVerifier.h`: members, symbols, error, format name (box: `Linker/TargetArchiveVerifier.cpp`) | done |
-| Archive writer | static library archives (COFF `.lib` or GNU `.a`) | planned |
 | Native runtime identity | DLL names of C/C++ import libraries (`readImportDllNames` in `LibraryReferenceValidation`) | planned |
 | Product generation | `Driver::runProjectOopExecutableGeneration`, `...StaticLibraryGeneration`, `...DynamicLibraryGeneration` declared in `Driver.h`, defined by the box (`Driver/WindowsProductGeneration.cpp`); common steps in `src/Driver/Internal/ProductGeneration.h` | done (Windows) |
 | Runtime | builds or locates the runtime the target links | planned |
 | Code generation steps | `src/LLVM/Internal/TargetCodeGeneration.h`: `configureMachine`, `prepareModule`, `prepareEmission` (Windows: catchswitch legalization; Linux: landing pads), `finishObject` (Windows: CodeView ranges) | done (Windows) |
-| ThinLTO | archive format of ThinLTO libraries | planned |
-| Temporary names | process-unique names of temporary files | planned |
-| Project paths | separators of paths inside `.nsproj` files | planned |
+| ThinLTO | `src/LLVM/Internal/ThinLtoTargetFormat.h` (cache objects, sidecar objects, LTO options) and `Linker/TargetArchiveWriter.h` (archives of consumed libraries) | done |
+| Host services | `Basic/HostSystem.h`: process id of temporary names, project path text; chosen by the host (`src/Basic/Host/Windows` or `Posix`), not by the box | done |
 
 ## 4. How the build chooses the box
 

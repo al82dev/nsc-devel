@@ -269,9 +269,17 @@ function(nsc_enable_warnings target_name)
     endif()
 endfunction()
 
+# EN: Services of the host that runs nsc, chosen by the host and not by the target (HostSystem.h).
+# ES: Servicios del host que ejecuta nsc, elegidos por el host y no por el destino (HostSystem.h).
+if(WIN32)
+    set(NSC_HOST_SYSTEM_SOURCE src/Basic/Host/Windows/HostSystem.cpp)
+else()
+    set(NSC_HOST_SYSTEM_SOURCE src/Basic/Host/Posix/HostSystem.cpp)
+endif()
 add_library(nsc_basic STATIC
     src/Basic/ArtifactTransaction.cpp
-    src/Basic/Version.cpp)
+    src/Basic/Version.cpp
+    ${NSC_HOST_SYSTEM_SOURCE})
 
 target_include_directories(nsc_basic PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -338,7 +346,9 @@ target_include_directories(nsc_compilation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/in
 #     build y las escrituras transaccionales de nsc_basic; ProjectCompilation (nsc_frontend) tiene
 #     un CompilationGraphScheduler, que vive aqui junto a CompilationWorkerPool. Sin esto, toda
 #     prueba que enlazaba nsc_frontend sin nsc_driver no enlazaba (auditoria 2026-10-22, H13).
-target_link_libraries(nsc_compilation PUBLIC nsc_basic)
+# EN: The project loader keeps the Compile items of the default target (TargetInfo::DefaultX64).
+# ES: El cargador de proyectos conserva los elementos Compile del destino por defecto (TargetInfo::DefaultX64).
+target_link_libraries(nsc_compilation PUBLIC nsc_basic nsc_target)
 target_compile_features(nsc_compilation PUBLIC cxx_std_20)
 nsc_enable_warnings(nsc_compilation)
 

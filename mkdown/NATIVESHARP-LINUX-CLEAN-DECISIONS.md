@@ -43,3 +43,16 @@ Choice: code that only links PE products is moved verbatim, and a script checks 
 identical to the base; everything that can run here (objects, COFF static libraries, driver messages,
 `--verify-library-artifacts`) is compared byte by byte with the base. Executables and DLLs have to be checked
 on Windows before merging.
+
+## D6 (2026-11-29) Host services instead of host `#if` in common code
+
+Context: `nativesharp-linux` added `#elif defined(NSC_DEFAULT_TARGET_LINUX_X64)` branches for the process id of
+temporary names and for '\' in project paths.
+Choice: these depend on the host that runs nsc, not on the target, so they go through
+`include/nativesharp/Basic/HostSystem.h` (`hostProcessId`, `hostProjectPath`), implemented in
+`src/Basic/Host/Windows` or `src/Basic/Host/Posix`, chosen by CMake with `WIN32`. The pre-existing
+`#if defined(_WIN32)` branches of `ArtifactTransaction` and `ThinLtoBackend` were replaced by the host call; on
+Windows hosts the result is the same `_getpid()` as before.
+Provisional, not ported: the reference also made `ArtifactTransaction::ensureStaging` skip a staging name left
+by an earlier process with the same id. It would also change Windows behaviour in that corner case, so it waits
+for evidence of the collision on Linux.
