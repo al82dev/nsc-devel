@@ -340,6 +340,25 @@ bool cppNonTrivialRecordValue(clang::QualType type)
         (!record->isTriviallyCopyable() || record->hasNonTrivialDestructor());
 }
 
+// VT1: whether a field or a base of the record, at any depth, has a volatile-qualified type.
+bool cppRecordHasVolatileSubobject(const clang::CXXRecordDecl& record, unsigned depth = 0)
+{
+    if (depth > 64) return true;
+    const auto* definition = record.getDefinition();
+    if (definition == nullptr) return false;
+    for (const auto* field : definition->fields())
+    {
+        const clang::QualType type = field->getASTContext().getBaseElementType(field->getType());
+        if (field->getType().isVolatileQualified() || type.isVolatileQualified()) return true;
+        if (const auto* nested = type->getAsCXXRecordDecl();
+            nested != nullptr && cppRecordHasVolatileSubobject(*nested, depth + 1)) return true;
+    }
+    for (const auto& base : definition->bases())
+        if (const auto* nested = base.getType()->getAsCXXRecordDecl();
+            nested != nullptr && cppRecordHasVolatileSubobject(*nested, depth + 1)) return true;
+    return false;
+}
+
 // X2-05: the reference a by-value adapter takes: `const T&` for a copyable record, `T&&` for a move-only one.
 //     / La referencia que toma el adaptador: `const T&` si el record se copia, `T&&` si solo se mueve.
 clang::QualType cppByValueAdapterType(clang::ASTContext& context, clang::QualType type)
@@ -2717,7 +2736,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                 value.valueTraits = CppRecordValueTraits{
                     cppRecord->isTriviallyCopyable(), cppRecord->isStandardLayout(),
                     cppRecord->hasTrivialDefaultConstructor(), cppRecord->hasTrivialDestructor(), cppRecord->isPOD(),
-                    cppRecord->hasNonLiteralTypeFieldsOrBases()};
+                    cppRecord->hasNonLiteralTypeFieldsOrBases(), cppRecordHasVolatileSubobject(*cppRecord)};
                 CppImplicitLifetimeMembers implicit;
                 implicit.defaultConstructor = cppRecord->needsImplicitDefaultConstructor();
                 implicit.copyConstructor = cppRecord->needsImplicitCopyConstructor();

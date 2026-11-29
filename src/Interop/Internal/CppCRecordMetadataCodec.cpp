@@ -373,7 +373,10 @@ bool putCppValueObservation(ByteWriter& writer, const std::optional<CppRecordVal
     const auto& traits = value->traits;
     writer.u8(traits.triviallyCopyable); writer.u8(traits.standardLayout);
     writer.u8(traits.trivialDefaultConstructor); writer.u8(traits.trivialDestructor);
-    writer.u8(traits.plainOldData); writer.u8(traits.hasNonLiteralOrVolatileFieldsOrBases);
+    // VT1: bit 0 is the non-literal-or-volatile flag, bit 1 the volatile flag and bit 2 says that bit 1 is present.
+    writer.u8(traits.plainOldData);
+    writer.u8(static_cast<std::uint8_t>((traits.hasNonLiteralOrVolatileFieldsOrBases ? 1U : 0U) |
+                                        (traits.hasVolatileFieldsOrBases ? 2U : 0U) | 4U));
     const auto putSelection = [&](const CppSpecialMemberSelection& member) {
         writer.u8(static_cast<std::uint8_t>(member.status));
         writer.u8(member.access ? static_cast<std::uint8_t>(*member.access) + 1 : 0);
@@ -396,7 +399,13 @@ bool getCppValueObservation(ByteReader& reader, std::optional<CppRecordValueObse
     auto& traits = decoded.traits;
     if (!getFlag(reader, traits.triviallyCopyable) || !getFlag(reader, traits.standardLayout) ||
         !getFlag(reader, traits.trivialDefaultConstructor) || !getFlag(reader, traits.trivialDestructor) ||
-        !getFlag(reader, traits.plainOldData) || !getFlag(reader, traits.hasNonLiteralOrVolatileFieldsOrBases)) return false;
+        !getFlag(reader, traits.plainOldData)) return false;
+    // VT1: an observation written before the volatile flag existed keeps the combined flag for both.
+    std::uint8_t fieldFlags = 0;
+    if (!reader.u8(fieldFlags) || fieldFlags > 7 || (fieldFlags > 1 && (fieldFlags & 4U) == 0)) return false;
+    traits.hasNonLiteralOrVolatileFieldsOrBases = (fieldFlags & 1U) != 0;
+    traits.hasVolatileFieldsOrBases = (fieldFlags & 4U) != 0 ? (fieldFlags & 2U) != 0
+                                                            : traits.hasNonLiteralOrVolatileFieldsOrBases;
     const auto getSelection = [&](CppSpecialMemberSelection& member) {
         std::uint8_t status = 0, access = 0, deleted = 0, trivial = 0;
         if (!reader.u8(status) || status > static_cast<std::uint8_t>(CppSpecialMemberSelectionStatus::Ambiguous) ||
