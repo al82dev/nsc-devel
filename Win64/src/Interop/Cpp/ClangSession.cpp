@@ -606,6 +606,52 @@ const clang::MacroInfo* nestedFunctionMacro(const clang::MacroInfo& info, clang:
     return nested;
 }
 
+// EN: MC3. Whether `name` takes an operand that is not evaluated: `sizeof`, `alignof`, `typeof`, `decltype`, the
+//     `noexcept` operator, a static assertion and `__builtin_constant_p`. The controlling expression of `_Generic`
+//     is handled apart, as only its first operand is not evaluated.
+bool unevaluatedOperandName(llvm::StringRef name)
+{
+    return name == "sizeof" || name == "_Alignof" || name == "alignof" || name == "__alignof" ||
+        name == "__alignof__" || name == "typeof" || name == "__typeof" || name == "__typeof__" ||
+        name == "typeof_unqual" || name == "__typeof_unqual" || name == "__typeof_unqual__" ||
+        name == "decltype" || name == "__decltype" || name == "noexcept" || name == "_Static_assert" ||
+        name == "static_assert" || name == "__builtin_constant_p";
+}
+
+// EN: MC3. The tokens of a macro body that lie in an operand that is not evaluated: the parenthesized operand of
+//     an operator of unevaluatedOperandName (or the single token after `sizeof x`), and the controlling expression
+//     of `_Generic`, up to its first comma.
+std::vector<bool> macroUnevaluatedTokens(llvm::ArrayRef<clang::Token> tokens)
+{
+    std::vector<bool> unevaluated(tokens.size(), false);
+    for (std::size_t index = 0; index + 1 < tokens.size(); ++index)
+    {
+        const auto* identifier = tokens[index].getIdentifierInfo();
+        if (!identifier) continue;
+        const auto name = identifier->getName();
+        const bool generic = name == "_Generic";
+        if (!generic && !unevaluatedOperandName(name)) continue;
+        if (!tokens[index + 1].is(clang::tok::l_paren))
+        {
+            // `sizeof x`: the operand is the next token.
+            if (!generic) unevaluated[index + 1] = true;
+            continue;
+        }
+        int depth = 0;
+        for (std::size_t at = index + 1; at < tokens.size(); ++at)
+        {
+            if (tokens[at].isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace))
+                ++depth;
+            else if (tokens[at].isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace))
+                --depth;
+            if (depth <= 0) break;
+            if (generic && depth == 1 && tokens[at].is(clang::tok::comma)) break;
+            unevaluated[at] = true;
+        }
+    }
+    return unevaluated;
+}
+
 using MacroParameterUsesCache = std::map<const clang::MacroInfo*, MacroParameterUses>;
 
 MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
@@ -614,8 +660,8 @@ MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, cla
 
 void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
                                std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
-                               std::size_t begin, std::size_t end, const MacroArgumentUse& context,
-                               MacroParameterUses& uses);
+                               const std::vector<bool>& unevaluated, std::size_t begin, std::size_t end,
+                               const MacroArgumentUse& context, MacroParameterUses& uses);
 
 // EN: MC2. The use of the argument at position `argument` of a call to `nested`, whose parameter uses are `inner`.
 //     When the argument holds the variable arguments of the calling macro, they spread over this and every later
@@ -655,8 +701,9 @@ MacroArgumentUse nestedMacroArgumentUse(const clang::MacroInfo& info, const clan
 //     expands the call when it rescans the body, so each argument is used as `nested` uses its parameter.
 void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
                             std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
-                            const clang::MacroInfo& nested, std::size_t open, std::size_t close,
-                            const MacroArgumentUse& context, MacroParameterUses& uses)
+                            const std::vector<bool>& unevaluated, const clang::MacroInfo& nested,
+                            std::size_t open, std::size_t close, const MacroArgumentUse& context,
+                            MacroParameterUses& uses)
 {
     const auto tokens = info.tokens();
     expanding.push_back(&nested);
@@ -677,7 +724,7 @@ void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& p
         }
         const auto use = nestedMacroArgumentUse(info, nested, inner, argument, argumentBegin, at, context,
                                                 uses.conditional);
-        collectMacroParameterUses(info, preprocessor, expanding, cache, argumentBegin, at, use, uses);
+        collectMacroParameterUses(info, preprocessor, expanding, cache, unevaluated, argumentBegin, at, use, uses);
         argumentBegin = at + 1;
         ++argument;
     }
@@ -685,8 +732,8 @@ void collectNestedMacroCall(const clang::MacroInfo& info, clang::Preprocessor& p
 
 void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
                                std::vector<const clang::MacroInfo*>& expanding, MacroParameterUsesCache& cache,
-                               std::size_t begin, std::size_t end, const MacroArgumentUse& context,
-                               MacroParameterUses& uses)
+                               const std::vector<bool>& unevaluated, std::size_t begin, std::size_t end,
+                               const MacroArgumentUse& context, MacroParameterUses& uses)
 {
     // MC2: an argument the nested macro drops is not used at all.
     if (!context.value && !context.stringified && !context.pasted) return;
@@ -707,7 +754,8 @@ void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor
             if (!nested) continue;
             const std::size_t close = macroClosingParenthesis(tokens, index + 1, end);
             if (close == end) continue;
-            collectNestedMacroCall(info, preprocessor, expanding, cache, *nested, index + 1, close, context, uses);
+            collectNestedMacroCall(info, preprocessor, expanding, cache, unevaluated, *nested, index + 1, close,
+                                   context, uses);
             index = close;
             continue;
         }
@@ -731,6 +779,8 @@ void collectMacroParameterUses(const clang::MacroInfo& info, clang::Preprocessor
         if (context.pasted) uses.pasted[parameter] = true;
         if (!context.value) continue;
         uses.value[parameter] = true;
+        // MC3: an occurrence in an operand that is not evaluated is neither an evaluation nor a write.
+        if (unevaluated[index]) continue;
         uses.valueCount[parameter] = limitedMacroEvaluations(
             static_cast<unsigned long long>(uses.valueCount[parameter]) + context.evaluations);
         if (context.written)
@@ -781,8 +831,9 @@ MacroParameterUses macroParameterUsesExpanding(const clang::MacroInfo& info, cla
     uses.pasted.assign(count, false);
     uses.valueCount.assign(count, 0);
     uses.written.assign(count, false);
-    collectMacroParameterUses(info, preprocessor, expanding, cache, 0, info.getNumTokens(), MacroArgumentUse{},
-                              uses);
+    const auto unevaluated = macroUnevaluatedTokens(info.tokens());
+    collectMacroParameterUses(info, preprocessor, expanding, cache, unevaluated, 0, info.getNumTokens(),
+                              MacroArgumentUse{}, uses);
     cache.emplace(&info, uses);
     return uses;
 }
