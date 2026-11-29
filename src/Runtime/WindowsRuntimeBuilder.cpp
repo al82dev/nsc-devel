@@ -502,6 +502,18 @@ bool buildStart(
         }
         LLVMValueRef installArguments[1] = {crtProcessExit};
         LLVMBuildCall2(builder, installType, install, installArguments, 1, "");
+        // SL1: the exit handlers registered from here on go to the C runtime's `atexit`, so its `exit` runs them
+        //     once together with the C++ library's static destructors.
+        LLVMTypeRef atExitType = functionType(i32Type, {pointerType});
+        LLVMValueRef crtAtExit = findOrDeclare(module, "atexit", atExitType);
+        LLVMValueRef atExitInstall = findOrDeclare(module, "__nativesharp_at_exit_install", installType);
+        if (crtAtExit == nullptr || atExitInstall == nullptr)
+        {
+            LLVMDisposeBuilder(builder);
+            return false;
+        }
+        LLVMValueRef atExitArguments[1] = {crtAtExit};
+        LLVMBuildCall2(builder, installType, atExitInstall, atExitArguments, 1, "");
     }
     MainArgumentsState mainArguments;
     if (passArguments && !buildMainArguments(context, module, builder, start, initFailed, mainArguments))
@@ -528,8 +540,15 @@ bool buildStart(
     }
     else
     {
+        // SL1: the result ends the process as a requested exit does, which runs the image's exit handlers.
+        LLVMValueRef environmentExit = findOrDeclare(module, "__nativesharp_environment_exit", exitProcessType);
+        if (environmentExit == nullptr)
+        {
+            LLVMDisposeBuilder(builder);
+            return false;
+        }
         LLVMValueRef arguments[1] = {result};
-        LLVMBuildCall2(builder, exitProcessType, exitProcess, arguments, 1, "");
+        LLVMBuildCall2(builder, exitProcessType, environmentExit, arguments, 1, "");
         LLVMBuildUnreachable(builder);
     }
 
@@ -1180,6 +1199,119 @@ bool buildEnvironmentProcessorCount(
     return true;
 }
 
+// EN: SL1. The exit handlers of the image: the destructors that run at normal termination, last registered
+//     first. A registration is a node `{ ptr next; ptr handler }` the caller owns for the life of the process (the
+//     compiler gives each static local its own), so registering never allocates and never fails.
+//     - `__nativesharp_at_exit_install(ptr)` gives the C runtime's `atexit`. An entry started through the C runtime
+//       installs it before the program runs; every later registration then goes to the C runtime's own list, which
+//       its `exit` runs once, interleaved with the C++ library's static destructors in reverse order of
+//       registration. The install also hands the image's list to that `atexit`, for the handlers registered before
+//       it (a static local first reached from a C++ dynamic initializer).
+//     - Without it (the NativeSharp entry, a NativeSharp DLL) the node is pushed on the image's list with an atomic
+//       exchange, so threads may register concurrently.
+//     - `nsc_run_at_exit` runs that list once: the first call claims termination and the later ones return at
+//       once, so a handler that requests an exit does not run the handlers again. A handler registered while the
+//       list runs (a static local first reached by a destructor) runs too.
+//     The NativeSharp entry runs the list through `__nativesharp_environment_exit` when `main` returns, as a
+//     requested exit does. A panic or another abnormal ending calls ExitProcess directly and runs no handler.
+LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
+{
+    LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
+    LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
+    LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
+    LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
+    LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
+    LLVMTypeRef registerType = functionType(voidType, {pointerType});
+    LLVMTypeRef forwardType = functionType(i32Type, {pointerType});
+    LLVMTypeRef handlerType = functionType(voidType, {});
+    LLVMValueRef head = LLVMAddGlobal(module, pointerType, "nsc_at_exit_head");
+    LLVMValueRef forward = LLVMAddGlobal(module, pointerType, "nsc_at_exit_forward");
+    LLVMValueRef started = LLVMAddGlobal(module, i8Type, "nsc_at_exit_started");
+    LLVMValueRef install = findOrDeclare(module, "__nativesharp_at_exit_install", registerType);
+    LLVMValueRef registration = findOrDeclare(module, "__nativesharp_at_exit", registerType);
+    LLVMValueRef run = LLVMAddFunction(module, "nsc_run_at_exit", handlerType);
+    if (head == nullptr || forward == nullptr || started == nullptr || install == nullptr ||
+        registration == nullptr || run == nullptr)
+    {
+        return nullptr;
+    }
+    LLVMSetInitializer(head, LLVMConstNull(pointerType));
+    LLVMSetLinkage(head, LLVMInternalLinkage);
+    LLVMSetInitializer(forward, LLVMConstNull(pointerType));
+    LLVMSetLinkage(forward, LLVMInternalLinkage);
+    LLVMSetInitializer(started, LLVMConstInt(i8Type, 0, 0));
+    LLVMSetLinkage(started, LLVMInternalLinkage);
+    LLVMSetLinkage(run, LLVMInternalLinkage);
+    LLVMValueRef handlerOffset[] = {LLVMConstInt(i64Type, 8, 0)};
+    LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
+
+    // The handlers registered before the install (a static local first reached from a C++ dynamic initializer)
+    // are on the image's list; the list itself is handed to the installed `atexit`, so that termination runs them.
+    LLVMPositionBuilderAtEnd(builder, LLVMAppendBasicBlockInContext(context, install, "entry"));
+    LLVMValueRef installed = LLVMBuildStore(builder, LLVMGetParam(install, 0), forward);
+    LLVMSetOrdering(installed, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMValueRef listArguments[1] = {run};
+    LLVMBuildCall2(builder, forwardType, LLVMGetParam(install, 0), listArguments, 1, "");
+    LLVMBuildRetVoid(builder);
+
+    LLVMBasicBlockRef registerEntry = LLVMAppendBasicBlockInContext(context, registration, "entry");
+    LLVMBasicBlockRef forwarded = LLVMAppendBasicBlockInContext(context, registration, "forwarded");
+    LLVMBasicBlockRef push = LLVMAppendBasicBlockInContext(context, registration, "push");
+    LLVMBasicBlockRef pushed = LLVMAppendBasicBlockInContext(context, registration, "pushed");
+    LLVMValueRef node = LLVMGetParam(registration, 0);
+    LLVMPositionBuilderAtEnd(builder, registerEntry);
+    LLVMValueRef target = LLVMBuildLoad2(builder, pointerType, forward, "forward");
+    LLVMSetOrdering(target, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMValueRef hasTarget = LLVMBuildICmp(builder, LLVMIntNE, target, LLVMConstNull(pointerType), "has_forward");
+    LLVMBuildCondBr(builder, hasTarget, forwarded, push);
+    LLVMPositionBuilderAtEnd(builder, forwarded);
+    LLVMValueRef handlerSlot = LLVMBuildGEP2(builder, i8Type, node, handlerOffset, 1, "handler_slot");
+    LLVMValueRef handler = LLVMBuildLoad2(builder, pointerType, handlerSlot, "handler");
+    LLVMValueRef forwardArguments[1] = {handler};
+    LLVMBuildCall2(builder, forwardType, target, forwardArguments, 1, "");
+    LLVMBuildRetVoid(builder);
+    LLVMPositionBuilderAtEnd(builder, push);
+    LLVMValueRef current = LLVMBuildLoad2(builder, pointerType, head, "head");
+    LLVMSetOrdering(current, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMBuildStore(builder, current, node);
+    LLVMValueRef exchange = LLVMBuildAtomicCmpXchg(builder, head, current, node,
+        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef linked = LLVMBuildExtractValue(builder, exchange, 1, "linked");
+    LLVMBuildCondBr(builder, linked, pushed, push);
+    LLVMPositionBuilderAtEnd(builder, pushed);
+    LLVMBuildRetVoid(builder);
+
+    LLVMBasicBlockRef runEntry = LLVMAppendBasicBlockInContext(context, run, "entry");
+    LLVMBasicBlockRef take = LLVMAppendBasicBlockInContext(context, run, "take");
+    LLVMBasicBlockRef call = LLVMAppendBasicBlockInContext(context, run, "call");
+    LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(context, run, "done");
+    LLVMPositionBuilderAtEnd(builder, runEntry);
+    LLVMValueRef previous = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, started,
+        LLVMConstInt(i8Type, 1, 0), LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef claimed = LLVMBuildICmp(builder, LLVMIntEQ, previous, LLVMConstInt(i8Type, 0, 0), "claimed");
+    LLVMBuildCondBr(builder, claimed, take, done);
+    LLVMPositionBuilderAtEnd(builder, take);
+    LLVMValueRef list = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, head,
+        LLVMConstNull(pointerType), LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, list, LLVMConstNull(pointerType), "empty");
+    LLVMBuildCondBr(builder, empty, done, call);
+    LLVMPositionBuilderAtEnd(builder, call);
+    LLVMValueRef entry = LLVMBuildPhi(builder, pointerType, "entry");
+    LLVMValueRef next = LLVMBuildLoad2(builder, pointerType, entry, "next");
+    LLVMValueRef entryHandlerSlot = LLVMBuildGEP2(builder, i8Type, entry, handlerOffset, 1, "handler_slot");
+    LLVMValueRef entryHandler = LLVMBuildLoad2(builder, pointerType, entryHandlerSlot, "handler");
+    LLVMBuildCall2(builder, handlerType, entryHandler, nullptr, 0, "");
+    LLVMValueRef last = LLVMBuildICmp(builder, LLVMIntEQ, next, LLVMConstNull(pointerType), "last");
+    LLVMBuildCondBr(builder, last, take, call);
+    LLVMValueRef incoming[] = {list, next};
+    LLVMBasicBlockRef incomingBlocks[] = {take, call};
+    LLVMAddIncoming(entry, incoming, incomingBlocks, 2);
+    LLVMPositionBuilderAtEnd(builder, done);
+    LLVMBuildRetVoid(builder);
+    LLVMDisposeBuilder(builder);
+    return run;
+}
+
 bool buildEnvironmentExit(
     LLVMContextRef context,
     LLVMModuleRef module,
@@ -1189,8 +1321,9 @@ bool buildEnvironmentExit(
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef type = functionType(voidType, {i32Type});
-    LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_environment_exit", type);
-    if (function == nullptr)
+    // SL1: the NativeSharp entry may have declared it already, to end the process when `main` returns.
+    LLVMValueRef function = findOrDeclare(module, "__nativesharp_environment_exit", type);
+    if (function == nullptr || !LLVMIsDeclaration(function))
     {
         return false;
     }
@@ -1209,6 +1342,11 @@ bool buildEnvironmentExit(
     }
     LLVMSetInitializer(hook, LLVMConstNull(pointerType));
     LLVMSetLinkage(hook, LLVMInternalLinkage);
+    LLVMValueRef runAtExit = buildAtExitRegistry(context, module);
+    if (runAtExit == nullptr)
+    {
+        return false;
+    }
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
     LLVMBasicBlockRef installEntry = LLVMAppendBasicBlockInContext(context, install, "entry");
     LLVMPositionBuilderAtEnd(builder, installEntry);
@@ -1228,6 +1366,8 @@ bool buildEnvironmentExit(
     LLVMBuildCall2(builder, exitProcessType, installed, arguments, 1, "");
     LLVMBuildUnreachable(builder);
     LLVMPositionBuilderAtEnd(builder, direct);
+    // SL1: a normal termination without a hook runs the image's exit handlers first.
+    LLVMBuildCall2(builder, LLVMGlobalGetValueType(runAtExit), runAtExit, nullptr, 0, "");
     // Exactly buildTrap's shape (above in this same file) minus the "+128" abnormal-exit-code
     // offset: this is a NORMAL, user-requested exit, so the caller's exit code is passed to
     // ExitProcess completely unmodified. ExitProcess never returns control to the caller, so

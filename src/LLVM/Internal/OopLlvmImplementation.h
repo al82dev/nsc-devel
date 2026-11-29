@@ -1108,6 +1108,10 @@ private:
 
     bool finishStaticLocalInitialization(const StaticLocalGuard& guard, std::string& error);
 
+    LLVMValueRef staticLocalDestructor(std::size_t ordinal);
+
+    bool emitStaticLocalExitRegistration(std::size_t ordinal, std::string& error);
+
     bool emitStaticLocalDestruction(
         const frontend::ProjectOopMirNode* node,
         LLVMValueRef storage,

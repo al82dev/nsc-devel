@@ -3,7 +3,7 @@
   "version": 1,
   "target": "x86_64-pc-windows-msvc",
   "runtime_abi": "1.2",
-  "runtime_symbol_set": 5,
+  "runtime_symbol_set": 6,
   "calling_convention": "win64-c",
   "pointer_model": "llvm-opaque",
   "runtime_library": "lib/nativesharp/runtime/NativeSharp.Runtime.Win32.lib",

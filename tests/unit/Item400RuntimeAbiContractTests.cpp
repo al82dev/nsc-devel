@@ -19,8 +19,8 @@ int main()
     TestContext tests;
     tests.expect(kRuntimeAbiMajor == 1 && kRuntimeAbiMinor == 2,
         "runtime ABI has one authoritative semantic version");
-    tests.expect(kRuntimeSymbolSetVersion == 4 && kRuntimeAbiSymbols.size() == 99,
-        "runtime symbol set 4 freezes all 99 NativeSharp-prefixed exports");
+    tests.expect(kRuntimeSymbolSetVersion == 6 && kRuntimeAbiSymbols.size() == 102,
+        "runtime symbol set 6 freezes all 102 NativeSharp-prefixed exports");
     tests.expect(std::is_sorted(kRuntimeAbiSymbols.begin(), kRuntimeAbiSymbols.end(),
                      [](const RuntimeAbiSymbol& left, const RuntimeAbiSymbol& right) {
                          return left.name < right.name;
@@ -28,7 +28,7 @@ int main()
         "runtime ABI symbols have deterministic canonical order");
 
     const std::string manifest = runtimeAbiContractManifest();
-    tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=5\n"),
+    tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=6\n"),
         "runtime ABI manifest carries independent ABI and symbol-set versions");
     tests.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
                      manifest.find("calling_convention=win64-c\n") != std::string::npos,
