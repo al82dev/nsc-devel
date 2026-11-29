@@ -29,7 +29,7 @@
 #include "Internal/ColdLlvmTrace.h"
 #include "Internal/ColdLlvmTraceScope.h"
 #include "Internal/CodeUnitProgress.h"
-#include "Internal/CodeViewProcedureRanges.h"
+#include "Internal/TargetCodeGeneration.h"
 #include "Internal/PhaseClock.h"
 #include "Internal/SourceDependencyIndex.h"
 #include "Internal/ThinLtoBackend.h"
@@ -1145,12 +1145,7 @@ bool runThinLtoBackends(
         return false;
     for (const std::filesystem::path& objectFile : objectFiles)
     {
-        std::string rangesError;
-        if (!CodeViewProcedureRanges::apply(objectFile, rangesError))
-        {
-            error = "cannot write CodeView procedure ranges: " + rangesError;
-            return false;
-        }
+        if (!TargetCodeGeneration::finishObject(objectFile, error)) return false;
         TargetObjectVerifier verifier;
         if (!verifier.verify(objectFile))
         {

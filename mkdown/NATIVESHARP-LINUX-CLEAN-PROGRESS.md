@@ -46,6 +46,11 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   check that the moved blocks equal the base lines; `coffcmp.sh` as before; Core O0 and O3 build output equal
   to the base; `--emit-exe` fails the same way as the base (missing import libraries, decision D5).
   [NV] PE executables and DLLs (cannot be linked on this host).
+- [V] Step 3c (2026-11-29): code generation steps. `src/LLVM/Internal/TargetCodeGeneration.h` (common); the
+  Windows box (`src/Platform/Windows/LLVM/TargetCodeGeneration.cpp`) keeps `legalizeWinEhCatchSwitchPhiUses` and
+  the CodeView procedure ranges, which moved with `CoffObjectFile` to `src/Platform/Windows/LLVM/Internal/`.
+  Evidence: `coffcmp.sh` as before; NativeSharp.Core with `-g` (CodeView) at O0 and O2: same project object and
+  same archive members as the base.
 
 ## Next
 

@@ -1,7 +1,7 @@
 #include "CodeViewProcedureRanges.h"
 
 #include "CoffObjectFile.h"
-#include "X64InstructionWalker.h"
+#include "../../../../LLVM/Internal/X64InstructionWalker.h"
 
 #include <algorithm>
 #include <cstdint>

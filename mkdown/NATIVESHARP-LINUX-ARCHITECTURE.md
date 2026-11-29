@@ -44,8 +44,7 @@ identical (section 5). Until a group is moved, it stays at its current path and 
 | Native runtime identity | DLL names of C/C++ import libraries (`readImportDllNames` in `LibraryReferenceValidation`) | planned |
 | Product generation | `Driver::runProjectOopExecutableGeneration`, `...StaticLibraryGeneration`, `...DynamicLibraryGeneration` declared in `Driver.h`, defined by the box (`Driver/WindowsProductGeneration.cpp`); common steps in `src/Driver/Internal/ProductGeneration.h` | done (Windows) |
 | Runtime | builds or locates the runtime the target links | planned |
-| Exception lowering | funclets (Windows) or landing pads (Linux) | planned |
-| LLVM machine options | target machine options of the box | planned |
+| Code generation steps | `src/LLVM/Internal/TargetCodeGeneration.h`: `configureMachine`, `prepareModule`, `prepareEmission` (Windows: catchswitch legalization; Linux: landing pads), `finishObject` (Windows: CodeView ranges) | done (Windows) |
 | ThinLTO | archive format of ThinLTO libraries | planned |
 | Temporary names | process-unique names of temporary files | planned |
 | Project paths | separators of paths inside `.nsproj` files | planned |
@@ -69,8 +68,7 @@ compares them byte by byte.
 
 ## 6. Files still to move into the Windows box
 
-COFF: `LLVM/Internal/Coff*` with `LLVM/Internal/CodeViewProcedureRanges` (CodeView post-processing, called by
-`LlvmTargetMachine` and `ProjectOopObjectGenerator`), `Linker/CoffArchiveVerifier` (only `readImportDllNames`, still called by `LibraryReferenceValidation`). PE/PDB:
+COFF: `Linker/CoffArchiveVerifier` (only `readImportDllNames`, still called by `LibraryReferenceValidation`). PE/PDB:
 `Linker/PeExecutableVerifier`, `Linker/PdbVerifier`, `Linker/PeImportedSymbol`, `Linker/PeExecutableInfo`.
 Linking (now called only from `src/Platform/Windows/Driver/`, still compiled from `src/Linker/`): `Linker/LldLinker`,
 `Linker/WindowsExecutableBuilder`, `Linker/WindowsLibraryBuilder`,

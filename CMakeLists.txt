@@ -1097,8 +1097,6 @@ add_library(nsc_llvm STATIC
     src/LLVM/FloatingPointMode.cpp
     src/LLVM/Internal/ArtifactCacheFilesystemPath.cpp
     src/LLVM/Internal/CacheEntryLock.cpp
-    src/LLVM/Internal/CodeViewProcedureRanges.cpp
-    src/LLVM/Internal/CoffObjectFile.cpp
     src/LLVM/Internal/CachePruneIndex.cpp
     src/LLVM/Internal/CachePruneMeasurement.cpp
     src/LLVM/Internal/CachePruneRecordTable.cpp

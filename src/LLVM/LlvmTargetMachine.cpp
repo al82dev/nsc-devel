@@ -1,8 +1,7 @@
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 
 #include "LlvmCApi.h"
-#include "Internal/CodeViewProcedureRanges.h"
-#include "Internal/WinEhCatchSwitchPhiLegalization.h"
+#include "Internal/TargetCodeGeneration.h"
 
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/Target/TargetInfo.h"
@@ -201,6 +200,7 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
             std::string(targetInfo.architectureName());
         return nullptr;
     }
+    TargetCodeGeneration::configureMachine(machine);
 
     llvm_api::LLVMTargetDataRef targetData = llvm_api::LLVMCreateTargetDataLayout(machine);
     if (targetData == nullptr)
@@ -271,7 +271,7 @@ bool LlvmTargetMachine::configureModuleForTarget(LlvmModule& module, std::string
         static_cast<llvm_api::LLVMModuleRef>(module.module_),
         targetData);
     llvm_api::LLVMDisposeTargetData(targetData);
-    return true;
+    return TargetCodeGeneration::prepareModule(module.module_, error);
 }
 
 bool LlvmTargetMachine::emit(
@@ -329,12 +329,9 @@ bool LlvmTargetMachine::emitImpl(
         }
     }
 
-    // EN: Last IR step before code generation: LLVM's WinEHPrepare loses the value of a catchswitch phi that
-    //     reaches a cleanup funclet through a catch body (see WinEhCatchSwitchPhiLegalization.h).
-    // ES: Ultimo paso sobre el IR antes de generar codigo: WinEHPrepare de LLVM pierde el valor de una phi de
-    //     catchswitch que llega a un funclet de limpieza por el cuerpo de un catch (ver
-    //     WinEhCatchSwitchPhiLegalization.h).
-    legalizeWinEhCatchSwitchPhiUses(module.module_);
+    // EN: Last IR step before code generation, defined by the platform box.
+    // ES: Ultimo paso sobre el IR antes de generar codigo, definido por la caja de plataforma.
+    if (!TargetCodeGeneration::prepareEmission(module.module_, error)) return false;
 
     // EN: LLVM reads this path as UTF-8. The narrow `path::string()` used before threw for a temporary
     //     directory the active code page cannot spell (a user profile with a CJK name, T08-002).
@@ -366,15 +363,11 @@ bool LlvmTargetMachine::emitImpl(
         if (message != nullptr) llvm_api::LLVMDisposeMessage(message);
         if (failed == 0)
         {
-            // ES: LLVM deja DbgStart y DbgEnd en 0 en los procedimientos CodeView; se escriben aqui, sobre el
-            // objeto recien emitido y antes de que el cache o el enlazador lo lean.
-            // EN: LLVM leaves DbgStart and DbgEnd at 0 in CodeView procedures; they are written here, on the
-            // freshly emitted object and before the cache or the linker reads it.
+            // EN: The platform box finishes the freshly emitted object before the cache or the linker reads it.
+            // ES: La caja de plataforma termina el objeto recien emitido antes de que el cache o el enlazador lo
+            //     lean.
             if (fileType != LlvmCodeGenFileType::Object) return true;
-            std::string rangesError;
-            if (CodeViewProcedureRanges::apply(outputPath, rangesError)) return true;
-            error = "cannot write CodeView procedure ranges: " + rangesError;
-            return false;
+            return TargetCodeGeneration::finishObject(outputPath, error);
         }
 
         const bool transientOutputLock =
