@@ -30,3 +30,12 @@ Linux versions can be plugged in.
 
 `NSC_LIBRARIES_SOURCE_ROOT` defaults to `../../nativesharp-libraries` from `Linux/`, the checkout next to the
 repository.
+
+## L6 (2026-11-29) Static ld.lld built from the toolchain libraries
+
+The `ld.lld` of `/opt/clang-llvm` is a shared executable that needs ICU 70, missing on the host. `Linux/tools/lld`
+builds a static ELF-only `ld.lld` from the LLD 23 archives of the toolchain; it links nsc. The distribution
+`ld.lld` (LLD 21) is used only for the first link of that tool, which is then relinked by itself until the
+result is identical. The tool always runs the ELF driver, whatever its file name.
+Provisional: `NSC_NSLINK_EXECUTABLE` is left empty in the reproducible build (earlier builds pointed it at the
+toolchain `lld-link`, the PE/COFF driver, which Linux does not use).

@@ -25,10 +25,19 @@ any Linux change goes into `Linux/` only. Sharing a common tree between both com
 
 ## Build
 
-```
-cmake -S /root/nsc-devel/Linux -B /root/nsc-build-linux-compiler -G Ninja -DNSC_DEFAULT_TARGET=linux-x64 ...
-ninja -C /root/nsc-build-linux-compiler nsc
-```
+`Linux/tools/build-linux.sh` builds everything from the toolchain in `/opt/clang-llvm` (Clang, LLVM and LLD 23.1.0):
+
+1. `Linux/tools/lld`: a static `ld.lld` (ELF driver only) linked from the LLD, LLVM, zlib and zstd archives, in
+   `/root/nsc-build-linux-lld`. The `ld.lld` of the toolchain is a shared executable that needs ICU 70, which the
+   host does not have. The first link of the tool uses a bootstrap ELF linker (`/usr/bin/ld.lld`); the tool is
+   then linked by itself twice and the script requires the last two links to be identical.
+2. nsc in `/root/nsc-build-linux-compiler`, compiled by the toolchain Clang and linked with
+   `-static -fuse-ld=lld --ld-path=<that ld.lld>`, with static zlib and zstd.
+3. Checks: both executables are statically linked without `NEEDED` entries, `ld.lld --version` reports LLD 23.1.0,
+   and the `.comment` of nsc names `Linker: LLD 23.1.0` and `clang version 23.1.0`.
+
+Settings come from the environment (`NSC_TOOLCHAIN`, `NSC_LLD_BUILD`, `NSC_BUILD`, `NSC_BOOTSTRAP_LLD`,
+`NSC_ZLIB_ARCHIVE`, `NSC_ZSTD_ARCHIVE`, `NSC_NSLINK`, `NSC_CLEAN=1`); see the header of the script.
 
 `NSC_LIBRARIES_SOURCE_ROOT` defaults to the `nativesharp-libraries` checkout next to the repository.
 

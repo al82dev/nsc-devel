@@ -17,10 +17,13 @@ Legend: [V] verified, [I] inferred, [NV] not verified.
   - the 33 library packages at O0, no failures;
   - regression cases at O0: 119 exit 0 and lib-394 over the 120 s limit, case by case the same as `linux-clean`;
   - configuring from the root `CMakeLists.txt` selects `Linux/`.
-- Build: nsc is compiled with Clang 23 (`/opt/clang-llvm`) and linked with LLD:
-  `-DCMAKE_EXE_LINKER_FLAGS="-static -fuse-ld=lld --ld-path=/usr/bin/ld.lld"`. The `ld.lld` of `/opt/clang-llvm`
-  needs ICU 70, which this Ubuntu does not have, so the distribution LLD (21) links. A static host build also needs
-  `-DZLIB_LIBRARY=/usr/lib/x86_64-linux-gnu/libz.a` and `-Dzstd_LIBRARY=/usr/lib/x86_64-linux-gnu/libzstd.a`.
+- [V] Build (2026-11-29): `Linux/tools/build-linux.sh` builds a static `ld.lld` of LLD 23.1.0 from the toolchain
+  archives (`Linux/tools/lld`, linked by itself, reproducible) and then nsc, compiled by Clang 23.1.0 and linked
+  statically by that `ld.lld`. nsc: `statically linked`, no `NEEDED`, `.comment` with `Linker: LLD 23.1.0` and
+  `clang version 23.1.0`. See ARCHITECTURE.md, "Build".
+- [V] Validation of the nsc linked by LLD 23 (2026-11-29): probe 91/91 at O0-O3, Core O0-O3, stdlib O0, examples
+  equal to the baseline, 33 library packages at O0, regression O0 119 exit 0 plus lib-394 over the 120 s limit with
+  four cases in parallel (alone it exits 0 in 115.6 s, as before), ThinLTO fixtures at O2 69/70.
 
 - [V] Windows removed from the Linux build (2026-11-29):
   - no Windows platform box (`src/Platform/Windows`, `cmake/PlatformWindows*`) and no Windows host services;
