@@ -7529,7 +7529,12 @@ private:
             //     ella: una llamada mediante la macro se expande como una llamada a macro de funcion, asi C resuelve la
             //     funcion.
             else if (macroAliasesFunction(*info))
-                macroConstants_->names.push_back({name, true, false, {}});
+            {
+                // MC1: an alias of a function-like macro takes the token parameters of that macro.
+                const auto end = macroAliasEnd(*info, preprocessor);
+                macroConstants_->names.push_back({name, true, false,
+                    end.macro ? macroTokenParameters(*end.macro) : std::vector<unsigned>{}});
+            }
             else
             {
                 // EN: Item 5.1. A macro that expands to a list of arguments (`"$clr.diffuse", 0, 0`) is not one
@@ -8221,15 +8226,54 @@ private:
     //     diagnosticos de Clang. Quien llama tiene el mutex.
     // C2-09: whether an object-like macro expands to exactly the name of a function the session declares. / Si una
     //     macro de objeto se expande exactamente al nombre de una funcion que declara la sesion.
+    // MC1: the name may also reach the function, or a function-like macro, through other object-like macros whose
+    //     whole expansion is one name, as the C preprocessor rescans each replacement.
     bool macroAliasesFunction(const clang::MacroInfo& info) const
     {
-        if (info.isFunctionLike() || info.getNumTokens() != 1) return false;
-        const auto* identifier = info.tokens().front().getIdentifierInfo();
-        if (!identifier || !info.tokens().front().is(clang::tok::identifier)) return false;
+        if (info.isFunctionLike()) return false;
+        const auto end = macroAliasEnd(info, ast_->getPreprocessor());
+        if (end.macro) return true;
+        const auto* identifier = end.name;
+        if (!identifier) return false;
         auto& context = ast_->getASTContext();
         const auto found = context.getTranslationUnitDecl()->lookup(clang::DeclarationName(identifier));
         return std::any_of(found.begin(), found.end(),
                            [](const clang::NamedDecl* declaration) { return llvm::isa<clang::FunctionDecl>(declaration); });
+    }
+
+    // EN: MC1. Where an object-like alias leads. `macro` is the first function-like macro the chain reaches;
+    //     `name` is the final name when it is not a macro. Both are null when an expansion in the chain is not
+    //     exactly one name, or when the chain comes back to a macro it already passed (C does not expand a macro
+    //     inside its own expansion).
+    struct MacroAliasEnd
+    {
+        const clang::MacroInfo* macro = nullptr;
+        const clang::IdentifierInfo* name = nullptr;
+    };
+    static MacroAliasEnd macroAliasEnd(const clang::MacroInfo& info, clang::Preprocessor& preprocessor)
+    {
+        MacroAliasEnd result;
+        std::set<const clang::MacroInfo*> visited;
+        const clang::MacroInfo* current = &info;
+        while (!current->isFunctionLike() && current->getNumTokens() == 1 && visited.insert(current).second)
+        {
+            const auto& token = current->tokens().front();
+            const auto* identifier = token.getIdentifierInfo();
+            if (!identifier || !token.is(clang::tok::identifier)) return result;
+            const clang::MacroInfo* next = preprocessor.getMacroInfo(identifier);
+            if (!next || next->isBuiltinMacro())
+            {
+                result.name = identifier;
+                return result;
+            }
+            if (next->isFunctionLike())
+            {
+                result.macro = next;
+                return result;
+            }
+            current = next;
+        }
+        return result;
     }
 
     std::optional<CppTemplateInstantiation> expandCFunctionMacroCall(
@@ -8247,6 +8291,10 @@ private:
         if (definition.isInvalid() ||
             sources.isWrittenInBuiltinFile(definition) || sources.isWrittenInCommandLineFile(definition) ||
             sources.isWrittenInScratchSpace(definition) || name.starts_with("__nsc_")) return std::nullopt;
+        // MC1: a call through an alias of a function-like macro expands that macro, so its parameters decide how
+        //     each argument is passed and checked.
+        const clang::MacroInfo* aliased = functionAlias ? macroAliasEnd(*info, preprocessor).macro : nullptr;
+        const clang::MacroInfo& expanded = aliased ? *aliased : *info;
         CppTemplateInstantiation result;
         // EN: T19-003. A macro that pastes a parameter into another token (`a##b`) would paste the wrapper's
         //     parameter, not the argument the call wrote: it is rejected (T19-040).
@@ -8258,7 +8306,7 @@ private:
         // ES: T19-040. Un parametro usado solo con `#` o `##` recibe el argumento tal como lo escribio la llamada;
         //     uno usado tambien como valor recibe el valor, y su `#x` el texto de la llamada. Los argumentos
         //     variables siguen pasandose solo como valores.
-        const auto uses = macroParameterUses(*info);
+        const auto uses = macroParameterUses(expanded);
         // EN: Item 16.8, C2-06. __FILE__ and __LINE__ describe the invocation: with the NativeSharp call site the
         //     wrapper of that call is generated under `#line <line> "<file>"`, so they expand to the call's file and
         //     line, as in C. __func__ names the enclosing C function, and a NativeSharp call has none: rejected.
@@ -8281,7 +8329,7 @@ private:
         }
         // C2-06: only variable arguments used both as values and with `#`/`##` remain out. / Solo quedan fuera los
         //     argumentos variables usados como valor y con `#`/`##`.
-        if (info->isVariadic() && info->getNumParams() > 0 && uses.value.back() &&
+        if (expanded.isVariadic() && expanded.getNumParams() > 0 && uses.value.back() &&
             (uses.stringified.back() || uses.pasted.back()))
         {
             result.diagnostics.push_back("the macro turns its variable arguments into a string (#) or pastes them "
@@ -8290,8 +8338,8 @@ private:
         }
         // C2-09: an alias takes the call's arguments, as the function does. / Un alias toma los argumentos de la
         //     llamada, como la funcion.
-        const std::size_t parameters = functionAlias ? argumentTypes.size() : info->getNumParams();
-        const bool variadic = info->isVariadic();
+        const std::size_t parameters = functionAlias && !aliased ? argumentTypes.size() : expanded.getNumParams();
+        const bool variadic = expanded.isVariadic();
         if (variadic ? argumentTypes.size() + 1 < parameters : argumentTypes.size() != parameters)
         {
             result.diagnostics.push_back("the macro takes " + std::to_string(variadic ? parameters - 1 : parameters) +
