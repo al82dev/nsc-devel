@@ -1,0 +1,26 @@
+# NativeSharp Linux, branch linux-clean: decisions
+
+Format: date, context, choice, reason, how to revert. "Provisional" marks a choice the owner may change.
+
+## D1 (2026-11-29) Strategy: common part plus Windows and Linux boxes
+
+Owner decision. Code of each platform lives in its own folder and the build system chooses it; the common part
+has no new platform `#if`. Branches `nativesharp-linux` and `linux` are reference only. See
+`NATIVESHARP-LINUX-ARCHITECTURE.md`.
+
+## D2 (2026-11-29, provisional) Reference compiler of the Windows box
+
+Context: `cb67d3bf8` does not configure on Linux by default (CMake requires an existing NSLink executable) and
+its static link takes the shared `libz.so`.
+Choice: the reference is `cb67d3bf8` without source changes, configured with cache values only:
+`NSC_NSLINK_EXECUTABLE=/opt/clang-llvm/bin/lld-link` (exists and is a name the linker check accepts),
+`ZLIB_LIBRARY[_RELEASE]=libz.a`, `zstd_LIBRARY=libzstd.a`, `CMAKE_INSTALL_PREFIX` pointing to a folder holding
+the generated `NativeSharp.Runtime.Win32.lib`. The tutorial COFF objects it emits are deterministic (two runs,
+80 objects, identical).
+Revert: rebuild the reference from a different commit; nothing in the repository depends on it.
+
+## D3 (2026-11-29) Libraries of the branch linux
+
+The work of the branch `linux` of the libraries (Memory, Jobs, Logging with `#if LINUX`, and the uncommitted
+System files) is not committed there. A copy of the uncommitted files is kept in
+`/root/nsc-linux-work/wip-linux-branch/` as reference for the per-platform files of `linux-clean`.
