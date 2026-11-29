@@ -1,0 +1,1793 @@
+using NativeSharp.Core;
+using NativeSharp.Core.Collections.Generic;
+using NativeSharp.Compiler.Source;
+using NativeSharp.Compiler.Lexer;
+using NativeSharp.Compiler.Syntax;
+
+namespace NativeSharp.Compiler.Parser
+{
+    public class Parser
+    {
+        private SourceBuffer source;
+        private TokenStream tokens;
+        private owned SyntaxTree tree;
+        private int index;
+        private int errors;
+        private int firstErrorIndex;
+        private owned List<string> knownTypes;
+        private int pendingGenericGreater;
+        private owned string lastSemanticType;
+
+        public Parser(SourceBuffer sourceBuffer, TokenStream tokenStream)
+        {
+            source = sourceBuffer;
+            tokens = tokenStream;
+            tree = new SyntaxTree();
+            index = 0;
+            errors = 0;
+            firstErrorIndex = -1;
+            knownTypes = new List<string>();
+            pendingGenericGreater = 0;
+            lastSemanticType = String.Copy("");
+        }
+
+        private TokenKind Current() { return tokens.KindAt(index); }
+        private TokenKind Peek(int distance)
+        {
+            int target = index + distance;
+            if (target >= tokens.Count()) { return TokenKind.EndOfFile; }
+            return tokens.KindAt(target);
+        }
+        private bool At(TokenKind kind) { return Current() == kind; }
+        private bool ConsumeIf(TokenKind kind)
+        {
+            if (!At(kind)) { return false; }
+            index = index + 1;
+            return true;
+        }
+        private void Consume()
+        {
+            if (!At(TokenKind.EndOfFile)) { index = index + 1; }
+        }
+        private bool Expect(TokenKind kind)
+        {
+            if (ConsumeIf(kind)) { return true; }
+            AddError();
+            return false;
+        }
+        private void AddError()
+        {
+            if (firstErrorIndex < 0) { firstErrorIndex = index; }
+            errors = errors + 1;
+        }
+        private owned string LexemeAt(int tokenIndex)
+        {
+            return String.Substring(source.RawText(), tokens.BeginAt(tokenIndex),
+                tokens.EndAt(tokenIndex) - tokens.BeginAt(tokenIndex));
+        }
+        private owned string CurrentText() { return LexemeAt(index); }
+        private bool AtText(string value)
+        {
+            if (!At(TokenKind.Identifier)) { return false; }
+            raii string text = CurrentText();
+            return text == value;
+        }
+        private bool IsKnownType(string value)
+        {
+            int cursor = 0;
+            while (cursor < knownTypes.Count())
+            {
+                if (knownTypes[cursor] == value) { return true; }
+                cursor = cursor + 1;
+            }
+            return false;
+        }
+        private void AddKnownType(string value) { knownTypes.Add(String.Copy(value)); }
+        private int NewNode(string kind) { return tree.Create(kind); }
+        private SyntaxNode Node(int id) { return tree.Node(id); }
+        private void ApplyType(int node, string display)
+        {
+            Node(node).SetType(display); Node(node).SetSemanticType(lastSemanticType);
+        }
+
+        private static bool Builtin(TokenKind kind)
+        {
+            return kind >= TokenKind.KwVoid && kind <= TokenKind.KwString;
+        }
+        private static bool Modifier(TokenKind kind)
+        {
+            return kind == TokenKind.KwPublic || kind == TokenKind.KwInternal ||
+                kind == TokenKind.KwProtected || kind == TokenKind.KwPrivate ||
+                kind == TokenKind.KwStatic || kind == TokenKind.KwConst || kind == TokenKind.KwReadonly ||
+                kind == TokenKind.KwVolatile || kind == TokenKind.KwInline ||
+                kind == TokenKind.KwForceInline || kind == TokenKind.KwNoInline ||
+                kind == TokenKind.KwNoHeap || kind == TokenKind.KwVirtual ||
+                kind == TokenKind.KwOverride || kind == TokenKind.KwAbstract ||
+                kind == TokenKind.KwSealed || kind == TokenKind.KwExport || kind == TokenKind.KwExtern ||
+                kind == TokenKind.KwVectorCall;
+        }
+        private static bool Ownership(TokenKind kind)
+        {
+            return kind == TokenKind.KwOwned || kind == TokenKind.KwBorrowed;
+        }
+        // EN: `specialize`: a member that is specialized per type argument. / ES: `specialize`: un miembro que se
+        //     especializa por argumento de tipo.
+        private bool SpecializeModifier()
+        {
+            return AtText("specialize") && (Modifier(Peek(1)) || Builtin(Peek(1)) || Peek(1) == TokenKind.Identifier);
+        }
+        // EN: `partial` before a type declaration (contextual, as in nsc0, which marks the type with its flag).
+        // ES: `partial` antes de una declaracion de tipo (contextual, como en nsc0, que marca el tipo con su bandera).
+        private bool PartialModifier()
+        {
+            if (!AtText("partial")) { return false; }
+            TokenKind next = Peek(1);
+            return next == TokenKind.KwStruct || next == TokenKind.KwClass || next == TokenKind.KwInterface ||
+                Modifier(next);
+        }
+
+        private bool CopyTypeModifier()
+        {
+            if (!AtText("copy")) { return false; }
+            TokenKind next = Peek(1);
+            return next == TokenKind.KwStruct || next == TokenKind.KwClass ||
+                next == TokenKind.KwInterface || next == TokenKind.KwEnum ||
+                next == TokenKind.KwDelegate || next == TokenKind.KwReadonly ||
+                next == TokenKind.KwBorrowed;
+        }
+        private owned string ParseLayoutModifiers()
+        {
+            int pack = -1; int alignment = -1; int size = -1; int offset = -1;
+            bool scanning = true;
+            while (scanning && At(TokenKind.Identifier) && Peek(1) == TokenKind.LeftParen)
+            {
+                raii string name = CurrentText();
+                if (name != "pack" && name != "align" && name != "size" && name != "at") { break; }
+                Consume(); Expect(TokenKind.LeftParen); raii string number = CurrentText(); int value = 0;
+                if (!Number.TryParseInt32(number, out value)) { AddError(); }
+                Expect(TokenKind.IntegerLiteral); Expect(TokenKind.RightParen);
+                if (name == "pack") { pack = value; } else if (name == "align") { alignment = value; }
+                else if (name == "size") { size = value; } else { offset = value; }
+            }
+            raii StringBuilder text = new StringBuilder();
+            if (pack >= 0) { text.Append("pack="); text.Append(pack); }
+            if (alignment >= 0) { if (text.Length() != 0) { text.Append(','); } text.Append("align="); text.Append(alignment); }
+            if (size >= 0) { if (text.Length() != 0) { text.Append(','); } text.Append("size="); text.Append(size); }
+            if (offset >= 0) { if (text.Length() != 0) { text.Append(','); } text.Append("at:"); text.Append(offset); }
+            return text.ToOwnedString();
+        }
+
+        private static owned string JoinAuxiliary(string first, string second)
+        {
+            if (first.Length == 0) { return String.Copy(second); }
+            if (second.Length == 0) { return String.Copy(first); }
+            raii string prefix = String.Concat(first, ","); return String.Concat(prefix, second);
+        }
+        private bool AtGenericGreater()
+        {
+            return pendingGenericGreater > 0 || At(TokenKind.Greater) || At(TokenKind.GreaterGreater);
+        }
+        private bool ConsumeGenericGreater()
+        {
+            if (pendingGenericGreater > 0) { pendingGenericGreater = pendingGenericGreater - 1; return true; }
+            if (ConsumeIf(TokenKind.Greater)) { return true; }
+            if (At(TokenKind.GreaterGreater)) { Consume(); pendingGenericGreater = 1; return true; }
+            AddError(); return false;
+        }
+
+        private owned string ParseType()
+        {
+            raii StringBuilder output = new StringBuilder();
+            raii StringBuilder semantic = new StringBuilder();
+            bool reference = AtText("ref");
+            if (reference) { output.Append("ref "); Consume(); }
+            // EN: `ref readonly T` (a read-only reference return). / ES: `ref readonly T` (retorno por referencia
+            //     de solo lectura).
+            if (reference && At(TokenKind.KwReadonly)) { output.Append("readonly "); Consume(); }
+            if (Ownership(Current()))
+            {
+                raii string qualifier = CurrentText();
+                output.Append(qualifier); output.Append(' '); semantic.Append(qualifier); semantic.Append(' '); Consume();
+            }
+            if (!Builtin(Current()) && !At(TokenKind.Identifier) && !At(TokenKind.KwVar))
+            {
+                AddError();
+                return output.ToOwnedString();
+            }
+            raii string first = CurrentText(); output.Append(first); semantic.Append(first); Consume();
+            while (At(TokenKind.Dot) && Peek(1) == TokenKind.Identifier)
+            {
+                output.Append('.'); semantic.Append('.'); Consume();
+                raii string part = CurrentText(); output.Append(part); semantic.Append(part); Consume();
+            }
+            if (ConsumeIf(TokenKind.Less))
+            {
+                output.Append('<'); semantic.Append('<');
+                bool firstArgument = true;
+                while (!AtGenericGreater() && !At(TokenKind.EndOfFile))
+                {
+                    if (!firstArgument) { Expect(TokenKind.Comma); output.Append(','); semantic.Append(','); }
+                    raii string argument = ParseType(); output.Append(argument); semantic.Append(lastSemanticType);
+                    firstArgument = false;
+                    if (!At(TokenKind.Comma)) { break; }
+                }
+                ConsumeGenericGreater(); output.Append('>'); semantic.Append('>');
+            }
+            while (true)
+            {
+                if (ConsumeIf(TokenKind.Star)) { output.Append('*'); semantic.Append('*'); }
+                else if (ConsumeIf(TokenKind.LeftBracket))
+                {
+                    semantic.Append('[');
+                    if (ConsumeIf(TokenKind.RightBracket)) { output.Append("[]"); semantic.Append(']'); }
+                    else if (ConsumeIf(TokenKind.Star))
+                    {
+                        semantic.Append('*'); Expect(TokenKind.RightBracket); output.Append("[*]"); semantic.Append(']');
+                    }
+                    else
+                    {
+                        int depth = 1;
+                        while (depth > 0 && !At(TokenKind.EndOfFile))
+                        {
+                            if (At(TokenKind.LeftBracket)) { depth = depth + 1; semantic.Append('['); }
+                            else if (At(TokenKind.RightBracket)) { depth = depth - 1; if (depth > 0) { semantic.Append(']'); } }
+                            else { raii string piece = CurrentText(); semantic.Append(piece); }
+                            Consume();
+                        }
+                        output.Append("[expr]"); semantic.Append(']');
+                    }
+                }
+                else { break; }
+            }
+            if (reference) { semantic.Append('*'); }
+            raii string semanticText = semantic.ToOwnedString(); lastSemanticType = move(semanticText);
+            return output.ToOwnedString();
+        }
+
+        private owned string ParseAllocationType()
+        {
+            raii StringBuilder output = new StringBuilder();
+            if (Ownership(Current()))
+            {
+                raii string qualifier = CurrentText(); output.Append(qualifier); output.Append(' '); Consume();
+            }
+            raii string first = CurrentText(); output.Append(first); Consume();
+            while (At(TokenKind.Dot) && Peek(1) == TokenKind.Identifier)
+            {
+                output.Append('.'); Consume(); raii string part = CurrentText(); output.Append(part); Consume();
+            }
+            if (ConsumeIf(TokenKind.Less))
+            {
+                output.Append('<'); bool firstArgument = true;
+                while (!AtGenericGreater() && !At(TokenKind.EndOfFile))
+                {
+                    if (!firstArgument) { Expect(TokenKind.Comma); output.Append(','); }
+                    raii string argument = ParseType(); output.Append(argument); firstArgument = false;
+                    if (!At(TokenKind.Comma)) { break; }
+                }
+                ConsumeGenericGreater(); output.Append('>');
+            }
+            while (ConsumeIf(TokenKind.Star)) { output.Append('*'); }
+            return output.ToOwnedString();
+        }
+
+        private void ParseGenericParameters(int declaration)
+        {
+            if (!ConsumeIf(TokenKind.Less)) { return; }
+            raii StringBuilder parameters = new StringBuilder(); bool first = true;
+            while (!AtGenericGreater() && !At(TokenKind.EndOfFile))
+            {
+                if (!first) { Expect(TokenKind.Comma); parameters.Append(','); }
+                raii string name = CurrentText(); parameters.Append(name); Expect(TokenKind.Identifier);
+                // EN: A type parameter names a type in its declaration (`sizeof(T)`, `(T*)p`, `default(T)`).
+                // ES: Un parametro de tipo nombra un tipo en su declaracion (`sizeof(T)`, `(T*)p`, `default(T)`).
+                AddKnownType(name);
+                first = false; if (!At(TokenKind.Comma)) { break; }
+            }
+            ConsumeGenericGreater(); raii string text = parameters.ToOwnedString(); Node(declaration).SetGenericText(text);
+        }
+        private void ParseGenericConstraints(int declaration)
+        {
+            raii StringBuilder clauses = new StringBuilder();
+            while (AtText("where"))
+            {
+                Consume(); clauses.Append(" where "); raii string parameter = CurrentText();
+                clauses.Append(parameter); Expect(TokenKind.Identifier); Expect(TokenKind.Colon); clauses.Append(':');
+                bool first = true;
+                while (!At(TokenKind.LeftBrace) && !At(TokenKind.Semicolon) && !At(TokenKind.EndOfFile) && !AtText("where"))
+                {
+                    if (!first) { Expect(TokenKind.Comma); clauses.Append(','); }
+                    if (At(TokenKind.KwClass)) { clauses.Append("class"); Consume(); }
+                    // EN: `new()`: the type has a parameterless constructor. / ES: `new()`: el tipo tiene un
+                    //     constructor sin parametros.
+                    else if (At(TokenKind.KwNew))
+                    {
+                        Consume(); Expect(TokenKind.LeftParen); Expect(TokenKind.RightParen); clauses.Append("new()");
+                    }
+                    else { raii string type = ParseType(); clauses.Append(type); }
+                    first = false; if (!At(TokenKind.Comma)) { break; }
+                }
+            }
+            raii string text = clauses.ToOwnedString(); Node(declaration).SetConstraintsText(text);
+        }
+
+        private void ParseThrowsClause(int declaration)
+        {
+            if (!AtText("throws")) { return; }
+            Consume();
+            raii string errorType = ParseType();
+            Node(declaration).SetThrowsTypeText(errorType);
+        }
+
+        private int IdentifierExpression()
+        {
+            raii string name = CurrentText(); Consume();
+            int node = NewNode("IdentifierExpression");
+            Node(node).SetText(name); Node(node).SetOperator(TokenKind.Identifier);
+            return node;
+        }
+
+        private int LiteralExpression(string kind, TokenKind tokenKind)
+        {
+            raii string spelling = CurrentText(); Consume();
+            int node = NewNode(kind);
+            if (tokenKind == TokenKind.StringLiteral && spelling.Length >= 2)
+            {
+                raii string contents = DecodeString(spelling);
+                Node(node).SetText(contents);
+            }
+            else { Node(node).SetText(spelling); }
+            Node(node).SetOperator(tokenKind);
+            return node;
+        }
+
+        private static int HexValue(char value)
+        {
+            if (value >= '0' && value <= '9') { return value - '0'; }
+            if (value >= 'A' && value <= 'F') { return value - 'A' + 10; }
+            return value - 'a' + 10;
+        }
+        private static owned string DecodeString(string spelling)
+        {
+            if (spelling.Length >= 6 && spelling[0] == '"' && spelling[1] == '"' && spelling[2] == '"')
+            {
+                int delimiter = 0;
+                while (delimiter < spelling.Length && spelling[delimiter] == '"') { delimiter = delimiter + 1; }
+                if (delimiter == spelling.Length) { delimiter = delimiter / 2; }
+                return String.Substring(spelling, delimiter, spelling.Length - delimiter * 2);
+            }
+            raii StringBuilder output = new StringBuilder(spelling.Length);
+            int cursor = 1;
+            while (cursor + 1 < spelling.Length)
+            {
+                char value = spelling[cursor]; cursor = cursor + 1;
+                if (value != '\\') { output.Append(value); continue; }
+                char escape = spelling[cursor]; cursor = cursor + 1;
+                if (escape == '0') { output.Append('\0'); }
+                else if (escape == 'a') { output.Append((char)7); }
+                else if (escape == 'b') { output.Append((char)8); }
+                else if (escape == 'f') { output.Append((char)12); }
+                else if (escape == 'n') { output.Append('\n'); }
+                else if (escape == 'r') { output.Append('\r'); }
+                else if (escape == 't') { output.Append('\t'); }
+                else if (escape == 'v') { output.Append((char)11); }
+                else if (escape == 'x' && cursor + 1 < spelling.Length)
+                {
+                    int decoded = HexValue(spelling[cursor]) * 16 + HexValue(spelling[cursor + 1]);
+                    cursor = cursor + 2; output.Append((char)decoded);
+                }
+                else { output.Append(escape); }
+            }
+            return output.ToOwnedString();
+        }
+
+        private bool TypeStartsHere()
+        {
+            if (Builtin(Current()) || Ownership(Current()) || AtText("ref")) { return true; }
+            if (!At(TokenKind.Identifier)) { return false; }
+            raii string name = CurrentText(); return IsKnownType(name);
+        }
+
+        // EN: `(Name*)` or `(A.B**)`: a parenthesized name followed by pointer stars cannot be an expression, so
+        //     it is a cast even when the type is declared in another unit.
+        // ES: `(Nombre*)` o `(A.B**)`: un nombre entre parentesis seguido de asteriscos no puede ser una expresion,
+        //     asi que es un cast aunque el tipo se declare en otra unidad.
+        private bool LooksLikePointerCast()
+        {
+            int cursor = index + 1;
+            if (tokens.KindAt(cursor) != TokenKind.Identifier) { return false; }
+            cursor = cursor + 1;
+            while (tokens.KindAt(cursor) == TokenKind.Dot && tokens.KindAt(cursor + 1) == TokenKind.Identifier)
+            {
+                cursor = cursor + 2;
+            }
+            if (tokens.KindAt(cursor) != TokenKind.Star) { return false; }
+            while (tokens.KindAt(cursor) == TokenKind.Star) { cursor = cursor + 1; }
+            return tokens.KindAt(cursor) == TokenKind.RightParen;
+        }
+        private bool LooksLikeCast()
+        {
+            if (!At(TokenKind.LeftParen)) { return false; }
+            if (LooksLikePointerCast()) { return true; }
+            int saved = index; index = index + 1;
+            if (!TypeStartsHere()) { index = saved; return false; }
+            int savedErrors = errors;
+            int savedFirstErrorIndex = firstErrorIndex;
+            int savedGenericGreater = pendingGenericGreater;
+            raii string savedSemanticType = String.Copy(lastSemanticType);
+            raii string type = ParseType();
+            bool result = errors == savedErrors && At(TokenKind.RightParen);
+            index = saved;
+            errors = savedErrors;
+            firstErrorIndex = savedFirstErrorIndex;
+            pendingGenericGreater = savedGenericGreater;
+            lastSemanticType = move(savedSemanticType);
+            return result;
+        }
+
+        private bool LooksLikeParenthesizedLambda()
+        {
+            if (!At(TokenKind.LeftParen)) { return false; } int cursor = index + 1;
+            if (tokens.KindAt(cursor) == TokenKind.RightParen) { return tokens.KindAt(cursor + 1) == TokenKind.FatArrow; }
+            // EN: Each parameter is `[in|ref|out] [Type] name`; the type may be qualified, generic or a pointer.
+            // ES: Cada parametro es `[in|ref|out] [Tipo] nombre`; el tipo puede ser calificado, generico o puntero.
+            int depth = 0;
+            while (cursor < tokens.Count())
+            {
+                TokenKind kind = tokens.KindAt(cursor);
+                if (kind == TokenKind.RightParen && depth == 0) { return tokens.KindAt(cursor + 1) == TokenKind.FatArrow; }
+                if (kind == TokenKind.Less) { depth = depth + 1; }
+                else if (kind == TokenKind.Greater) { if (depth == 0) { return false; } depth = depth - 1; }
+                else if (kind != TokenKind.Identifier && kind != TokenKind.Comma && kind != TokenKind.KwIn &&
+                    kind != TokenKind.Dot && kind != TokenKind.Star && !Builtin(kind)) { return false; }
+                cursor = cursor + 1;
+            }
+            return false;
+        }
+
+        private int ParseLambda()
+        {
+            int lambda = NewNode("LambdaExpression");
+            if (ConsumeIf(TokenKind.LeftParen))
+            {
+                if (!At(TokenKind.RightParen))
+                {
+                    while (true)
+                    {
+                        raii string passKind = String.Copy("");
+                        if (At(TokenKind.KwIn) || AtText("ref") || AtText("out"))
+                        {
+                            raii string written = CurrentText(); passKind = move(written); Consume();
+                        }
+                        raii string parameterType = String.Copy("");
+                        if (!(At(TokenKind.Identifier) && (Peek(1) == TokenKind.Comma || Peek(1) == TokenKind.RightParen)))
+                        {
+                            raii string explicitType = ParseType(); parameterType = move(explicitType);
+                        }
+                        raii string name = CurrentText(); Expect(TokenKind.Identifier); int parameter = NewNode("ParameterDeclaration");
+                        Node(parameter).SetText(name);
+                        if (parameterType.Length != 0) { ApplyType(parameter, parameterType); }
+                        if (passKind.Length != 0) { raii string pass = String.Concat("pass:", passKind); Node(parameter).SetAuxiliary(pass); }
+                        Node(lambda).AddChild(parameter); if (!ConsumeIf(TokenKind.Comma)) { break; }
+                    }
+                }
+                Expect(TokenKind.RightParen);
+            }
+            else
+            {
+                raii string name = CurrentText(); Expect(TokenKind.Identifier); int parameter = NewNode("ParameterDeclaration");
+                Node(parameter).SetText(name); Node(lambda).AddChild(parameter);
+            }
+            Expect(TokenKind.FatArrow); bool blockBody = At(TokenKind.LeftBrace);
+            Node(lambda).SetFirst(blockBody ? ParseBlock() : ParseExpression()); Node(lambda).SetFlag(blockBody); return lambda;
+        }
+
+        private int ParsePrimary()
+        {
+            if ((At(TokenKind.Identifier) && Peek(1) == TokenKind.FatArrow) || LooksLikeParenthesizedLambda()) { return ParseLambda(); }
+            if (At(TokenKind.Identifier)) { return IdentifierExpression(); }
+            if (At(TokenKind.IntegerLiteral)) { return LiteralExpression("IntegerLiteralExpression", TokenKind.IntegerLiteral); }
+            if (At(TokenKind.FloatingLiteral)) { return LiteralExpression("FloatingLiteralExpression", TokenKind.FloatingLiteral); }
+            if (At(TokenKind.CharacterLiteral)) { return LiteralExpression("CharacterLiteralExpression", TokenKind.CharacterLiteral); }
+            if (At(TokenKind.StringLiteral)) { return LiteralExpression("StringLiteralExpression", TokenKind.StringLiteral); }
+            if (At(TokenKind.KwTrue) || At(TokenKind.KwFalse))
+            {
+                TokenKind kind = Current();
+                return LiteralExpression("BooleanLiteralExpression", kind);
+            }
+            if (At(TokenKind.KwNull)) { return LiteralExpression("NullLiteralExpression", TokenKind.KwNull); }
+            if (At(TokenKind.KwThis)) { return LiteralExpression("ThisExpression", TokenKind.KwThis); }
+            if (At(TokenKind.KwBase)) { return LiteralExpression("BaseExpression", TokenKind.KwBase); }
+            if (ConsumeIf(TokenKind.LeftParen))
+            {
+                int expression = ParseExpression(); Expect(TokenKind.RightParen); return expression;
+            }
+            AddError();
+            Consume();
+            return NewNode("IdentifierExpression");
+        }
+
+        private int ParsePostfix()
+        {
+            int expression = ParsePrimary();
+            bool scanning = true;
+            bool hasExplicitGenericArguments = false;
+            while (scanning)
+            {
+                if (At(TokenKind.Less) && ConsumeGenericCallArguments(expression))
+                {
+                    hasExplicitGenericArguments = true;
+                }
+                else if (ConsumeIf(TokenKind.LeftParen))
+                {
+                    int call = NewNode("CallExpression"); Node(call).SetFirst(expression);
+                    Node(call).SetFlag(hasExplicitGenericArguments);
+                    hasExplicitGenericArguments = false;
+                    if (!At(TokenKind.RightParen))
+                    {
+                        while (true)
+                        {
+                            Node(call).AddChild(ParseArgument());
+                            if (!ConsumeIf(TokenKind.Comma)) { break; }
+                        }
+                    }
+                    Expect(TokenKind.RightParen); expression = call;
+                }
+                else if (ConsumeIf(TokenKind.LeftBracket))
+                {
+                    int indexed = NewNode("IndexExpression"); Node(indexed).SetFirst(expression);
+                    int firstIndex = ParseExpression(); Node(indexed).SetSecond(firstIndex); Node(indexed).AddChild(firstIndex);
+                    while (ConsumeIf(TokenKind.Comma)) { Node(indexed).AddChild(ParseExpression()); }
+                    Expect(TokenKind.RightBracket); expression = indexed;
+                }
+                else if (ConsumeIf(TokenKind.Dot))
+                {
+                    raii string member = CurrentText(); Expect(TokenKind.Identifier);
+                    int access = NewNode("MemberExpression"); Node(access).SetText(member); Node(access).SetFirst(expression);
+                    expression = access;
+                }
+                else if (ConsumeIf(TokenKind.Arrow))
+                {
+                    int dereference = NewNode("UnaryExpression"); Node(dereference).SetOperator(TokenKind.Star);
+                    Node(dereference).SetAuxiliary("arrow"); Node(dereference).SetFirst(expression);
+                    raii string member = CurrentText(); Expect(TokenKind.Identifier);
+                    int access = NewNode("MemberExpression"); Node(access).SetText(member); Node(access).SetFirst(dereference);
+                    expression = access;
+                }
+                else if (At(TokenKind.PlusPlus) || At(TokenKind.MinusMinus))
+                {
+                    TokenKind operation = Current(); Consume();
+                    int postfix = NewNode("PostfixExpression"); Node(postfix).SetOperator(operation); Node(postfix).SetFirst(expression);
+                    expression = postfix;
+                }
+                else { scanning = false; }
+            }
+            return expression;
+        }
+
+        private bool ConsumeGenericCallArguments(int expression)
+        {
+            if (!At(TokenKind.Less)) { return false; }
+            int savedIndex = index; int savedPending = pendingGenericGreater; int savedErrors = errors;
+            int savedFirstErrorIndex = firstErrorIndex;
+            Consume(); raii StringBuilder arguments = new StringBuilder(); bool first = true;
+            while (!AtGenericGreater() && !At(TokenKind.EndOfFile))
+            {
+                raii string argument = ParseType();
+                if (!first) { arguments.Append(','); }
+                arguments.Append(argument); first = false;
+                if (!ConsumeIf(TokenKind.Comma)) { break; }
+            }
+            bool closed = AtGenericGreater();
+            if (closed) { ConsumeGenericGreater(); }
+            bool valid = closed && At(TokenKind.LeftParen);
+            if (!valid)
+            {
+                index = savedIndex; pendingGenericGreater = savedPending; errors = savedErrors;
+                firstErrorIndex = savedFirstErrorIndex;
+            }
+            else
+            {
+                raii string text = arguments.ToOwnedString(); Node(expression).SetGenericText(text);
+            }
+            return valid;
+        }
+
+        private int ParseArgument()
+        {
+            raii string passKind = String.Copy("");
+            if (AtText("ref") || AtText("out") || At(TokenKind.KwIn))
+            {
+                if (At(TokenKind.KwIn))
+                {
+                    raii string assigned = String.Copy("in"); passKind = move(assigned);
+                }
+                else
+                {
+                    raii string assigned = CurrentText(); passKind = move(assigned);
+                }
+                Consume();
+            }
+            int expression = ParseExpression();
+            if (passKind.Length == 0) { return expression; }
+            int wrapper = NewNode("UnaryExpression"); Node(wrapper).SetOperator(TokenKind.Amp);
+            raii string auxiliary = String.Concat("pass:", passKind); Node(wrapper).SetAuxiliary(auxiliary);
+            Node(wrapper).SetFirst(expression); return wrapper;
+        }
+
+        private int ParseUnary()
+        {
+            if (AtText("ref"))
+            {
+                Consume(); int node = NewNode("UnaryExpression"); Node(node).SetOperator(TokenKind.Amp);
+                Node(node).SetAuxiliary("pass:ref"); Node(node).SetFirst(ParseUnary()); return node;
+            }
+            if (LooksLikeCast())
+            {
+                Consume(); raii string type = ParseType(); Expect(TokenKind.RightParen);
+                int node = NewNode("CastExpression"); ApplyType(node, type); Node(node).SetFirst(ParseUnary()); return node;
+            }
+            if (At(TokenKind.Plus) || At(TokenKind.Minus) || At(TokenKind.Bang) ||
+                At(TokenKind.Tilde) || At(TokenKind.Star) || At(TokenKind.Amp) ||
+                At(TokenKind.PlusPlus) || At(TokenKind.MinusMinus))
+            {
+                TokenKind operation = Current(); Consume();
+                int node = NewNode("UnaryExpression"); Node(node).SetOperator(operation); Node(node).SetFirst(ParseUnary());
+                return node;
+            }
+            if (At(TokenKind.KwDelete) || At(TokenKind.KwDestroy))
+            {
+                bool isDestroy = At(TokenKind.KwDestroy); Consume();
+                bool arrayForm = false;
+                if (ConsumeIf(TokenKind.LeftBracket)) { Expect(TokenKind.RightBracket); arrayForm = true; }
+                int node = NewNode(isDestroy ? "DestroyExpression" : "DeleteExpression");
+                Node(node).SetFlag(arrayForm); Node(node).SetFirst(ParseUnary()); return node;
+            }
+            if (At(TokenKind.KwMove))
+            {
+                Consume(); Expect(TokenKind.LeftParen); int value = ParseExpression(); Expect(TokenKind.RightParen);
+                int node = NewNode("MoveExpression"); Node(node).SetFirst(value); return node;
+            }
+            // EN: `checked(e)`, `saturating(e)`, `unchecked(e)` and `wrapping(e)` select the overflow policy of the
+            //     arithmetic in `e`, as in nsc0 (OverflowPolicyExpression, the policy in its auxiliary text).
+            // ES: `checked(e)`, `saturating(e)`, `unchecked(e)` y `wrapping(e)` eligen la politica de desbordamiento
+            //     de la aritmetica de `e`, como en nsc0 (OverflowPolicyExpression, la politica en su texto auxiliar).
+            if ((AtText("checked") || AtText("saturating") || AtText("unchecked") || AtText("wrapping")) &&
+                Peek(1) == TokenKind.LeftParen)
+            {
+                raii string policy = CurrentText(); Consume(); Expect(TokenKind.LeftParen);
+                int operand = ParseExpression(); Expect(TokenKind.RightParen);
+                int node = NewNode("OverflowPolicyExpression"); Node(node).SetAuxiliary(policy);
+                Node(node).SetFirst(operand); return node;
+            }
+            if (At(TokenKind.KwSizeof) || At(TokenKind.KwAlignof))
+            {
+                bool size = At(TokenKind.KwSizeof); Consume(); Expect(TokenKind.LeftParen);
+                if (TypeStartsHere())
+                {
+                    raii string type = ParseType(); Expect(TokenKind.RightParen);
+                    int node = NewNode(size ? "SizeofTypeExpression" : "AlignofTypeExpression"); ApplyType(node, type); return node;
+                }
+                int expression = ParseExpression(); Expect(TokenKind.RightParen);
+                int node = NewNode(size ? "SizeofExpression" : "AlignofExpression"); Node(node).SetFirst(expression); return node;
+            }
+            if (At(TokenKind.KwDefault))
+            {
+                Consume(); Expect(TokenKind.LeftParen); raii string type = ParseType(); Expect(TokenKind.RightParen);
+                int node = NewNode("DefaultExpression"); ApplyType(node, type); return node;
+            }
+            if (At(TokenKind.KwStackalloc) || At(TokenKind.KwNew))
+            {
+                bool stack = At(TokenKind.KwStackalloc); Consume();
+                if (!stack && At(TokenKind.LeftParen))
+                {
+                    Consume(); int storage = ParseExpression(); Expect(TokenKind.RightParen);
+                    raii string placedType = ParseAllocationType();
+                    int placement = NewNode("PlacementConstructionExpression");
+                    Node(placement).SetType(placedType); Node(placement).SetSemanticType(placedType);
+                    Node(placement).SetFirst(storage); Expect(TokenKind.LeftParen);
+                    while (!At(TokenKind.RightParen) && !At(TokenKind.EndOfFile))
+                    {
+                        Node(placement).AddChild(ParseExpression());
+                        if (!ConsumeIf(TokenKind.Comma)) { break; }
+                    }
+                    Expect(TokenKind.RightParen); return placement;
+                }
+                raii string type = ParseAllocationType();
+                int node = -1;
+                if (!stack && At(TokenKind.LeftParen)) { node = NewNode("ObjectCreationExpression"); }
+                else { node = NewNode(stack ? "StackallocExpression" : "NewExpression"); }
+                Node(node).SetType(type);
+                // EN: `new T[] { a, b }`: the length comes from the initializer, as nsc0's
+                //     `inferred-array-initializer` (the elements are the node's children, no length operand).
+                // ES: `new T[] { a, b }`: la longitud sale del inicializador, como el `inferred-array-initializer`
+                //     de nsc0 (los elementos son los hijos del nodo, sin operando de longitud).
+                if (!stack && At(TokenKind.LeftBracket) && Peek(1) == TokenKind.RightBracket &&
+                    Peek(2) == TokenKind.LeftBrace)
+                {
+                    Consume(); Consume(); Consume();
+                    Node(node).SetAuxiliary("inferred-array-initializer"); Node(node).SetFlag(true);
+                    while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+                    {
+                        Node(node).AddChild(ParseExpression());
+                        if (!ConsumeIf(TokenKind.Comma)) { break; }
+                    }
+                    Expect(TokenKind.RightBrace); return node;
+                }
+                if (ConsumeIf(TokenKind.LeftBracket))
+                {
+                    Node(node).SetFirst(ParseExpression()); Expect(TokenKind.RightBracket); Node(node).SetFlag(!stack);
+                }
+                else if (ConsumeIf(TokenKind.LeftParen))
+                {
+                    while (!At(TokenKind.RightParen) && !At(TokenKind.EndOfFile))
+                    {
+                        Node(node).AddChild(ParseExpression());
+                        if (!ConsumeIf(TokenKind.Comma)) { break; }
+                    }
+                    Expect(TokenKind.RightParen);
+                }
+                return node;
+            }
+            return ParsePostfix();
+        }
+
+        private int BinaryNode(TokenKind operation, int left, int right)
+        {
+            int node = NewNode("BinaryExpression"); Node(node).SetOperator(operation);
+            Node(node).SetFirst(left); Node(node).SetSecond(right); return node;
+        }
+
+        private int ParseMultiplicative()
+        {
+            int left = ParseUnary();
+            while (At(TokenKind.Star) || At(TokenKind.Slash) || At(TokenKind.Percent))
+            { TokenKind operation = Current(); Consume(); left = BinaryNode(operation, left, ParseUnary()); }
+            return left;
+        }
+        private int ParseAdditive()
+        {
+            int left = ParseMultiplicative();
+            while (At(TokenKind.Plus) || At(TokenKind.Minus))
+            { TokenKind operation = Current(); Consume(); left = BinaryNode(operation, left, ParseMultiplicative()); }
+            return left;
+        }
+        private int ParseShift()
+        {
+            int left = ParseAdditive();
+            while (At(TokenKind.LessLess) || At(TokenKind.GreaterGreater))
+            { TokenKind operation = Current(); Consume(); left = BinaryNode(operation, left, ParseAdditive()); }
+            return left;
+        }
+        private int ParseRelational()
+        {
+            int left = ParseShift();
+            while (At(TokenKind.Less) || At(TokenKind.LessEqual) || At(TokenKind.Greater) || At(TokenKind.GreaterEqual))
+            { TokenKind operation = Current(); Consume(); left = BinaryNode(operation, left, ParseShift()); }
+            return left;
+        }
+        private int ParseEquality()
+        {
+            int left = ParseRelational();
+            while (At(TokenKind.EqualEqual) || At(TokenKind.BangEqual))
+            { TokenKind operation = Current(); Consume(); left = BinaryNode(operation, left, ParseRelational()); }
+            return left;
+        }
+        private int ParseBitwiseAnd()
+        {
+            int left = ParseEquality();
+            while (ConsumeIf(TokenKind.Amp)) { left = BinaryNode(TokenKind.Amp, left, ParseEquality()); }
+            return left;
+        }
+        private int ParseBitwiseXor()
+        {
+            int left = ParseBitwiseAnd();
+            while (ConsumeIf(TokenKind.Caret)) { left = BinaryNode(TokenKind.Caret, left, ParseBitwiseAnd()); }
+            return left;
+        }
+        private int ParseBitwiseOr()
+        {
+            int left = ParseBitwiseXor();
+            while (ConsumeIf(TokenKind.Pipe)) { left = BinaryNode(TokenKind.Pipe, left, ParseBitwiseXor()); }
+            return left;
+        }
+        private int ParseLogicalAnd()
+        {
+            int left = ParseBitwiseOr();
+            while (ConsumeIf(TokenKind.AmpAmp)) { left = BinaryNode(TokenKind.AmpAmp, left, ParseBitwiseOr()); }
+            return left;
+        }
+        private int ParseLogicalOr()
+        {
+            int left = ParseLogicalAnd();
+            while (ConsumeIf(TokenKind.PipePipe)) { left = BinaryNode(TokenKind.PipePipe, left, ParseLogicalAnd()); }
+            return left;
+        }
+        private static bool Assignment(TokenKind kind)
+        {
+            return kind == TokenKind.Equal || (kind >= TokenKind.PlusEqual && kind <= TokenKind.GreaterGreaterEqual);
+        }
+        private int ParseExpression()
+        {
+            int left = ParseLogicalOr();
+            if (ConsumeIf(TokenKind.Question))
+            {
+                int node = NewNode("ConditionalExpression"); Node(node).SetFirst(left);
+                Node(node).SetSecond(ParseExpression()); Expect(TokenKind.Colon); Node(node).SetThird(ParseExpression());
+                return node;
+            }
+            if (Assignment(Current()))
+            {
+                TokenKind operation = Current(); Consume();
+                int node = NewNode("AssignmentExpression"); Node(node).SetOperator(operation);
+                Node(node).SetFirst(left); Node(node).SetSecond(ParseExpression()); return node;
+            }
+            return left;
+        }
+
+        private bool LooksLikeVariable()
+        {
+            int cursor = index;
+            if (tokens.KindAt(cursor) == TokenKind.KwRaii || tokens.KindAt(cursor) == TokenKind.KwConst) { cursor = cursor + 1; }
+            if (Ownership(tokens.KindAt(cursor))) { cursor = cursor + 1; }
+            TokenKind first = tokens.KindAt(cursor);
+            if (!Builtin(first) && first != TokenKind.Identifier && first != TokenKind.KwVar) { return false; }
+            cursor = cursor + 1;
+            while (tokens.KindAt(cursor) == TokenKind.Dot && tokens.KindAt(cursor + 1) == TokenKind.Identifier)
+            { cursor = cursor + 2; }
+            if (tokens.KindAt(cursor) == TokenKind.Less)
+            {
+                int depth = 0;
+                while (cursor < tokens.Count())
+                {
+                    if (tokens.KindAt(cursor) == TokenKind.Less) { depth = depth + 1; }
+                    else if (tokens.KindAt(cursor) == TokenKind.Greater) { depth = depth - 1; }
+                    else if (tokens.KindAt(cursor) == TokenKind.GreaterGreater) { depth = depth - 2; }
+                    cursor = cursor + 1;
+                    if (depth <= 0) { break; }
+                }
+            }
+            while (tokens.KindAt(cursor) == TokenKind.Star) { cursor = cursor + 1; }
+            while (tokens.KindAt(cursor) == TokenKind.LeftBracket)
+            {
+                int depth = 1; cursor = cursor + 1;
+                while (cursor < tokens.Count() && depth > 0)
+                {
+                    if (tokens.KindAt(cursor) == TokenKind.LeftBracket) { depth = depth + 1; }
+                    else if (tokens.KindAt(cursor) == TokenKind.RightBracket) { depth = depth - 1; }
+                    cursor = cursor + 1;
+                }
+            }
+            return tokens.KindAt(cursor) == TokenKind.Identifier;
+        }
+
+        private int ParseVariable(bool semicolon)
+        {
+            bool isRaii = ConsumeIf(TokenKind.KwRaii);
+            bool isConst = ConsumeIf(TokenKind.KwConst);
+            raii string type = ParseType();
+            raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int node = NewNode("VariableDeclarationStatement"); Node(node).SetText(name); ApplyType(node, type);
+            // EN: `raii` is a modifier of the declaration, as in nsc0 (not the node flag).
+            // ES: `raii` es un modificador de la declaracion, como en nsc0 (no la marca del nodo).
+            if (isRaii) { Node(node).SetModifiersText("raii"); }
+            if (isConst) { Node(node).SetAuxiliary("const"); }
+            if (ConsumeIf(TokenKind.Equal))
+            {
+                Node(node).SetFirst(At(TokenKind.LeftBrace) ? ParseAggregateInitializer() : ParseExpression());
+            }
+            if (semicolon) { Expect(TokenKind.Semicolon); }
+            return node;
+        }
+
+        // EN: `T value = { a, b }`: an aggregate initializer (nsc0's AggregateInitializerExpression); an element may
+        //     itself be a braced initializer.
+        // ES: `T valor = { a, b }`: un inicializador agregado (el AggregateInitializerExpression de nsc0); un elemento
+        //     puede ser a su vez un inicializador entre llaves.
+        private int ParseAggregateInitializer()
+        {
+            int node = NewNode("AggregateInitializerExpression"); Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                Node(node).AddChild(At(TokenKind.LeftBrace) ? ParseAggregateInitializer() : ParseExpression());
+                if (!ConsumeIf(TokenKind.Comma)) { break; }
+            }
+            Expect(TokenKind.RightBrace); return node;
+        }
+
+        private int ParseBlock()
+        {
+            Expect(TokenKind.LeftBrace);
+            int block = NewNode("BlockStatement");
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                int before = index;
+                int statement = ParseStatement();
+                if (statement >= 0) { Node(block).AddChild(statement); }
+                if (index == before) { AddError(); Consume(); }
+            }
+            Expect(TokenKind.RightBrace);
+            return block;
+        }
+
+        private int ParseIf()
+        {
+            Consume(); Expect(TokenKind.LeftParen); int condition = ParseExpression(); Expect(TokenKind.RightParen);
+            int node = NewNode("IfStatement"); Node(node).SetFirst(condition); Node(node).SetSecond(ParseStatement());
+            if (ConsumeIf(TokenKind.KwElse)) { Node(node).SetThird(ParseStatement()); }
+            return node;
+        }
+        private int ParseWhile()
+        {
+            Consume(); Expect(TokenKind.LeftParen); int condition = ParseExpression(); Expect(TokenKind.RightParen);
+            int node = NewNode("WhileStatement"); Node(node).SetFirst(condition); Node(node).SetSecond(ParseStatement()); return node;
+        }
+        private int ParseDoWhile()
+        {
+            Consume(); int body = ParseStatement(); Expect(TokenKind.KwWhile); Expect(TokenKind.LeftParen);
+            int condition = ParseExpression(); Expect(TokenKind.RightParen); Expect(TokenKind.Semicolon);
+            int node = NewNode("DoWhileStatement"); Node(node).SetFirst(condition); Node(node).SetSecond(body); return node;
+        }
+        private int ParseReturn()
+        {
+            Consume(); int node = NewNode("ReturnStatement");
+            if (!At(TokenKind.Semicolon))
+            {
+                bool byReference = AtText("ref"); if (byReference) { Consume(); }
+                int expression = ParseExpression();
+                if (byReference)
+                {
+                    int wrapper = NewNode("UnaryExpression"); Node(wrapper).SetOperator(TokenKind.Amp);
+                    Node(wrapper).SetAuxiliary("pass:ref-return"); Node(wrapper).SetFirst(expression);
+                    expression = wrapper;
+                }
+                Node(node).SetFirst(expression);
+            }
+            Expect(TokenKind.Semicolon); return node;
+        }
+        private int ParseThrow()
+        {
+            Consume(); int node = NewNode("ThrowStatement");
+            if (!At(TokenKind.Semicolon)) { Node(node).SetFirst(ParseExpression()); }
+            Expect(TokenKind.Semicolon); return node;
+        }
+        private int ParseFor()
+        {
+            Consume(); Expect(TokenKind.LeftParen); int node = NewNode("ForStatement");
+            if (!At(TokenKind.Semicolon))
+            {
+                if (LooksLikeVariable()) { Node(node).SetFirst(ParseVariable(false)); }
+                else { Node(node).SetFirst(ParseExpression()); }
+            }
+            Expect(TokenKind.Semicolon);
+            if (!At(TokenKind.Semicolon)) { Node(node).SetSecond(ParseExpression()); }
+            Expect(TokenKind.Semicolon);
+            if (!At(TokenKind.RightParen)) { Node(node).SetThird(ParseExpression()); }
+            Expect(TokenKind.RightParen); Node(node).AddChild(ParseStatement()); return node;
+        }
+        private int ParseForeach()
+        {
+            Consume(); Expect(TokenKind.LeftParen); raii string type = ParseType();
+            raii string name = CurrentText(); Expect(TokenKind.Identifier); Expect(TokenKind.KwIn);
+            int expression = ParseExpression(); Expect(TokenKind.RightParen);
+            int node = NewNode("ForeachStatement"); Node(node).SetText(name); ApplyType(node, type);
+            Node(node).SetFirst(expression); Node(node).SetSecond(ParseStatement()); return node;
+        }
+
+        private bool AtSwitchLabel()
+        {
+            return At(TokenKind.KwCase) || (At(TokenKind.KwDefault) && Peek(1) == TokenKind.Colon);
+        }
+        private int ParseSwitch()
+        {
+            Consume(); Expect(TokenKind.LeftParen); int governing = ParseExpression();
+            Expect(TokenKind.RightParen); Expect(TokenKind.LeftBrace);
+            int node = NewNode("SwitchStatement"); Node(node).SetFirst(governing);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                if (!AtSwitchLabel()) { AddError(); Consume(); continue; }
+                int section = NewNode("SwitchSection");
+                while (AtSwitchLabel())
+                {
+                    bool isDefault = At(TokenKind.KwDefault); Consume();
+                    int label = NewNode("SwitchLabel"); Node(label).SetFlag(isDefault);
+                    if (!isDefault) { Node(label).SetFirst(ParseExpression()); }
+                    Expect(TokenKind.Colon); Node(section).AddChild(label);
+                }
+                while (!AtSwitchLabel() && !At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+                {
+                    int before = index; Node(section).AddChild(ParseStatement());
+                    if (before == index) { Consume(); AddError(); }
+                }
+                Node(node).AddChild(section);
+            }
+            Expect(TokenKind.RightBrace); return node;
+        }
+
+        private int ParseCatch()
+        {
+            Consume(); int clause = NewNode("CatchClause");
+            if (ConsumeIf(TokenKind.LeftParen))
+            {
+                raii string type = ParseType(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+                ApplyType(clause, type); Node(clause).SetText(name); Expect(TokenKind.RightParen);
+            }
+            else { Node(clause).SetFlag(true); }
+            Node(clause).SetFirst(ParseBlock()); return clause;
+        }
+        private int ParseTry()
+        {
+            Consume(); int node = NewNode("TryStatement"); Node(node).SetFirst(ParseBlock());
+            while (At(TokenKind.KwCatch)) { Node(node).AddChild(ParseCatch()); }
+            if (ConsumeIf(TokenKind.KwFinally)) { Node(node).SetSecond(ParseBlock()); }
+            return node;
+        }
+        private int ParseUsingStatement()
+        {
+            Consume(); Expect(TokenKind.LeftParen); raii string type = ParseType();
+            raii string name = CurrentText(); Expect(TokenKind.Identifier); Expect(TokenKind.Equal);
+            int initializer = ParseExpression(); Expect(TokenKind.RightParen);
+            int node = NewNode("UsingStatement"); ApplyType(node, type); Node(node).SetText(name);
+            Node(node).SetFirst(initializer); Node(node).SetSecond(ParseBlock()); return node;
+        }
+        private int ParseStaticAssert()
+        {
+            Consume(); Expect(TokenKind.LeftParen); int condition = ParseExpression();
+            raii string message = String.Copy("");
+            if (ConsumeIf(TokenKind.Comma))
+            {
+                if (At(TokenKind.StringLiteral))
+                {
+                    raii string spelling = CurrentText(); raii string decoded = DecodeString(spelling);
+                    message = move(decoded); Consume();
+                }
+                else { AddError(); }
+            }
+            Expect(TokenKind.RightParen); Expect(TokenKind.Semicolon);
+            int node = NewNode("StaticAssertStatement"); Node(node).SetFirst(condition); Node(node).SetText(message); return node;
+        }
+
+        private owned string ParseAssemblyConstraint(bool output, out bool explicitConstraint)
+        {
+            explicitConstraint = ConsumeIf(TokenKind.Colon);
+            if (!explicitConstraint) { return String.Copy(output ? "=r" : "r"); }
+            if (!At(TokenKind.StringLiteral)) { AddError(); return String.Copy(output ? "=r" : "r"); }
+            raii string spelling = CurrentText(); raii string decoded = DecodeString(spelling); Consume(); return move(decoded);
+        }
+        private void ParseAssemblyOperands(int statement, bool output)
+        {
+            Consume(); Expect(TokenKind.LeftParen);
+            while (!At(TokenKind.RightParen) && !At(TokenKind.EndOfFile))
+            {
+                int expression = ParseUnary(); bool explicitConstraint = false;
+                raii string constraint = ParseAssemblyConstraint(output, out explicitConstraint);
+                int operand = NewNode(output ? "InlineAssemblyOutputOperand" : "InlineAssemblyInputOperand");
+                Node(operand).SetFirst(expression); Node(operand).SetAuxiliary(constraint);
+                Node(operand).SetFlag(explicitConstraint); Node(statement).AddChild(operand);
+                if (!ConsumeIf(TokenKind.Comma)) { break; }
+            }
+            Expect(TokenKind.RightParen);
+        }
+        private static bool NonvolatileAssemblyRegister(string name)
+        {
+            return name == "rbx" || name == "rbp" || name == "rdi" || name == "rsi" ||
+                name == "r12" || name == "r13" || name == "r14" || name == "r15" ||
+                name == "xmm6" || name == "xmm7" || name == "xmm8" || name == "xmm9" ||
+                name == "xmm10" || name == "xmm11" || name == "xmm12" || name == "xmm13" ||
+                name == "xmm14" || name == "xmm15";
+        }
+        private void ParseAssemblyClobbers(int statement)
+        {
+            Consume(); Expect(TokenKind.LeftParen);
+            while (!At(TokenKind.RightParen) && !At(TokenKind.EndOfFile))
+            {
+                raii string spelling = CurrentText(); raii string decoded = DecodeString(spelling);
+                raii string name = String.ToLower(decoded); Expect(TokenKind.StringLiteral);
+                int clobber = NewNode("InlineAssemblyClobber"); Node(clobber).SetText(name);
+                if (name == "cc") { Node(clobber).SetAuxiliary("flags"); }
+                else if (name == "memory") { Node(clobber).SetAuxiliary("memory"); }
+                else { Node(clobber).SetAuxiliary("register"); Node(clobber).SetFlag(NonvolatileAssemblyRegister(name)); }
+                Node(statement).AddChild(clobber);
+                if (!ConsumeIf(TokenKind.Comma)) { break; }
+            }
+            Expect(TokenKind.RightParen);
+        }
+        private int ParseInlineAssembly()
+        {
+            Consume(); Expect(TokenKind.LeftBrace); int statement = NewNode("InlineAssemblyStatement");
+            raii StringBuilder exact = new StringBuilder();
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                raii string raw = CurrentText(); exact.Append(raw);
+                if (At(TokenKind.AssemblyText))
+                {
+                    raii string trimmed = String.Trim(raw);
+                    if (trimmed.Length != 0)
+                    {
+                        int line = NewNode("InlineAssemblyLine"); Node(line).SetText(trimmed); Node(statement).AddChild(line);
+                    }
+                }
+                Consume();
+            }
+            Expect(TokenKind.RightBrace); raii string body = exact.ToOwnedString(); Node(statement).SetText(body);
+            bool clauses = false;
+            if (AtText("out")) { ParseAssemblyOperands(statement, true); clauses = true; }
+            if (At(TokenKind.KwIn)) { ParseAssemblyOperands(statement, false); clauses = true; }
+            if (AtText("clobber")) { ParseAssemblyClobbers(statement); clauses = true; }
+            if (clauses) { Expect(TokenKind.Semicolon); }
+            return statement;
+        }
+
+        private int ParseStatement()
+        {
+            if (At(TokenKind.LeftBrace)) { return ParseBlock(); }
+            if (AtText("asm") && Peek(1) == TokenKind.LeftBrace) { return ParseInlineAssembly(); }
+            // EN: `unsafe("reason") { ... }`: a block whose reason documents the unchecked operations.
+            // ES: `unsafe("motivo") { ... }`: un bloque cuyo motivo documenta las operaciones no comprobadas.
+            if (AtText("unsafe") && (Peek(1) == TokenKind.LeftParen || Peek(1) == TokenKind.LeftBrace))
+            {
+                Consume();
+                if (ConsumeIf(TokenKind.LeftParen)) { Expect(TokenKind.StringLiteral); Expect(TokenKind.RightParen); }
+                return ParseBlock();
+            }
+            if (At(TokenKind.KwIf)) { return ParseIf(); }
+            if (At(TokenKind.KwWhile)) { return ParseWhile(); }
+            if (At(TokenKind.KwDo)) { return ParseDoWhile(); }
+            if (At(TokenKind.KwFor)) { return ParseFor(); }
+            if (At(TokenKind.KwForeach)) { return ParseForeach(); }
+            if (At(TokenKind.KwSwitch)) { return ParseSwitch(); }
+            if (At(TokenKind.KwReturn)) { return ParseReturn(); }
+            if (At(TokenKind.KwTry)) { return ParseTry(); }
+            if (At(TokenKind.KwThrow)) { return ParseThrow(); }
+            if (At(TokenKind.KwUsing)) { return ParseUsingStatement(); }
+            if (At(TokenKind.KwStaticAssert)) { return ParseStaticAssert(); }
+            if (At(TokenKind.KwBreak)) { Consume(); Expect(TokenKind.Semicolon); return NewNode("BreakStatement"); }
+            if (At(TokenKind.KwContinue)) { Consume(); Expect(TokenKind.Semicolon); return NewNode("ContinueStatement"); }
+            if (LooksLikeVariable()) { return ParseVariable(true); }
+            int expression = ParseExpression(); Expect(TokenKind.Semicolon);
+            int statement = NewNode("ExpressionStatement"); Node(statement).SetFirst(expression); return statement;
+        }
+
+        private int ParseParameter()
+        {
+            raii string passKind = String.Copy("");
+            if (AtText("ref") || AtText("out") || At(TokenKind.KwIn))
+            {
+                if (At(TokenKind.KwIn))
+                {
+                    raii string assigned = String.Copy("in"); passKind = move(assigned);
+                }
+                else
+                {
+                    raii string assigned = CurrentText(); passKind = move(assigned);
+                }
+                Consume();
+            }
+            raii string type = ParseType();
+            if (passKind.Length != 0)
+            {
+                raii string pointerType = String.Concat(type, "*"); type = move(pointerType);
+            }
+            raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int node = NewNode("ParameterDeclaration"); Node(node).SetText(name); ApplyType(node, type);
+            if (passKind.Length != 0) { Node(node).SetSemanticType(type); }
+            if (passKind.Length != 0)
+            {
+                raii string auxiliary = String.Concat("pass:", passKind); Node(node).SetAuxiliary(auxiliary);
+            }
+            if (ConsumeIf(TokenKind.Equal)) { Node(node).SetFirst(ParseExpression()); }
+            return node;
+        }
+
+        private void ParseParameters(int declaration)
+        {
+            Expect(TokenKind.LeftParen);
+            if (!At(TokenKind.RightParen))
+            {
+                while (true)
+                {
+                    if (At(TokenKind.Ellipsis))
+                    {
+                        Consume(); Node(declaration).SetVariadic(true); break;
+                    }
+                    Node(declaration).AddChild(ParseParameter());
+                    if (!ConsumeIf(TokenKind.Comma)) { break; }
+                }
+            }
+            Expect(TokenKind.RightParen);
+        }
+
+        private int ParseConstructorInitializer()
+        {
+            if (!ConsumeIf(TokenKind.Colon)) { return -1; }
+            bool baseInitializer = At(TokenKind.KwBase);
+            bool thisInitializer = At(TokenKind.KwThis);
+            if (!baseInitializer && !thisInitializer) { AddError(); return -1; }
+            Consume();
+            int initializer = NewNode(baseInitializer ?
+                "BaseConstructorInitializer" : "ThisConstructorInitializer");
+            Expect(TokenKind.LeftParen);
+            if (!At(TokenKind.RightParen))
+            {
+                while (true)
+                {
+                    Node(initializer).AddChild(ParseExpression());
+                    if (!ConsumeIf(TokenKind.Comma)) { break; }
+                }
+            }
+            Expect(TokenKind.RightParen); return initializer;
+        }
+
+        private int ParseFunction(owned string type, owned string name, bool externalOnly, string nodeKind)
+        {
+            int function = NewNode(nodeKind); Node(function).SetText(name); ApplyType(function, type);
+            ParseGenericParameters(function);
+            ParseParameters(function);
+            ParseThrowsClause(function);
+            ParseGenericConstraints(function);
+            if (ConsumeIf(TokenKind.Semicolon)) { Node(function).SetFlag(true); }
+            else { Node(function).SetFirst(ParseBlock()); }
+            return function;
+        }
+
+        private int ParseEnum()
+        {
+            Consume(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int declaration = NewNode("EnumDeclaration"); Node(declaration).SetText(name);
+            AddKnownType(name);
+            if (ConsumeIf(TokenKind.Colon)) { raii string underlying = ParseType(); ApplyType(declaration, underlying); }
+            Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                raii string memberName = CurrentText(); Expect(TokenKind.Identifier);
+                int member = NewNode("EnumMemberDeclaration"); Node(member).SetText(memberName);
+                if (ConsumeIf(TokenKind.Equal)) { Node(member).SetFirst(ParseExpression()); }
+                Node(declaration).AddChild(member);
+                if (!ConsumeIf(TokenKind.Comma)) { break; }
+            }
+            Expect(TokenKind.RightBrace); ConsumeIf(TokenKind.Semicolon); return declaration;
+        }
+
+        private int ParseAggregate(string kind)
+        {
+            Consume(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int declaration = NewNode(kind); Node(declaration).SetText(name);
+            AddKnownType(name);
+            ParseGenericParameters(declaration);
+            if (ConsumeIf(TokenKind.Colon))
+            {
+                raii string baseType = ParseType(); Node(declaration).SetType(baseType); Node(declaration).SetSemanticType(lastSemanticType);
+                while (ConsumeIf(TokenKind.Comma)) { raii string ignoredBase = ParseType(); }
+            }
+            ParseGenericConstraints(declaration);
+            Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                int memberBegin = index;
+                if (At(TokenKind.KwExtern) && Peek(1) == TokenKind.Identifier)
+                {
+                    raii string externLanguage = LexemeAt(index + 1);
+                    if (externLanguage == "C")
+                    {
+                        int externalBlock = ParseMemberExternC();
+                        Node(declaration).AddChild(externalBlock);
+                        continue;
+                    }
+                }
+                if (At(TokenKind.Tilde))
+                {
+                    Consume();
+                    raii string destructorName = CurrentText();
+                    Expect(TokenKind.Identifier);
+                    int destructor = NewNode("DestructorDeclaration");
+                    Node(destructor).SetText(destructorName);
+                    Node(destructor).SetType("void"); Node(destructor).SetSemanticType("void");
+                    Expect(TokenKind.LeftParen); Expect(TokenKind.RightParen);
+                    Node(destructor).SetFirst(ParseBlock());
+                    Node(declaration).AddChild(destructor);
+                    continue;
+                }
+                TokenKind accessibility = TokenKind.Invalid;
+                raii StringBuilder modifierBuilder = new StringBuilder();
+                while (Modifier(Current()) || CopyTypeModifier() || SpecializeModifier() || PartialModifier())
+                {
+                    if (modifierBuilder.Length() != 0) { modifierBuilder.Append(','); }
+                    raii string modifierName = CurrentText(); modifierBuilder.Append(modifierName);
+                    if (Current() == TokenKind.KwPublic || Current() == TokenKind.KwInternal ||
+                        Current() == TokenKind.KwProtected || Current() == TokenKind.KwPrivate) { accessibility = Current(); }
+                    bool wasExtern = Current() == TokenKind.KwExtern;
+                    Consume();
+                    if (wasExtern && AtText("C")) { Consume(); }
+                }
+                raii string memberModifiers = modifierBuilder.ToOwnedString();
+                raii string layout = ParseLayoutModifiers();
+                if (At(TokenKind.KwStruct))
+                {
+                    int nested = ParseAggregate("StructDeclaration"); Node(nested).SetOperator(accessibility);
+                    Node(nested).SetAuxiliary(layout); Node(nested).SetModifiersText(memberModifiers);
+                    Node(declaration).AddChild(nested); continue;
+                }
+                if (AtText("union"))
+                {
+                    int nested = ParseAggregate("StructDeclaration"); Node(nested).SetOperator(accessibility);
+                    raii string auxiliary = JoinAuxiliary("union", layout); Node(nested).SetAuxiliary(auxiliary);
+                    Node(nested).SetModifiersText(memberModifiers);
+                    Node(declaration).AddChild(nested); continue;
+                }
+                if (At(TokenKind.KwClass))
+                {
+                    int nested = ParseAggregate("ClassDeclaration"); Node(nested).SetOperator(accessibility);
+                    Node(nested).SetModifiersText(memberModifiers);
+                    Node(declaration).AddChild(nested); continue;
+                }
+                if (At(TokenKind.KwEvent))
+                {
+                    Consume(); raii string eventType = ParseType(); raii string eventName = CurrentText(); Expect(TokenKind.Identifier); Expect(TokenKind.Semicolon);
+                    int eventNode = NewNode("EventDeclaration"); Node(eventNode).SetText(eventName); ApplyType(eventNode, eventType);
+                    Node(eventNode).SetOperator(accessibility); Node(eventNode).SetModifiersText(memberModifiers); Node(declaration).AddChild(eventNode); continue;
+                }
+                if (At(TokenKind.Identifier))
+                {
+                    raii string possibleConstructor = CurrentText();
+                    if (possibleConstructor == name && Peek(1) == TokenKind.LeftParen)
+                    {
+                        Consume(); int constructor = NewNode("ConstructorDeclaration");
+                        Node(constructor).SetText(name); Node(constructor).SetOperator(accessibility);
+                        Node(constructor).SetModifiersText(memberModifiers);
+                        ParseParameters(constructor);
+                        // EN: As in nsc0: parameters, `throws`, `where` clauses, then the initializer.
+                        // ES: Como en nsc0: parametros, `throws`, clausulas `where` y luego el inicializador.
+                        ParseThrowsClause(constructor);
+                        // EN: A constructor may constrain the type's parameters (`where T : copy`).
+                        // ES: Un constructor puede restringir los parametros del tipo (`where T : copy`).
+                        ParseGenericConstraints(constructor);
+                        int initializer = ParseConstructorInitializer();
+                        if (initializer >= 0) { Node(constructor).SetSecond(initializer); }
+                        Node(constructor).SetFirst(ParseBlock());
+                        Node(declaration).AddChild(constructor); continue;
+                    }
+                }
+                raii string type = ParseType();
+                if (At(TokenKind.KwOperator))
+                {
+                    int operatorMethod = ParseOperator(move(type), accessibility);
+                    Node(operatorMethod).SetModifiersText(memberModifiers);
+                    Node(declaration).AddChild(operatorMethod); continue;
+                }
+                if (At(TokenKind.KwThis))
+                {
+                    int indexer = ParseIndexer(move(type), accessibility); Node(indexer).SetModifiersText(memberModifiers); Node(declaration).AddChild(indexer); continue;
+                }
+                raii string memberName = CurrentText(); Expect(TokenKind.Identifier);
+                if (At(TokenKind.LeftBrace))
+                {
+                    int property = ParseProperty(move(type), move(memberName), accessibility);
+                    Node(property).SetModifiersText(memberModifiers);
+                    Node(declaration).AddChild(property);
+                }
+                else if (At(TokenKind.LeftParen) || At(TokenKind.Less))
+                {
+                    int method = ParseFunction(move(type), move(memberName), false, "MethodDeclaration");
+                    if (kind == "InterfaceDeclaration")
+                    {
+                        Node(method).SetFlag(false);
+                        if (accessibility == TokenKind.Invalid) { accessibility = TokenKind.KwPublic; }
+                    }
+                    Node(method).SetOperator(accessibility); Node(declaration).AddChild(method);
+                    Node(method).SetModifiersText(memberModifiers);
+                }
+                else
+                {
+                    int field = NewNode("FieldDeclaration"); Node(field).SetText(memberName); ApplyType(field, type);
+                    Node(field).SetOperator(accessibility);
+                    Node(field).SetAuxiliary(layout); Node(field).SetModifiersText(memberModifiers);
+                    if (ConsumeIf(TokenKind.Colon))
+                    {
+                        raii string width = CurrentText(); Expect(TokenKind.IntegerLiteral); raii string prefix = String.Concat(layout.Length == 0 ? "" : layout, layout.Length == 0 ? "" : ",");
+                        raii string bits = String.Concat("bits:", width); raii string fieldAuxiliary = String.Concat(prefix, bits); Node(field).SetAuxiliary(fieldAuxiliary);
+                    }
+                    if (ConsumeIf(TokenKind.Equal)) { Node(field).SetFirst(ParseExpression()); }
+                    Expect(TokenKind.Semicolon); Node(declaration).AddChild(field);
+                }
+                if (index == memberBegin) { Consume(); AddError(); }
+            }
+            Expect(TokenKind.RightBrace); ConsumeIf(TokenKind.Semicolon); return declaration;
+        }
+
+        private int ParseUsing()
+        {
+            Consume(); raii StringBuilder name = new StringBuilder();
+            while (!At(TokenKind.Semicolon) && !At(TokenKind.EndOfFile))
+            {
+                raii string part = CurrentText(); name.Append(part); Consume();
+            }
+            Expect(TokenKind.Semicolon); int node = NewNode("UsingNamespaceDirective");
+            raii string text = name.ToOwnedString(); Node(node).SetText(text); return node;
+        }
+
+        private int ParseNamespace()
+        {
+            Consume(); raii StringBuilder name = new StringBuilder();
+            while (!At(TokenKind.LeftBrace) && !At(TokenKind.Semicolon) && !At(TokenKind.EndOfFile))
+            {
+                raii string part = CurrentText(); name.Append(part); Consume();
+            }
+            int node = NewNode("NamespaceDeclaration"); raii string text = name.ToOwnedString(); Node(node).SetText(text);
+            // EN: `namespace Name;` covers the rest of the file (nsc0 marks it with the node flag).
+            // ES: `namespace Nombre;` cubre el resto del archivo (nsc0 lo marca con la bandera del nodo).
+            if (ConsumeIf(TokenKind.Semicolon))
+            {
+                Node(node).SetFlag(true);
+                while (!At(TokenKind.EndOfFile))
+                {
+                    int before = index; int member = ParseGlobal();
+                    if (member >= 0) { Node(node).AddChild(member); }
+                    if (before == index) { Consume(); AddError(); }
+                }
+                return node;
+            }
+            Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                int before = index; int member = ParseGlobal();
+                if (member >= 0) { Node(node).AddChild(member); }
+                if (before == index) { Consume(); AddError(); }
+            }
+            Expect(TokenKind.RightBrace); return node;
+        }
+
+        private int ParseExternC()
+        {
+            Consume();
+            if (AtText("C")) { Consume(); }
+            // EN: `extern C delegate R Name(...)`: a delegate with the C calling convention, a DelegateDeclaration
+            //     as in nsc0; the `extern` modifier tells the backend to call it with that convention.
+            // ES: `extern C delegate R Nombre(...)`: un delegado con la convencion de llamada C, un
+            //     DelegateDeclaration como en nsc0; el modificador `extern` le indica al backend esa convencion.
+            if (At(TokenKind.KwDelegate))
+            {
+                int external = ParseDelegate(); Node(external).SetModifiersText("extern"); return external;
+            }
+            raii string library = String.Copy("");
+            if (AtText("from"))
+            {
+                Consume();
+                if (At(TokenKind.StringLiteral))
+                {
+                    raii string spelling = CurrentText(); raii string decoded = DecodeString(spelling);
+                    library = move(decoded); Consume();
+                }
+                else { AddError(); }
+            }
+            if (ConsumeIf(TokenKind.LeftBrace))
+            {
+                int wrapper = NewNode("ExternCDeclaration");
+                if (library.Length != 0) { Node(wrapper).SetAuxiliary(library); }
+                while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile)) { Node(wrapper).AddChild(ParseGlobal()); }
+                Expect(TokenKind.RightBrace); return wrapper;
+            }
+            raii string type = ParseType(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int wrapper = NewNode("ExternCDeclaration");
+            Node(wrapper).AddChild(ParseFunction(move(type), move(name), true, "FunctionDeclaration")); return wrapper;
+        }
+
+        // EN: `extern C from "library" { members }` inside a type, in nsc0's form: the block names the library and
+        //     each member is a MethodDeclaration whose auxiliary is `cimport:<library>`.
+        // ES: `extern C from "biblioteca" { miembros }` dentro de un tipo, en la forma de nsc0: el bloque nombra la
+        //     biblioteca y cada miembro es un MethodDeclaration cuyo auxiliar es `cimport:<biblioteca>`.
+        private int ParseMemberExternC()
+        {
+            Consume();
+            if (AtText("C")) { Consume(); }
+            raii string library = String.Copy("");
+            if (AtText("from"))
+            {
+                Consume();
+                if (At(TokenKind.StringLiteral))
+                {
+                    raii string spelling = CurrentText(); raii string decoded = DecodeString(spelling);
+                    library = move(decoded); Consume();
+                }
+                else { AddError(); }
+            }
+            int wrapper = NewNode("ExternCDeclaration"); Node(wrapper).SetText(library);
+            if (!ConsumeIf(TokenKind.LeftBrace)) { AddError(); return wrapper; }
+            raii string auxiliary = String.Concat("cimport:", library);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                int before = index;
+                TokenKind accessibility = TokenKind.Invalid;
+                raii StringBuilder modifierBuilder = new StringBuilder();
+                while (Modifier(Current()))
+                {
+                    if (modifierBuilder.Length() != 0) { modifierBuilder.Append(','); }
+                    raii string modifierName = CurrentText(); modifierBuilder.Append(modifierName);
+                    if (Current() == TokenKind.KwPublic || Current() == TokenKind.KwInternal ||
+                        Current() == TokenKind.KwProtected || Current() == TokenKind.KwPrivate) { accessibility = Current(); }
+                    Consume();
+                }
+                raii string memberModifiers = modifierBuilder.ToOwnedString();
+                raii string type = ParseType(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+                int method = ParseFunction(move(type), move(name), true, "MethodDeclaration");
+                Node(method).SetFlag(false); Node(method).SetOperator(accessibility);
+                Node(method).SetAuxiliary(auxiliary); Node(method).SetModifiersText(memberModifiers);
+                Node(wrapper).AddChild(method);
+                if (index == before) { Consume(); AddError(); }
+            }
+            Expect(TokenKind.RightBrace); return wrapper;
+        }
+
+        private int ParseDelegate()
+        {
+            Consume(); raii string type = ParseType(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int declaration = NewNode("DelegateDeclaration"); Node(declaration).SetText(name); ApplyType(declaration, type);
+            Node(declaration).SetAuxiliary("delegate");
+            AddKnownType(name); ParseGenericParameters(declaration); ParseParameters(declaration);
+            ParseThrowsClause(declaration);
+            ParseGenericConstraints(declaration); Expect(TokenKind.Semicolon); return declaration;
+        }
+
+        private owned string OperatorMethodName(TokenKind operation, int parameterCount)
+        {
+            if (operation == TokenKind.Plus && parameterCount == 1) { return String.Copy("op_UnaryPlus"); }
+            if (operation == TokenKind.Minus && parameterCount == 1) { return String.Copy("op_UnaryNegation"); }
+            if (operation == TokenKind.Bang) { return String.Copy("op_LogicalNot"); }
+            if (operation == TokenKind.Tilde) { return String.Copy("op_OnesComplement"); }
+            if (operation == TokenKind.Plus) { return String.Copy("op_Addition"); }
+            if (operation == TokenKind.Minus) { return String.Copy("op_Subtraction"); }
+            if (operation == TokenKind.Star) { return String.Copy("op_Multiply"); }
+            if (operation == TokenKind.Slash) { return String.Copy("op_Division"); }
+            if (operation == TokenKind.Percent) { return String.Copy("op_Modulus"); }
+            if (operation == TokenKind.EqualEqual) { return String.Copy("op_Equality"); }
+            if (operation == TokenKind.BangEqual) { return String.Copy("op_Inequality"); }
+            if (operation == TokenKind.Less) { return String.Copy("op_LessThan"); }
+            if (operation == TokenKind.LessEqual) { return String.Copy("op_LessThanOrEqual"); }
+            if (operation == TokenKind.Greater) { return String.Copy("op_GreaterThan"); }
+            if (operation == TokenKind.GreaterEqual) { return String.Copy("op_GreaterThanOrEqual"); }
+            if (operation == TokenKind.Amp) { return String.Copy("op_BitwiseAnd"); }
+            if (operation == TokenKind.Pipe) { return String.Copy("op_BitwiseOr"); }
+            if (operation == TokenKind.Caret) { return String.Copy("op_ExclusiveOr"); }
+            if (operation == TokenKind.LessLess) { return String.Copy("op_LeftShift"); }
+            if (operation == TokenKind.GreaterGreater) { return String.Copy("op_RightShift"); }
+            return String.Copy("op_Unknown");
+        }
+
+        private int ParseOperator(owned string type, TokenKind accessibility)
+        {
+            Consume(); TokenKind operation = Current(); Consume(); int method = NewNode("MethodDeclaration");
+            ApplyType(method, type); Node(method).SetOperator(accessibility); ParseParameters(method);
+            ParseThrowsClause(method);
+            raii string name = OperatorMethodName(operation, Node(method).ChildCount()); Node(method).SetText(name);
+            raii string auxiliary = String.Concat("operator:", TokenFacts.Name(operation)); Node(method).SetAuxiliary(auxiliary);
+            Node(method).SetFirst(ParseBlock()); return method;
+        }
+
+        // EN: Modifiers written before an accessor keyword (`readonly get`, `private set`).
+        // ES: Modificadores escritos antes de la palabra de un accesor (`readonly get`, `private set`).
+        private void SkipAccessorModifiers()
+        {
+            while (Modifier(Current()) && !At(TokenKind.KwGet) && !At(TokenKind.KwSet)) { Consume(); }
+        }
+        private int MakeAccessor(string name, string auxiliary, string returnType, TokenKind accessibility)
+        {
+            int method = NewNode("MethodDeclaration"); Node(method).SetText(name);
+            Node(method).SetAuxiliary(auxiliary); ApplyType(method, returnType); Node(method).SetOperator(accessibility);
+            Node(method).SetSemanticType(returnType);
+            ParseThrowsClause(method);
+            // EN: An accessor may constrain the type's parameters (`get where T : copy`).
+            // ES: Un accesor puede restringir los parametros del tipo (`get where T : copy`).
+            ParseGenericConstraints(method);
+            if (ConsumeIf(TokenKind.Semicolon)) { return method; }
+            Node(method).SetFirst(ParseBlock()); return method;
+        }
+        private int ParseProperty(owned string type, owned string name, TokenKind accessibility)
+        {
+            int property = NewNode("PropertyDeclaration"); Node(property).SetText(name);
+            Node(property).SetAuxiliary("property"); ApplyType(property, type); Node(property).SetOperator(accessibility);
+            Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                SkipAccessorModifiers();
+                if (ConsumeIf(TokenKind.KwGet))
+                {
+                    raii string methodName = String.Concat("get_", name);
+                    raii string auxiliary = String.Concat("property:get:", name);
+                    Node(property).AddChild(MakeAccessor(methodName, auxiliary, type, accessibility));
+                }
+                else if (ConsumeIf(TokenKind.KwSet))
+                {
+                    raii string methodName = String.Concat("set_", name);
+                    raii string auxiliary = String.Concat("property:set:", name);
+                    int setter = MakeAccessor(methodName, auxiliary, "void", accessibility);
+                    int value = NewNode("ParameterDeclaration"); Node(value).SetText("value"); Node(value).SetType(type);
+                    Node(setter).AddChild(value); Node(property).AddChild(setter);
+                }
+                else { Consume(); AddError(); }
+            }
+            Expect(TokenKind.RightBrace); return property;
+        }
+        private int ParseIndexer(owned string type, TokenKind accessibility)
+        {
+            Consume(); int indexer = NewNode("IndexerDeclaration"); Node(indexer).SetText("Item");
+            Node(indexer).SetAuxiliary("indexer"); ApplyType(indexer, type); Node(indexer).SetOperator(accessibility);
+            raii List<int> parameters = new List<int>(); Expect(TokenKind.LeftBracket);
+            if (!At(TokenKind.RightBracket))
+            {
+                while (true)
+                {
+                    int parameter = ParseParameter(); parameters.Add(parameter);
+                    if (!ConsumeIf(TokenKind.Comma)) { break; }
+                }
+            }
+            Expect(TokenKind.RightBracket); Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                SkipAccessorModifiers();
+                bool getter = At(TokenKind.KwGet); bool setter = At(TokenKind.KwSet); Consume();
+                raii string methodName = String.Copy(getter ? "get_Item" : "set_Item");
+                raii string auxiliary = String.Copy(getter ? "indexer:get:Item" : "indexer:set:Item");
+                int method = MakeAccessor(methodName, auxiliary, getter ? type : "void", accessibility);
+                int cursor = 0;
+                while (cursor < parameters.Count()) { Node(method).AddChild(parameters[cursor]); cursor = cursor + 1; }
+                if (setter)
+                {
+                    int value = NewNode("ParameterDeclaration"); Node(value).SetText("value"); Node(value).SetType(type);
+                    Node(method).AddChild(value);
+                }
+                Node(indexer).AddChild(method);
+            }
+            Expect(TokenKind.RightBrace); return indexer;
+        }
+
+        // EN: `variant Name<T> { Case, Case(T), ... }`: a closed set of cases, each with optional payload types.
+        // ES: `variant Nombre<T> { Caso, Caso(T), ... }`: un conjunto cerrado de casos, cada uno con tipos opcionales.
+        private int ParseVariant()
+        {
+            Consume(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            int declaration = NewNode("VariantDeclaration"); Node(declaration).SetText(name);
+            AddKnownType(name);
+            ParseGenericParameters(declaration);
+            ParseGenericConstraints(declaration);
+            Expect(TokenKind.LeftBrace);
+            while (!At(TokenKind.RightBrace) && !At(TokenKind.EndOfFile))
+            {
+                raii string caseName = CurrentText(); Expect(TokenKind.Identifier);
+                int variantCase = NewNode("VariantCaseDeclaration"); Node(variantCase).SetText(caseName);
+                if (ConsumeIf(TokenKind.LeftParen))
+                {
+                    while (!At(TokenKind.RightParen) && !At(TokenKind.EndOfFile))
+                    {
+                        raii string payload = ParseType();
+                        int field = NewNode("ParameterDeclaration"); ApplyType(field, payload);
+                        Node(variantCase).AddChild(field);
+                        if (!ConsumeIf(TokenKind.Comma)) { break; }
+                    }
+                    Expect(TokenKind.RightParen);
+                }
+                Node(declaration).AddChild(variantCase);
+                if (!ConsumeIf(TokenKind.Comma)) { break; }
+            }
+            Expect(TokenKind.RightBrace); ConsumeIf(TokenKind.Semicolon); return declaration;
+        }
+
+        // EN: `[unsafe] impl<T> Trait for Type<T> where ... { }`: a trait implementation. Its body is kept balanced
+        //     and not modelled; the standard libraries use it only for marker traits (Send, Sync).
+        // ES: `[unsafe] impl<T> Trait for Tipo<T> where ... { }`: una implementacion de trait. Su cuerpo se recorre
+        //     equilibrado y no se modela; las bibliotecas estandar solo lo usan para traits marcadores (Send, Sync).
+        private bool AtUnsafeImpl()
+        {
+            if (!AtText("unsafe") || Peek(1) != TokenKind.Identifier) { return false; }
+            raii string next = LexemeAt(index + 1);
+            return next == "impl";
+        }
+        private int ParseImpl()
+        {
+            if (AtText("unsafe")) { Consume(); }
+            Consume();
+            int declaration = NewNode("ImplDeclaration");
+            ParseGenericParameters(declaration);
+            raii string traitType = ParseType(); Node(declaration).SetText(traitType);
+            Expect(TokenKind.KwFor);
+            raii string targetType = ParseType(); ApplyType(declaration, targetType);
+            ParseGenericConstraints(declaration);
+            Expect(TokenKind.LeftBrace);
+            int depth = 1;
+            while (depth > 0 && !At(TokenKind.EndOfFile))
+            {
+                if (At(TokenKind.LeftBrace)) { depth = depth + 1; }
+                else if (At(TokenKind.RightBrace)) { depth = depth - 1; if (depth == 0) { break; } }
+                Consume();
+            }
+            Expect(TokenKind.RightBrace); return declaration;
+        }
+
+        private int ParseGlobal()
+        {
+            // EN: `pack(N)` before a declaration sets its packing, kept as `pack=N` in its auxiliary text (nsc0).
+            // ES: `pack(N)` antes de una declaracion fija su empaquetado, guardado como `pack=N` en su texto
+            //     auxiliar (nsc0).
+            if (AtText("pack") && Peek(1) == TokenKind.LeftParen)
+            {
+                Consume(); Consume(); raii string packing = CurrentText(); Consume(); Expect(TokenKind.RightParen);
+                int packed = ParseGlobal();
+                if (packed >= 0)
+                {
+                    raii string auxiliary = String.Concat("pack=", packing); Node(packed).SetAuxiliary(auxiliary);
+                }
+                return packed;
+            }
+            if (At(TokenKind.KwNamespace)) { return ParseNamespace(); }
+            if (At(TokenKind.KwUsing)) { return ParseUsing(); }
+            if (At(TokenKind.KwExtern)) { return ParseExternC(); }
+            bool constant = ConsumeIf(TokenKind.KwConst);
+            TokenKind accessibility = TokenKind.Invalid;
+            raii StringBuilder modifierBuilder = new StringBuilder(); if (constant) { modifierBuilder.Append("const"); }
+            while (Modifier(Current()) || CopyTypeModifier() || SpecializeModifier() || PartialModifier())
+            {
+                if (modifierBuilder.Length() != 0) { modifierBuilder.Append(','); }
+                raii string modifierName = CurrentText(); modifierBuilder.Append(modifierName);
+                if (Current() == TokenKind.KwPublic || Current() == TokenKind.KwInternal ||
+                    Current() == TokenKind.KwProtected || Current() == TokenKind.KwPrivate) { accessibility = Current(); }
+                bool wasExtern = Current() == TokenKind.KwExtern;
+                Consume();
+                if (wasExtern && AtText("C")) { Consume(); }
+            }
+            if (Ownership(Current()))
+            {
+                if (modifierBuilder.Length() != 0) { modifierBuilder.Append(','); }
+                raii string ownershipName = CurrentText(); modifierBuilder.Append(ownershipName); Consume();
+            }
+            raii string modifiers = modifierBuilder.ToOwnedString();
+            raii string layout = ParseLayoutModifiers();
+            bool partialType = String.Contains(modifiers, "partial");
+            if (At(TokenKind.KwStruct))
+            {
+                int node = ParseAggregate("StructDeclaration"); Node(node).SetOperator(accessibility);
+                Node(node).SetAuxiliary(layout); Node(node).SetModifiersText(modifiers);
+                if (partialType) { Node(node).SetFlag(true); }
+                return node;
+            }
+            if (AtText("union")) { int node = ParseAggregate("StructDeclaration"); Node(node).SetOperator(accessibility); raii string auxiliary = JoinAuxiliary("union", layout); Node(node).SetAuxiliary(auxiliary); Node(node).SetModifiersText(modifiers); return node; }
+            if (At(TokenKind.KwClass) || At(TokenKind.KwInterface))
+            {
+                int node = ParseAggregate(At(TokenKind.KwClass) ? "ClassDeclaration" : "InterfaceDeclaration");
+                Node(node).SetOperator(accessibility); Node(node).SetModifiersText(modifiers);
+                if (partialType) { Node(node).SetFlag(true); }
+                return node;
+            }
+            // EN: A trait is declared like an interface (members and an optional base list).
+            // ES: Un trait se declara como una interfaz (miembros y una lista base opcional).
+            if (AtText("trait") && Peek(1) == TokenKind.Identifier) { int node = ParseAggregate("InterfaceDeclaration"); Node(node).SetOperator(accessibility); Node(node).SetModifiersText(modifiers); return node; }
+            if (AtText("variant") && Peek(1) == TokenKind.Identifier) { int node = ParseVariant(); Node(node).SetOperator(accessibility); Node(node).SetModifiersText(modifiers); return node; }
+            if (AtText("impl") || AtUnsafeImpl()) { return ParseImpl(); }
+            if (At(TokenKind.KwEnum)) { int node = ParseEnum(); Node(node).SetOperator(accessibility); Node(node).SetModifiersText(modifiers); return node; }
+            if (At(TokenKind.KwDelegate)) { int node = ParseDelegate(); Node(node).SetOperator(accessibility); Node(node).SetModifiersText(modifiers); return node; }
+            raii string type = ParseType(); raii string name = CurrentText(); Expect(TokenKind.Identifier);
+            if (At(TokenKind.LeftParen) || At(TokenKind.Less))
+            {
+                int function = ParseFunction(move(type), move(name), false, "FunctionDeclaration");
+                Node(function).SetOperator(accessibility); Node(function).SetModifiersText(modifiers); return function;
+            }
+            int global = NewNode("GlobalVariableDeclaration"); Node(global).SetText(name); ApplyType(global, type);
+            Node(global).SetFlag(constant); Node(global).SetOperator(accessibility);
+            Node(global).SetModifiersText(modifiers);
+            if (ConsumeIf(TokenKind.Equal)) { Node(global).SetFirst(ParseExpression()); }
+            Expect(TokenKind.Semicolon); return global;
+        }
+
+        public owned SyntaxTree ParseCompilationUnit()
+        {
+            int root = NewNode("CompilationUnit"); tree.SetRoot(root);
+            while (!At(TokenKind.EndOfFile))
+            {
+                int before = index; int member = ParseGlobal();
+                if (member >= 0) { Node(root).AddChild(member); }
+                if (before == index) { Consume(); AddError(); }
+            }
+            tree.Freeze(); return move(tree);
+        }
+
+        public int ErrorCount() { return errors; }
+        public int FirstErrorIndex() { return firstErrorIndex; }
+    }
+}

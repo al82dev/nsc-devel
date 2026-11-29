@@ -1,0 +1,1 @@
+Synced from configured NativeSharp installation

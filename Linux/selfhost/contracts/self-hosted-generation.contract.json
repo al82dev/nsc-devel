@@ -1,0 +1,28 @@
+{
+  "schema": "nativesharp-selfhost-generation-contract",
+  "version": 2,
+  "gate": "SH41",
+  "tanda": 43,
+  "generation": "nsc2",
+  "built_by": "nsc1",
+  "generation_method": "source-derived-llvm-object",
+  "source_derived_codegen": true,
+  "image_replay": false,
+  "optimizations": ["O0", "O1", "O2", "O3"],
+  "linkers": ["NSLink"],
+  "source_roots": [
+    "selfhost/nsc",
+    "lib/NativeSharp.Core",
+    "lib/NativeSharp.Core.Collections.Generic",
+    "lib/NativeSharp.Core.IO",
+    "lib/NativeSharp.LLVM.C"
+  ],
+  "compiler_project": "selfhost/nsc/NativeSharp.Compiler.nsproj",
+  "expected_identity": "nsc-next 1.0.0-bootstrap.sh14 (NativeSharp 1.0.0, promotion candidate)",
+  "expected_self_test_exit_code": 42,
+  "work_items": [
+    "NS2-SH-139", "NS2-SH-140", "NS2-SH-141", "NS2-SH-142",
+    "NS2-SH-143", "NS2-SH-144", "NS2-SH-145", "NS2-SH-146",
+    "NS2-SH-147", "NS2-SH-148", "NS2-SH-149"
+  ]
+}

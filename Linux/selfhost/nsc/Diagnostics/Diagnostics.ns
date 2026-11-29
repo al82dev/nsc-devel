@@ -1,0 +1,122 @@
+using NativeSharp.Core;
+using NativeSharp.Compiler.Source;
+
+namespace NativeSharp.Compiler.Diagnostics
+{
+    public enum DiagnosticSeverity
+    {
+        Error = 1,
+        Warning = 2,
+        Note = 3
+    }
+
+    public class Diagnostic
+    {
+        private owned string code;
+        private DiagnosticSeverity severity;
+        private owned string argument;
+        private int exitCode;
+
+        public Diagnostic(string stableCode, DiagnosticSeverity level, string value, int result)
+        {
+            code = String.Copy(stableCode);
+            severity = level;
+            argument = String.Copy(value);
+            exitCode = result;
+        }
+
+        public string Code() { return code; }
+        public DiagnosticSeverity Severity() { return severity; }
+        public string Argument() { return argument; }
+        public int ExitCode() { return exitCode; }
+    }
+
+    public class DiagnosticCatalog
+    {
+        public static owned Diagnostic MissingSource(string path)
+        {
+            return new Diagnostic("NSC0001", DiagnosticSeverity.Error, path, 1);
+        }
+
+        public static owned Diagnostic UnknownOption(string option)
+        {
+            return new Diagnostic("NSC0002", DiagnosticSeverity.Error, option, 2);
+        }
+    }
+
+    public class DiagnosticRenderer
+    {
+        private static string JsonSeverity(DiagnosticSeverity severity)
+        {
+            if (severity == DiagnosticSeverity.Warning) { return "warning"; }
+            if (severity == DiagnosticSeverity.Note) { return "note"; }
+            return "error";
+        }
+
+        // EN: Public so other JSON writers of the driver escape their strings the same way (LKF-219).
+        // ES: Publica para que otros escritores JSON del driver escapen igual sus cadenas (LKF-219).
+        public static owned string JsonEscape(string value)
+        {
+            string hexadecimal = "0123456789abcdef";
+            raii StringBuilder escaped = new StringBuilder(value.Length);
+            int index = 0;
+            while (index < value.Length)
+            {
+                char current = value[index];
+                if (current == '"') { escaped.Append("\\\""); }
+                else if (current == '\\') { escaped.Append("\\\\"); }
+                else if (current == '\b') { escaped.Append("\\b"); }
+                else if (current == '\f') { escaped.Append("\\f"); }
+                else if (current == '\n') { escaped.Append("\\n"); }
+                else if (current == '\r') { escaped.Append("\\r"); }
+                else if (current == '\t') { escaped.Append("\\t"); }
+                else if ((int)current < 32)
+                {
+                    int code = (int)current;
+                    escaped.Append("\\u00");
+                    escaped.Append(hexadecimal[(code >> 4) & 15]);
+                    escaped.Append(hexadecimal[code & 15]);
+                }
+                else { escaped.Append(current); }
+                index = index + 1;
+            }
+            return escaped.ToOwnedString();
+        }
+
+        public static owned string Human(Diagnostic diagnostic)
+        {
+            string message = "unknown diagnostic";
+            if (diagnostic.Code() == "NSC0001")
+            {
+                // EN: The same text as nsc0 (DriverImplicitProject). / ES: El mismo texto que nsc0.
+                message = "source file does not exist or is not a regular file: '";
+            }
+            else if (diagnostic.Code() == "NSC0002")
+            {
+                message = "unknown option '";
+            }
+            raii string severity = String.Concat("nsc: ", JsonSeverity(diagnostic.Severity()));
+            raii string label = String.Concat(severity, ": ");
+            raii string prefix = String.Concat(label, message);
+            raii string withArgument = String.Concat(prefix, diagnostic.Argument());
+            return String.Concat(withArgument, "'");
+        }
+
+        public static owned string Json(Diagnostic diagnostic)
+        {
+            raii string escaped = JsonEscape(diagnostic.Argument());
+            raii string escapedCode = JsonEscape(diagnostic.Code());
+            raii string first = String.Concat("{\"schema\":\"nativesharp-diagnostic\",\"version\":1,\"code\":\"", escapedCode);
+            raii string severityPrefix = String.Concat(first, "\",\"severity\":\"");
+            raii string severity = String.Concat(severityPrefix, JsonSeverity(diagnostic.Severity()));
+            raii string argumentPrefix = String.Concat(severity, "\",\"argument\":\"");
+            raii string withArgument = String.Concat(argumentPrefix, escaped);
+            return String.Concat(withArgument, "\"}");
+        }
+
+        public static owned string NormalizedPath(string path)
+        {
+            return DiagnosticPath.Normalize(path);
+        }
+    }
+}

@@ -1,0 +1,938 @@
+using NativeSharp.Core;
+using NativeSharp.Core.IO;
+using NativeSharp.Compiler.Basic;
+using NativeSharp.Compiler.Source;
+using NativeSharp.Compiler.Diagnostics;
+using NativeSharp.Compiler.Lexer;
+using NativeSharp.Compiler.Syntax;
+using NativeSharp.Compiler.Parser;
+using NativeSharp.Compiler.Sema;
+using NativeSharp.Compiler.IR;
+using NativeSharp.Compiler.CodeGen;
+using NativeSharp.Compiler.Projects;
+using NativeSharp.Compiler.Bootstrap;
+
+namespace NativeSharp.Compiler.Driver
+{
+    public class Program
+    {
+        private static void PrintVersion()
+        {
+            Console.WriteLine("nsc-next 1.0.0-bootstrap.sh14 (NativeSharp 1.0.0, promotion candidate)");
+        }
+
+        private static void PrintHelp()
+        {
+            Console.WriteLine("NativeSharp promotion candidate compiler (SH14)");
+            Console.WriteLine("");
+            Console.WriteLine("Usage:");
+            Console.WriteLine("  nsc-next --version");
+            Console.WriteLine("  nsc-next --help");
+            Console.WriteLine("  nsc-next --read-source <file.ns>");
+            Console.WriteLine("  nsc-next --dump-source-info <file.ns>");
+            Console.WriteLine("  nsc-next --dump-tokens <file.ns>");
+            Console.WriteLine("  nsc-next --dump-ast <file.ns>");
+            Console.WriteLine("  nsc-next --dump-symbols <file.ns>");
+            Console.WriteLine("  nsc-next --dump-sema <file.ns>");
+            Console.WriteLine("  nsc-next --dump-semantic-metadata <file.ns>");
+            Console.WriteLine("  nsc-next --dump-hir|--dump-mir|--dump-cfg <file.ns>");
+            Console.WriteLine("  nsc-next --dump-dominance|--dump-ssa|--dump-pass-pipeline <file.ns>");
+            Console.WriteLine("  nsc-next --verify-hir|--verify-mir|--verify-cfg <file.ns>");
+            Console.WriteLine("  nsc-next --verify-dominance|--verify-ssa <file.ns>");
+            Console.WriteLine("  nsc-next --emit-object|--emit-assembly <file.ns> -O0|-O1|-O2|-O3 -o <path>");
+            Console.WriteLine("  nsc-next --dump-project|--verify-project <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-source-graph <project.nsproj>");
+            Console.WriteLine("  nsc-next --check-project <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-module-set <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-module-exports <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-project-ir <project.nsproj> hir|mir|cfg|dominance|ssa");
+            Console.WriteLine("  nsc-next --dump-project-layout <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-project-generics <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-project-callables <project.nsproj>");
+            Console.WriteLine("  nsc-next --dump-project-eh <project.nsproj>");
+            Console.WriteLine("  nsc-next --verify-bootstrap-dependencies <compiler.nsproj>");
+            Console.WriteLine("  nsc-next --audit-project-pipeline <project.nsproj>");
+            Console.WriteLine("  nsc-next --emit-bootstrap-object <compiler.nsproj> -O0|-O1|-O2|-O3 -o <path>");
+            Console.WriteLine("  nsc-next --emit-project-object <project.nsproj> -O0|-O1|-O2|-O3 -o <path>");
+            Console.WriteLine("  nsc-next --emit-project-library-object <project.nsproj> -O0|-O1|-O2|-O3 -o <path>");
+            Console.WriteLine("  nsc-next --emit-nsmeta|--emit-toolchain-manifest <project.nsproj> <path>");
+            Console.WriteLine("  nsc-next --emit-product-plan <project.nsproj> <profile> <linker> <path>");
+            Console.WriteLine("  nsc-next --bootstrap-generation <generation> <manifest> <producer.exe> <output.exe> <trace>");
+            Console.WriteLine("  nsc-next [--diagnostic-format=json] <file.ns>");
+        }
+
+        private static int EmitDiagnostic(Diagnostic diagnostic, bool json)
+        {
+            if (json)
+            {
+                raii string rendered = DiagnosticRenderer.Json(diagnostic);
+                Console.ErrorWriteLine(rendered);
+            }
+            else
+            {
+                raii string rendered = DiagnosticRenderer.Human(diagnostic);
+                Console.ErrorWriteLine(rendered);
+            }
+            return diagnostic.ExitCode();
+        }
+
+        private static int ReadSource(string path, bool dump)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            raii SourceBuffer source = SourceBuffer.Load(new FileId(1), path);
+            if (dump)
+            {
+                raii string length = String.ToString(source.Length());
+                raii string lines = String.ToString(source.LineCount());
+                raii string hash = String.ToString(source.ContentHash());
+                // EN: LKF-219. The path goes through the diagnostic JSON escape: a quote, a backslash
+                //     or a control character in it would otherwise end the string or break the object.
+                // ES: LKF-219. La ruta pasa por el escape JSON de diagnosticos: una comilla, una barra
+                //     invertida o un caracter de control terminarian la cadena o romperian el objeto.
+                raii string escapedPath = DiagnosticRenderer.JsonEscape(source.Path());
+                raii string first = String.Concat("{\"schema\":\"nativesharp-source-info\",\"version\":1,\"path\":\"", escapedPath);
+                raii string second = String.Concat(first, "\",\"bytes\":");
+                raii string third = String.Concat(second, length);
+                raii string fourth = String.Concat(third, ",\"lines\":");
+                raii string fifth = String.Concat(fourth, lines);
+                raii string sixth = String.Concat(fifth, ",\"fnv1a64\":\"");
+                raii string seventh = String.Concat(sixth, hash);
+                raii string output = String.Concat(seventh, "\"}");
+                Console.WriteLine(output);
+            }
+            return 0;
+        }
+
+        private static int DumpTokens(string path)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(1), path);
+            raii Lexer lexer = new Lexer(source);
+            raii TokenStream tokens = lexer.LexAll();
+            raii string output = TokenDumper.Dump(source, tokens);
+            Console.Write(output);
+            if (tokens.ErrorCount() != 0) { return 1; }
+            return 0;
+        }
+
+        private static int DumpAst(string path)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(1), path);
+            raii Lexer lexer = new Lexer(source);
+            raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens);
+            raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii string output = SyntaxDumper.Dump(tree);
+            Console.Write(output);
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0) { return 1; }
+            return 0;
+        }
+
+        private static int DumpSemantic(string path, int mode)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(1), path);
+            raii Lexer lexer = new Lexer(source);
+            raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens);
+            raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree);
+            raii SemanticModel semantic = analyzer.Analyze();
+            raii string output = mode == 1 ? SemanticDumper.DumpSymbols(semantic) :
+                (mode == 2 ? SemanticDumper.DumpMetadata(semantic) : SemanticDumper.Dump(tree, semantic));
+            Console.Write(output);
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0) { return 1; }
+            return 0;
+        }
+
+        // EN: A project path runs the IR stage over its whole source graph (the project and every referenced
+        //     project), merged in graph order as the bootstrap backend does, so each source is analyzed with the
+        //     declarations it depends on. A lone file is still analyzed alone.
+        // ES: Una ruta de proyecto ejecuta la etapa de IR sobre todo su grafo de fuentes (el proyecto y cada
+        //     proyecto referenciado), fusionado en orden de grafo como hace el backend de bootstrap, asi cada
+        //     fuente se analiza con las declaraciones de las que depende. Un archivo suelto se sigue analizando solo.
+        private static owned string MergedGraphSource(string projectPath, out bool loaded)
+        {
+            loaded = false;
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return String.Copy(""); }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit); string text = File.ReadAllText(value.PathValue());
+                sourceText.Append(text); sourceText.Append('\n'); unit = unit + 1;
+            }
+            loaded = true;
+            return sourceText.ToOwnedString();
+        }
+
+        // EN: Implicit project of a lone file, as nsc0 builds one: NativeSharp.Core (given as its source project,
+        //     because the self-host reads no precompiled package) followed by the file. `loaded` is false when the
+        //     Core graph cannot be loaded. The top-level declaration count of the file marks where it starts.
+        // ES: Proyecto implicito de un archivo suelto, como lo arma nsc0: NativeSharp.Core (dado como su proyecto
+        //     fuente, porque el self-host no lee paquetes precompilados) seguido del archivo. `loaded` es false si no
+        //     se puede cargar el grafo de Core. La cantidad de declaraciones de nivel superior del archivo marca
+        //     donde empieza.
+        private static owned string ImplicitProjectSource(string path, string coreProject, out bool loaded)
+        {
+            raii string core = MergedGraphSource(coreProject, out loaded);
+            if (!loaded) { return String.Copy(""); }
+            string file = File.ReadAllText(path);
+            raii StringBuilder text = new StringBuilder(); text.Append(core); text.Append(file);
+            return text.ToOwnedString();
+        }
+
+        private static int TopLevelCount(string path)
+        {
+            raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(1), path);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            return tree.Root() < 0 ? 0 : tree.Node(tree.Root()).ChildCount();
+        }
+
+        private static void MarkRootFile(SyntaxTree tree, int rootDeclarations)
+        {
+            if (tree.Root() < 0) { return; }
+            SyntaxNode unit = tree.Node(tree.Root()); int first = unit.ChildCount() - rootDeclarations;
+            tree.SetRootStart(first >= 0 && first < unit.ChildCount() ? unit.ChildAt(first) : tree.Count());
+        }
+
+        private static int RunImplicitIr(string path, string coreProject, int stage, bool verify)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            bool loaded = false;
+            raii string merged = ImplicitProjectSource(path, coreProject, out loaded);
+            if (!loaded)
+            {
+                Console.ErrorWriteLine("nsc-next: error: NativeSharp.Core project could not be loaded"); return 1;
+            }
+            int rootDeclarations = TopLevelCount(path);
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), path, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            MarkRootFile(tree, rootDeclarations);
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree);
+            raii SemanticModel semantic = analyzer.Analyze();
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0) { return 1; }
+            if (verify) { return IrPipeline.Verify(tree, semantic, stage) ? 0 : 1; }
+            raii string output = IrPipeline.Dump(tree, semantic, stage); Console.Write(output);
+            return String.Contains(output, "ir.error") ? 1 : 0;
+        }
+
+        private static int DumpImplicitSemantic(string path, string coreProject, int mode)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            bool loaded = false;
+            raii string merged = ImplicitProjectSource(path, coreProject, out loaded);
+            if (!loaded)
+            {
+                Console.ErrorWriteLine("nsc-next: error: NativeSharp.Core project could not be loaded"); return 1;
+            }
+            int rootDeclarations = TopLevelCount(path);
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), path, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            MarkRootFile(tree, rootDeclarations);
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree);
+            raii SemanticModel semantic = analyzer.Analyze();
+            raii string output = mode == 1 ? SemanticDumper.DumpRootSymbols(semantic, tree.RootStart()) :
+                SemanticDumper.Dump(tree, semantic);
+            Console.Write(output);
+            return tokens.ErrorCount() == 0 && parser.ErrorCount() == 0 && semantic.ErrorCount() == 0 ? 0 : 1;
+        }
+
+        private static int RunIr(string path, int stage, bool verify)
+        {
+            if (!File.Exists(path))
+            {
+                raii Diagnostic missing = DiagnosticCatalog.MissingSource(path);
+                return EmitDiagnostic(missing, false);
+            }
+            if (String.EndsWith(path, ".nsproj"))
+            {
+                bool loaded = false;
+                raii string merged = MergedGraphSource(path, out loaded);
+                if (!loaded) { Console.ErrorWriteLine("nsc-next: error: project source graph could not be loaded"); return 1; }
+                raii SourceBuffer graphSource = new SourceBuffer(new FileId(1), path, merged);
+                return RunIrOn(graphSource, stage, verify);
+            }
+            raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(1), path);
+            return RunIrOn(source, stage, verify);
+        }
+
+        private static int RunIrOn(SourceBuffer source, int stage, bool verify)
+        {
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree); raii SemanticModel semantic = analyzer.Analyze();
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0) { return 1; }
+            if (verify) { return IrPipeline.Verify(tree, semantic, stage) ? 0 : 1; }
+            raii string output = IrPipeline.Dump(tree, semantic, stage); Console.Write(output);
+            return String.Contains(output, "ir.error") ? 1 : 0;
+        }
+
+        private static int SelfTest()
+        {
+            FileId file = new FileId(7);
+            SourcePosition begin = new SourcePosition(file, 1);
+            SourcePosition end = new SourcePosition(file, 4);
+            SourceRange range = new SourceRange(begin, end);
+            if (!file.IsValid() || !range.IsValid() || range.Length() != 3) { return 10; }
+            if (StableHash.Text("native") != StableHash.Text("native")) { return 11; }
+            if (StableHash.Text("native") == StableHash.Text("sharp")) { return 12; }
+
+            raii GenerationArena arena = new GenerationArena(64);
+            ArenaHandle handle = arena.Allocate(16);
+            if (arena.Resolve(handle) == null || arena.BytesUsed() < 16) { return 13; }
+            arena.Reset();
+            if (arena.Resolve(handle) != null || arena.BytesUsed() != 0) { return 14; }
+
+            raii SourceBuffer source = new SourceBuffer(file, "fixture.ns", "a\r\nb\rc\n");
+            if (source.Text() != "a\nb\nc\n" || source.LineCount() != 4) { return 15; }
+            int line = 0;
+            int column = 0;
+            source.GetLineColumn(4, out line, out column);
+            if (line != 3 || column != 1)
+            {
+                raii StringBuilder mismatch = new StringBuilder();
+                mismatch.Append("SH04 line-column mismatch: line=");
+                mismatch.Append(line);
+                mismatch.Append(" column=");
+                mismatch.Append(column);
+                raii string mismatchText = mismatch.ToOwnedString();
+                Console.ErrorWriteLine(mismatchText);
+                return 16;
+            }
+
+            raii Diagnostic unknown = DiagnosticCatalog.UnknownOption("--bad");
+            raii string rendered = DiagnosticRenderer.Human(unknown);
+            if (rendered != "nsc: error: unknown option '--bad'") { return 17; }
+            CompilerResult result = CompilerResult.Success();
+            if (!result.Succeeded() || result.ExitCode() != 0) { return 18; }
+            Console.WriteLine("SH04 Basic/Source/Diagnostics self-test passed");
+            return 42;
+        }
+
+        private static int EmitBackend(string command, string sourcePath, string profile, string outputPath)
+        {
+            if (!File.Exists(sourcePath)) { return 1; }
+            raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(1), sourcePath);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree); raii SemanticModel semantic = analyzer.Analyze();
+            raii ValidatedIrProgram program = IrPipeline.Prepare(tree, semantic);
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0 ||
+                !program.Valid()) { return 1; }
+            BackendOptimization optimization = BackendOptimization.O0;
+            if (profile == "-O1") { optimization = BackendOptimization.O1; }
+            else if (profile == "-O2") { optimization = BackendOptimization.O2; }
+            else if (profile == "-O3") { optimization = BackendOptimization.O3; }
+            else if (profile != "-O0") { return 2; }
+            BackendArtifactKind kind = command == "--emit-assembly" ?
+                BackendArtifactKind.Assembly : BackendArtifactKind.Object;
+            int result = LlvmBackend.EmitExecutableObject(program, outputPath, optimization, kind);
+            if (result != 0)
+            {
+                raii string code = String.ToString(result);
+                raii string message = String.Concat("nsc-next: error: LLVM backend failed with code ", code);
+                Console.ErrorWriteLine(message);
+                return 1;
+            }
+            Console.WriteLine(kind == BackendArtifactKind.Assembly ?
+                "SH08 LLVM assembly emission: ok" : "SH08 LLVM object emission: ok");
+            return 0;
+        }
+
+        // SH27 project backend. SourceGraph supplies canonical unit order; the root units become
+        // one LLVM program module instead of the historical FirstSourcePath surrogate.
+        private static int EmitProjectBackend(string projectPath, string profile, string outputPath,
+            bool includeDependencies)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder();
+            int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (includeDependencies || value.Owner() == project.Name())
+                {
+                    string text = File.ReadAllText(value.PathValue());
+                    sourceText.Append(text); sourceText.Append('\n');
+                }
+                unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString();
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree); raii SemanticModel semantic = analyzer.Analyze();
+            raii ValidatedIrProgram program = IrPipeline.Prepare(tree, semantic);
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0 ||
+                !program.Valid()) { return 1; }
+            BackendOptimization optimization = BackendOptimization.O0;
+            if (profile == "-O1") { optimization = BackendOptimization.O1; }
+            else if (profile == "-O2") { optimization = BackendOptimization.O2; }
+            else if (profile == "-O3") { optimization = BackendOptimization.O3; }
+            else if (profile != "-O0") { return 2; }
+            int result = LlvmBackend.EmitExecutableObject(program, outputPath, optimization,
+                BackendArtifactKind.Object);
+            if (result != 0)
+            {
+                raii string code = String.ToString(result);
+                raii string message = String.Concat("nsc-next: error: project LLVM backend failed with code ", code);
+                Console.ErrorWriteLine(message); return 1;
+            }
+            Console.WriteLine("SH27 project LLVM object emission: ok");
+            return 0;
+        }
+
+        private static int EmitBootstrapBackend(string projectPath, string profile, string outputPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit); string text = File.ReadAllText(value.PathValue());
+                sourceText.Append(text); sourceText.Append('\n'); unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString();
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree); raii SemanticModel semantic = analyzer.Analyze();
+            raii ValidatedIrProgram program = IrPipeline.Prepare(tree, semantic);
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0 || !program.Valid())
+            {
+                raii StringBuilder problem = new StringBuilder(); problem.Append("nsc-next: error: bootstrap graph rejected: lex=");
+                problem.Append(tokens.ErrorCount()); problem.Append(" parse="); problem.Append(parser.ErrorCount());
+                problem.Append(" semantic="); problem.Append(semantic.ErrorCount()); problem.Append(" ir-valid="); problem.Append(program.Valid());
+                problem.Append(" tokens="); problem.Append(tokens.Count());
+                int firstError = parser.FirstErrorIndex();
+                if (firstError >= 0 && firstError < tokens.Count())
+                {
+                    problem.Append(" first-error-token="); problem.Append(firstError);
+                    problem.Append(" kind="); problem.Append(TokenFacts.Name(tokens.KindAt(firstError)));
+                    problem.Append(" begin="); problem.Append(tokens.BeginAt(firstError));
+                    problem.Append(" end="); problem.Append(tokens.EndAt(firstError));
+                }
+                raii string message = problem.ToOwnedString(); Console.ErrorWriteLine(message); return 1;
+            }
+            BackendOptimization optimization = BackendOptimization.O0;
+            if (profile == "-O1") { optimization = BackendOptimization.O1; }
+            else if (profile == "-O2") { optimization = BackendOptimization.O2; }
+            else if (profile == "-O3") { optimization = BackendOptimization.O3; }
+            else if (profile != "-O0") { return 2; }
+            int result = LlvmBackend.EmitExecutableObject(program, outputPath, optimization, BackendArtifactKind.Object);
+            if (result != 0)
+            { raii string code = String.ToString(result); raii string message = String.Concat("nsc-next: error: bootstrap LLVM backend failed with code ", code); Console.ErrorWriteLine(message); return 1; }
+            Console.WriteLine("SH41 bootstrap graph object emission: ok"); return 0;
+        }
+
+        private static int DumpProjectIr(string projectPath, string stageName)
+        {
+            int stage = 0;
+            if (stageName == "hir") { stage = 1; }
+            else if (stageName == "mir") { stage = 2; }
+            else if (stageName == "cfg") { stage = 3; }
+            else if (stageName == "dominance") { stage = 4; }
+            else if (stageName == "ssa") { stage = 5; }
+            else { return 2; }
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (value.Owner() == project.Name())
+                { string text = File.ReadAllText(value.PathValue()); sourceText.Append(text); sourceText.Append('\n'); }
+                unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString();
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree); raii SemanticModel semantic = analyzer.Analyze();
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0) { return 1; }
+            raii ValidatedIrProgram program = IrPipeline.Prepare(tree, semantic);
+            if (!program.Valid()) { return 1; }
+            raii string dump = IrPipeline.Dump(tree, semantic, stage); Console.Write(dump); return 0;
+        }
+
+        private static int AuditProjectPipeline(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath); raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder text = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (value.Owner() == project.Name()) { string body = File.ReadAllText(value.PathValue()); text.Append(body); text.Append('\n'); }
+                unit = unit + 1;
+            }
+            raii string merged = text.ToOwnedString(); raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll(); raii Parser parser = new Parser(source, tokens);
+            raii SyntaxTree tree = parser.ParseCompilationUnit(); raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree);
+            raii SemanticModel semantic = analyzer.Analyze(); raii HirModule hir = HirBuilder.Build(tree, semantic);
+            bool hirValid = HirVerifier.Verify(hir); raii FlowModule flow = MirBuilder.Build(hir, tree, semantic);
+            bool flowValid = FlowVerifier.Verify(flow); bool ownershipValid = OwnershipCleanupVerifier.Verify(flow);
+            raii StringBuilder output = new StringBuilder(); output.Append("pipeline.audit schema=1\nlex-errors="); output.Append(tokens.ErrorCount());
+            output.Append("\nparse-errors="); output.Append(parser.ErrorCount()); output.Append("\nsemantic-errors="); output.Append(semantic.ErrorCount());
+            output.Append("\nhir-valid="); output.Append(hirValid); output.Append("\nflow-errors="); output.Append(flow.ErrorCount());
+            output.Append("\nflow-functions="); output.Append(flow.FunctionCount()); output.Append("\nflow-valid="); output.Append(flowValid);
+            output.Append("\nownership-valid="); output.Append(ownershipValid); output.Append('\n');
+            if (!ownershipValid)
+            { raii string problem = OwnershipCleanupVerifier.FirstProblem(flow); output.Append("ownership-problem="); output.Append(problem); output.Append('\n'); }
+            raii string rendered = output.ToOwnedString(); Console.Write(rendered);
+            return tokens.ErrorCount() == 0 && parser.ErrorCount() == 0 && semantic.ErrorCount() == 0 && hirValid && flowValid && ownershipValid ? 0 : 1;
+        }
+
+        private static int DumpProjectLayout(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (value.Owner() == project.Name())
+                { string text = File.ReadAllText(value.PathValue()); sourceText.Append(text); sourceText.Append('\n'); }
+                unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString();
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            raii SemanticAnalyzer analyzer = new SemanticAnalyzer(tree); raii SemanticModel semantic = analyzer.Analyze();
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0 || semantic.ErrorCount() != 0) { return 1; }
+            raii string dump = SemanticDumper.DumpMetadata(semantic); Console.Write(dump); return 0;
+        }
+
+        private static int DumpProjectGenerics(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (value.Owner() == project.Name())
+                { string text = File.ReadAllText(value.PathValue()); sourceText.Append(text); sourceText.Append('\n'); }
+                unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString();
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0) { return 1; }
+            raii GenericInstantiationSet instances = GenericInstantiationSet.Build(tree);
+            raii string dump = instances.Dump(); Console.Write(dump); return 0;
+        }
+
+        private static int DumpProjectCallables(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (value.Owner() == project.Name())
+                { string text = File.ReadAllText(value.PathValue()); sourceText.Append(text); sourceText.Append('\n'); }
+                unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString();
+            raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll();
+            raii Parser parser = new Parser(source, tokens); raii SyntaxTree tree = parser.ParseCompilationUnit();
+            if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0) { return 1; }
+            raii CallableGraph graphValue = CallableGraph.Build(tree);
+            raii string dump = graphValue.Dump(); Console.Write(dump); return 0;
+        }
+
+        private static int DumpProjectEh(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath); raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (graph.Failed() || !ProjectLoader.Verify(project)) { return 1; }
+            raii StringBuilder sourceText = new StringBuilder(); int unit = 0;
+            while (unit < graph.UnitCount())
+            {
+                SourceUnit value = graph.UnitAt(unit);
+                if (value.Owner() == project.Name()) { string body = File.ReadAllText(value.PathValue()); sourceText.Append(body); sourceText.Append('\n'); }
+                unit = unit + 1;
+            }
+            raii string merged = sourceText.ToOwnedString(); raii SourceBuffer source = new SourceBuffer(new FileId(1), projectPath, merged);
+            raii Lexer lexer = new Lexer(source); raii TokenStream tokens = lexer.LexAll(); raii Parser parser = new Parser(source, tokens);
+            raii SyntaxTree tree = parser.ParseCompilationUnit(); if (tokens.ErrorCount() != 0 || parser.ErrorCount() != 0) { return 1; }
+            raii string dump = ExceptionRegionGraph.Dump(tree); Console.Write(dump); return 0;
+        }
+
+        // SH25. The whole source graph, dumped. Deterministic by construction: the order comes
+        // from SourceGraph, never from the filesystem enumeration.
+        private static int DumpSourceGraph(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii string dump = SourceGraphDumper.Dump(graph);
+            Console.Write(dump);
+            return graph.Failed() ? 1 : 0;
+        }
+
+        // SH26. El conjunto de compilacion y su identidad de simbolos entre unidades.
+        private static int DumpModuleSet(string projectPath, bool exports)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            raii ModuleSet moduleSet = ModuleSet.Build(graph, project);
+            raii string dump = exports ? ModuleSetDumper.DumpExports(moduleSet) : ModuleSetDumper.Dump(moduleSet);
+            Console.Write(dump);
+            if (exports && moduleSet.Index().ProblemCount() > 0)
+            {
+                int problem = 0;
+                while (problem < moduleSet.Index().ProblemCount())
+                {
+                    Console.ErrorWriteLine(moduleSet.Index().ProblemAt(problem));
+                    problem = problem + 1;
+                }
+            }
+            return moduleSet.Failed() || moduleSet.Index().ProblemCount() > 0 ? 1 : 0;
+        }
+
+        private static int VerifyBootstrapDependencies(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            raii ModuleSet modules = ModuleSet.Build(graph, project);
+            if (graph.Failed() || modules.Failed()) { return 1; }
+            raii StringBuilder output = new StringBuilder();
+            output.Append("bootstrap.dependencies schema=1\nprojects="); output.Append(graph.SourceProjectCount());
+            output.Append("\ngraph-units="); output.Append(graph.UnitCount());
+            output.Append("\ncompiler-units="); output.Append(modules.UnitCount());
+            output.Append("\nexternal-projects="); output.Append(modules.ExternalProjectCount());
+            output.Append("\nexternal-resolutions="); output.Append(modules.ExternalResolutionCount());
+            output.Append("\nstatus=source-verified\n");
+            raii string rendered = output.ToOwnedString(); Console.Write(rendered);
+            // EN: The compiler and its four libraries; forwarding projects add graph nodes without sources.
+            // ES: El compilador y sus cuatro bibliotecas; los proyectos que redirigen agregan nodos sin fuentes.
+            return graph.SourceProjectCount() == 5 && graph.UnitCount() >= 90 &&
+                modules.ExternalProjectCount() == 4 ? 0 : 1;
+        }
+
+        // SH25. Every root unit through the existing lexer and parser, with diagnostics attributed
+        // PER UNIT. Each unit gets its own FileId, so a position reported for unit 7 cannot be
+        // confused with one reported for unit 3.
+        //
+        // This deliberately makes no semantic claim: SemanticAnalyzer does not yet diagnose an
+        // unresolved name. Cross-module symbols and semantic diagnostics belong to SH26.
+        private static int CheckProject(string projectPath)
+        {
+            raii SourceGraph graph = SourceGraphBuilder.Build(projectPath);
+            if (graph.Failed())
+            {
+                raii string failure = String.Concat("nsc-next: error: ", graph.Diagnostic());
+                Console.ErrorWriteLine(failure);
+                return 1;
+            }
+
+            raii ProjectModel rootProject = ProjectLoader.Load(projectPath);
+            raii string rootOwner = String.Copy(rootProject.Name());
+            int failed = 0;
+            int checkedUnits = 0;
+            int index = 0;
+            while (index < graph.UnitCount())
+            {
+                SourceUnit unit = graph.UnitAt(index);
+                if (unit.Owner() != rootOwner)
+                {
+                    index = index + 1;
+                    continue;
+                }
+                raii SourceBuffer source = SourceBuffer.LoadFrontend(new FileId(unit.Order() + 1), unit.PathValue());
+                raii Lexer lexer = new Lexer(source);
+                raii TokenStream tokens = lexer.LexAll();
+                raii Parser parser = new Parser(source, tokens);
+                raii SyntaxTree tree = parser.ParseCompilationUnit();
+                int errors = tokens.ErrorCount() + parser.ErrorCount();
+                raii StringBuilder line = new StringBuilder();
+                line.Append("unit ");
+                line.Append(unit.Order());
+                line.Append(' ');
+                line.Append(unit.Owner());
+                line.Append(' ');
+                line.Append(unit.RelativePath());
+                line.Append(" errors=");
+                line.Append(errors);
+                int firstParserError = parser.FirstErrorIndex();
+                if (parser.ErrorCount() != 0 && firstParserError >= 0 && firstParserError < tokens.Count())
+                {
+                    line.Append(" first-parser-token=");
+                    line.Append(firstParserError);
+                    line.Append("@");
+                    line.Append(tokens.BeginAt(firstParserError));
+                    line.Append(" '");
+                    raii string tokenText = String.Substring(source.RawText(), tokens.BeginAt(firstParserError),
+                        tokens.EndAt(firstParserError) - tokens.BeginAt(firstParserError));
+                    line.Append(tokenText);
+                    line.Append("'");
+                }
+                raii string rendered = line.ToOwnedString();
+                Console.WriteLine(rendered);
+                if (errors != 0) { failed = failed + 1; }
+                checkedUnits = checkedUnits + 1;
+                index = index + 1;
+            }
+
+            raii StringBuilder summary = new StringBuilder();
+            summary.Append("graph-units=");
+            summary.Append(graph.UnitCount());
+            summary.Append(" checked=");
+            summary.Append(checkedUnits);
+            summary.Append(" failed=");
+            summary.Append(failed);
+            raii string summaryText = summary.ToOwnedString();
+            Console.WriteLine(summaryText);
+            return failed == 0 ? 0 : 1;
+        }
+
+        private static int ProjectCommand(string command, string projectPath, string outputPath)
+        {
+            raii ProjectModel project = ProjectLoader.Load(projectPath);
+            if (!ProjectLoader.Verify(project)) { Console.ErrorWriteLine("nsc-next: error: invalid project"); return 1; }
+            if (command == "--verify-project") { return 0; }
+            if (command == "--dump-project") { raii string dump = ProjectDumper.Dump(project); Console.Write(dump); return 0; }
+            if (command == "--emit-nsmeta")
+            {
+                raii string metadata = MetadataContract.Write(project); File.WriteAllText(outputPath, metadata); return File.Exists(outputPath) ? 0 : 1;
+            }
+            raii string manifest = ToolchainManifest.Create(project, "O2", "configured");
+            File.WriteAllText(outputPath, manifest); return File.Exists(outputPath) ? 0 : 1;
+        }
+
+        private static int RunResponseFile(string responsePath)
+        {
+            if (!File.Exists(responsePath)) { return 1; }
+            string contents = File.ReadAllText(responsePath); int separator = String.IndexOf(contents, "\n");
+            if (separator < 0) { return 2; }
+            raii string actionRaw = String.Substring(contents, 0, separator); raii string action = String.Trim(actionRaw);
+            raii string pathRaw = String.Substring(contents, separator + 1, contents.Length - separator - 1);
+            raii string path = String.Trim(pathRaw);
+            if (action != "--dump-project" && action != "--verify-project") { return 2; }
+            return ProjectCommand(action, path, "");
+        }
+
+        public static int Main()
+        {
+            int count = Environment.GetCommandLineArgCount();
+            string[] arguments = new string[count];
+            if (Environment.GetCommandLineArgs(arguments) != count) { return 3; }
+            if (count == 1)
+            {
+                PrintHelp();
+                return 0;
+            }
+
+            string command = arguments[1];
+            if (command.Length > 1 && command[0] == '@')
+            {
+                raii string responsePath = String.Substring(command, 1, command.Length - 1);
+                return RunResponseFile(responsePath);
+            }
+            if (command == "--version") { PrintVersion(); return 0; }
+            if (command == "--help") { PrintHelp(); return 0; }
+            if (command == "--self-test-basic") { return SelfTest(); }
+            if (command == "--bootstrap-generation")
+            {
+                if (count != 7) { return 2; }
+                return GenerationBuilder.Build(arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]);
+            }
+            if (command == "--dump-source-graph" || command == "--check-project")
+            {
+                if (count != 3) { return 2; }
+                if (command == "--dump-source-graph") { return DumpSourceGraph(arguments[2]); }
+                return CheckProject(arguments[2]);
+            }
+            if (command == "--dump-module-set" || command == "--dump-module-exports")
+            {
+                if (count != 3) { return 2; }
+                return DumpModuleSet(arguments[2], command == "--dump-module-exports");
+            }
+            if (command == "--verify-bootstrap-dependencies")
+            {
+                if (count != 3) { return 2; }
+                return VerifyBootstrapDependencies(arguments[2]);
+            }
+            if (command == "--dump-project" || command == "--verify-project")
+            {
+                if (count != 3) { return 2; }
+                return ProjectCommand(command, arguments[2], "");
+            }
+            if (command == "--emit-nsmeta" || command == "--emit-toolchain-manifest")
+            {
+                if (count != 4) { return 2; }
+                return ProjectCommand(command, arguments[2], arguments[3]);
+            }
+            if (command == "--emit-product-plan")
+            {
+                if (count != 6) { return 2; }
+                raii ProjectModel project = ProjectLoader.Load(arguments[2]);
+                if (!ProjectLoader.Verify(project)) { return 1; }
+                raii string plan = ProductPlan.Create(project, arguments[3], arguments[4]);
+                File.WriteAllText(arguments[5], plan); return File.Exists(arguments[5]) ? 0 : 1;
+            }
+            if (command == "--verify-nsmeta")
+            {
+                if (count != 3 || !File.Exists(arguments[2])) { return 2; }
+                string metadata = File.ReadAllText(arguments[2]); return MetadataContract.ReadCompatible(metadata) ? 0 : 1;
+            }
+            if (command == "--emit-project-object")
+            {
+                if (count != 6 || arguments[4] != "-o") { return 2; }
+                return EmitProjectBackend(arguments[2], arguments[3], arguments[5], false);
+            }
+            if (command == "--emit-project-library-object")
+            {
+                if (count != 6 || arguments[4] != "-o") { return 2; }
+                return EmitProjectBackend(arguments[2], arguments[3], arguments[5], true);
+            }
+            if (command == "--emit-bootstrap-object")
+            {
+                if (count != 6 || arguments[4] != "-o") { return 2; }
+                return EmitBootstrapBackend(arguments[2], arguments[3], arguments[5]);
+            }
+            if (command == "--dump-project-ir")
+            {
+                if (count != 4) { return 2; }
+                return DumpProjectIr(arguments[2], arguments[3]);
+            }
+            if (command == "--audit-project-pipeline")
+            {
+                if (count != 3) { return 2; }
+                return AuditProjectPipeline(arguments[2]);
+            }
+            if (command == "--dump-project-layout")
+            {
+                if (count != 3) { return 2; }
+                return DumpProjectLayout(arguments[2]);
+            }
+            if (command == "--dump-project-generics")
+            {
+                if (count != 3) { return 2; }
+                return DumpProjectGenerics(arguments[2]);
+            }
+            if (command == "--dump-project-callables")
+            {
+                if (count != 3) { return 2; }
+                return DumpProjectCallables(arguments[2]);
+            }
+            if (command == "--dump-project-eh")
+            {
+                if (count != 3) { return 2; }
+                return DumpProjectEh(arguments[2]);
+            }
+            if (command == "--emit-object" || command == "--emit-assembly")
+            {
+                if (count != 6 || arguments[4] != "-o") { return 2; }
+                return EmitBackend(command, arguments[2], arguments[3], arguments[5]);
+            }
+            if (command == "--dump-tokens")
+            {
+                if (count != 3) { return 2; }
+                return DumpTokens(arguments[2]);
+            }
+            if (command == "--dump-ast")
+            {
+                if (count != 3) { return 2; }
+                return DumpAst(arguments[2]);
+            }
+            if (command == "--dump-symbols" || command == "--dump-sema")
+            {
+                // EN: `--core-project <NativeSharp.Core.nsproj>` after the file analyzes it as its implicit project.
+                // ES: `--core-project <NativeSharp.Core.nsproj>` despues del archivo lo analiza como su proyecto
+                //     implicito.
+                if (count == 5 && arguments[3] == "--core-project")
+                { return DumpImplicitSemantic(arguments[2], arguments[4], command == "--dump-symbols" ? 1 : 0); }
+                if (count != 3) { return 2; }
+                return DumpSemantic(arguments[2], command == "--dump-symbols" ? 1 : 0);
+            }
+            if (command == "--dump-semantic-metadata")
+            {
+                if (count != 3) { return 2; }
+                return DumpSemantic(arguments[2], 2);
+            }
+            if (command == "--dump-hir" || command == "--dump-mir" || command == "--dump-cfg" ||
+                command == "--dump-dominance" || command == "--dump-ssa" || command == "--dump-pass-pipeline" ||
+                command == "--verify-hir" || command == "--verify-mir" || command == "--verify-cfg" ||
+                command == "--verify-dominance" || command == "--verify-ssa")
+            {
+                if (count != 3 && !(count == 5 && arguments[3] == "--core-project")) { return 2; }
+                int stage = 6;
+                if (String.Contains(command, "hir")) { stage = 1; }
+                else if (String.Contains(command, "mir")) { stage = 2; }
+                else if (String.Contains(command, "cfg")) { stage = 3; }
+                else if (String.Contains(command, "dominance")) { stage = 4; }
+                else if (String.Contains(command, "ssa")) { stage = 5; }
+                if (count == 5)
+                { return RunImplicitIr(arguments[2], arguments[4], stage, String.Contains(command, "--verify-")); }
+                return RunIr(arguments[2], stage, String.Contains(command, "--verify-"));
+            }
+            if (command == "--read-source" || command == "--dump-source-info")
+            {
+                if (count != 3)
+                {
+                    raii Diagnostic invalid = DiagnosticCatalog.UnknownOption(command);
+                    return EmitDiagnostic(invalid, false);
+                }
+                return ReadSource(arguments[2], command == "--dump-source-info");
+            }
+            if (command == "--diagnostic-format=json")
+            {
+                if (count != 3) { return 2; }
+                if (!File.Exists(arguments[2]))
+                {
+                    raii string normalized = DiagnosticRenderer.NormalizedPath(arguments[2]);
+                    raii Diagnostic missing = DiagnosticCatalog.MissingSource(normalized);
+                    return EmitDiagnostic(missing, true);
+                }
+                return ReadSource(arguments[2], false);
+            }
+            if (command.Length > 0 && command[0] == '-')
+            {
+                raii Diagnostic unknown = DiagnosticCatalog.UnknownOption(command);
+                return EmitDiagnostic(unknown, false);
+            }
+            return ReadSource(command, false);
+        }
+    }
+}

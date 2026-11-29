@@ -1,0 +1,123 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace nativesharp::interop
+{
+// EN: T12-004. A member reached through inheritance or virtual dispatch is called through an adapter that
+//     Clang generates: an extern "C" function with the physical ABI of an instance method (the object first,
+//     a class result in memory after it) whose body is the C++ call on the derived type. Clang then applies
+//     the this adjustment, the vtable of the Microsoft ABI and virtual bases. The adapter is named after the
+//     Clang identities of the record and the method, so every session that emits it emits the same symbol.
+// ES: T12-004. Un miembro alcanzado por herencia o por despacho virtual se llama mediante un adaptador que
+//     genera Clang: una funcion extern "C" con el ABI fisico de un metodo de instancia (el objeto primero, un
+//     resultado de clase en memoria despues) cuyo cuerpo es la llamada C++ sobre el tipo derivado. Asi Clang
+//     aplica el ajuste de this, la vtable del ABI de Microsoft y las bases virtuales. El adaptador se nombra
+//     con las identidades de Clang del record y del metodo, asi que toda sesion que lo emite emite el mismo
+//     simbolo.
+inline constexpr std::string_view cppMemberThunkPrefix = "__nsc_cpp_call_";
+
+inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_view methodUsr)
+{
+    std::uint64_t hash = 1469598103934665603ULL;
+    const auto mix = [&](std::string_view text) {
+        for (const unsigned char c : text) { hash ^= c; hash *= 1099511628211ULL; }
+    };
+    mix(ownerUsr);
+    mix("#");
+    mix(methodUsr);
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string symbol(cppMemberThunkPrefix);
+    for (int shift = 60; shift >= 0; shift -= 4) symbol.push_back(digits[(hash >> shift) & 0xF]);
+    return symbol;
+}
+
+// EN: T12-004. The adapter of a member operator called as a free function: its first parameter is the object.
+// ES: T12-004. El adaptador de un operador miembro llamado como funcion libre: su primer parametro es el objeto.
+inline std::string cppMemberOperatorSymbol(std::string_view ownerUsr, std::string_view methodUsr)
+{
+    return cppMemberThunkSymbol(std::string(ownerUsr) + "#operator", methodUsr);
+}
+
+// EN: T19-006. The adapter that calls a C++ function or method with its first `arity` arguments, so Clang supplies
+//     the remaining default arguments at each call, whatever they are (an enumerator, a record, a global, a
+//     call). A free function has the owner `#function`.
+// ES: T19-006. El adaptador que llama a una funcion o metodo C++ con sus primeros `arity` argumentos, para que Clang
+//     ponga en cada llamada los argumentos predeterminados restantes, sean cuales sean (un enumerador, un record,
+//     una global, una llamada). Una funcion libre tiene el propietario `#function`.
+inline std::string cppDefaultArgumentThunkSymbol(std::string_view ownerUsr, std::string_view usr, std::size_t arity)
+{
+    return cppMemberThunkSymbol(std::string(ownerUsr) + "#default", std::string(usr) + "#" + std::to_string(arity));
+}
+
+// EN: X2-05. The adapter that takes a C++ function's non-trivial record parameters by `const T&` and calls it with
+//     them, so Clang copy-constructs each by-value argument and the callee destroys it, as the Microsoft ABI requires.
+// ES: X2-05. El adaptador que toma por `const T&` los parametros record no triviales de una funcion C++ y la llama con
+//     ellos, asi Clang construye por copia cada argumento por valor y el llamado lo destruye, como exige el ABI de
+//     Microsoft.
+// EN: X3-04. The C++ adapter of a NativeSharp class that implements an abstract C++ interface (a final class
+//     deriving from it whose overrides call the class's methods) and its `extern "C" void* bind(void* storage, void*
+//     self)`, named after the class identity and the interface's USR.
+// ES: X3-04. El adaptador C++ de una clase NativeSharp que implementa una interfaz C++ abstracta y su bind, nombrados
+//     por la identidad de la clase y el USR de la interfaz.
+inline std::string cppInterfaceAdapterName(std::string_view classKey, std::string_view interfaceUsr)
+{
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char c : classKey) { hash ^= c; hash *= 1099511628211ULL; }
+    hash ^= '#'; hash *= 1099511628211ULL;
+    for (const unsigned char c : interfaceUsr) { hash ^= c; hash *= 1099511628211ULL; }
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string name("__nsc_cpp_iface_");
+    for (int shift = 60; shift >= 0; shift -= 4) name.push_back(digits[(hash >> shift) & 0xF]);
+    return name;
+}
+inline std::string cppInterfaceBindSymbol(std::string_view classKey, std::string_view interfaceUsr)
+{
+    return cppInterfaceAdapterName(classKey, interfaceUsr) + "_bind";
+}
+// X3-01: the adapter's entry `void* f(void* storage, args...)` that constructs it with the base constructor whose
+//     symbol is given (the same ABI as that constructor). / La entrada del adaptador que lo construye con ese
+//     constructor de la base (la misma ABI que ese constructor).
+inline std::string cppInterfaceConstructSymbol(std::string_view adapterName, std::string_view constructorSymbol)
+{
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char c : constructorSymbol) { hash ^= c; hash *= 1099511628211ULL; }
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string name(adapterName);
+    name += "_c";
+    for (int shift = 60; shift >= 0; shift -= 4) name.push_back(digits[(hash >> shift) & 0xF]);
+    return name;
+}
+
+inline std::string cppByValueThunkSymbol(std::string_view usr)
+{
+    return cppMemberThunkSymbol("#function#byvalue", usr);
+}
+
+// EN: X3-03. The adapter of a constructor or destructor of a record with virtual bases (`new (self) T(args)`,
+//     `self->~T()`): Clang passes the Microsoft most-derived flag and emits the vbase destructor. An implicit member
+//     is named by its kind.
+// ES: X3-03. El adaptador de un constructor o destructor de un record con bases virtuales: Clang pasa el indicador
+//     de objeto mas derivado de Microsoft y emite el destructor de bases virtuales. Un miembro implicito se nombra
+//     por su clase.
+inline std::string cppVirtualBaseLifetimeSymbol(std::string_view recordUsr, std::string_view memberUsr)
+{
+    return cppMemberThunkSymbol(std::string(recordUsr) + "#vbase-lifetime", memberUsr);
+}
+
+// X2-05: the adapter that constructs a function's non-trivial record result in place. / El adaptador que construye
+//     en sitio el resultado record no trivial de una funcion.
+inline std::string cppReturnThunkSymbol(std::string_view usr)
+{
+    return cppMemberThunkSymbol("#function#return", usr);
+}
+
+// T19-006: the identity of that adapter as a declaration. / La identidad de ese adaptador como declaracion.
+inline std::string cppDefaultArgumentThunkUsr(std::string_view usr, std::size_t arity)
+{
+    return std::string(usr) + "@nsc-default:" + std::to_string(arity);
+}
+}

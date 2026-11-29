@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup><Name>NativeSharpCoreThreadingReference</Name><OutputType>Library</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../nativesharp-libraries/stdlib/NativeSharp.Core.Threading/NativeSharp.Core.Threading.Sources.nsproj" />
+  </ItemGroup>
+</Project>
