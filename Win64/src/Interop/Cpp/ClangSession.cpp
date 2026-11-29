@@ -7509,6 +7509,7 @@ private:
                 int depth = 0;
                 bool list = false;
                 bool locationSensitive = false;
+                bool unbalanced = false;
                 // EN: Item 16.8. A macro that names __FILE__, __LINE__ or __func__ would take the location of NSC's
                 //     synthetic unit, not the use site; it is not imported as a value.
                 // ES: Item 16.8. Una macro que nombra __FILE__, __LINE__ o __func__ tomaria la ubicacion de la unidad
@@ -7523,7 +7524,11 @@ private:
                 for (const auto& token : info->tokens())
                 {
                     if (token.isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace)) ++depth;
-                    else if (token.isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace)) --depth;
+                    else if (token.isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace))
+                    {
+                        if (depth == 0) unbalanced = true;
+                        else --depth;
+                    }
                     if (token.is(clang::tok::comma) && depth == 0)
                     {
                         list = true;
@@ -7532,6 +7537,13 @@ private:
                     }
                     if (!elements.back().empty()) elements.back() += ' ';
                     elements.back() += preprocessor.getSpelling(token);
+                }
+                // Token fragments cannot be standalone values; do not let them corrupt the shared probe.
+                // Los fragmentos de tokens no son valores independientes y no deben alterar el sondeo conjunto.
+                if (unbalanced || depth != 0)
+                {
+                    macroConstants_->names.push_back({name, false, false});
+                    continue;
                 }
                 // EN: C2-02. The elements of an argument-list macro are evaluated one by one, each as its own macro,
                 //     so a call argument can stand for the whole list without taking only the last value.

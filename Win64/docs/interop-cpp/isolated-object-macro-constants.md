@@ -16,6 +16,12 @@ referencias. Las macros de funcion, listas de argumentos, definiciones
 predefinidas o de linea de comandos y formas dependientes del lugar no se
 tratan como constantes escalares en esta ruta.
 
+El sondeo conjunto deja fuera las definiciones cuyos tokens tienen
+delimitadores sin cerrar o sin apertura, porque no son valores independientes.
+Conserva sus nombres para el diagnostico. Esta comprobacion se refiere a los
+tokens escritos; la evaluacion aislada sigue siendo necesaria cuando una
+expansion anidada produce un fragmento no valido.
+
 ## Verificacion pendiente
 
 El cambio no se ha construido ni probado. Deben comprobarse la recuperacion de
