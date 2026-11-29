@@ -332,14 +332,24 @@ LLVMValueRef OopLlvmImplementation::collectStaticLocalStorage(
         const auto found = staticLocalStorage_.find(ordinal);
         if (found != staticLocalStorage_.end()) return found->second.storage;
 
-        LLVMTypeRef type = llvmType(storageTypeKey, error);
+        // SL2: a C++ record is stored as its bytes with the record's alignment; its constructor initializes them.
+        const auto cppOrdinal = !node->referenceLocal && storageTypeKey.starts_with("type:")
+            ? nameLookup_.typeOrdinalForIdentity(storageTypeKey.substr(5)) : std::nullopt;
+        const auto* cppType = cppOrdinal ? nameLookup_.cppImportedType(*cppOrdinal) : nullptr;
+        const bool cppBytes = cppType != nullptr && cppType->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+            cppType->objectLayout && cppType->objectLayout->sizeBytes != 0;
+        LLVMTypeRef type = cppBytes
+            ? LLVMArrayType2(LLVMInt8TypeInContext(context_), cppType->objectLayout->sizeBytes)
+            : llvmType(storageTypeKey, error);
         if (type == nullptr) return nullptr;
         const std::string suffix = std::to_string(ordinal);
         LLVMValueRef storage = LLVMAddGlobal(
             module_, type, ("__nsc_static_local_storage_" + suffix).c_str());
         LLVMSetLinkage(storage, LLVMPrivateLinkage);
         LLVMSetInitializer(storage, LLVMConstNull(type));
-        const unsigned alignment = node->referenceLocal ? 8U : structAlignmentFor(node->typeKey);
+        const unsigned alignment = node->referenceLocal ? 8U
+            : cppBytes ? static_cast<unsigned>(cppType->objectLayout->alignmentBytes)
+            : structAlignmentFor(node->typeKey);
         if (alignment > 1U) LLVMSetAlignment(storage, alignment);
 
         LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
@@ -391,6 +401,18 @@ bool OopLlvmImplementation::collectLocalStorage(
             //     almacenamiento que un local; la expresion completa lo destruye, como C++ destruye un temporal.
             const bool automatic = node->kind == frontend::ProjectOopMirNodeKind::LocalDeclaration ||
                 node->kind == frontend::ProjectOopMirNodeKind::OwnedTemporaryBorrow;
+            // SL2: a static C++ local lives in module storage with the record's layout; its guard constructs it there.
+            if (node->staticLocal && node->kind == frontend::ProjectOopMirNodeKind::LocalDeclaration && !captured &&
+                !node->referenceLocal && cppType->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                cppType->objectLayout && cppType->objectLayout->sizeBytes != 0 &&
+                cppType->objectLayout->alignmentBytes != 0)
+            {
+                LLVMValueRef storage = collectStaticLocalStorage(node, storageTypeKey, error);
+                if (storage == nullptr) return false;
+                localStorage_[*node->localOrdinal] = storage;
+                stopAfterChildren = true;
+                return true;
+            }
             if (!automatic || node->staticLocal || captured ||
                 !cppType->objectLayout || cppType->objectLayout->sizeBytes == 0 ||
                 cppType->objectLayout->alignmentBytes == 0)
