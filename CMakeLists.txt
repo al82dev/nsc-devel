@@ -55,23 +55,37 @@ if(NSC_NSLINK_EXECUTABLE STREQUAL "")
     endforeach()
     find_program(NSC_NSLINK_EXECUTABLE NAMES nslink HINTS ${NSC_NSLINK_SEARCH_HINTS})
 endif()
-if(NOT NSC_NSLINK_EXECUTABLE OR NOT EXISTS "${NSC_NSLINK_EXECUTABLE}")
+# EN: The target a compilation uses when it selects none. It selects the platform box compiled into nsc:
+#     src/Platform/Windows for win64, src/Platform/Linux for linux-x64. The common sources never test it with
+#     the preprocessor.
+# ES: El destino de una compilacion que no elige ninguno. Elige la caja de plataforma que se compila en nsc:
+#     src/Platform/Windows para win64, src/Platform/Linux para linux-x64. Las fuentes comunes nunca lo prueban
+#     con el preprocesador.
+set(NSC_DEFAULT_TARGET "win64" CACHE STRING "Default compilation target and platform box: win64 or linux-x64")
+set_property(CACHE NSC_DEFAULT_TARGET PROPERTY STRINGS win64 linux-x64)
+if(NSC_DEFAULT_TARGET STREQUAL "win64")
+    set(NSC_PLATFORM_BOX "Windows")
+elseif(NSC_DEFAULT_TARGET STREQUAL "linux-x64")
+    set(NSC_PLATFORM_BOX "Linux")
+else()
+    message(FATAL_ERROR "NSC_DEFAULT_TARGET must be win64 or linux-x64")
+endif()
+# EN: NSLink links the products of the Windows box; the Linux box links with LLD inside nsc.
+# ES: NSLink enlaza los productos de la caja Windows; la caja Linux enlaza con LLD dentro de nsc.
+if(NSC_PLATFORM_BOX STREQUAL "Windows" AND (NOT NSC_NSLINK_EXECUTABLE OR NOT EXISTS "${NSC_NSLINK_EXECUTABLE}"))
     message(FATAL_ERROR
         "NSLink is required to build NativeSharp-generated products; set "
         "NSC_NSLINK_EXECUTABLE to nslink.exe or NSC_NSLINK_ROOT to its root")
 endif()
-# EN: The target a compilation uses when it selects none. It selects the platform box compiled into nsc:
-#     src/Platform/Windows for win64. The common sources never test it with the preprocessor.
-# ES: El destino de una compilacion que no elige ninguno. Elige la caja de plataforma que se compila en nsc:
-#     src/Platform/Windows para win64. Las fuentes comunes nunca lo prueban con el preprocesador.
-set(NSC_DEFAULT_TARGET "win64" CACHE STRING "Default compilation target and platform box: win64")
-set_property(CACHE NSC_DEFAULT_TARGET PROPERTY STRINGS win64)
-if(NSC_DEFAULT_TARGET STREQUAL "win64")
-    set(NSC_PLATFORM_BOX "Windows")
-else()
-    message(FATAL_ERROR "NSC_DEFAULT_TARGET must be win64")
-endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform${NSC_PLATFORM_BOX}.cmake")
+# EN: Transitional: the COFF readers of the Windows box are compiled in every build while common code still
+#     reaches them (Windows runtime library and import libraries, DLL names of C/C++ import libraries). See
+#     section 6 of mkdown/NATIVESHARP-LINUX-ARCHITECTURE.md.
+# ES: Transitorio: los lectores COFF de la caja Windows se compilan en todo build mientras el codigo comun aun
+#     llega a ellos (biblioteca de runtime e import libraries de Windows, nombres DLL de import libraries C/C++).
+#     Ver la seccion 6 de mkdown/NATIVESHARP-LINUX-ARCHITECTURE.md.
+list(APPEND NSC_PLATFORM_LLVM_SOURCES src/Platform/Windows/LLVM/CoffObjectVerifier.cpp)
+list(APPEND NSC_PLATFORM_LINKER_SOURCES src/Platform/Windows/Linker/CoffArchiveVerifier.cpp)
 set(NSC_HOST_LINKAGE "STATIC" CACHE STRING
     "LLVM linkage for nsc.exe: STATIC (distributable) or DYNAMIC (development only)")
 set_property(CACHE NSC_HOST_LINKAGE PROPERTY STRINGS STATIC DYNAMIC)
@@ -1339,6 +1353,10 @@ nsc_enable_warnings(nsc_driver)
 # nsc cae en build/bin/ -- CMAKE_RUNTIME_OUTPUT_DIRECTORY ya quedo en ${CMAKE_BINARY_DIR}/bin
 # desde el bloque de arriba (justo despues de los option()), asi que no hace falta reasignarla
 # aqui; solo cambia de nuevo mas abajo, justo antes del primer add_executable() de test.
+# EN: Targets of the platform box (runtime, linkers) that need the common libraries defined above.
+# ES: Targets de la caja de plataforma (runtime, enlazadores) que necesitan las bibliotecas comunes de arriba.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform${NSC_PLATFORM_BOX}Targets.cmake")
+
 add_executable(nsc
     src/nsc/Internal/TeeBuffer.cpp
     src/nsc/main.cpp)

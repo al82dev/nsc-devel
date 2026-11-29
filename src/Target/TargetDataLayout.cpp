@@ -18,6 +18,15 @@ TargetDataLayout TargetDataLayout::WindowsArm64()
     return TargetDataLayout();
 }
 
+TargetDataLayout TargetDataLayout::LinuxX64()
+{
+    // EN: NativeSharp builtin types have fixed sizes and alignments, so the layouts this class represents are
+    //     the same as on Windows x64.
+    // ES: Los tipos predefinidos de NativeSharp tienen tamanos y alineaciones fijos, asi que los layouts que
+    //     representa esta clase son los mismos que en Windows x64.
+    return TargetDataLayout();
+}
+
 TypeLayout TargetDataLayout::layoutOf(BuiltinLayoutKind kind) const noexcept
 {
     switch (kind)

@@ -16,6 +16,8 @@ public:
     static TargetInfo WindowsX64();
     static TargetInfo WindowsX64(CpuFeatureLevel preferred, CpuFeatureLevel available);
     static TargetInfo WindowsArm64();
+    static TargetInfo LinuxX64();
+    static TargetInfo LinuxX64(CpuFeatureLevel preferred, CpuFeatureLevel available);
     // EN: The x64 target of a compilation that selects none. The platform box the build selects defines it
     //     (src/Platform/<Box>/Target/DefaultTarget.cpp).
     // ES: El destino x64 de una compilacion que no elige ninguno. Lo define la caja de plataforma que elige el

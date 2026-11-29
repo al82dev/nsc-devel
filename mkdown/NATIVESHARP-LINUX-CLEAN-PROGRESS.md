@@ -52,15 +52,33 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   Evidence: `coffcmp.sh` as before; NativeSharp.Core with `-g` (CodeView) at O0 and O2: same project object and
   same archive members as the base.
 
+## Linux box
+
+- [V] Step 4 (2026-11-29): Linux box. `NSC_DEFAULT_TARGET=linux-x64` builds `src/Platform/Linux/`: target
+  (`LinuxX64` added to the common target descriptions; `DefaultTarget.cpp`), `TargetObjectVerifier` over
+  `ElfObjectVerifier`, `TargetArchiveVerifier` over `ElfArchiveVerifier`, `TargetCodeGeneration` (ELF machine
+  options, `ElfExceptionLowering` for landing pads and panics), runtime (`Runtime/C/*.c` to LLVM IR embedded by
+  `cmake/PlatformLinuxTargets.cmake`, `LinuxRuntimeBuilder`), `nsc_linux_backend` (LLD ELF, static toolchain,
+  executable and library builders) and `Driver/LinuxProductGeneration.cpp` (static ELF executables, GNU archives;
+  DLLs rejected). Common change: `RuntimeAbiContract` reads nested parentheses of optimized IR (same result for
+  IR without them). Code taken from `nativesharp-linux`, rewritten into the box without `#if`.
+  Evidence (`/root/nsc-build-linux-clean`, `tools-clean/g10.sh`): `nsc` statically linked; runtime probe 91/91
+  at O0-O3; NativeSharp.Core O0-O3 and stdlib O0 (5 packages) build; tutorial matrix identical to
+  `tools-clean/c.txt` (80 runs; 15, 16, 23 fail with language errors). Win64 after the change: `coffcmp.sh`
+  80/80 objects and driver output identical, Core objects identical.
+
 ## Next
 
-2. Architecture, step 3: archive, executable, library and runtime interfaces; move the rest of the Windows box.
-3. Linux box: target layer, runtime, ELF verification, linker and static toolchain, GNU archives, driver,
-   landing pads and panics, ThinLTO, temporary names, project paths (from `nativesharp-linux`).
-4. Libraries: per-platform items in `.nsproj`; Memory, Jobs, Logging, Path; then System, Diagnostics,
+1. Linux box, remaining pieces from `nativesharp-linux`: ThinLTO (GNU archives, ELF objects in sidecars,
+   `.init_array`), process ids in temporary names (host interface, not `#if`), Windows separators in `.nsproj`
+   paths, `ArtifactTransaction`. Then the library regression cases (`tools-clean/regr.py`).
+2. Architecture, rest of the Windows box (section 6 of the architecture document): runtime library and import
+   libraries, PE/PDB checks of library artifacts, DLL names of import libraries, `LldLinker` users, runtime
+   symbol names, POST_BUILD step; then stop compiling the COFF readers in the Linux build.
+3. Libraries: per-platform items in `.nsproj`; Memory, Jobs, Logging, Path; then System, Diagnostics,
    ConsoleUtils, Math, Net, Transfer.
-5. G6: System V classification of records by value.
-6. G7: script that finds platform `#if` in common code; Windows box identical to the base; architecture document.
+4. G6: System V classification of records by value.
+5. G7: script that finds platform `#if` in common code; Windows box identical to the base; architecture document.
 
 ## Blocked
 

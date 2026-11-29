@@ -1,0 +1,370 @@
+// EN: Linux box. Products of the default target: static ELF executables linked by LLD inside nsc, and static
+//     libraries as GNU archives of ELF objects. The common driver prepares the project and its objects
+//     (DriverArtifactGeneration.cpp); this file links and publishes them.
+// ES: Caja Linux. Productos del destino por defecto: ejecutables ELF estaticos enlazados por LLD dentro de nsc, y
+//     bibliotecas estaticas como archivos GNU de objetos ELF. El driver comun prepara el proyecto y sus objetos
+//     (DriverArtifactGeneration.cpp); este archivo los enlaza y los publica.
+#include "../../../Driver/Internal/DriverInternal.h"
+#include "../../../Driver/Internal/ProductGeneration.h"
+#include "../../../Driver/Internal/ProjectCommandSupport.h"
+#include "../../../Driver/ThinLtoLibraryLinking.h"
+
+#include "nativesharp/Platform/Linux/Linker/LinuxExecutableBuilder.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxLibraryBuilder.h"
+
+namespace nativesharp::driver
+{
+namespace
+{
+// EN: The program objects, the precompiled libraries and the runtime module are linked into a static ELF
+//     executable.
+// ES: Los objetos del programa, las bibliotecas precompiladas y el modulo del runtime se enlazan en un ejecutable
+//     ELF estatico.
+bool publishLinuxExecutableArtifact(std::string_view outputPath,
+                                    const frontend::ProjectOopMirFunction &entryFunction,
+                                    const llvm_backend::ProjectOopObjectBundle &objectBundle,
+                                    llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                    const std::vector<std::filesystem::path> &linkLibraries,
+                                    std::ostream &output, std::ostream &error)
+{
+    std::string buildError;
+    const std::filesystem::path destination = pathFromUtf8(outputPath);
+    ArtifactPublisher artifactPublisher;
+    ExecutablePublication publication;
+    if (!artifactPublisher.prepareExecutable(destination, false, false, publication, buildError))
+    {
+        error << "nsc: error: executable output preflight failed: " << buildError << '\n';
+        return false;
+    }
+    linker::LinuxExecutableBuilder builder;
+    builder.setMainArguments(!entryFunction.parameterTypeKeys.empty());
+    builder.setLinkLibraries(linkLibraries);
+    if (!measureDriverPhase("executable-build",
+                            [&]
+                            {
+                                return builder.buildObjects(objectBundle.objectFiles(), publication.stage,
+                                                            optimizationLevel, entryFunction.mangledName,
+                                                            buildError);
+                            }))
+    {
+        error << "nsc: error: OOP linux-x64 executable generation failed: " << buildError << '\n';
+        return false;
+    }
+    if (!artifactPublisher.commit(buildError))
+    {
+        error << "nsc: error: executable publication failed: " << buildError << '\n';
+        return false;
+    }
+    output << "project OOP executable emission: ok\n"
+           << "format: static ELF executable (linux-x64)\n"
+           << "entry: " << entryFunction.mangledName << '\n'
+           << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
+           << "code-units: " << objectBundle.codeUnitCount() << '\n'
+           << "link-libraries: " << linkLibraries.size() << '\n';
+    if (!builder.linkerMessages().empty())
+    {
+        error << builder.linkerMessages();
+    }
+    return true;
+}
+
+// EN: A GNU archive of the ELF program objects, its C header, its metadata and, with ThinLTO, its sidecar. The
+//     runtime stays out of the archive; the executable that links the library adds it once.
+// ES: Un archivo GNU de los objetos ELF del programa, su encabezado C, su metadata y, con ThinLTO, su sidecar.
+//     El runtime queda fuera del archivo; el ejecutable que enlaza la biblioteca lo agrega una vez.
+bool publishLinuxStaticLibraryArtifact(std::string_view outputPath, const frontend::ProjectCompilation &compilation,
+                                       const llvm_backend::ProjectOopObjectBundle &objectBundle,
+                                       linker::LinuxLibraryBuilder &builder, StaticLibraryPublication &publication,
+                                       std::ostream &error)
+{
+    std::string buildError;
+    ArtifactPublisher artifactPublisher;
+    if (!artifactPublisher.prepareStaticLibrary(pathFromUtf8(outputPath), publication, buildError))
+    {
+        error << "nsc: error: static-library output preflight failed: " << buildError << '\n';
+        return false;
+    }
+    if (!measureDriverPhase("static-library-build",
+                            [&]
+                            {
+                                return builder.buildStaticObjects(objectBundle.objectFiles(), publication.stage,
+                                                                  buildError);
+                            }))
+    {
+        error << "nsc: error: NativeSharp static-library generation failed: " << buildError << '\n';
+        return false;
+    }
+    interop::CHeaderGenerator headerGenerator;
+    std::string headerError;
+    if (!measureDriverPhase("host-header", [&]
+                            { return headerGenerator.writeHeader(compilation, publication.headerStage, headerError); }))
+    {
+        error << "nsc: error: Stage 48.1 static-library C header generation failed: " << headerError << '\n';
+        return false;
+    }
+    std::string metadataError;
+    if (!measureDriverPhase(
+            "library-metadata",
+            [&] { return writeVerifiedLibraryMetadata(compilation, publication.metadataStage, metadataError); }))
+    {
+        error << "nsc: error: Stage 48.2 static-library metadata generation failed: " << metadataError << '\n';
+        return false;
+    }
+    publishPrecompiledSnapshot(compilation, publication.metadataStage);
+    if (!objectBundle.thinLtoUnitBitcode().empty())
+    {
+        if (!ThinLtoLibraryLinking::writeSidecar(objectBundle, compilation, publication.stage,
+                                                 publication.metadataStage, publication.thinLtoSidecarStage,
+                                                 buildError))
+        {
+            error << "nsc: error: static-library ThinLTO sidecar generation failed: " << buildError << '\n';
+            return false;
+        }
+        if (!artifactPublisher.addStaticLibraryThinLtoSidecar(publication, buildError))
+        {
+            error << "nsc: error: static-library ThinLTO sidecar generation failed: " << buildError << '\n';
+            return false;
+        }
+        publication.thinLtoSidecarStaged = true;
+    }
+    if (!stageCppStaticDependencies(compilation, publication, artifactPublisher, buildError))
+    {
+        error << "nsc: error: C/C++ static dependency staging failed: " << buildError << '\n';
+        return false;
+    }
+    if (!artifactPublisher.commit(buildError))
+    {
+        error << "nsc: error: static-library publication failed: " << buildError << '\n';
+        return false;
+    }
+    if (!publication.thinLtoSidecarStaged)
+    {
+        std::error_code staleError;
+        std::filesystem::remove(publication.thinLtoSidecarDestination, staleError);
+        if (staleError)
+        {
+            error << "nsc: warning: stale ThinLTO sidecar '" << publication.thinLtoSidecarDestination.string()
+                  << "' could not be removed: " << staleError.message() << '\n';
+        }
+    }
+    return true;
+}
+
+void printLinuxStaticLibraryGenerationResult(const llvm_backend::ProjectOopObjectBundle &objectBundle,
+                                             const linker::LinuxLibraryBuilder &builder,
+                                             const StaticLibraryPublication &publication,
+                                             llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                             llvm_backend::DebugInformationKind debugInformation,
+                                             llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
+                                             std::size_t referencedLibraryCount, std::ostream &output)
+{
+    output << "project OOP static library emission: ok\n"
+           << "format: GNU archive\n"
+           << "machine-members: x86-64 ELF\n"
+           << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
+           << "debug-information: " << llvm_backend::debugInformationKindName(debugInformation) << '\n'
+           << "link-time-optimization: " << llvm_backend::linkTimeOptimizationModeName(linkTimeOptimization) << '\n'
+           << "code-units: " << objectBundle.codeUnitCount() << '\n'
+           << "artifact-cache-hits: " << objectBundle.cacheHitCount() << '\n'
+           << "artifact-cache-misses: " << objectBundle.cacheMissCount() << '\n'
+           << "thinlto-summaries: " << objectBundle.thinLtoSummaryCount() << '\n'
+           << "thinlto-index: "
+           << (objectBundle.thinLtoIndexDigest().empty() ? "none" : objectBundle.thinLtoIndexDigest()) << '\n'
+           << "thinlto-imports: " << objectBundle.thinLtoImportCount() << '\n'
+           << "thinlto-cached-backends: " << objectBundle.thinLtoCachedBackendCount() << '\n'
+           << "library-references: " << referencedLibraryCount << '\n'
+           << "archive-members: " << builder.archiveInfo().memberCount << '\n'
+           << "host-header: " << pathToUtf8(publication.headerDestination) << '\n'
+           << "library-metadata: " << pathToUtf8(publication.metadataDestination) << '\n';
+    if (publication.thinLtoSidecarStaged)
+    {
+        output << "thinlto-library-sidecar: " << pathToUtf8(publication.thinLtoSidecarDestination) << '\n';
+    }
+    if (activeExecutionScope != nullptr)
+    {
+        if (activeExecutionScope->reportTiming)
+        {
+            appendCodeUnitTelemetry(output, objectBundle);
+        }
+    }
+}
+}
+
+ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, std::string_view outputPath,
+                                                   llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                                   llvm_backend::DebugInformationKind debugInformation,
+                                                   const std::vector<llvm_backend::DebugPrefixMap> &debugPrefixMaps,
+                                                   llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
+                                                   bool incrementalLink, linker::WindowsExecutableSubsystem subsystem,
+                                                   const std::vector<std::filesystem::path> &extraLinkLibraries,
+                                                   std::string_view linkerSelection,
+                                                   std::ostream &output, std::ostream &error)
+{
+    std::string loadError;
+    std::optional<compilation::CompilationInputManifest> manifest =
+        loadCompilationInputManifest(pathFromUtf8(inputPath), loadError);
+    if (!manifest.has_value())
+    {
+        error << "nsc: error: " << loadError << '\n';
+        return ExitCode::CompilationError;
+    }
+    const std::string selectedLinker = selectDirectLinkedProductLinker(*manifest, linkerSelection, extraLinkLibraries);
+    addCompilationProductIdentity(*manifest, "executable", pathFromUtf8(outputPath));
+    addCompilationCodegenIdentity(*manifest, optimizationLevel, debugInformation, debugPrefixMaps,
+                                  linkTimeOptimization);
+    addCompilationLinkIdentity(*manifest, incrementalLink, subsystem, extraLinkLibraries, selectedLinker);
+    frontend::ProjectCompilation compilation;
+    compilation.setReceiverRequiresThinLtoSidecar(
+        llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(linkTimeOptimization, optimizationLevel));
+    const frontend::ProjectOopMirFunction *entryFunction = nullptr;
+    bool restored = false;
+    if (!prepareExecutableProject(inputPath, *manifest, compilation, entryFunction, restored, error))
+    {
+        return ExitCode::CompilationError;
+    }
+    if (restored)
+    {
+        output << manifest->bundleLookup().resultOutput;
+        return ExitCode::Success;
+    }
+    std::string codeGenerationError;
+    ThinLtoLibraryLinking thinLtoLibraries;
+    if (!thinLtoLibraries.collect(compilation, linkTimeOptimization, optimizationLevel, debugInformation,
+                                  codeGenerationError))
+    {
+        error << "nsc: error: " << codeGenerationError << '\n';
+        return ExitCode::CompilationError;
+    }
+    std::vector<std::filesystem::path> linkLibraries = extraLinkLibraries;
+    std::vector<std::filesystem::path> runtimeLibraries;
+    std::vector<linker::ExternalImportModule> inheritedImports;
+    std::string referenceError;
+    if (!appendValidatedLibraryReferences(compilation, linkLibraries, runtimeLibraries, referenceError,
+                                          &inheritedImports))
+    {
+        error << "nsc: error: precompiled library reference validation failed: " << referenceError << '\n';
+        return ExitCode::CompilationError;
+    }
+    const std::vector<std::string> entrySymbols = {entryFunction->mangledName};
+    std::optional<std::vector<std::string>> preservedSymbols =
+        thinLtoLibraries.preservedSymbols(linkLibraries, entrySymbols);
+    std::unique_ptr<llvm_backend::ProjectOopObjectBundle> objectBundle = generateProjectObjects(
+        compilation, debugInformation, optimizationLevel, debugPrefixMaps, linkTimeOptimization, codeGenerationError,
+        false, thinLtoLibraries.takeLibraries(), std::move(preservedSymbols), true);
+    if (objectBundle == nullptr)
+    {
+        error << "nsc: error: " << codeGenerationError << '\n';
+        return ExitCode::CompilationError;
+    }
+    if (!thinLtoLibraries.replaceLinkLibraries(*objectBundle, linkLibraries, codeGenerationError))
+    {
+        error << "nsc: error: ThinLTO library linking failed: " << codeGenerationError << '\n';
+        return ExitCode::CompilationError;
+    }
+    if (!rejectUnstartedCrtInitializers(objectBundle->objectFiles(), linkLibraries, true, error))
+    {
+        return ExitCode::CompilationError;
+    }
+    std::ostringstream resultOutput;
+    if (!publishLinuxExecutableArtifact(outputPath, *entryFunction, *objectBundle, optimizationLevel, linkLibraries,
+                                        resultOutput, error))
+    {
+        explainMissingCppSymbols(compilation, objectBundle->objectFiles(), linkLibraries, error);
+        return ExitCode::CompilationError;
+    }
+    thinLtoLibraries.printResult(resultOutput);
+    manifest->setBundleResultOutput(resultOutput.str());
+    publishCompilationBundle(*manifest);
+    output << resultOutput.str();
+    return ExitCode::Success;
+}
+
+ExitCode Driver::runProjectOopStaticLibraryGeneration(std::string_view inputPath, std::string_view outputPath,
+                                                      llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                                      llvm_backend::DebugInformationKind debugInformation,
+                                                      const std::vector<llvm_backend::DebugPrefixMap> &debugPrefixMaps,
+                                                      llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
+                                                      std::string_view linkerSelection,
+                                                      std::ostream &output, std::ostream &error)
+{
+    std::string loadError;
+    std::optional<compilation::CompilationInputManifest> manifest =
+        loadCompilationInputManifest(pathFromUtf8(inputPath), loadError);
+    if (!manifest.has_value())
+    {
+        error << "nsc: error: " << loadError << '\n';
+        return ExitCode::CompilationError;
+    }
+    addCompilationProductIdentity(*manifest, "static-library", pathFromUtf8(outputPath));
+    addCompilationCodegenIdentity(*manifest, optimizationLevel, debugInformation, debugPrefixMaps,
+                                  linkTimeOptimization);
+    addCompilationLinkToolIdentity(*manifest, linkerSelection);
+    frontend::ProjectCompilation compilation;
+    compilation.setReceiverRequiresThinLtoSidecar(
+        llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(linkTimeOptimization, optimizationLevel));
+    std::vector<std::filesystem::path> referencedLibraries;
+    std::vector<std::filesystem::path> runtimeLibraries;
+    std::vector<linker::ExternalImportModule> inheritedImports;
+    bool restored = false;
+    if (!prepareStaticLibraryProject(inputPath, *manifest, compilation, referencedLibraries, runtimeLibraries,
+                                     inheritedImports, restored, error))
+    {
+        return ExitCode::CompilationError;
+    }
+    if (restored)
+    {
+        output << manifest->bundleLookup().resultOutput;
+        return ExitCode::Success;
+    }
+    // EN: The runtime is never inside the archive, so the archive holds exactly the objects of the units and a
+    //     ThinLTO sidecar can describe them whenever ThinLTO runs.
+    // ES: El runtime nunca esta dentro del archivo, asi que el archivo contiene exactamente los objetos de las
+    //     unidades y un sidecar ThinLTO puede describirlos siempre que ThinLTO corre.
+    const bool captureThinLtoUnits =
+        llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(linkTimeOptimization, optimizationLevel);
+    std::string codeGenerationError;
+    std::unique_ptr<llvm_backend::ProjectOopObjectBundle> objectBundle = generateProjectObjects(
+        compilation, debugInformation, optimizationLevel, debugPrefixMaps, linkTimeOptimization, codeGenerationError,
+        captureThinLtoUnits);
+    if (objectBundle == nullptr)
+    {
+        error << "nsc: error: " << codeGenerationError << '\n';
+        return ExitCode::CompilationError;
+    }
+    linker::LinuxLibraryBuilder builder;
+    StaticLibraryPublication publication;
+    if (!publishLinuxStaticLibraryArtifact(outputPath, compilation, *objectBundle, builder, publication, error))
+    {
+        return ExitCode::CompilationError;
+    }
+    std::ostringstream resultOutput;
+    printLinuxStaticLibraryGenerationResult(*objectBundle, builder, publication, optimizationLevel, debugInformation,
+                                            linkTimeOptimization, referencedLibraries.size(), resultOutput);
+    manifest->setBundleResultOutput(resultOutput.str());
+    publishCompilationBundle(*manifest);
+    output << resultOutput.str();
+    return ExitCode::Success;
+}
+
+ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPath, std::string_view outputPath,
+                                                       llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                                       llvm_backend::DebugInformationKind debugInformation,
+                                                       const std::vector<llvm_backend::DebugPrefixMap> &debugPrefixMaps,
+                                                       llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
+                                                       const std::vector<std::filesystem::path> &extraLinkLibraries,
+                                                       std::string_view linkerSelection,
+                                                       std::ostream &output, std::ostream &error)
+{
+    (void)inputPath;
+    (void)outputPath;
+    (void)optimizationLevel;
+    (void)debugInformation;
+    (void)debugPrefixMaps;
+    (void)linkTimeOptimization;
+    (void)extraLinkLibraries;
+    (void)linkerSelection;
+    (void)output;
+    error << "nsc: error: NativeSharp dynamic libraries are not supported on linux-x64; build a static library\n";
+    return ExitCode::CompilationError;
+}
+} // namespace nativesharp::driver
