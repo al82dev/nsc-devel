@@ -178,7 +178,7 @@ bool usableArchive(const std::filesystem::path& archive)
 {
     std::error_code error;
     if (!std::filesystem::is_regular_file(archive, error)) return false;
-    linker::CoffArchiveVerifier verifier;
+    linker::TargetArchiveVerifier verifier;
     return verifier.verify(archive);
 }
 

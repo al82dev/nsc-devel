@@ -100,6 +100,7 @@
 #include "nativesharp/LLVM/ProjectOopObjectGenerator.h"
 #include "nativesharp/Lexer/TokenDumper.h"
 #include "nativesharp/Linker/CoffArchiveVerifier.h"
+#include "nativesharp/Linker/TargetArchiveVerifier.h"
 #include "nativesharp/Linker/LldLinker.h"
 #include "nativesharp/Linker/PeExecutableVerifier.h"
 #include "nativesharp/Linker/PdbVerifier.h"

@@ -33,6 +33,11 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   `src/Platform/*` joined the code generation identity. Evidence: `coffcmp.sh`: 80/80 objects identical, driver
   output of the 92 emissions identical except the build hash; Core O0-O3 objects identical;
   `--emit-project-oop-obj` of NativeSharp.Core O0: same object and same output.
+- [V] Step 3a (2026-11-29): archive verifier. `include/nativesharp/Linker/TargetArchiveVerifier.h` (common),
+  Windows implementation over `CoffArchiveVerifier` (moved to `src/Platform/Windows/Linker/`). Used by library
+  reference validation, `--verify-library-artifacts` and the ThinLTO archive reuse check. Evidence: `coffcmp.sh`
+  as in step 2; `--verify-library-artifacts` of Core O0 with a valid and an invalid archive: same output as the
+  base.
 
 ## Next
 

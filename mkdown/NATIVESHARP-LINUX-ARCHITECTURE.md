@@ -39,7 +39,9 @@ identical (section 5). Until a group is moved, it stays at its current path and 
 | --- | --- | --- |
 | Default target | `TargetInfo::DefaultX64`, `TargetDataLayout::DefaultX64` (box: `Target/DefaultTarget.cpp`); `LlvmTargetMachine::createDefaultX64` (common) | done |
 | Object verifier | `LLVM/TargetObjectVerifier.h`: verify, error, format and machine names, machine, sections (box: `LLVM/TargetObjectVerifier.cpp`) | done |
-| Archive verifier and writer | static library archives (COFF `.lib` or GNU `.a`) | planned |
+| Archive verifier | `Linker/TargetArchiveVerifier.h`: members, symbols, error, format name (box: `Linker/TargetArchiveVerifier.cpp`) | done |
+| Archive writer | static library archives (COFF `.lib` or GNU `.a`) | planned |
+| Native runtime identity | DLL names of C/C++ import libraries (`readImportDllNames` in `LibraryReferenceValidation`) | planned |
 | Executable linker | links an executable from objects, libraries and the runtime | planned |
 | Library builder | builds a static library from a project | planned |
 | Runtime | builds or locates the runtime the target links | planned |
@@ -69,7 +71,7 @@ compares them byte by byte.
 ## 6. Files still to move into the Windows box
 
 COFF: `LLVM/Internal/Coff*` with `LLVM/Internal/CodeViewProcedureRanges` (CodeView post-processing, called by
-`LlvmTargetMachine` and `ProjectOopObjectGenerator`), `Linker/CoffArchiveVerifier`. PE/PDB:
+`LlvmTargetMachine` and `ProjectOopObjectGenerator`), `Linker/CoffArchiveVerifier` (only `readImportDllNames`, still called by `LibraryReferenceValidation`). PE/PDB:
 `Linker/PeExecutableVerifier`, `Linker/PdbVerifier`, `Linker/PeImportedSymbol`, `Linker/PeExecutableInfo`.
 Linking: `Linker/LldLinker`, `Linker/WindowsExecutableBuilder`, `Linker/WindowsLibraryBuilder`,
 `Linker/WindowsExecutableSubsystem`. Runtime: `Runtime/WindowsRuntimeBuilder`, `Linker/WindowsRuntimeLibrary`,

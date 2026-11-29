@@ -421,7 +421,7 @@ std::optional<ExitCode> verifyPdbArtifact(std::string_view runtimePath, std::str
 void printVerifiedLibraryArtifacts(const interop::LibraryMetadata &metadata, const std::filesystem::path &metadataFile,
                                    const std::filesystem::path &libraryFile, std::string_view runtimePath,
                                    const std::filesystem::path &runtimeFile, const std::filesystem::path &pdbFile,
-                                   const linker::CoffArchiveVerifier &archiveVerifier,
+                                   const linker::TargetArchiveVerifier &archiveVerifier,
                                    std::span<const std::string> requiredSymbols, std::size_t runtimeExportCount,
                                    const linker::PeExecutableInfo &runtimeInfo,
                                    const std::optional<linker::PdbInfo> &debugInfo, std::ostream &output)
@@ -480,11 +480,12 @@ ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::stri
         error << "nsc: error: incompatible metadata in library artifact set: " << detail << '\n';
         return ExitCode::CompilationError;
     }
-    linker::CoffArchiveVerifier archiveVerifier;
+    linker::TargetArchiveVerifier archiveVerifier;
     if (!archiveVerifier.verify(libraryFile))
     {
         error << "nsc: error: library artifact '" << libraryFile.generic_string()
-              << "' is not a valid COFF archive: " << archiveVerifier.error() << '\n';
+              << "' is not a valid " << archiveVerifier.formatName() << " archive: " << archiveVerifier.error()
+              << '\n';
         return ExitCode::CompilationError;
     }
 

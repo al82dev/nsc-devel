@@ -234,14 +234,15 @@ void ExternalImportListBuilder::append(const std::string &dllName, const std::st
 bool loadLibraryReferenceMetadata(const compilation::LibraryReference &reference,
                                    const compilation::LibraryMetadataRepository &repository,
                                   interop::LibraryMetadataCodec &metadataCodec,
-                                   linker::CoffArchiveVerifier &archiveVerifier,
+                                   linker::TargetArchiveVerifier &archiveVerifier,
                                    std::shared_ptr<const interop::LibraryMetadata> &metadata,
                                   std::string &error)
 {
     if (!archiveVerifier.verify(reference.libraryPath))
     {
         error = "precompiled library '" + reference.libraryPath.string() +
-                "' is not a valid COFF archive: " + archiveVerifier.error();
+                "' is not a valid " + std::string(archiveVerifier.formatName()) + " archive: " +
+                archiveVerifier.error();
         return false;
     }
     std::string metadataError;
@@ -284,7 +285,7 @@ bool loadLibraryReferenceMetadata(const compilation::LibraryReference &reference
 }
 
 bool validateLibraryReferenceSymbols(const compilation::LibraryReference &reference,
-                                     const linker::CoffArchiveVerifier &archiveVerifier,
+                                     const linker::TargetArchiveVerifier &archiveVerifier,
                                      const interop::LibraryMetadata &metadata,
                                      std::unordered_map<std::string, std::string> &publishedNativeMethods,
                                      std::vector<std::string> &nativeSymbols, std::string &error)
@@ -458,7 +459,7 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
                 "' is referenced with different metadata or runtime files";
         return false;
     }
-    linker::CoffArchiveVerifier archiveVerifier;
+    linker::TargetArchiveVerifier archiveVerifier;
     std::shared_ptr<const interop::LibraryMetadata> metadata;
     if (!loadLibraryReferenceMetadata(
             reference, repository, metadataCodec, archiveVerifier, metadata, error))
