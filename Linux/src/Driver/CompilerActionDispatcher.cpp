@@ -24,8 +24,6 @@
 #include "nativesharp/Language/CoroutineSemantics.h"
 #include "nativesharp/Language/LanguageSurface.h"
 #include "nativesharp/Language/SmartPointerSemantics.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
-#include "nativesharp/Linker/WindowsRuntimeLibrary.h"
 #include "nativesharp/LLVM/FloatingPointMode.h"
 #include "nativesharp/LLVM/LlvmOptimizationObservation.h"
 #include "nativesharp/LLVM/LlvmVersion.h"
@@ -65,10 +63,6 @@ constexpr PathOperation kPathOperations[] = {
      language::writeConcurrencyContract},
     {"--verify-concurrency-contract", "concurrency contract verified: ",
      language::verifyConcurrencyContractFile},
-    {"--write-windows-runtime-library", "Windows runtime library written: ",
-     linker::writeWindowsRuntimeLibrary},
-    {"--verify-windows-runtime-library", "Windows runtime library verified: ",
-     linker::verifyWindowsRuntimeLibrary},
     {"--verify-toolchain-contract", "toolchain contract verified: ",
      verifyToolchainContract},
     {"--write-compatibility-policy", "compatibility policy written: ",
@@ -368,22 +362,6 @@ CompilerActionDispatcher::dispatchPathOperation(std::string_view action) const
 CompilerActionDispatcher::Result
 CompilerActionDispatcher::dispatchPeAndCompatibility(std::string_view action) const
 {
-    if (action == "--verify-pe")
-    {
-        const std::filesystem::path source{std::string(arguments_[1])};
-        linker::PeExecutableVerifier verifier;
-        if (!verifier.verify(source))
-        {
-            error_ << "nsc: error: PE verification failed: " << verifier.error() << '\n';
-            return ExitCode::CompilationError;
-        }
-        const linker::PeExecutableInfo& info = verifier.info();
-        output_ << "PE executable verified: " << source.string()
-                << " (machine=0x" << std::hex << info.machine << std::dec
-                << ", sections=" << info.sectionCount
-                << ", imports=" << info.importedSymbols.size() << ")\n";
-        return ExitCode::Success;
-    }
     if (action != "--check-compiler-compatibility") return {};
     std::string explanation;
     std::string compatibilityError;

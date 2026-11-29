@@ -108,7 +108,7 @@
 #include "nativesharp/Passes/OptimizationDumper.h"
 #include "nativesharp/Passes/OptimizationVerifier.h"
 #include "nativesharp/Passes/PassPipelineDumper.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 #include "nativesharp/SSA/SsaDumper.h"
 #include "nativesharp/SSA/SsaVerifier.h"
 #include "nativesharp/Sema/SemanticDumper.h"
@@ -349,30 +349,21 @@ ExitCode Driver::runCodeGeneration(std::string_view action,
     return ExitCode::Success;
 }
 
+// The Linux compiler links ELF executables with LLD inside nsc and writes GNU archives itself, so there is no
+// external linker or librarian to discover.
 ExitCode Driver::printLinker(std::ostream &output, std::ostream &error)
 {
-    std::string linkerError;
-    std::unique_ptr<linker::LldLinker> linker = linker::LldLinker::discover(linkerError);
-    if (linker == nullptr)
-    {
-        error << "nsc: error: " << linkerError << '\n';
-        return ExitCode::CompilationError;
-    }
-
-    output << "linker: " << linker->executablePath().string() << '\n'
-           << "librarian: "
-           << (linker->librarianExecutablePath().empty() ? std::string("unavailable (set NSC_LLVM_LIB)")
-                                                         : linker->librarianExecutablePath().string())
-           << '\n'
-           << "flavor: Windows COFF/PE\n"
-           << "target: x86_64-pc-windows-msvc\n"
-           << "subsystem: console\n";
+    static_cast<void>(error);
+    output << "linker: lld (inside nsc)\n"
+           << "librarian: GNU archive writer (inside nsc)\n"
+           << "flavor: ELF\n"
+           << "target: x86_64-unknown-linux-gnu\n";
     return ExitCode::Success;
 }
 
 ExitCode Driver::dumpRuntimeLlvm(std::ostream &output, std::ostream &error)
 {
-    runtime::WindowsRuntimeBuilder builder;
+    runtime::LinuxRuntimeBuilder builder;
     std::string runtimeError;
     std::unique_ptr<llvm_backend::LlvmModule> module = builder.build(runtimeError);
     if (module == nullptr)
