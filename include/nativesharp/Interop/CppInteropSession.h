@@ -399,6 +399,17 @@ public:
         const std::vector<std::string>&, std::vector<std::string>& emitted,
         CppDebugInformation debugInformation = CppDebugInformation::None) const
     { emitted.clear(); (void)debugInformation; return std::nullopt; }
+    // SE1: the requested definitions that emitting inline IR could not produce: Clang rejected their instantiation,
+    //     its code generator discarded their module, or they reach a function template specialization that has no
+    //     definition. Each comes with the reason. A caller that needs one of these symbols reports it instead of
+    //     leaving the symbol to fail at link time.
+    struct CppInstantiationFailure
+    {
+        std::string symbol;
+        std::string declaration;
+        std::vector<std::string> diagnostics;
+    };
+    virtual std::vector<CppInstantiationFailure> cppInstantiationFailures() const { return {}; }
     // T12-004: IR modules with weak_odr definitions of the requested member adapters (cppMemberThunkSymbol)
     // for the records of this translation unit; `emitted` lists the adapters defined.
     virtual std::vector<std::string> emitCppMemberThunkIR(

@@ -388,6 +388,36 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             const std::set<std::string> done(emitted.begin(), emitted.end());
             std::erase_if(remaining, [&](const std::string& symbol) { return done.contains(symbol); });
         }
+    // SE1: a definition the program needs that Clang could not instantiate or generate is reported with the reason
+    //     (Clang's diagnostics, or the undefined specialization it reaches), instead of being left undefined for the
+    //     linker to report without one. Only the symbols an executable's
+    //     objects leave undefined are needed; a library keeps every member, used or not (T10-012), so an unusable
+    //     member there stays out silently, as before.
+    if (referencedOnly)
+    {
+        const std::set<std::string> needed(remaining.begin(), remaining.end());
+        std::string reported;
+        std::set<std::string> seen;
+        for (const auto& project : compilation.cppProjectSessions())
+            for (const auto& session : project.sessions)
+            {
+                if (!session) continue;
+                for (const auto& failure : session->cppInstantiationFailures())
+                {
+                    if (!needed.contains(failure.symbol) || !seen.insert(failure.symbol).second) continue;
+                    reported += "C/C++ definition '" + failure.declaration + "' (symbol '" + failure.symbol +
+                        "') cannot be generated from its C++ header:";
+                    for (const auto& diagnostic : failure.diagnostics) reported += "\n  " + diagnostic;
+                    reported += "\n";
+                }
+            }
+        if (!reported.empty())
+        {
+            reported.pop_back();
+            error = reported;
+            return false;
+        }
+    }
     // EN: X3-04. The C++ adapter of each NativeSharp class that implements an abstract C++ interface: Clang compiles
     //     its vtable and overrides, which call the C boundaries of the class's methods.
     // ES: X3-04. El adaptador C++ de cada clase NativeSharp que implementa una interfaz C++ abstracta: Clang compila
