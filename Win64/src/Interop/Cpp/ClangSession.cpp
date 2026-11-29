@@ -6991,6 +6991,8 @@ public:
         if (location.isInvalid() || sources.isWrittenInBuiltinFile(location) ||
             sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location))
             return std::nullopt;
+        const auto sensitivity = macroLocationSensitivity(*info, preprocessor);
+        if (sensitivity.site || sensitivity.function) return std::nullopt;
         int depth = 0;
         for (const auto& token : info->tokens())
         {
@@ -7467,6 +7469,34 @@ private:
         std::vector<CppGlobalDeclaration> constants;
         std::vector<CppMacroName> names;
     };
+    struct MacroLocationSensitivity
+    {
+        bool site = false;
+        bool function = false;
+    };
+    static MacroLocationSensitivity macroLocationSensitivity(const clang::MacroInfo& root,
+                                                              clang::Preprocessor& preprocessor)
+    {
+        MacroLocationSensitivity result;
+        std::set<const clang::MacroInfo*> visited;
+        const auto visit = [&](const auto& self, const clang::MacroInfo& info) -> void {
+            if (!visited.insert(&info).second) return;
+            for (const auto& token : info.tokens())
+            {
+                const auto* identifier = token.getIdentifierInfo();
+                if (!identifier || (info.isFunctionLike() && info.getParameterNum(identifier) >= 0)) continue;
+                const auto name = identifier->getName();
+                if (name == "__FILE__" || name == "__LINE__" || name == "__builtin_FILE" ||
+                    name == "__builtin_LINE") result.site = true;
+                else if (name == "__func__" || name == "__FUNCTION__" || name == "__builtin_FUNCTION")
+                    result.function = true;
+                else if (const auto* nested = preprocessor.getMacroInfo(identifier); nested && !nested->isBuiltinMacro())
+                    self(self, *nested);
+            }
+        };
+        visit(visit, root);
+        return result;
+    }
     const MacroConstants& macroConstantsLocked() const
     {
         if (macroConstants_) return *macroConstants_;
@@ -7508,18 +7538,13 @@ private:
                 //     era el ultimo elemento de una expresion con comas. Queda fuera.
                 int depth = 0;
                 bool list = false;
-                bool locationSensitive = false;
+                const auto sensitivity = macroLocationSensitivity(*info, preprocessor);
+                const bool locationSensitive = sensitivity.site || sensitivity.function;
                 bool unbalanced = false;
                 // EN: Item 16.8. A macro that names __FILE__, __LINE__ or __func__ would take the location of NSC's
                 //     synthetic unit, not the use site; it is not imported as a value.
                 // ES: Item 16.8. Una macro que nombra __FILE__, __LINE__ o __func__ tomaria la ubicacion de la unidad
                 //     sintetica de NSC, no la del sitio de uso; no se importa como valor.
-                for (const auto& token : info->tokens())
-                    if (const auto* identifier = token.getIdentifierInfo())
-                        if (const auto spelled = identifier->getName(); spelled == "__FILE__" || spelled == "__LINE__" ||
-                            spelled == "__func__" || spelled == "__FUNCTION__" || spelled == "__builtin_FILE" ||
-                            spelled == "__builtin_LINE" || spelled == "__builtin_FUNCTION")
-                            locationSensitive = true;
                 std::vector<std::string> elements(1);
                 for (const auto& token : info->tokens())
                 {
@@ -8241,29 +8266,19 @@ private:
         //     el envoltorio de esa llamada se genera bajo `#line <linea> "<archivo>"`, asi se expanden al archivo y
         //     la linea de la llamada, como en C. __func__ nombra la funcion C que la contiene, y una llamada
         //     NativeSharp no tiene: se rechaza.
-        bool siteSensitive = false;
-        for (const auto& token : info->tokens())
-            if (const auto* identifier = token.getIdentifierInfo())
-            {
-                const auto spelled = identifier->getName();
-                if (spelled == "__func__" || spelled == "__FUNCTION__" || spelled == "__builtin_FUNCTION")
-                {
-                    result.diagnostics.push_back("the macro uses " + spelled.str() + ", which names the enclosing C "
-                        "function, and a NativeSharp call is not inside one");
-                    return result;
-                }
-                if (spelled == "__FILE__" || spelled == "__LINE__" || spelled == "__builtin_FILE" ||
-                    spelled == "__builtin_LINE")
-                {
-                    if (!site || site->line == 0 || site->file.empty())
-                    {
-                        result.diagnostics.push_back("the macro uses " + spelled.str() + ", which would describe the "
-                            "wrapper NativeSharp generates instead of the call site");
-                        return result;
-                    }
-                    siteSensitive = true;
-                }
-            }
+        const auto sensitivity = macroLocationSensitivity(*info, preprocessor);
+        if (sensitivity.function)
+        {
+            result.diagnostics.push_back("the macro expansion uses the enclosing C function name, but a "
+                                         "NativeSharp call is not inside one");
+            return result;
+        }
+        const bool siteSensitive = sensitivity.site;
+        if (siteSensitive && (!site || site->line == 0 || site->file.empty()))
+        {
+            result.diagnostics.push_back("the macro expansion depends on the call site, but its location is unavailable");
+            return result;
+        }
         // C2-06: only variable arguments used both as values and with `#`/`##` remain out. / Solo quedan fuera los
         //     argumentos variables usados como valor y con `#`/`##`.
         if (info->isVariadic() && info->getNumParams() > 0 && uses.value.back() &&
