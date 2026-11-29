@@ -5,10 +5,10 @@
 
 namespace nativesharp::basic
 {
-// EN: Services of the operating system that runs nsc (the host, not the target). CMake compiles the
-//     implementation of the host: src/Basic/Host/Windows on Windows, src/Basic/Host/Posix elsewhere.
-// ES: Servicios del sistema operativo que ejecuta nsc (el host, no el destino). CMake compila la implementacion
-//     del host: src/Basic/Host/Windows en Windows, src/Basic/Host/Posix en los demas.
+// EN: Services of the operating system that runs nsc (the host, not the target), implemented in
+//     src/Basic/Host/Posix.
+// ES: Servicios del sistema operativo que ejecuta nsc (el host, no el destino), implementados en
+//     src/Basic/Host/Posix.
 
 // EN: Id of the running compiler process, used to keep the temporary names of concurrent compilers apart.
 // ES: Id del proceso del compilador, usado para separar los nombres temporales de compiladores concurrentes.
