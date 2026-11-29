@@ -52,9 +52,10 @@ need Linux code and Linux copies of the build scripts (`python3 Linux/nativeshar
 - [V] NativeSharp.Math: no copy needed; 86 regression cases that use it exit 0.
 - [V] NativeSharp.Net: Winsock over BSD sockets (`select` over `poll`, ADDRINFOW records, Winsock error codes);
   loopback test in `/root/nsc-linux-work/nettest` passes. TLS is blocked (L8).
-- [I] NativeSharp.Transfer: SHA-256 pins through NativeSharp.Hashing; certificate stores and chains blocked (L8).
-- [V] Regression O0 grew from 119 to 159 cases with exit 0 as the packages were added (System +24, Diagnostics +1,
-  ConsoleUtils through ConVision +15). Remaining failures are mostly language errors in the cases themselves and
+- [I] NativeSharp.Transfer: SHA-256 pins through NativeSharp.Hashing; certificate stores and chains blocked (L8;
+  `lib-188` reads the Windows ROOT store and exits 90).
+- [V] Regression O0 grew from 119 to 180 cases with exit 0 as the packages were added (System +24, Diagnostics +1,
+  ConsoleUtils through ConVision +15, Net and Transfer +21); no case that passed before fails. Remaining failures are mostly language errors in the cases themselves and
   Windows path assumptions (`lib-144` writes `dir\file`).
 
 ## NSLink and NSAsm
