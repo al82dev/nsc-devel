@@ -97,12 +97,28 @@ Without a layout, the record cannot be a value:
 
 It stays usable through pointers, as before.
 
+## 4. Other uses of the same local
+
+These uses were traced in the same way.
+
+- **Passing the local by value to a C function.** The call analysis treats an argument as a C++ temporary or
+  rvalue only for a parameter marked `cppConstReference`, `cppRvalueReference` or `cppByValueRecord`. The session
+  sets the last only for a non-trivial C++ record (`cppNonTrivialRecordValue`), and a C function has neither of the
+  other two. `variableInfersRaiiOwner` and `tryCppCallOperator` use `cppRecordTypeKey`, but only reach C++ behavior
+  through C++ record checks (CO2), or through operators that C does not declare.
+
+  In HIR, `HirExceptionAndCleanup` materializes or addresses an argument only when it is the construction of a
+  non-trivial C++ record or a constructed call. It states that a C record or union by value travels as its bytes.
+  With lifetime analysis on, the rule against copying or transferring a value no longer applies to C types (CO1).
+- **Taking the local by `ref` or `in`.** The argument is the local's address (`LocalAddress`), which the C++
+  lifetime pass always allowed and which no longer applies to C types anyway. The C++ in-place construction paths
+  of the LLVM lowering are gated on `CppRecord`.
+
+No condition was found on these paths that treats a C struct or union as a C++ object.
+
 ## Not verified
 
 - Nothing was compiled or run. Sections 1 and 2 are a static trace of the code, and section 3 is checked only by
   reading it.
-- The trace in section 2 follows the code that handles a local initialized by `new S()`. Other uses of the same
-  local (passing it by value to a C function, taking `ref`) take the ordinary C value paths, which were not
-  retraced here.
 - The catalogue of a precompiled library built before this change still records the old result for these groups.
   It must be rebuilt for the corrected origin to reach its consumers.
