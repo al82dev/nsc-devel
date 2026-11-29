@@ -549,6 +549,14 @@ bool ProjectCompilation::cancellationRequested(std::string& loadError, std::stri
 }
 namespace
 {
+// EN: CO2. Whether an imported type of this origin takes the C++ construction, copy and cleanup rules: a C++ record,
+//     and a record whose origin is unknown because its references disagree (kept under those rules
+//     conservatively). A C struct, a C union and an enum never do.
+bool cppLifetimeOrigin(CppImportedTypeOrigin origin)
+{
+    return origin == CppImportedTypeOrigin::CppRecord || origin == CppImportedTypeOrigin::Unknown;
+}
+
 // EN: T08-D26. A precompiled producer publishes its member signatures with its own C type keys; the consumer binds
 //     the reconciled ones to the canonical type. Each whole `type:` key (not a prefix of a longer or nested name)
 //     is replaced by its canonical key before comparing signatures.
@@ -2339,7 +2347,8 @@ bool ProjectCompilation::compileProjectOopHir(
                 // EN: CO1. Only a C++ record has constructors, copies and a destructor whose lifetime these checks
                 //     govern. A C struct or union is plain storage (`new S()` is its zero value, T19-002), and a C or
                 //     C++ enum is a scalar, so neither takes the C++ construction and cleanup rules.
-                const bool cppValue = importedValue && importedValue->origin == CppImportedTypeOrigin::CppRecord;
+                // CO2: a record whose origin is unknown (the references disagree) keeps the C++ rules, conservatively.
+                const bool cppValue = importedValue && cppLifetimeOrigin(importedValue->origin);
                 const bool guardedCppValue = cppValue && !nameLookup_->cppTrivialValueEligible(*valueOrdinal);
                 // EN: Item 10.1. A local of a C++ type whose default constructor is not trivial
                 //     (`ImVec2() : x(0), y(0) {}`) cannot be default-initialized as bytes: it is constructed
@@ -2472,8 +2481,7 @@ bool ProjectCompilation::compileProjectOopHir(
                 if (!construction || !node->targetTypeOrdinal ||
                     !nameLookup_->cppImportedType(*node->targetTypeOrdinal)) continue;
                 // CO1: only the construction of a C++ record has a constructor and a destructor to bind.
-                if (nameLookup_->cppImportedType(*node->targetTypeOrdinal)->origin != CppImportedTypeOrigin::CppRecord)
-                    continue;
+                if (!cppLifetimeOrigin(nameLookup_->cppImportedType(*node->targetTypeOrdinal)->origin)) continue;
                 // X1-05: a trivial C++ record materialized as a temporary needs no destructor; its bytes are its value.
                 //     / Un record C++ trivial materializado como temporal no necesita destructor.
                 // EN: The same holds for any other position (a call argument, `: this(new glm.vec3(...))`): a trivial

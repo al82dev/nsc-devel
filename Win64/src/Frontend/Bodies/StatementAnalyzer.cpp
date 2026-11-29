@@ -4059,7 +4059,10 @@ bool ProjectMethodBodyModel::variableInfersRaiiOwner(
     if (variable->first()->kind() == ast::AstNodeKind::CallExpression && cppRecordTypeKey(typeKey) &&
         nameLookup_ != nullptr)
         if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
-            ordinal && !nameLookup_->cppTrivialValueEligible(*ordinal))
+            ordinal && nameLookup_->cppImportedType(*ordinal) != nullptr &&
+            // CO2: cppRecordTypeKey is true for any imported type; only a C++ record is constructed in place.
+            nameLookup_->cppImportedType(*ordinal)->origin == CppImportedTypeOrigin::CppRecord &&
+            !nameLookup_->cppTrivialValueEligible(*ordinal))
             return typeKeyIsOwnable(typeKey);
     return variable->first()->kind() == ast::AstNodeKind::ObjectCreationExpression &&
         typeKeyIsOwnable(typeKey);
