@@ -24,3 +24,12 @@ Revert: rebuild the reference from a different commit; nothing in the repository
 The work of the branch `linux` of the libraries (Memory, Jobs, Logging with `#if LINUX`, and the uncommitted
 System files) is not committed there. A copy of the uncommitted files is kept in
 `/root/nsc-linux-work/wip-linux-branch/` as reference for the per-platform files of `linux-clean`.
+
+## D4 (2026-11-29, provisional) Public headers of the Windows box stay where they are
+
+Context: `include/nativesharp/LLVM/CoffObjectVerifier.h` and the other Windows headers are included by many
+tests (43 for `CoffObjectVerifier.h`); moving them would mean editing tests.
+Choice: only the sources move to `src/Platform/Windows/`; the public headers keep their paths. Common code
+reaches the box through common interfaces (`TargetObjectVerifier.h`, ...) and stops including Windows headers;
+the G7 script checks it.
+Revert: move the headers to `include/nativesharp/Platform/Windows/` and update the includes of tests.

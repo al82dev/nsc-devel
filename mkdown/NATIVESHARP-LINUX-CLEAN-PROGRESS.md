@@ -26,10 +26,16 @@ Marks: [V] verified with the command shown, [I] inferred, [NV] not verified.
   `tools-clean/coffcmp.sh`: 80/80 tutorial COFF objects identical to the base, same exit codes; win64
   NativeSharp.Core O0-O3: every object member identical, only the long-name member (`//`, temporary paths
   derived from the compiler identity) differs.
+- [V] Step 2 (2026-11-29): object verifier. `include/nativesharp/LLVM/TargetObjectVerifier.h` (common), Windows
+  implementation over `CoffObjectVerifier` in `src/Platform/Windows/LLVM/`, where `CoffObjectVerifier.cpp` moved.
+  The driver and the object generator use it; texts are unchanged ("COFF object emission: ok", "machine: AMD64
+  (0x8664)", "Stage 44 emitted invalid COFF object"). `cmake/PlatformWindows.cmake` lists the box sources;
+  `src/Platform/*` joined the code generation identity. Evidence: `coffcmp.sh`: 80/80 objects identical, driver
+  output of the 92 emissions identical except the build hash; Core O0-O3 objects identical;
+  `--emit-project-oop-obj` of NativeSharp.Core O0: same object and same output.
 
 ## Next
 
-1. Architecture, step 2: object verifier interface; move COFF verification into `src/Platform/Windows/`.
 2. Architecture, step 3: archive, executable, library and runtime interfaces; move the rest of the Windows box.
 3. Linux box: target layer, runtime, ELF verification, linker and static toolchain, GNU archives, driver,
    landing pads and panics, ThinLTO, temporary names, project paths (from `nativesharp-linux`).
