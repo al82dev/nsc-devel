@@ -7835,6 +7835,29 @@ private:
         visit(visit, root);
         return result;
     }
+    // EN: MC5. Whether the expansion of `info` reaches `_Pragma` or `__pragma`, directly or through the macros it
+    //     names. The parameters of a function-like macro are not followed.
+    static bool macroExpandsToPragma(const clang::MacroInfo& info, clang::Preprocessor& preprocessor,
+                                     std::set<const clang::MacroInfo*>& visited)
+    {
+        if (!visited.insert(&info).second) return false;
+        for (const auto& token : info.tokens())
+        {
+            const auto* identifier = token.getIdentifierInfo();
+            if (!identifier || (info.isFunctionLike() && info.getParameterNum(identifier) >= 0)) continue;
+            const auto name = identifier->getName();
+            if (name == "_Pragma" || name == "__pragma") return true;
+            const clang::MacroInfo* nested = preprocessor.getMacroInfo(identifier);
+            if (nested && !nested->isBuiltinMacro() && macroExpandsToPragma(*nested, preprocessor, visited))
+                return true;
+        }
+        return false;
+    }
+    static bool macroExpandsToPragma(const clang::MacroInfo& info, clang::Preprocessor& preprocessor)
+    {
+        std::set<const clang::MacroInfo*> visited;
+        return macroExpandsToPragma(info, preprocessor, visited);
+    }
     const MacroConstants& macroConstantsLocked() const
     {
         if (macroConstants_) return *macroConstants_;
@@ -7875,6 +7898,15 @@ private:
             }
             else
             {
+                // EN: MC5. A macro whose expansion reaches a pragma operator is kept out of the shared probes: there
+                //     the pragma would apply to every later line (diagnostic states, packing, `push_macro` and
+                //     `pop_macro`, `assume_nonnull` regions, attribute stacks). Its name stays for the diagnostic,
+                //     and a scalar constant is still found by the isolated evaluation of a requested name.
+                if (macroExpandsToPragma(*info, preprocessor))
+                {
+                    macroConstants_->names.push_back({name, false, false});
+                    continue;
+                }
                 // EN: Item 5.1. A macro that expands to a list of arguments (`"$clr.diffuse", 0, 0`) is not one
                 //     value: imported as a value it was the last element of a comma expression. It stays out.
                 // ES: Item 5.1. Una macro que se expande a una lista de argumentos no es un valor: importada como valor
