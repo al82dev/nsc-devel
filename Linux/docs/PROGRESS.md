@@ -123,6 +123,19 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
 - [V] The cc1 scripts write only below `/root/nsc-linux-work/comp-cc1`: a full `cc1.py O0` run (69/70, c31) left
   `/root/nsc-devel/tests` with the same files and dates (39727 files, last change 2026-11-29). That folder is
   output of earlier runs and is kept.
+- [V] `long double` locals, casts, pointers and arrays report NS3049 (L11); CTest `linux.diagnostic.long-double`.
+- [V] A SIMD value that finds no vector register left was passed `byval` with 8-byte alignment, moving it and every
+  later stack argument (128 and 256 bits too; a `__m128` after a stack integer failed in both directions). It stays a
+  vector now, as Clang passes it (L10); `sysv-simd` covers it in the four directions, base and x86-64-v3.
+- [V] 512-bit SIMD compared in the assembly, not run (no AVX-512 on the host): `sysv-zmm`, CTest
+  `linux.sysv-zmm-asm`, same argument registers, stack bytes and result registers as Clang 23 at O0-O3 (L10).
+- [V] Linux test programs for Memory, Jobs, Logging and Transfer (plain HTTP against a local server) at O0-O3. They
+  found a defect in the Linux last-error layer of NativeSharp.System: codes of 0x80000000 and above read back as 31;
+  fixed (they are stored from 4096 up in errno).
+- [V] Revalidation: `ctest` 233/233, `ctest -C Long` 234/234 (lib-362 784 s), probe 91/91 at O0-O3, Core O0-O3,
+  examples equal to the baseline, ThinLTO fixtures at O2 69/70 (c31).
+- Load-sensitive: lib-090 runs about 100 s of its 120 s limit and lib-394 about 118 s of its 300 s; with other
+  builds running at the same time lib-090 went over its limit twice. Run CTest serially on an idle machine.
 
 ## TLS (blocked, L8): what a static TLS library inside `Linux/` needs
 
@@ -168,5 +181,6 @@ removed), or is ported to ELF shared objects.
 
 1. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
 2. Decide the C/C++ interop question above and remove or port that code.
-3. More Linux test programs for the libraries (Memory, Jobs, Logging, Transfer) in `nativesharp-libraries/Linux/tests`.
-4. `long double` locals report plain syntax errors instead of NS3049 (L11); 512-bit SIMD carriers not verified.
+3. Build a large real project on Linux from start to end.
+4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512.
+5. The run time of lib-090 is close to its limit (see Session 2026-11-30).
