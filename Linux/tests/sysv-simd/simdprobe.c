@@ -75,6 +75,29 @@ double c_call_layout(LayoutOperation operation)
 }
 LayoutOperation c_get_layout(void) { return c_layout; }
 
+/* Vectors after the registers run out: s, v, t and w go on the stack, v at its 16-byte and w at its 32-byte
+   alignment, with gaps after s and t; a vector placed at 8-byte alignment moves v, t and w. */
+typedef double (*LateOperation)(double a, double b, double c, double d, double e, double f, double g, double h,
+                                int64_t r1, int64_t r2, int64_t r3, int64_t r4, int64_t r5, int64_t r6, int64_t s,
+                                v4sf v, int64_t t, v8sf w);
+
+double c_late(double a, double b, double c, double d, double e, double f, double g, double h, int64_t r1,
+              int64_t r2, int64_t r3, int64_t r4, int64_t r5, int64_t r6, int64_t s, v4sf v, int64_t t, v8sf w)
+{
+    return a + b + c + d + e + f + g + h + (double)(r1 + r2 + r3 + r4 + r5 + r6) + (double)s * 10 + v[0] * 100 +
+           v[3] * 1000 + (double)t * 10000 + w[0] * 100000 + w[7] * 1000000;
+}
+double c_call_late(LateOperation operation)
+{
+    v4sf v = { 1, 2, 3, 4 };
+    v8sf w = { 5, 6, 7, 8, 9, 10, 11, 12 };
+    return operation(1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, v, 9, w);
+}
+LateOperation c_get_late(void) { return c_late; }
+
+extern double ns_late(double a, double b, double c, double d, double e, double f, double g, double h, int64_t r1,
+                      int64_t r2, int64_t r3, int64_t r4, int64_t r5, int64_t r6, int64_t s, v4sf v, int64_t t,
+                      v8sf w);
 extern double ns_layout(V4 a, v4sf b, V3 c, V4 d, v4sf e, float f);
 extern V4 ns_ret_v4(float x, float y, float z, float w);
 extern V3 ns_ret_v3(float x, float y, float z);
@@ -92,5 +115,9 @@ int32_t c_check_layout_exports(void)
     if (r4.x != 1 || r4.y != 2 || r4.z != 3 || r4.w != 4) failures++;
     V3 r3 = ns_ret_v3(5, 6, 7);
     if (r3.x != 5 || r3.y != 6 || r3.z != 7) failures++;
+    v4sf v = { 1, 2, 3, 4 };
+    v8sf w = { 5, 6, 7, 8, 9, 10, 11, 12 };
+    double late = c_late(1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, v, 9, w);
+    if (ns_late(1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, v, 9, w) != late) failures++;
     return failures;
 }

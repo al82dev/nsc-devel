@@ -562,8 +562,19 @@ bool OopLlvmImplementation::sysvBuildPlan(
             }
             const bool fits = general + partGeneral <= kSysVGeneralRegisters &&
                 vector + partVector <= kSysVVectorRegisters;
+            // A SIMD carrier stays a vector when no register is left, as Clang passes it: the backend then puts
+            // it on the stack at the vector's own alignment (64 bytes for __m512) and realigns the frame.
+            const bool simdCarrier = simdCarrierVectorType(parameterTypeKeys[index]) != nullptr;
             if (!fits)
             {
+                if (simdCarrier)
+                {
+                    for (LLVMTypeRef part : value.parts)
+                    {
+                        externalParameters.push_back(part);
+                    }
+                    continue;
+                }
                 value.passing = SysVPassing::Memory;
             }
             else

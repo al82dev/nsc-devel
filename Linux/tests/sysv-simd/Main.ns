@@ -6,6 +6,8 @@ public struct V3 { public float x; public float y; public float z; }
 
 extern C delegate Float32x4 VectorOperation(Float32x4 left, Float32x4 right);
 extern C delegate double LayoutOperation(V4 a, Float32x4 b, V3 c, V4 d, Float32x4 e, float f);
+extern C delegate double LateOperation(double a, double b, double c, double d, double e, double f, double g,
+    double h, long r1, long r2, long r3, long r4, long r5, long r6, long s, Float32x4 v, long t, Float32x8 w);
 
 class Program
 {
@@ -30,6 +32,10 @@ class Program
         public double c_call_layout(LayoutOperation operation);
         public LayoutOperation c_get_layout();
         public int c_check_layout_exports();
+        public double c_late(double a, double b, double c, double d, double e, double f, double g, double h,
+            long r1, long r2, long r3, long r4, long r5, long r6, long s, Float32x4 v, long t, Float32x8 w);
+        public double c_call_late(LateOperation operation);
+        public LateOperation c_get_late();
     }
 
     public static export extern C Float32x4 ns_f4_scale(Float32x4 v, float s)
@@ -75,6 +81,21 @@ class Program
         return (double)a.x + (double)a.w * 2.0 + (double)b.X * 3.0 + (double)b.W * 4.0 + (double)c.x * 5.0 +
                (double)c.z * 6.0 + (double)d.y * 7.0 + (double)d.w * 8.0 + (double)e.Y * 9.0 + (double)e.Z * 10.0 +
                (double)f * 11.0;
+    }
+
+    public static double Late(double a, double b, double c, double d, double e, double f, double g, double h,
+        long r1, long r2, long r3, long r4, long r5, long r6, long s, Float32x4 v, long t, Float32x8 w)
+    {
+        return a + b + c + d + e + f + g + h + (double)(r1 + r2 + r3 + r4 + r5 + r6) + (double)s * 10.0 +
+               (double)v.X * 100.0 + (double)v.W * 1000.0 + (double)t * 10000.0 + (double)w.X * 100000.0 +
+               (double)w.D * 1000000.0;
+    }
+
+    public static export extern C double ns_late(double a, double b, double c, double d, double e, double f,
+        double g, double h, long r1, long r2, long r3, long r4, long r5, long r6, long s, Float32x4 v, long t,
+        Float32x8 w)
+    {
+        return Late(a, b, c, d, e, f, g, h, r1, r2, r3, r4, r5, r6, s, v, t, w);
     }
 
     public static export extern C double ns_layout(V4 a, Float32x4 b, V3 c, V4 d, Float32x4 e, float f)
@@ -140,6 +161,25 @@ class Program
         if (c_call_layout(layout) != expectedLayout) { Console.WriteLine("FAIL callback_layout"); failures = failures + 1; }
         LayoutOperation layoutPointer = c_get_layout();
         if (layoutPointer(la, lb, lc, ld, le, 20.0f) != expectedLayout) { Console.WriteLine("FAIL pointer_layout"); failures = failures + 1; }
+        Float32x8 lw = Make8(5.0f);
+        double expectedLate = Late(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 1, 2, 3, 4, 5, 6, 7, f4, 9, lw);
+        if (c_late(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 1, 2, 3, 4, 5, 6, 7, f4, 9, lw) != expectedLate)
+        {
+            Console.WriteLine("FAIL late");
+            failures = failures + 1;
+        }
+        LateOperation late = Late;
+        if (c_call_late(late) != expectedLate)
+        {
+            Console.WriteLine("FAIL callback_late");
+            failures = failures + 1;
+        }
+        LateOperation latePointer = c_get_late();
+        if (latePointer(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 1, 2, 3, 4, 5, 6, 7, f4, 9, lw) != expectedLate)
+        {
+            Console.WriteLine("FAIL pointer_late");
+            failures = failures + 1;
+        }
         int layoutFailures = c_check_layout_exports();
         if (layoutFailures != 0) { Console.WriteLine("FAIL layout_exports " + layoutFailures.ToString()); failures = failures + 1; }
         int exportFailures = c_check_simd_exports();

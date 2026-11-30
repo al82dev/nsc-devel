@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>ZmmProbe</Name>
+    <CpuLevel>x86-64-v4</CpuLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

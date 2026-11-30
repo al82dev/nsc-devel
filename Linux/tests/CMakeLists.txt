@@ -7,6 +7,8 @@
 # - linux.sysv-probe: records by value across `extern C` at O0-O3, against the C compiler (sysv/).
 # - linux.sysv-simd-probe[.avx], linux.sysv-wide-probe: SIMD values, _Float16 and records with __int128 (sysv-simd/,
 #   sysv-wide/).
+# - linux.sysv-zmm-asm: 512-bit SIMD values across `extern C`, built at O0-O3 with AVX-512 and compared in the
+#   assembly with the C compiler, without running (sysv-zmm/).
 # - linux.diagnostic.<case>: the diagnostics nsc reports for a project of diagnostics/, against its expected.txt.
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
@@ -29,6 +31,9 @@ set(NSC_TEST_COMPILER_TREE "${CMAKE_CURRENT_SOURCE_DIR}/../../Win64" CACHE PATH
 set(NSC_TEST_C_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH
     "C compiler of the runtime and System V probes")
 set(NSC_TEST_ARCHIVER "${CMAKE_AR}" CACHE FILEPATH "Archiver of the System V probe")
+get_filename_component(_nsc_tests_c_compiler_folder "${NSC_TEST_C_COMPILER}" DIRECTORY)
+set(NSC_TEST_OBJDUMP "${_nsc_tests_c_compiler_folder}/llvm-objdump" CACHE FILEPATH
+    "Disassembler of the 512-bit System V comparison")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
 set(NSC_TEST_LONG_CASES "lib-394" CACHE STRING "Regression cases that get the long time limit")
@@ -77,6 +82,16 @@ add_test(NAME linux.sysv-wide-probe
         --project WideProbe.nsproj --source wideprobe.c)
 set_tests_properties(linux.sysv-simd-probe linux.sysv-simd-probe.avx linux.sysv-wide-probe PROPERTIES
     TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler")
+
+# 512-bit SIMD values (__m512, __m512d, __m512i): the host may lack AVX-512, so the program is built and linked
+# but not run, and its assembly is compared with the C compiler's: argument registers, stack bytes and results.
+add_test(NAME linux.sysv-zmm-asm
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/zmm_compare.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --objdump "${NSC_TEST_OBJDUMP}"
+        --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/sysv-zmm-asm"
+        --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-zmm")
+set_tests_properties(linux.sysv-zmm-asm PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
+    LABELS "linux;compiler;build-only")
 
 # long double is rejected with NS3049 wherever it is written as a type: locals, casts, pointers, arrays, members
 # and C signatures.

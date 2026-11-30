@@ -1,0 +1,102 @@
+using NativeSharp.Core;
+using NativeSharp.Core.Numerics;
+
+extern C delegate Float32x16 Operation16(Float32x16 left, Float32x16 right);
+
+class Program
+{
+    extern C from "zmmprobe"
+    {
+        public float c_f16_sum(Float32x16 v);
+        public Float32x16 c_f16_make(float a);
+        public double c_mixed(double a, Float32x16 b, int c, Float64x8 d, Int32x16 e, float f);
+        public Int64x8 c_l8_twice(Int64x8 v);
+        public float c_nine(Float32x16 a, Float32x16 b, Float32x16 c, Float32x16 d, Float32x16 e, Float32x16 f,
+            Float32x16 g, Float32x16 h, Float32x16 i);
+        public float c_late(Float32x16 a, Float32x16 b, Float32x16 c, Float32x16 d, Float32x16 e, Float32x16 f,
+            Float32x16 g, Float32x16 h, long r1, long r2, long r3, long r4, long r5, long r6, long s, Float32x16 v);
+        public Float32x16 c_call_op(Operation16 operation);
+        public Operation16 c_get_op();
+    }
+
+    public static export extern C float ns_f16_sum(Float32x16 v)
+    {
+        return v.X + v.L;
+    }
+
+    public static export extern C Float32x16 ns_f16_make(float a)
+    {
+        Float32x16 r = default(Float32x16);
+        r.X = a;
+        r.L = a + 1.0f;
+        return r;
+    }
+
+    public static export extern C double ns_mixed(double a, Float32x16 b, int c, Float64x8 d, Int32x16 e, float f)
+    {
+        return a + (double)b.X + (double)c + d.X + (double)e.X + (double)f;
+    }
+
+    public static export extern C Int64x8 ns_l8_twice(Int64x8 v)
+    {
+        Int64x8 r = v;
+        r.X = v.X * 2;
+        return r;
+    }
+
+    public static export extern C float ns_nine(Float32x16 a, Float32x16 b, Float32x16 c, Float32x16 d,
+        Float32x16 e, Float32x16 f, Float32x16 g, Float32x16 h, Float32x16 i)
+    {
+        return a.X + b.X + c.X + d.X + e.X + f.X + g.X + h.X + i.L;
+    }
+
+    public static export extern C float ns_late(Float32x16 a, Float32x16 b, Float32x16 c, Float32x16 d,
+        Float32x16 e, Float32x16 f, Float32x16 g, Float32x16 h, long r1, long r2, long r3, long r4, long r5, long r6,
+        long s, Float32x16 v)
+    {
+        float vectors = a.X + b.X + c.X + d.X + e.X + f.X + g.X + h.X;
+        return (float)(r1 + r2 + r3 + r4 + r5 + r6 + s) + vectors + v.X + v.L;
+    }
+
+    public static Float32x16 Add(Float32x16 left, Float32x16 right)
+    {
+        Float32x16 r = left;
+        r.X = left.X + right.X;
+        return r;
+    }
+
+    public static Float32x16 Fill(float a)
+    {
+        Float32x16 r = default(Float32x16);
+        r.X = a;
+        r.L = a;
+        return r;
+    }
+
+    public static int Main()
+    {
+        Float32x16 v = Fill(1.0f);
+        Float64x8 d = default(Float64x8);
+        d.X = 2.0;
+        Int32x16 e = default(Int32x16);
+        e.X = 3;
+        Int64x8 l = default(Int64x8);
+        l.X = 4;
+        float total = c_f16_sum(v);
+        Float32x16 made = c_f16_make(total + 1.0f);
+        double mixed = c_mixed(1.0, made, 2, d, e, 3.0f);
+        Int64x8 twice = c_l8_twice(l);
+        float nine = c_nine(v, made, v, made, v, made, v, made, v);
+        float late = c_late(v, made, v, made, v, made, v, made, 1, 2, 3, 4, 5, 6, 7, v);
+        Operation16 add = Add;
+        Float32x16 sum = c_call_op(add);
+        Operation16 other = c_get_op();
+        Float32x16 pointed = other(sum, made);
+        double result = mixed + (double)twice.X + (double)nine + (double)late + (double)pointed.X;
+        if (result == 0.0)
+        {
+            return 1;
+        }
+        return 0;
+    }
+}

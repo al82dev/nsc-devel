@@ -86,9 +86,18 @@ otherwise, and a 512-bit one likewise with AVX-512; as results they always come 
 (without AVX a 256-bit result comes back in two XMM registers). `_Float16` (the Half carrier) travels in XMM, alone
 and as an SSE field of a record. Records with `__int128` fields are two INTEGER eightbytes (or memory). Verified by
 `Linux/tests/sysv-simd` (base and x86-64-v3) and `Linux/tests/sysv-wide` at O0-O3 against Clang 23.
+A SIMD carrier that finds no vector register left stays a vector, as Clang passes it (2026-11-30): the backend puts it
+on the stack at its own alignment (16, 32 or 64 bytes) and realigns the frame. Before, it went `byval` with 8-byte
+alignment, which moved it and every later stack argument; `sysv-simd` now has a signature with a `__m128` and a
+`__m256` after the registers run out, with gaps on the stack, in the four directions.
+512-bit carriers (`__m512`, `__m512d`, `__m512i`, CpuLevel x86-64-v4) are compared in the assembly and not run: the
+host has no AVX-512. `Linux/tests/sysv-zmm` (CTest `linux.sysv-zmm-asm`) builds and links the program at O0-O3 and
+compares, for every boundary, the argument registers, the stack bytes and the result register of nsc with those of
+Clang 23 with `-mavx512f`: imports, exports, a callback, a call through a C pointer, nine vectors (the ninth on the
+stack) and a vector after a stack integer. Same registers and stack at every level.
 Left out (provisional, unchanged behavior):
 - `__int128` alone and `long double`: see L11.
-- 512-bit carriers are not verified: the host has no AVX-512.
+- 512-bit carriers are verified in the assembly only; no program with them has run on Linux.
 - variadic C functions, C++ imports with a Clang plan, and `vectorcall`, `regcall`, `sysv_abi` and `preserve_*`
   conventions keep their existing lowering.
 

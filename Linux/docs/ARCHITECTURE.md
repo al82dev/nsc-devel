@@ -65,6 +65,7 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.runtime-probe` | the embedded runtime at O0-O3 (`linux-runtime/`) |
 | `linux.stdlib.O0` | the five stdlib packages at O0 (setup of the System V probe) |
 | `linux.sysv-probe` | records by value across `extern C` at O0-O3, both directions, against the C compiler |
+| `linux.sysv-zmm-asm` | 512-bit SIMD across `extern C` at O0-O3, compared in the assembly with Clang (not run) |
 | `linux.diagnostic.<case>` | the diagnostics of a project of `diagnostics/` against its `expected.txt` |
 | `linux.examples` | NativeSharp.Core and the tutorial examples at O0-O3 against `baselines/examples.txt` |
 | `linux.libraries.O0` | every library package at O0 (setup of the regression cases) |
@@ -76,7 +77,7 @@ ctest --test-dir /root/nsc-build-linux-compiler
 
 Paths are cache settings: `NSC_TEST_WORK_ROOT` (default `<build>/linux-tests`), `NSC_TEST_COMPILER_TREE` (the tree whose
 examples and fixtures are read, default `Win64/`), `NSC_LIBRARIES_SOURCE_ROOT`, `NSC_TEST_C_COMPILER`,
-`NSC_TEST_ARCHIVER`. A regression case runs for at most `NSC_TEST_CASE_TIMEOUT` seconds (120), and the cases of
-`NSC_TEST_LONG_CASES` (lib-394) for `NSC_TEST_LONG_CASE_TIMEOUT` (300). The cases of `baselines/regression-long.txt`
-(lib-362) belong to the CTest configuration `Long` (label `long`, `NSC_TEST_LONG_LABEL_TIMEOUT`, 1200 s): the default
-run leaves them out and `ctest -C Long` runs them with the rest.
+`NSC_TEST_ARCHIVER`, `NSC_TEST_OBJDUMP`. A regression case runs for at most `NSC_TEST_CASE_TIMEOUT` seconds (120), and
+the cases of `NSC_TEST_LONG_CASES` (lib-394) for `NSC_TEST_LONG_CASE_TIMEOUT` (300). The cases of
+`baselines/regression-long.txt` (lib-362) belong to the CTest configuration `Long` (label `long`,
+`NSC_TEST_LONG_LABEL_TIMEOUT`, 1200 s): the default run leaves them out and `ctest -C Long` runs them with the rest.
