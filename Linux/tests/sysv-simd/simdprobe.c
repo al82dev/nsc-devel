@@ -49,3 +49,48 @@ int32_t c_check_simd_exports(void)
     if (ns_mixed(1, v, 2, w, e, 3) != c_mixed(1, v, 2, w, e, 3)) failures++;
     return failures;
 }
+
+/* The same signature mixes plain float records and a SIMD vector: a record of four floats takes two XMM registers,
+   the vector one, a record of three floats two. V4, v4sf, V3, V4 and v4sf take the eight XMM registers exactly, so
+   the last float goes on the stack; a wrong class moves every later value. */
+typedef struct { float x; float y; float z; float w; } V4;
+typedef struct { float x; float y; float z; } V3;
+typedef double (*LayoutOperation)(V4 a, v4sf b, V3 c, V4 d, v4sf e, float f);
+
+double c_layout(V4 a, v4sf b, V3 c, V4 d, v4sf e, float f)
+{
+    return a.x + a.w * 2 + b[0] * 3 + b[3] * 4 + c.x * 5 + c.z * 6 + d.y * 7 + d.w * 8 + e[1] * 9 + e[2] * 10 +
+           f * 11;
+}
+V4 c_ret_v4(float x, float y, float z, float w) { V4 r = { x, y, z, w }; return r; }
+V3 c_ret_v3(float x, float y, float z) { V3 r = { x, y, z }; return r; }
+double c_call_layout(LayoutOperation operation)
+{
+    V4 a = { 1, 2, 3, 4 };
+    v4sf b = { 5, 6, 7, 8 };
+    V3 c = { 9, 10, 11 };
+    V4 d = { 12, 13, 14, 15 };
+    v4sf e = { 16, 17, 18, 19 };
+    return operation(a, b, c, d, e, 20);
+}
+LayoutOperation c_get_layout(void) { return c_layout; }
+
+extern double ns_layout(V4 a, v4sf b, V3 c, V4 d, v4sf e, float f);
+extern V4 ns_ret_v4(float x, float y, float z, float w);
+extern V3 ns_ret_v3(float x, float y, float z);
+
+int32_t c_check_layout_exports(void)
+{
+    int32_t failures = 0;
+    V4 a = { 1, 2, 3, 4 };
+    v4sf b = { 5, 6, 7, 8 };
+    V3 c = { 9, 10, 11 };
+    V4 d = { 12, 13, 14, 15 };
+    v4sf e = { 16, 17, 18, 19 };
+    if (ns_layout(a, b, c, d, e, 20) != c_layout(a, b, c, d, e, 20)) failures++;
+    V4 r4 = ns_ret_v4(1, 2, 3, 4);
+    if (r4.x != 1 || r4.y != 2 || r4.z != 3 || r4.w != 4) failures++;
+    V3 r3 = ns_ret_v3(5, 6, 7);
+    if (r3.x != 5 || r3.y != 6 || r3.z != 7) failures++;
+    return failures;
+}

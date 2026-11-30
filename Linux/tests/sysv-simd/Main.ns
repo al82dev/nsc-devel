@@ -1,7 +1,11 @@
 using NativeSharp.Core;
 using NativeSharp.Core.Numerics;
 
+public struct V4 { public float x; public float y; public float z; public float w; }
+public struct V3 { public float x; public float y; public float z; }
+
 extern C delegate Float32x4 VectorOperation(Float32x4 left, Float32x4 right);
+extern C delegate double LayoutOperation(V4 a, Float32x4 b, V3 c, V4 d, Float32x4 e, float f);
 
 class Program
 {
@@ -20,6 +24,12 @@ class Program
         public Float32x4 c_call_operation(VectorOperation operation);
         public VectorOperation c_get_add();
         public int c_check_simd_exports();
+        public double c_layout(V4 a, Float32x4 b, V3 c, V4 d, Float32x4 e, float f);
+        public V4 c_ret_v4(float x, float y, float z, float w);
+        public V3 c_ret_v3(float x, float y, float z);
+        public double c_call_layout(LayoutOperation operation);
+        public LayoutOperation c_get_layout();
+        public int c_check_layout_exports();
     }
 
     public static export extern C Float32x4 ns_f4_scale(Float32x4 v, float s)
@@ -60,6 +70,28 @@ class Program
         return Mixed(a, b, c, d, e, f);
     }
 
+    public static double Layout(V4 a, Float32x4 b, V3 c, V4 d, Float32x4 e, float f)
+    {
+        return (double)a.x + (double)a.w * 2.0 + (double)b.X * 3.0 + (double)b.W * 4.0 + (double)c.x * 5.0 +
+               (double)c.z * 6.0 + (double)d.y * 7.0 + (double)d.w * 8.0 + (double)e.Y * 9.0 + (double)e.Z * 10.0 +
+               (double)f * 11.0;
+    }
+
+    public static export extern C double ns_layout(V4 a, Float32x4 b, V3 c, V4 d, Float32x4 e, float f)
+    {
+        return Layout(a, b, c, d, e, f);
+    }
+
+    public static export extern C V4 ns_ret_v4(float x, float y, float z, float w)
+    {
+        V4 r = new V4(); r.x = x; r.y = y; r.z = z; r.w = w; return r;
+    }
+
+    public static export extern C V3 ns_ret_v3(float x, float y, float z)
+    {
+        V3 r = new V3(); r.x = x; r.y = y; r.z = z; return r;
+    }
+
     public static Float32x4 Multiply(Float32x4 left, Float32x4 right)
     {
         return new Float32x4(left.X * right.X, left.Y * right.Y, left.Z * right.Z, left.W * right.W);
@@ -93,6 +125,23 @@ class Program
         VectorOperation add = c_get_add();
         Float32x4 total = add(f4, m4);
         if (total.X != 6.0f || total.W != 12.0f) { Console.WriteLine("FAIL pointer"); failures = failures + 1; }
+        V4 la = new V4(); la.x = 1.0f; la.y = 2.0f; la.z = 3.0f; la.w = 4.0f;
+        Float32x4 lb = new Float32x4(5.0f, 6.0f, 7.0f, 8.0f);
+        V3 lc = new V3(); lc.x = 9.0f; lc.y = 10.0f; lc.z = 11.0f;
+        V4 ld = new V4(); ld.x = 12.0f; ld.y = 13.0f; ld.z = 14.0f; ld.w = 15.0f;
+        Float32x4 le = new Float32x4(16.0f, 17.0f, 18.0f, 19.0f);
+        double expectedLayout = Layout(la, lb, lc, ld, le, 20.0f);
+        if (c_layout(la, lb, lc, ld, le, 20.0f) != expectedLayout) { Console.WriteLine("FAIL layout"); failures = failures + 1; }
+        V4 rv4 = c_ret_v4(1.0f, 2.0f, 3.0f, 4.0f);
+        if (rv4.x != 1.0f || rv4.y != 2.0f || rv4.z != 3.0f || rv4.w != 4.0f) { Console.WriteLine("FAIL ret_v4"); failures = failures + 1; }
+        V3 rv3 = c_ret_v3(5.0f, 6.0f, 7.0f);
+        if (rv3.x != 5.0f || rv3.y != 6.0f || rv3.z != 7.0f) { Console.WriteLine("FAIL ret_v3"); failures = failures + 1; }
+        LayoutOperation layout = Layout;
+        if (c_call_layout(layout) != expectedLayout) { Console.WriteLine("FAIL callback_layout"); failures = failures + 1; }
+        LayoutOperation layoutPointer = c_get_layout();
+        if (layoutPointer(la, lb, lc, ld, le, 20.0f) != expectedLayout) { Console.WriteLine("FAIL pointer_layout"); failures = failures + 1; }
+        int layoutFailures = c_check_layout_exports();
+        if (layoutFailures != 0) { Console.WriteLine("FAIL layout_exports " + layoutFailures.ToString()); failures = failures + 1; }
         int exportFailures = c_check_simd_exports();
         if (exportFailures != 0) { Console.WriteLine("FAIL exports " + exportFailures.ToString()); failures = failures + 1; }
         Console.WriteLine("failures " + failures.ToString());
