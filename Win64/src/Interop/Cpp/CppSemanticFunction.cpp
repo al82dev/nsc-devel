@@ -1218,6 +1218,11 @@ CppSemanticFunctionResult projectFunction(
         // C1-02: the qualifiers of its intermediate levels. / Los calificadores de sus niveles intermedios.
         parameter.pointerLevelQualifiers = cppPointerLevelQualifiers(sourceType);
         parameter.cppPointerPointeeAtomic = atomicPointee.has_value();
+        // EN: WC1. A pointer to `wchar_t`. The canonical spelling also finds it in a C++ type read back from
+        //     precompiled metadata, which does not carry the mark.
+        parameter.cppPointerPointeeWideCharacter = !reference && sourceType.kind == CppTypeKind::Pointer &&
+            sourceType.element &&
+            (sourceType.element->wideCharacter || sourceType.element->unqualifiedCanonicalSpelling == "wchar_t");
         if (reference)
         {
             // T10-003: `T&` is a ref parameter and `const T&` an in parameter; both name the referent type.

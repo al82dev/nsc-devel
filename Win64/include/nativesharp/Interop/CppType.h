@@ -77,6 +77,10 @@ struct CppType
     // ES: C3-06. Los tipos de los miembros de una union `transparent_union`, en orden: un parametro de ese tipo toma un
     //     argumento de cualquier tipo miembro, pasado con el ABI del primer miembro.
     std::shared_ptr<const std::vector<CppType>> transparentUnionMembers;
+    // EN: WC1. The type is `wchar_t`: the C++ builtin, or in C the `wchar_t` typedef of the C library, reached
+    //     through any typedef (`WCHAR`). For a pointer it is set on the element from the written pointee, which
+    //     keeps the typedefs that the canonical pointee loses. Not carried by the precompiled metadata.
+    bool wideCharacter = false;
 };
 
 // A description of the Clang function type, not a promise that NSC can call it.

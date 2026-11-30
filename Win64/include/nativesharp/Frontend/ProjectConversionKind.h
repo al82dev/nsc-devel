@@ -47,6 +47,9 @@ enum class ProjectConversionKind
     //     compila Clang (`namespaceFunctionOrdinal`), como lo convierte C.
     CComplexValue,
     // Arithmetic conversion of the direct result of an imported call.
-    ForeignNumeric
+    ForeignNumeric,
+    // WC1: a `string` (or a literal) passed to a C/C++ `const wchar_t*` parameter of a direct call: a NUL-terminated
+    //     copy in the width of the target's `wchar_t` (UTF-16 or UTF-32) on the stack that lives for the call.
+    StringToWideCharPointer
 };
 }

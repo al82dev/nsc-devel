@@ -1684,6 +1684,10 @@ private:
     void releaseCStringArguments(LLVMValueRef stackSave);
     // CS1: the NUL-terminated stack copy itself, shared by call arguments and by pointer locals that own a copy.
     LLVMValueRef buildCStringStackCopy(LLVMValueRef string);
+    // WC1: the copy a string argument makes, narrow (`const char*`) or wide (`const wchar_t*`), and the wide copy.
+    LLVMValueRef buildStringArgumentStackCopy(const frontend::ProjectOopMirNode* node, LLVMValueRef string);
+    LLVMValueRef buildWideStringStackCopy(LLVMValueRef string, unsigned unitBytes);
+    LLVMValueRef loadWideSourceByte(LLVMValueRef data, LLVMValueRef index, unsigned offset);
     std::vector<const frontend::ProjectOopMirNode*> claimedCStringArguments_;
     bool lowerExpressionFrame041Convert(
         const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
