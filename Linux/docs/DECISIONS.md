@@ -172,3 +172,12 @@ NativeSharp types and methods stay local. Programs, NativeSharp or C, use it thr
 interface between images (types, generics, exceptions across a `.so` boundary, one runtime per process) is not
 provided; it would need its own decision. Most common choice on Linux for a library with a C interface; taken
 under "if a phase needs a decision, take the most common Linux option".
+
+## L16 (2026-11-30, provisional) No separate check of C imports against system libraries
+
+`--validate-system-imports` searched the Windows system directories for the DLL of each `extern C from` import.
+On Linux the link already does that check: an executable is linked without undefined symbols and a shared library
+with `-z defs`, so an import that no linked library defines is an error of the link, and an import bound at run
+time (`dlopen`/`dlsym`) fails at its first call. The option and its validator are removed. Most common choice on
+Linux (the system C compiler driver has no such option); taken under "if a phase needs a decision, take the most
+common Linux option".

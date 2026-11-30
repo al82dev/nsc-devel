@@ -4,7 +4,6 @@
 #include "ThinLtoLibraryLinking.h"
 #include "../LLVM/Internal/CppTlsDllAlias.h"
 
-#include "nativesharp/Linker/ExternalImportValidation.h"
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "nativesharp/Basic/Sha256.h"
@@ -759,16 +758,6 @@ bool prepareExecutableProject(std::string_view inputPath,
         return false;
     }
     return true;
-}
-
-bool validateSystemImportsWhenRequested(std::span<const linker::ExternalImportModule> externalImports,
-                                        std::ostream &error)
-{
-    if (activeExecutionScope == nullptr || !activeExecutionScope->validateSystemImports) return true;
-    std::string validationError;
-    if (linker::validateExternalImportExports(externalImports, validationError)) return true;
-    error << "nsc: error: system import validation failed: " << validationError << '\n';
-    return false;
 }
 
 void explainMissingCppSymbols(const frontend::ProjectCompilation &compilation,

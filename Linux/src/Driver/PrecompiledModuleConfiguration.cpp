@@ -269,8 +269,6 @@ void addCompilationLinkIdentity(
     // ES: Congelamiento DEC-13: un bundle construido sin la comprobacion contra DLL del host no
     //     debe satisfacer una compilacion que la pide. El campo solo existe cuando se pide, asi que
     //     las identidades por defecto no cambian.
-    if (activeExecutionScope != nullptr && activeExecutionScope->validateSystemImports)
-        manifest.addIdentityField("validate-system-imports", "true");
     // T15: a product started through the C runtime has another entry. / Un producto con otra entrada.
     addCompilationLinkToolIdentity(manifest, linkerSelection);
 }

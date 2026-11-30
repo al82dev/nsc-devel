@@ -49,7 +49,6 @@ struct CompilerInvocation final
     // EN: Freeze DEC-13: opt-in check of `extern C from "<dll>"` symbols against host DLLs.
     // ES: Congelamiento DEC-13: comprobacion opcional de simbolos `extern C from "<dll>"` contra
     //     las DLL del host.
-    bool validateSystemImports = false;
     // EN: T19-036. --cpu-level=<level>, or the root project's CpuLevel when the option is absent.
     // ES: T19-036. --cpu-level=<nivel>, o el CpuLevel del proyecto raiz si falta la opcion.
     std::optional<std::string> cpuLevel;

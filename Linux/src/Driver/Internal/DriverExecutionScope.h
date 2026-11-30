@@ -59,11 +59,6 @@ struct DriverExecutionScope final
     frontend::ProjectCompilationLifetime compilationLifetime;
     bool reportTiming = false;
     bool reportProgress = false;
-    // EN: Freeze DEC-13: --validate-system-imports; off by default so the build never depends on
-    //     the DLLs installed on the host.
-    // ES: Congelamiento DEC-13: --validate-system-imports; desactivado por defecto para que la
-    //     compilacion nunca dependa de las DLL instaladas en el host.
-    bool validateSystemImports = false;
     ProgressFormat progressFormat = ProgressFormat::Text;
     std::size_t reportedSourceCount = 0;
 };

@@ -982,7 +982,6 @@ add_library(nsc_linker STATIC
     src/Linker/Internal/ScopedTemporaryDirectory.cpp
     src/Linker/Internal/TemporaryFiles.cpp
     src/Linker/PeExecutableVerifier.cpp
-    src/Linker/ExternalImportValidation.cpp
     src/Linker/PdbVerifier.cpp)
 
 target_include_directories(nsc_linker PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
