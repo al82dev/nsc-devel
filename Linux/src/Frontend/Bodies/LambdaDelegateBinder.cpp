@@ -2018,8 +2018,7 @@ bool ProjectMethodBodyModel::validateDelegateMethodTarget(
     // function pointer -- no cell, no receiver channel, no closure environment. Only a STATIC
     // method can convert; an instance method would need somewhere to smuggle `this` and a C
     // function pointer has none. The pointer produced is the internal function itself, whose
-    // LLVM signature is the Win64 C ABI for every C-expressible type since Stage 40.2 --
-    // certified against an MSVC-ABI host executing under Wine.
+    // LLVM signature is the target's C ABI for every C-expressible type.
     if (isExternCDelegateTypeKey(delegateTypeKey) && !target.isStatic)
     {
         diagnostics.report(

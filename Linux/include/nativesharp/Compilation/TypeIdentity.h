@@ -55,12 +55,12 @@ namespace nativesharp::compilation
 // simbolo--, asi que ni el objeto, ni la tabla de simbolos, ni el mapa del enlazador, ni una
 // biblioteca de importacion se enteran. Lo unico que cambia es quien LEE el texto del IR.
 //
-// QUIEN LEE EL TEXTO DEL IR, hoy: las pruebas, y el escaneo de imports de
-// `createWindowsImportLibraries`. El escaneo busca cuatro nombres FIJOS --`@__C_specific_handler`,
-// `@llvm.memset`, `@llvm.memcpy`, `@llvm.memmove`--, ninguno derivado de una identidad y ninguno
-// con `$`, asi que hoy no le afecta. Eso es una propiedad del conjunto que busca, no una garantia:
-// el dia que alguien anada ahi un simbolo NUESTRO tiene que pasar por `irTextSymbolReference`, o
-// buscara una cadena que no existe y el fallo sera un import que falta, no un rojo.
+// QUIEN LEE EL TEXTO DEL IR, hoy: las pruebas. El codigo que algun dia busque en ese texto un
+// simbolo NUESTRO tiene que pasar por `irTextSymbolReference`, o buscara una cadena que no existe
+// y el fallo sera silencioso, no un rojo.
+// EN: Who reads the IR text today: the tests. Code that ever searches that text for one of OUR
+// symbols must go through `irTextSymbolReference`, or it will look for a string that does not
+// exist and fail silently.
 //
 // SOBRE EL CAMBIO DE FORMATO. Los nombres emitidos cambian --`Mod::A.B` pasa de `Mod__A_B` a
 // `Mod$3A$3AA$2EB`-- y eso NO se disimula: todo simbolo derivado de una identidad lleva ahora

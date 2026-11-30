@@ -93,7 +93,7 @@ void OopLlvmImplementation::prepareFunctionDefinitionState(
         cleanupChainCache_.clear();
         activeCleanupRegions_.clear();
         exceptionHandlerStack_.clear();
-        funcletStack_.clear();
+        handlerRegions_.clear();
         returnStorage_ = nullptr;
         sretStorage_ = nullptr;
         blockCounter_ = 0;
@@ -287,7 +287,7 @@ bool OopLlvmImplementation::prepareFunctionCleanupState(
         }
         const bool hasExceptionalControl = function.exceptionFlow.requiresPersonality;
         if (hasExceptionalControl || !ownedCaptureCells_.empty() || !coroutineCapturedLocals_.empty())
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
         // X2-05: a constructed C++ result is already in the caller's storage; no value is spilled. / Un resultado
         //     C++ construido ya esta en el almacenamiento del llamador; no se guarda ningun valor.
         if (function.constructor || function.returnTypeKey == "builtin:void" || function.cppConstructedResult ||

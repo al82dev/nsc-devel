@@ -1187,7 +1187,7 @@ bool OopLlvmImplementation::emitSuspendingAwaitErrorPath(
         if (node->exceptionTargetRegionOrdinal.has_value())
             return lowerExceptionalTransfer(childError, node, error);
         const std::vector<ActiveCatchBody> catches = activeCatchExceptions_;
-        if (funcletStack_.empty())
+        if (handlerRegions_.empty())
             for (const ActiveCatchBody& frame : catches)
                 if (frame.ownerSlot != nullptr) emitCatchOwnershipHandover(childError, frame);
         // EN: Otherwise the error goes to this future's own error slot, at this future's offset.
@@ -1218,7 +1218,7 @@ bool OopLlvmImplementation::emitSuspendingAwaitErrorPath(
         //     La rama de error es aparte de la ruta lista que se baja despues, asi que el estado
         //     de cleanup que el recorrido cambia se restaura, como en la cancelacion de un yield.
         const std::vector<std::size_t> savedActive = activeCleanupRegions_;
-        const std::vector<FuncletContext> savedFunclets = funcletStack_;
+        const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
         frontend::ProjectOopMirNode cleanupPath;
         cleanupPath.cleanupRegionOrdinals = node->cleanupRegionOrdinals;
         for (std::size_t depth = activeCleanupRegions_.size(); depth > 0; --depth)
@@ -1249,7 +1249,7 @@ bool OopLlvmImplementation::emitSuspendingAwaitErrorPath(
             const ActiveCatchBody& frame = catches[--catchCount];
             return frame.ownerSlot == nullptr || emitCaughtExceptionRelease(frame.ownerSlot, error);
         };
-        if (funcletStack_.empty())
+        if (handlerRegions_.empty())
         {
             while (pathIndex < cleanupPath.cleanupRegionOrdinals.size() && cleaned && !terminated())
             {
@@ -1270,7 +1270,7 @@ bool OopLlvmImplementation::emitSuspendingAwaitErrorPath(
             while (catchCount > 0 && cleaned && !terminated()) cleaned = releaseCatch();
         }
         activeCleanupRegions_ = savedActive;
-        funcletStack_ = savedFunclets;
+        handlerRegions_ = savedHandlerRegions;
         if (!cleaned) return false;
         if (!terminated())
         {

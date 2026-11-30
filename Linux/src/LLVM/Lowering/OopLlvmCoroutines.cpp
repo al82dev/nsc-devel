@@ -551,7 +551,7 @@ void OopLlvmImplementation::enterCoroutineResumeTarget(const frontend::ProjectOo
         LLVMBasicBlockRef block = appendBlock("coro.resume.stmt");
         LLVMBuildBr(builder_, block);
         enterBlock(block);
-        if (!funcletStack_.empty() && funcletStack_.back().kind == FuncletKind::Cleanup) return;
+        if (!handlerRegions_.empty() && handlerRegions_.back().kind == HandlerRegionKind::Cleanup) return;
         for (const std::int64_t originalId : found->second)
         {
             const std::int64_t id = coroutine_.emittedSuspensionId(originalId);
@@ -867,7 +867,7 @@ bool OopLlvmImplementation::emitCoroutineYieldCancel(
         //     igual que `yield break`. El estado del lowering se restaura para la ruta de reanudar.
         enterBlock(cancel);
         const std::vector<std::size_t> savedActive = activeCleanupRegions_;
-        const std::vector<FuncletContext> savedFunclets = funcletStack_;
+        const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
         const bool savedCancellationCleanup = coroutine_.emittingCancellationCleanup;
         coroutine_.emittingCancellationCleanup = coroutine_.asyncGenerator;
         const std::vector<ActiveCatchBody> catches = activeCatchExceptions_;
@@ -908,7 +908,7 @@ bool OopLlvmImplementation::emitCoroutineYieldCancel(
             }
         }
         activeCleanupRegions_ = savedActive;
-        funcletStack_ = savedFunclets;
+        handlerRegions_ = savedHandlerRegions;
         coroutine_.emittingCancellationCleanup = savedCancellationCleanup;
         return ok;
 }
@@ -1029,7 +1029,7 @@ bool OopLlvmImplementation::lowerCoroutineAsyncYield(
             node->children.front()->kind == frontend::ProjectOopMirNodeKind::MoveValue;
         const bool objectPlan = hasItem && coroutine_.yieldDiscardPlans.contains(node) &&
             (classItem || node->children.front()->kind == frontend::ProjectOopMirNodeKind::ValueConstruct ||
-             (movedValue && (funcletStack_.empty() || coroutine_.synchronousFuncletCleanup)));
+             (movedValue && (handlerRegions_.empty() || coroutine_.synchronousHandlerCleanup)));
         if (coroutine_.emittingCancellationCleanup && (scalar || objectPlan))
         {
             return emitCancelledYieldDiscard(node, error);

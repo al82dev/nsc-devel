@@ -17,7 +17,7 @@ namespace nativesharp::runtime
 inline constexpr std::uint16_t kRuntimeAbiMajor = 1;
 inline constexpr std::uint16_t kRuntimeAbiMinor = 2;
 
-// Version 4 adds the dedicated NativeSharp panic SEH filter. It keeps panic non-catchable by
+// Version 4 adds the dedicated NativeSharp panic exception filter. It keeps panic non-catchable by
 // typed language catches while allowing entry points and C boundaries to stop native unwind.
 // Version 5 adds the process exit hook that an entry started by the C runtime installs (CR2).
 // Version 6 adds the image's exit handlers: their registration and the C runtime `atexit` that an entry started by

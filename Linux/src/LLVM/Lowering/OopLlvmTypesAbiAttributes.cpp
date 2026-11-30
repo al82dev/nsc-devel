@@ -171,11 +171,9 @@ LLVMBasicBlockRef OopLlvmImplementation::emitAllocatorConstructionFailureCleanup
             return nullptr;
         }
 
-        LLVMValueRef parentPad = activeFuncletPad();
         LLVMBasicBlockRef cleanupBlock = appendBlock("placement.ctor.failure");
         enterBlock(cleanupBlock);
-        LLVMValueRef cleanupPad = LLVMBuildCleanupPad(
-            builder_, parentPad, nullptr, 0, "placement.ctor.failure.pad");
+        LLVMValueRef cleanupPad = beginCleanupLanding(builder_, "placement.ctor.failure.pad");
         if (cleanupPad == nullptr)
         {
             enterBlock(sourceBlock);
@@ -183,9 +181,9 @@ LLVMBasicBlockRef OopLlvmImplementation::emitAllocatorConstructionFailureCleanup
             return nullptr;
         }
 
-        funcletStack_.push_back(FuncletContext{
+        handlerRegions_.push_back(HandlerRegion{
             cleanupPad,
-            FuncletKind::Cleanup,
+            HandlerRegionKind::Cleanup,
             activeCleanupRegions_.size(),
             nullptr,
             outerUnwind});
@@ -208,8 +206,8 @@ LLVMBasicBlockRef OopLlvmImplementation::emitAllocatorConstructionFailureCleanup
         LLVMValueRef freeSidecarArguments[] = {sidecar};
         buildNoUnwindCall(
             deallocationFunctionType_, deallocationFunction_, freeSidecarArguments, 1, "");
-        LLVMBuildCleanupRet(builder_, cleanupPad, outerUnwind);
-        funcletStack_.pop_back();
+        endCleanupLanding(builder_, cleanupPad, outerUnwind);
+        handlerRegions_.pop_back();
         enterBlock(sourceBlock);
         return cleanupBlock;
     }
@@ -831,9 +829,9 @@ LLVMValueRef OopLlvmImplementation::entryBlockAlloca(LLVMTypeRef type, unsigned 
         return slot;
     }
 
-// Keep the backing allocation at the native stack alignment on Win64. The
-// rounded address still satisfies the imported C++ layout, including in a
-// function with exception funclets, where LLVM cannot realign the frame.
+// Keep the backing allocation at the native stack alignment and round the
+// address up by hand: the rounded address satisfies the imported C++ layout
+// without asking LLVM to realign the frame.
 LLVMValueRef OopLlvmImplementation::entryBlockCppStorage(
     LLVMTypeRef type, std::uint64_t size, unsigned alignment, const char* name)
 {

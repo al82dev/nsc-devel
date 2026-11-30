@@ -1238,7 +1238,7 @@ bool OopLlvmImplementation::invokeConstructionInitializer(
             cleanupChainCache_.erase(ordinal);
             activeCleanupRegions_.push_back(ordinal);
             syntheticCleanupNodes_.push_back(std::move(cleanup));
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
         };
         // X3-01: an implicit construction builds the class's C++ bases by default first. / Una construccion
         //     implicita construye primero por defecto las bases C++ de la clase.
@@ -1829,11 +1829,10 @@ bool OopLlvmImplementation::invokePlacementConstructor(
                     LLVMBasicBlockRef sourceBlock = LLVMGetInsertBlock(builder_);
                     allocatorFailureCleanup = appendBlock("placement.fields.failure");
                     enterBlock(allocatorFailureCleanup);
-                    LLVMValueRef cleanupPad = LLVMBuildCleanupPad(
-                        builder_, activeFuncletPad(), nullptr, 0, "placement.fields.failure.pad");
+                    LLVMValueRef cleanupPad = beginCleanupLanding(builder_, "placement.fields.failure.pad");
                     if (cleanupPad == nullptr) return fail(error, "placement field cleanup has no pad");
-                    funcletStack_.push_back(FuncletContext{
-                        cleanupPad, FuncletKind::Cleanup, activeCleanupRegions_.size(), nullptr, outerUnwind});
+                    handlerRegions_.push_back(HandlerRegion{
+                        cleanupPad, HandlerRegionKind::Cleanup, activeCleanupRegions_.size(), nullptr, outerUnwind});
                     LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
                     for (auto it = ownedFields.rbegin(); it != ownedFields.rend(); ++it)
                     {
@@ -1844,10 +1843,10 @@ bool OopLlvmImplementation::invokePlacementConstructor(
                         if (!emitOwnedPointerDestroy(value, field.typeKey, "placement.failure.field", error))
                             return false;
                     }
-                    LLVMBuildCleanupRet(builder_, cleanupPad, outerUnwind);
-                    funcletStack_.pop_back();
+                    endCleanupLanding(builder_, cleanupPad, outerUnwind);
+                    handlerRegions_.pop_back();
                     enterBlock(sourceBlock);
-                    LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                    LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                 }
             }
             if (sharedThrowingConstruction && constructorThrows && !safePartialCleanup)
@@ -1862,12 +1861,12 @@ bool OopLlvmImplementation::invokePlacementConstructor(
                 allocatorFailureCleanup = emitAllocatorConstructionFailureCleanup(
                     storage, outerUnwind, error);
                 if (allocatorFailureCleanup == nullptr) return false;
-                LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
             }
             if (allocatorFailureCleanup != nullptr)
             {
                 LLVMBasicBlockRef normalBlock = appendBlock("placement.ctor.cont");
-                LLVMValueRef invoke = buildInvokeInCurrentFunclet(
+                LLVMValueRef invoke = buildUnwindingInvoke(
                     constructor->second.functionType,
                     constructor->second.function,
                     constructorArguments.data(),

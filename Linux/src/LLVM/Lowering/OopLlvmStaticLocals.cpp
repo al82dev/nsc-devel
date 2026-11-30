@@ -85,7 +85,7 @@ std::optional<StaticLocalGuard> OopLlvmImplementation::beginStaticLocalInitializ
         enterBlock(initialize);
         LLVMValueRef ownerStore = LLVMBuildStore(builder_, threadId, storage->owner);
         LLVMSetOrdering(ownerStore, LLVMAtomicOrderingSequentiallyConsistent);
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
         staticInitializationFailureUnwindBlock_ = failureUnwind;
         return StaticLocalGuard{storage->state, done, failed, failureUnwind, *node->localOrdinal};
     }
@@ -161,11 +161,11 @@ bool OopLlvmImplementation::finishStaticLocalInitialization(const StaticLocalGua
         LLVMBuildUnreachable(builder_);
 
         enterBlock(guard.failureUnwind);
-        LLVMValueRef pad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0, "static.local.failure.pad");
+        LLVMValueRef pad = beginCleanupLanding(builder_, "static.local.failure.pad");
         if (pad == nullptr) return fail(error, "T01-F06 failed to create static-local failure cleanuppad");
         LLVMValueRef failed = LLVMBuildStore(builder_, LLVMConstInt(i8, 3, 0), guard.state);
         LLVMSetOrdering(failed, LLVMAtomicOrderingSequentiallyConsistent);
-        LLVMBuildCleanupRet(builder_, pad, nullptr);
+        endCleanupLanding(builder_, pad, nullptr);
         enterBlock(guard.done);
         return true;
     }

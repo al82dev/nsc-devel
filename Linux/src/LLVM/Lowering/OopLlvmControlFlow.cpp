@@ -99,7 +99,7 @@ bool OopLlvmImplementation::lowerTryProtectedBody(
             exceptionDispatchBlocks_[*node->mirRegionOrdinal] = dispatchBlock;
             exceptionHandlerStack_.push_back(ExceptionHandlerContext{
                 *node->mirRegionOrdinal, dispatchBlock,
-                activeCleanupRegions_.size(), funcletStack_.size()});
+                activeCleanupRegions_.size(), handlerRegions_.size()});
         }
         const bool protectedOk = lowerStatement(node->children.front().get(), error);
         if (hasCatches)
@@ -125,26 +125,24 @@ bool OopLlvmImplementation::beginTryCatchDispatch(
         std::string& error)
 {
         enterBlock(dispatchBlock);
-        LLVMValueRef catchSwitch = LLVMBuildCatchSwitch(
-            builder_, activeFuncletPad(), nullptr, 1, "eh.catchswitch");
+        LLVMValueRef catchSwitch = beginCatchDispatch(builder_, nullptr, "eh.catchswitch");
         if (catchSwitch == nullptr)
         {
             if (hasFinally) activeCleanupRegions_.pop_back();
             return fail(error, "Stage 45.11 failed to create catchswitch");
         }
         LLVMBasicBlockRef padBlock = appendBlock("eh.catchpad.entry");
-        LLVMAddHandler(catchSwitch, padBlock);
+        addCatchHandler(catchSwitch, padBlock);
         LLVMBasicBlockRef selectBlock = appendBlock("eh.catch.select");
         enterBlock(padBlock);
         LLVMValueRef catchArguments[] = {ehFilterFunction_};
-        LLVMValueRef catchPad = LLVMBuildCatchPad(
-            builder_, catchSwitch, catchArguments, 1, "eh.catchpad");
+        LLVMValueRef catchPad = beginCatchHandler(builder_, catchSwitch, catchArguments[0]);
         if (catchPad == nullptr)
         {
             if (hasFinally) activeCleanupRegions_.pop_back();
             return fail(error, "Stage 45.11 failed to create catchpad");
         }
-        LLVMBuildCatchRet(builder_, catchPad, selectBlock);
+        leaveCatchHandler(builder_, selectBlock);
         enterBlock(selectBlock);
         caughtException = buildNoUnwindCall(
             exceptionCurrentFunctionType_, exceptionCurrentFunction_, nullptr, 0,
@@ -210,16 +208,16 @@ bool OopLlvmImplementation::emitUnmatchedTryCatch(
         // EN: LKF-446: an exception no clause matched was re-raised with a plain call after running
         //     every active cleanup of the function, so it left the function even when an enclosing
         //     `try` of the same function had a matching `catch` (`try { try { throw B; } catch (A)
-        //     { } } catch (B) { }` reached the caller). With an enclosing handler in the same funclet,
+        //     { } } catch (B) { }` reached the caller). With an enclosing handler in the same handler region,
         //     only the cleanups inside that handler's `try` run and the re-raise unwinds to it.
         // ES: LKF-446: una excepción que ninguna cláusula atrapaba se relanzaba con una llamada simple
         //     tras ejecutar todas las limpiezas activas de la función, así que salía de la función
         //     aunque un `try` contenedor de la misma función tuviera un `catch` que coincidía. Con un
-        //     manejador contenedor en el mismo funclet, solo corren las limpiezas dentro de su `try` y
+        //     manejador contenedor en la misma region de manejador, solo corren las limpiezas dentro de su `try` y
         //     el relanzamiento se desenrolla hacia él.
         const ExceptionHandlerContext* enclosing =
             !exceptionHandlerStack_.empty() &&
-                exceptionHandlerStack_.back().funcletDepthAtEntry == funcletStack_.size() &&
+                exceptionHandlerStack_.back().handlerDepthAtEntry == handlerRegions_.size() &&
                 exceptionHandlerStack_.back().retainedCleanupDepth <= activeCleanupRegions_.size()
             ? &exceptionHandlerStack_.back() : nullptr;
         const std::size_t retainedDepth = enclosing != nullptr ? enclosing->retainedCleanupDepth : 0U;
@@ -241,7 +239,7 @@ bool OopLlvmImplementation::emitUnmatchedTryCatch(
         if (enclosingDispatch != nullptr)
         {
             LLVMBasicBlockRef normalBlock = appendBlock("eh.rethrow.unreachable");
-            LLVMValueRef invoke = buildInvokeInCurrentFunclet(
+            LLVMValueRef invoke = buildUnwindingInvoke(
                 nativeThrowFunctionType_, nativeThrowFunction_, arguments, 1,
                 normalBlock, enclosingDispatch, "");
             if (invoke == nullptr)
@@ -328,8 +326,8 @@ bool OopLlvmImplementation::emitOneTryCatchBody(
         }
         else LLVMBuildBr(builder_, handlerBlock);
         enterBlock(handlerBlock);
-        // `rethrow` inside this body used to find its exception by walking funcletStack_ for
-        // an active catch funclet. The body is ordinary parent code now, so it looks here.
+        // `rethrow` inside this body finds its exception in activeCatchExceptions_: the handler is
+        // ordinary code of the function, not an entry of handlerRegions_.
         // CC1 EH-001: loopStack_.size() is recorded HERE, before the body is lowered, so
         // a `break`/`continue` inside it can tell "leaves this catch" from "leaves a loop
         // or switch opened inside this catch".
@@ -360,26 +358,14 @@ bool OopLlvmImplementation::emitOneTryCatchBody(
         }
         if (!handlerTerminated) LLVMBuildBr(builder_, handledBlock);
         enterBlock(handledBlock);
-        // The O0 SEH legalization pass has to run mem2reg on this whole function (see
-        // LlvmOptimizer.cpp).  A catch-local assignment can consequently disappear into
-        // a PHI and leave the machine block with only this mandatory exception-clear
-        // call.  Without an explicit source location on that surviving instruction,
-        // CodeView inherited the enclosing `try` location and the catch body had no
-        // stoppable line at all.  Attribute the handler-completion block to its first
-        // source statement (or to `catch` for an empty body).  Instructions that survive
-        // from the body keep their more precise nested locations; this is only the stable
-        // anchor that mem2reg cannot erase.
-        //
-        // ES: Actualización (2026-10-24): esa legalización se retiró y el cuerpo conserva sus
-        // propias líneas. Atribuir la llamada a la primera sentencia del cuerpo creaba, después
-        // de la última, un segundo tramo de esa línea en la tabla de líneas: el depurador volvía a
-        // detenerse en la primera sentencia al salir del `catch`. La llamada pertenece ahora a la
-        // llave de cierre del cuerpo (o al `catch`, si el cuerpo no tiene sintaxis).
-        // EN: Update (2026-10-24): that legalization was retired and the body keeps its own lines.
-        // Attributing the call to the body's first statement created, after the last one, a second
-        // run of that line in the line table: the debugger stopped on the first statement again
-        // when leaving the `catch`. The call now belongs to the body's closing brace (or to the
-        // `catch` when the body has no syntax).
+        // EN: The exception-clear call belongs to the body's closing brace (or to the `catch` when the body has no
+        //     syntax). Attributing it to the body's first statement would create, after the last one, a second run
+        //     of that line in the line table: the debugger would stop on the first statement again when leaving
+        //     the `catch`.
+        // ES: La llamada que limpia la excepcion pertenece a la llave de cierre del cuerpo (o al `catch`, si el
+        //     cuerpo no tiene sintaxis). Atribuirla a la primera sentencia del cuerpo crearia, despues de la
+        //     ultima, un segundo tramo de esa linea en la tabla de lineas: el depurador volveria a detenerse en
+        //     la primera sentencia al salir del `catch`.
         const frontend::ProjectOopMirNode* catchBody = catchNode->children[bodyIndex].get();
         LLVMMetadataRef catchEnd = debugEndLocation(catchBody);
         ScopedDebugLocation catchCompletionLocation(
@@ -415,12 +401,12 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
         if (!catchNodes.empty() && !node->mirRegionOrdinal.has_value())
             return fail(error, "Stage 45.11 catch-bearing try has no MIR region identity");
 
-        // EN: NSC-NEW-005: inside the foreign-exception cleanup funclet nothing can be caught (an SEH
-        //     cleanup funclet cannot hold a catchswitch, and its calls are nounwind), so a nested try
-        //     runs its protected body and then its finally.
-        // ES: NSC-NEW-005: dentro del funclet de limpieza de excepciones ajenas no se puede atrapar
-        //     nada (un funclet de limpieza SEH no admite catchswitch y sus llamadas son nounwind), así
-        //     que un try anidado ejecuta su cuerpo protegido y después su finally.
+        // EN: NSC-NEW-005: inside the finally code that only foreign exceptions reach nothing can be caught
+        //     (foreign exceptions are never caught, and that code is lowered without unwinding calls), so a
+        //     nested try runs its protected body and then its finally.
+        // ES: NSC-NEW-005: dentro del codigo finally al que solo llegan excepciones ajenas no se puede
+        //     atrapar nada (las excepciones ajenas nunca se atrapan y ese codigo se baja sin llamadas que
+        //     desenrollen), así que un try anidado ejecuta su cuerpo protegido y después su finally.
         if (foreignFinallyFallback_)
         {
             if (hasFinally) activeCleanupRegions_.push_back(*node->cleanupRegionOrdinal);
@@ -432,7 +418,7 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             return true;
         }
 
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
 
         LLVMBasicBlockRef continueBlock = nullptr;
         LLVMBasicBlockRef normalFinallyBlock = nullptr;
@@ -454,50 +440,17 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
 
         if (!catchNodes.empty())
         {
+            // EN: The dispatch of the try. Its one handler, filtered by __nativesharp_eh_filter, takes every
+            //     NativeSharp exception and leaves for ordinary code at once: that code tests the caught object
+            //     against each clause type in source order and, when no clause matches, runs the enclosing
+            //     cleanups (this try's finally first) and raises the exception again. An exception the filter does
+            //     not take (a foreign exception or a panic) is never caught here and leaves the frame.
+            // ES: El despacho del try. Su unico manejador, filtrado por __nativesharp_eh_filter, toma toda excepcion
+            //     de NativeSharp y sale de inmediato a codigo ordinario: ese codigo prueba el objeto atrapado contra
+            //     el tipo de cada clausula en orden y, si ninguna coincide, corre las limpiezas que lo encierran
+            //     (primero el finally de este try) y vuelve a lanzar la excepcion. Una excepcion que el filtro no
+            //     toma (ajena o un panic) nunca se atrapa aqui y sale del marco.
             enterBlock(dispatchBlock);
-            // NOTE: no buildCurrentUnwindDestination() call here any more. The catchswitch below
-            // deliberately unwinds to caller, and the enclosing cleanups are run explicitly on the
-            // "no clause matched" path instead -- see the long comment on the catchswitch for why.
-            // Building the chain here as well would only emit unreachable cleanuppad blocks.
-            // Bugs B-006/B-007 (silent premature destruction -- and therefore use-after-free -- of
-            // any cleanup-owning local whose scope ENCLOSES a try whose catch actually catches; see
-            // BUGS_ENCONTRADOS/bug_eh_raii_doble_destruccion_tras_catch_o0.md) AND the multi-catch
-            // bug found while fixing them (a second `catch` clause never matched at all) share one
-            // root and are fixed together here. Three facts drive this shape:
-            //
-            // 1. `__C_specific_handler` -- the Windows x64 personality this compiler targets -- runs
-            //    an ENCLOSING cleanup while unwinding to a catch in the SAME frame. LLVM lowers a
-            //    catchswitch's unwind edge to a __finally scope-table entry covering the TRY's
-            //    instruction range, and the personality runs every such entry whose range contains
-            //    the throw IP but not the unwind target IP; the catch handler always lands outside
-            //    the try's range, so an enclosing cleanup is indistinguishable from one genuinely
-            //    being exited. It therefore destroyed and freed objects that were still in scope.
-            //    This is the personality's documented IP-range behaviour, NOT bad IR from this
-            //    compiler: compiling the analogous C construct
-            //    (`__try { __try {raise} __except {...} } __finally {cleanup}`) with clang and
-            //    running it under this same Wine double-runs clang's own __finally identically. So
-            //    the fix cannot be "shape the scope table better" -- it has to stop depending on
-            //    that edge, which means the catchswitch unwinds TO CALLER.
-            // 2. SEH honours exactly ONE handler per catchswitch. LLVM's SEH state numbering emits
-            //    a scope-table entry for the first handler only -- verified on the emitted table.
-            //    Everything past the first `catch` clause was therefore dead code, and a program
-            //    whose matching clause was not the first one simply let the exception escape. That
-            //    was a pre-existing P0 bug, independent of the two above, and it also rules out
-            //    "just add a synthetic catch-all clause" as a way to solve point 1.
-            // 3. A catch clause body does not need to live inside the funclet at all.
-            //
-            // Hence: ONE catchpad, whose filter is the generic "is this one of ours" filter, that
-            // does nothing but `catchret` straight out to ordinary parent code. That parent code
-            // re-tests the caught object against each clause's RTTI type IN SOURCE ORDER and jumps
-            // to the matching clause body -- so every clause works, not just the first -- and when
-            // no clause matches it runs the enclosing cleanups explicitly and re-raises. Because
-            // the clause bodies are now ordinary parent blocks rather than funclet interiors, an
-            // exception thrown inside a catch body is lowered by the normal machinery and unwinds
-            // through the enclosing cleanups exactly like any other code in this scope, with none
-            // of the funclet-parentage constraints that previously forced compromises here.
-            // __nativesharp_eh_filter accepts any exception carrying this compiler's own exception
-            // code -- exactly the set a NativeSharp `catch` could ever handle. A foreign SEH
-            // exception (an access violation, say) is still declined here and propagates untouched.
             LLVMValueRef caughtException = nullptr;
             LLVMBasicBlockRef unmatchedBlock = nullptr;
             if (!beginTryCatchDispatch(
@@ -585,12 +538,12 @@ LLVMValueRef OopLlvmImplementation::beginLoopStackScope(const frontend::ProjectO
 {
         // EN: LKF-332: without this a VLA in a loop body grew the stack on every iteration and a long
         //     loop overflowed it at O0 (0xC00000FD). Only VLA storage (marked by HIR) is scoped:
-        //     `stackalloc` keeps its function lifetime. Coroutines and funclets keep the old shape.
+        //     `stackalloc` keeps its function lifetime. Coroutines and handler regions keep the old shape.
         // ES: LKF-332: sin esto un VLA en el cuerpo de un bucle hacía crecer la pila en cada iteración y
         //     un bucle largo la desbordaba en O0 (0xC00000FD). Solo se acota el almacenamiento VLA
-        //     (marcado por HIR): `stackalloc` conserva la vida de la función. Corrutinas y funclets
-        //     conservan la forma anterior.
-        if (body == nullptr || coroutine_.active || !funcletStack_.empty()) return nullptr;
+        //     (marcado por HIR): `stackalloc` conserva la vida de la función. Corrutinas y regiones de
+        //     manejador conservan la forma anterior.
+        if (body == nullptr || coroutine_.active || !handlerRegions_.empty()) return nullptr;
         std::vector<const frontend::ProjectOopMirNode*> pending{body};
         bool scoped = false;
         while (!pending.empty() && !scoped)
@@ -647,7 +600,7 @@ bool OopLlvmImplementation::lowerWhile(const frontend::ProjectOopMirNode* node, 
         }
         LLVMBuildCondBr(builder_, condition, bodyBlock, endBlock);
         loopStack_.push_back({
-            endBlock, condBlock, funcletStack_.size(), funcletStack_.size(), {}, nullptr});
+            endBlock, condBlock, handlerRegions_.size(), handlerRegions_.size(), {}, nullptr});
         enterBlock(bodyBlock);
         const bool ok = lowerStatement(node->children[1].get(), error);
         if (ok && !terminated()) LLVMBuildBr(builder_, condBlock);
@@ -690,8 +643,8 @@ LLVMValueRef OopLlvmImplementation::lowerLoopExpression(
         loopStack_.push_back({
             endBlock,
             bodyBlock,
-            funcletStack_.size(),
-            funcletStack_.size(),
+            handlerRegions_.size(),
+            handlerRegions_.size(),
             node->stringValue,
             resultStorage});
         const bool ok = lowerStatement(node->children.front().get(), error);
@@ -723,7 +676,7 @@ bool OopLlvmImplementation::lowerDoWhile(const frontend::ProjectOopMirNode* node
         enterBlock(bodyBlock);
         restoreLoopStack(stackSlot);
         loopStack_.push_back({
-            endBlock, condBlock, funcletStack_.size(), funcletStack_.size(), {}, nullptr});
+            endBlock, condBlock, handlerRegions_.size(), handlerRegions_.size(), {}, nullptr});
         const bool ok = lowerStatement(node->children[1].get(), error);
         if (ok && !terminated()) LLVMBuildBr(builder_, condBlock);
         loopStack_.pop_back();
@@ -812,7 +765,7 @@ bool OopLlvmImplementation::lowerSwitch(const frontend::ProjectOopMirNode* node,
         const std::size_t enclosingContinueDepth =
             loopStack_.empty() ? 0 : loopStack_.back().continueFuncletDepth;
         loopStack_.push_back(
-            {endBlock, enclosingContinue, funcletStack_.size(), enclosingContinueDepth, {}, nullptr});
+            {endBlock, enclosingContinue, handlerRegions_.size(), enclosingContinueDepth, {}, nullptr});
 
         bool ok = true;
         for (std::size_t index = 0; index < sectionCount && ok; ++index)
@@ -879,7 +832,7 @@ bool OopLlvmImplementation::lowerFor(const frontend::ProjectOopMirNode* node, st
         else LLVMBuildBr(builder_, bodyBlock);
 
         loopStack_.push_back({
-            endBlock, incBlock, funcletStack_.size(), funcletStack_.size(), {}, nullptr});
+            endBlock, incBlock, handlerRegions_.size(), handlerRegions_.size(), {}, nullptr});
         enterBlock(bodyBlock);
         const bool bodyOk = lowerStatement(node->children[3].get(), error);
         if (bodyOk && !terminated()) LLVMBuildBr(builder_, incBlock);

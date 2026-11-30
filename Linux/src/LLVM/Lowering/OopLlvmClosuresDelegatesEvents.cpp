@@ -224,11 +224,10 @@ LLVMBasicBlockRef OopLlvmImplementation::captureCellExceptionalCleanup(std::stri
             return nullptr;
         }
 
-        const std::vector<FuncletContext> savedFunclets = funcletStack_;
+        const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
         captureCellExceptionalCleanupBlock_ = appendBlock("eh.capture.cells");
         enterBlock(captureCellExceptionalCleanupBlock_);
-        LLVMValueRef cleanupPad = LLVMBuildCleanupPad(
-            builder_, nullptr, nullptr, 0, "eh.capture.cells.pad");
+        LLVMValueRef cleanupPad = beginCleanupLanding(builder_, "eh.capture.cells.pad");
         if (cleanupPad == nullptr)
         {
             captureCellExceptionalCleanupBlock_ = nullptr;
@@ -237,15 +236,15 @@ LLVMBasicBlockRef OopLlvmImplementation::captureCellExceptionalCleanup(std::stri
             return nullptr;
         }
 
-        // The release calls are emitted inside this funclet and therefore carry the required
-        // operand bundle on Windows SEH. The cells themselves dominate the block because all are
+        // The release calls are emitted inside this cleanup dispatch, as a Cleanup handler region.
+        // The cells themselves dominate the block because all are
         // allocated in the function entry before statement lowering starts.
-        funcletStack_.clear();
-        funcletStack_.push_back(FuncletContext{
-            cleanupPad, FuncletKind::Cleanup, 0, nullptr, nullptr});
+        handlerRegions_.clear();
+        handlerRegions_.push_back(HandlerRegion{
+            cleanupPad, HandlerRegionKind::Cleanup, 0, nullptr, nullptr});
         releaseOwnedCaptureCells();
-        LLVMBuildCleanupRet(builder_, cleanupPad, nullptr);
-        funcletStack_ = savedFunclets;
+        endCleanupLanding(builder_, cleanupPad, nullptr);
+        handlerRegions_ = savedHandlerRegions;
         enterBlock(sourceBlock);
         return captureCellExceptionalCleanupBlock_;
     }
@@ -381,7 +380,7 @@ bool OopLlvmImplementation::emitClosureContextDestroyFunctionBody(
         const std::size_t savedBlockCounter = blockCounter_;
         const std::vector<std::size_t> savedActiveCleanupRegions = activeCleanupRegions_;
         const std::vector<ExceptionHandlerContext> savedExceptionHandlers = exceptionHandlerStack_;
-        const std::vector<FuncletContext> savedFunclets = funcletStack_;
+        const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
         const std::vector<LLVMValueRef> savedOwnedCaptureCells = ownedCaptureCells_;
         LLVMBasicBlockRef savedCaptureCellCleanup = captureCellExceptionalCleanupBlock_;
         LLVMBuilderRef helper = LLVMCreateBuilderInContext(context_);
@@ -391,7 +390,7 @@ bool OopLlvmImplementation::emitClosureContextDestroyFunctionBody(
         blockCounter_ = 0;
         activeCleanupRegions_.clear();
         exceptionHandlerStack_.clear();
-        funcletStack_.clear();
+        handlerRegions_.clear();
         ownedCaptureCells_.clear();
         captureCellExceptionalCleanupBlock_ = nullptr;
         const auto restoreLoweringState = [&]()
@@ -402,7 +401,7 @@ bool OopLlvmImplementation::emitClosureContextDestroyFunctionBody(
             blockCounter_ = savedBlockCounter;
             activeCleanupRegions_ = savedActiveCleanupRegions;
             exceptionHandlerStack_ = savedExceptionHandlers;
-            funcletStack_ = savedFunclets;
+            handlerRegions_ = savedHandlerRegions;
             ownedCaptureCells_ = savedOwnedCaptureCells;
             captureCellExceptionalCleanupBlock_ = savedCaptureCellCleanup;
         };

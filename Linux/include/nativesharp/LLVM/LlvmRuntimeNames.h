@@ -18,7 +18,10 @@ inline constexpr const char* kExceptionCurrentFunctionName = "__nativesharp_exce
 inline constexpr const char* kExceptionClearFunctionName = "__nativesharp_exception_clear";
 inline constexpr const char* kEhFilterFunctionName = "__nativesharp_eh_filter";
 inline constexpr const char* kPanicEhFilterFunctionName = "__nativesharp_panic_eh_filter";
-inline constexpr const char* kSehPersonalityFunctionName = "__C_specific_handler";
+// The personality of NativeSharp frames (Itanium unwinding, LinuxRuntimeExceptions.c) and the end of a handler,
+// which releases the unwinder's copy of the exception.
+inline constexpr const char* kPersonalityFunctionName = "__nsrt_personality_v0";
+inline constexpr const char* kEndCatchFunctionName = "__nsrt_end_catch";
 inline constexpr const char* kClockQueryCounterFunctionName = "__nativesharp_clock_query_counter";
 inline constexpr const char* kClockQueryFrequencyFunctionName = "__nativesharp_clock_query_frequency";
 inline constexpr const char* kClockQuerySystemFileTimeFunctionName = "__nativesharp_clock_query_system_filetime";

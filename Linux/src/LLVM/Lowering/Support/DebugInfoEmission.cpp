@@ -304,17 +304,15 @@ bool emitThisDebugInfo(
 // emitDebugCatchParameter as a pure move).
 //
 // ES: La variable del `catch` es un local del bloque `catch`, no un parámetro del método: el cuerpo
-// del `catch` es código ordinario de la función padre (no un funclet con argumentos). Se describe
+// del `catch` es código ordinario de la función padre (un manejador sin argumentos). Se describe
 // como variable automática del ámbito léxico del `catch`. Como parámetro, dos `try` con variable
 // de `catch` en el mismo método recibían el mismo número de argumento y el verificador de LLVM
-// rechazaba el módulo con `-g`; además CodeView la marcaba `param` y el depurador la mostraba entre
-// los argumentos.
+// rechazaba el módulo con `-g`.
 // EN: The `catch` variable is a local of the `catch` block, not a parameter of the method: the
-// `catch` body is ordinary code of the parent function (not a funclet with arguments). It is
+// `catch` body is ordinary code of the parent function (a handler without arguments). It is
 // described as an automatic variable of the `catch` lexical scope. As a parameter, two `try`
 // statements with a `catch` variable in the same method received the same argument number and the
-// LLVM verifier rejected the module under `-g`; CodeView also flagged it `param` and the debugger
-// listed it among the arguments.
+// LLVM verifier rejected the module under `-g`.
 bool emitCatchParameterDebugInfo(
     DebugInformationKind debugInformation,
     LLVMDIBuilderRef debugBuilder,

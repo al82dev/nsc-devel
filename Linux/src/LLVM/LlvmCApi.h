@@ -555,49 +555,12 @@ LLVMErrorRef LLVMRunPasses(
     const char* passes,
     LLVMTargetMachineRef targetMachine,
     LLVMPassBuilderOptionsRef options);
-// Bug B-001 (EH+RAII reuse-after-catch crash, see BUGS_ENCONTRADOS/
-// bug_try_catch_reuso_objeto_tras_catch.md and 30_..._eh_raii_mem2reg_fix.md) fix support --
-// LLVMRunPassesOnFunction runs a textual pass pipeline against ONE function instead of the
-// whole module, letting LlvmOptimizer::optimize scope the "mem2reg" legalization pass to only
-// the functions that actually declare a Windows SEH personality (LLVMHasPersonalityFn), instead
-// of promoting every -O0 local in the whole program -- see that function's own header comment
-// for why a module-wide mem2reg-at-O0 would be the wrong fix.
-// LEGALIZACION SEH DE B-001 RETIRADA / B-001 SEH LEGALIZATION RETIRED.
-// ES: La legalizacion se retiro (commit "Retire the -O0 mem2reg legalization of functions with a catch") y
-// ya nadie llama a LLVMRunPassesOnFunction, asi que su declaracion se quito; el comentario de arriba queda como
-// historia.
-// EN: The legalization was retired (commit "Retire the -O0 mem2reg legalization of functions with a catch")
-// and nothing calls LLVMRunPassesOnFunction anymore, so its declaration was removed; the comment above stays
-// as history.
 char* LLVMGetErrorMessage(LLVMErrorRef error);
 void LLVMDisposeErrorMessage(char* errorMessage);
 LLVMValueRef LLVMGetFirstFunction(LLVMModuleRef module);
 LLVMValueRef LLVMGetNextFunction(LLVMValueRef function);
-// Locales visibles en el depurador a -O0: la legalizacion SEH de B-001 solo debe tocar funciones
-// con un `catch` real. Estos tres simbolos recorren los bloques de una funcion y reconocen su
-// `catchswitch`. / Debugger-visible locals at -O0: the B-001 SEH legalization must only touch
-// functions with a real `catch`. These three symbols walk a function's blocks and recognize its
-// `catchswitch`.
-// ES: Con la legalizacion retirada, LLVMGetFirstBasicBlock, LLVMGetNextBasicBlock, LLVMIsACatchSwitchInst y
-// LLVMHasPersonalityFn ya no se usan y se quitaron. LLVMIsDeclaration sigue en uso (LlvmNativeSanitizer).
-// EN: With the legalization retired, LLVMGetFirstBasicBlock, LLVMGetNextBasicBlock, LLVMIsACatchSwitchInst and
-// LLVMHasPersonalityFn are no longer used and were removed. LLVMIsDeclaration is still used
-// (LlvmNativeSanitizer).
+// LLVMIsDeclaration: LlvmNativeSanitizer.
 LLVMBool LLVMIsDeclaration(LLVMValueRef global);
-// EN: legalizeWinEhCatchSwitchPhiUses (Internal/WinEhCatchSwitchPhiLegalization.cpp) finds the functions with a
-//     Windows EH personality, their `catchswitch` blocks and the EH-pad phis that use a catchswitch phi, and
-//     rewrites those phi entries. These symbols walk uses and EH pads and set one phi operand.
-// ES: legalizeWinEhCatchSwitchPhiUses (Internal/WinEhCatchSwitchPhiLegalization.cpp) busca las funciones con
-//     personalidad EH de Windows, sus bloques `catchswitch` y las phis de bloques EH que usan una phi de
-//     catchswitch, y reescribe esas entradas. Estos simbolos recorren usos y bloques EH y fijan un operando.
-LLVMBool LLVMHasPersonalityFn(LLVMValueRef function);
-LLVMValueRef LLVMIsACatchSwitchInst(LLVMValueRef value);
-LLVMValueRef LLVMIsAFuncletPadInst(LLVMValueRef value);
-LLVMValueRef LLVMIsALandingPadInst(LLVMValueRef value);
-LLVMUseRef LLVMGetFirstUse(LLVMValueRef value);
-LLVMUseRef LLVMGetNextUse(LLVMUseRef use);
-LLVMValueRef LLVMGetUser(LLVMUseRef use);
-void LLVMSetOperand(LLVMValueRef user, unsigned index, LLVMValueRef value);
 LLVMBasicBlockRef LLVMGetInstructionParent(LLVMValueRef instruction);
 
 LLVMTypeRef LLVMVoidTypeInContext(LLVMContextRef context);
@@ -697,13 +660,8 @@ void LLVMSetValueName2(LLVMValueRef value, const char* name, std::size_t nameLen
 const char* LLVMGetValueName2(LLVMValueRef value, std::size_t* nameLength);
 void LLVMSetPersonalityFn(LLVMValueRef function, LLVMValueRef personality);
 
-// Function-attribute API (llvm-c/Core.h) -- used to mark every emitted function `uwtable`, the
-// way every real front end (clang included) does for any Windows x64 target. See
-// BUGS_ENCONTRADOS/bug_try_catch_reuso_objeto_tras_catch.md: without it, a function with more
-// than one exception-handling region (more than one catchswitch/cleanuppad reachable from a
-// shared, outer RAII cleanup) can crash at runtime even along a path that touches neither region,
-// because the backend is not told it must always materialize a complete unwind table for the
-// whole function.
+// Function-attribute API (llvm-c/Core.h). Every emitted function is marked `uwtable`, as the system C compiler
+// does on x86-64 Linux, so the unwinder can walk any frame (exceptions, stack traces).
 struct LLVMOpaqueAttributeRef;
 using LLVMAttributeRef = LLVMOpaqueAttributeRef*;
 using LLVMAttributeIndex = unsigned;
@@ -1108,6 +1066,17 @@ LLVMValueRef LLVMGetInlineAsm(
     LLVMBool alignStack,
     LLVMInlineAsmDialect dialect,
     LLVMBool canThrow);
+LLVMValueRef LLVMBuildInvoke2(
+    LLVMBuilderRef builder,
+    LLVMTypeRef functionType,
+    LLVMValueRef function,
+    LLVMValueRef* arguments,
+    unsigned argumentCount,
+    LLVMBasicBlockRef normalBlock,
+    LLVMBasicBlockRef unwindBlock,
+    const char* name);
+// EN: Only the Windows runtime builder of the PE products uses these (to be removed with them).
+// ES: Solo el constructor del runtime de Windows de los productos PE las usa (se quitan con ellos).
 LLVMOperandBundleRef LLVMCreateOperandBundle(
     const char* tag,
     std::size_t tagLength,
@@ -1120,26 +1089,6 @@ LLVMValueRef LLVMBuildCallWithOperandBundles(
     LLVMValueRef function,
     LLVMValueRef* arguments,
     unsigned argumentCount,
-    LLVMOperandBundleRef* bundles,
-    unsigned bundleCount,
-    const char* name);
-LLVMValueRef LLVMBuildInvoke2(
-    LLVMBuilderRef builder,
-    LLVMTypeRef functionType,
-    LLVMValueRef function,
-    LLVMValueRef* arguments,
-    unsigned argumentCount,
-    LLVMBasicBlockRef normalBlock,
-    LLVMBasicBlockRef unwindBlock,
-    const char* name);
-LLVMValueRef LLVMBuildInvokeWithOperandBundles(
-    LLVMBuilderRef builder,
-    LLVMTypeRef functionType,
-    LLVMValueRef function,
-    LLVMValueRef* arguments,
-    unsigned argumentCount,
-    LLVMBasicBlockRef normalBlock,
-    LLVMBasicBlockRef unwindBlock,
     LLVMOperandBundleRef* bundles,
     unsigned bundleCount,
     const char* name);
@@ -1156,20 +1105,6 @@ LLVMValueRef LLVMBuildCatchPad(
     LLVMValueRef* arguments,
     unsigned argumentCount,
     const char* name);
-LLVMValueRef LLVMBuildCatchRet(
-    LLVMBuilderRef builder,
-    LLVMValueRef catchPad,
-    LLVMBasicBlockRef targetBlock);
-LLVMValueRef LLVMBuildCleanupPad(
-    LLVMBuilderRef builder,
-    LLVMValueRef parentPad,
-    LLVMValueRef* arguments,
-    unsigned argumentCount,
-    const char* name);
-LLVMValueRef LLVMBuildCleanupRet(
-    LLVMBuilderRef builder,
-    LLVMValueRef cleanupPad,
-    LLVMBasicBlockRef unwindBlock);
 LLVMValueRef LLVMBuildPhi(LLVMBuilderRef builder, LLVMTypeRef type, const char* name);
 void LLVMAddIncoming(
     LLVMValueRef phi,
@@ -1195,5 +1130,7 @@ void LLVMAddCase(LLVMValueRef switchInstruction, LLVMValueRef onValue, LLVMBasic
 LLVMValueRef LLVMBuildRet(LLVMBuilderRef builder, LLVMValueRef value);
 LLVMValueRef LLVMBuildRetVoid(LLVMBuilderRef builder);
 LLVMValueRef LLVMBuildUnreachable(LLVMBuilderRef builder);
+// Continues unwinding the exception of a dispatch in the caller (OopLlvmExceptionDispatch.cpp).
+LLVMValueRef LLVMBuildResume(LLVMBuilderRef builder, LLVMValueRef exception);
 }
 }

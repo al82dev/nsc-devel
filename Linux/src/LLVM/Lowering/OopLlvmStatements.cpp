@@ -294,7 +294,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                         activeCleanupRegions_.push_back(ordinal);
                         delegationFlags.push_back(flag);
                         completedBases.emplace_back(ordinal, std::move(cleanup));
-                        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                         return;
                     }
                     const bool localEntry = objectDestructionFunctions_.contains(typeOrdinal);
@@ -318,7 +318,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                     activeCleanupRegions_.push_back(ordinal);
                     delegationFlags.push_back(flag);
                     completedBases.emplace_back(ordinal, std::move(cleanup));
-                    LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                    LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                 };
                 bool cppBasesBuilt = false;
                 const auto buildCppBases = [&]() -> bool
@@ -387,7 +387,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                         cleanupChainCache_.erase(ordinal);
                         activeCleanupRegions_.push_back(ordinal);
                         completedBases.emplace_back(ordinal, std::move(cleanup));
-                        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                     }
                     return true;
                 };
@@ -528,7 +528,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                         activeCleanupRegions_.push_back(ordinal);
                         completedBases.emplace_back(ordinal, std::move(cleanup));
                     }
-                    if (!addresses.empty()) LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                    if (!addresses.empty()) LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                     fieldsPrepared = true;
                 };
                 for (const auto& child : node->children)
@@ -664,7 +664,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                             }
                             activeCleanupRegions_.insert(position, ordinal);
                             completedBases.emplace_back(ordinal, std::move(cleanup));
-                            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                         }
                     }
                     if (child != nullptr &&
@@ -1153,7 +1153,7 @@ bool OopLlvmImplementation::lowerYieldBreakStatement(
                 // This exit is only one generated control-flow path. Restore the lexical
                 // lowering state so sibling paths retain their active cleanup identities.
                 const std::vector<std::size_t> savedActive = activeCleanupRegions_;
-                const std::vector<FuncletContext> savedFunclets = funcletStack_;
+                const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
                 const std::vector<ActiveCatchBody> catches = activeCatchExceptions_;
                 // A yield break exits every enclosing catch in synchronous generators too.
                 std::size_t catchCount = catches.size();
@@ -1161,7 +1161,7 @@ bool OopLlvmImplementation::lowerYieldBreakStatement(
                 const auto restoreState = [&]()
                 {
                     activeCleanupRegions_ = savedActive;
-                    funcletStack_ = savedFunclets;
+                    handlerRegions_ = savedHandlerRegions;
                 };
                 const auto releaseCatch = [&]()
                 {
@@ -1301,7 +1301,7 @@ bool OopLlvmImplementation::prepareAsyncYieldRun(
                 // NS304-T07-F05: a cooperative cancellation runs the active finally/defer once
                 // before parking the iterator, exactly like the terminal return.
                 // NS304-T17-F09: emitOneStructuredCleanup mutates the SHARED lowerer state
-                // (activeCleanupRegions_ resize, and a finally body may touch funcletStack_).
+                // (activeCleanupRegions_ resize, and a finally body may touch handlerRegions_).
                 // The cancelled path is a separate LLVM branch: the entry/resume paths follow
                 // below and the sibling statements after this yield are lowered next, so that
                 // mutation must not leak into them. Snapshot and restore, exactly like
@@ -1310,24 +1310,24 @@ bool OopLlvmImplementation::prepareAsyncYieldRun(
                 // yield's cancelled branch and failed with "Stage 45.10 structured exit
                 // references an inactive cleanup region".
                 const std::vector<std::size_t> savedCancelledActive = activeCleanupRegions_;
-                const std::vector<FuncletContext> savedCancelledFunclets = funcletStack_;
+                const std::vector<HandlerRegion> savedCancelledHandlerRegions = handlerRegions_;
                 for (std::size_t index = node->cleanupRegionOrdinals.size(); index > 0; --index)
                 {
                     if (!emitOneStructuredCleanup(node->cleanupRegionOrdinals[index - 1], error))
                     {
                         activeCleanupRegions_ = savedCancelledActive;
-                        funcletStack_ = savedCancelledFunclets;
+                        handlerRegions_ = savedCancelledHandlerRegions;
                         return false;
                     }
                     if (terminated())
                     {
                         activeCleanupRegions_ = savedCancelledActive;
-                        funcletStack_ = savedCancelledFunclets;
+                        handlerRegions_ = savedCancelledHandlerRegions;
                         return true;
                     }
                 }
                         activeCleanupRegions_ = savedCancelledActive;
-                        funcletStack_ = savedCancelledFunclets;
+                        handlerRegions_ = savedCancelledHandlerRegions;
                 LLVMBuildStore(
                     builder_, LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0),
                     byteOffset(future, 16, "ayield.cancelled.result"));

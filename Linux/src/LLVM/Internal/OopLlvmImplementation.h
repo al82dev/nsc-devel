@@ -6,9 +6,10 @@
 #include "OopLlvmArrayElementLiveness.h"
 #include "OopLlvmCachedCleanup.h"
 #include "OopLlvmCoroutineState.h"
+#include "OopLlvmExceptionDispatch.h"
 #include "OopLlvmExceptionHandlerContext.h"
-#include "OopLlvmFuncletContext.h"
-#include "OopLlvmFuncletKind.h"
+#include "OopLlvmHandlerRegion.h"
+#include "OopLlvmHandlerRegionKind.h"
 #include "OopLlvmFunctionInfo.h"
 #include "OopLlvmLoopTargets.h"
 #include "OopLlvmReplaySpill.h"
@@ -433,26 +434,26 @@ private:
     // C1.3 "callback exception boundary".
     //
     // THE CONTRACT, stated once: a NativeSharp exception cannot leave NativeSharp code through a
-    // C boundary. It is not a style rule -- a NativeSharp `throw` is a Win64 SEH RaiseException,
-    // and letting it continue past the boundary unwinds FOREIGN frames (a Win32 message pump, an
-    // OpenGL driver, an SDL event loop) whose cleanup contract this compiler knows nothing about.
-    // Whatever the foreign code would then do with a strange exception code, none of it is a
-    // behaviour NativeSharp can define, so the boundary refuses to produce it.
+    // C boundary. It is not a style rule -- a NativeSharp `throw` is raised through the Itanium
+    // unwinder, and letting it continue past the boundary unwinds FOREIGN frames (a host's event
+    // loop, a driver, the system C library) whose cleanup contract this compiler knows nothing
+    // about. Whatever the foreign code would then do with a strange exception class, none of it is
+    // a behaviour NativeSharp can define, so the boundary refuses to produce it.
     //
     // WHERE THE BOUNDARY IS. Exactly the two places foreign code can enter: a function whose
     // address was handed out as an `extern C delegate` (a callback), and an `export extern C`
     // entry point. Both get the SAME guard, because both are "C called us".
     //
-    // WHAT THE GUARD IS. A thunk with the target's own signature -- which since Stage 40.2 IS the
-    // Win64 C ABI for every C-expressible type -- that invokes the target inside one catchpad
-    // filtered by `__nativesharp_eh_filter` (the filter that accepts this compiler's own
-    // exception code and nothing else) and traps there. Two consequences worth being explicit
-    // about:
+    // WHAT THE GUARD IS. A thunk with the target's own signature -- which IS the target's C ABI
+    // for every C-expressible type -- that invokes the target inside a catch dispatch whose
+    // handlers are filtered by `__nativesharp_eh_filter` and the panic filter (filters that accept
+    // this compiler's own exceptions and panics and nothing else) and traps there. Two
+    // consequences worth being explicit about:
     //
-    //   * A FOREIGN SEH exception is NOT caught. The filter declines it, the catchswitch unwinds
-    //     to caller, and an access violation raised inside a callback keeps propagating to
-    //     whatever the host installed -- the boundary contains this compiler's exceptions, it
-    //     does not swallow the operating system's.
+    //   * A FOREIGN exception (a C++ one, say) is NOT caught (L14). The personality's filter test
+    //     declines it, the catch dispatch continues in the caller, and the exception keeps
+    //     propagating to whatever the host installed -- the boundary contains this compiler's
+    //     exceptions, it does not swallow anyone else's.
     //   * The guard costs nothing on the success path: an invoke with no cleanup between it and
     //     the return, plus the unwind edge in the function's own exception table.
     //
@@ -463,12 +464,13 @@ private:
 
     // C1.3 "callback exception boundary": the handler half, shared by both doors foreign code
     // enters through (an `extern C delegate` target's guard thunk and an `export extern C`
-    // wrapper). The builder must already sit in the invoke's unwind block. One catchpad, filtered
-    // by __nativesharp_eh_filter -- which accepts this compiler's own exception code and NOTHING
-    // else, so a foreign SEH exception (an access violation raised inside the callback, say) is
-    // declined here and keeps propagating to whatever the host installed. The catchswitch unwinds
-    // to caller for the same reason. Reaching the trap means a NativeSharp exception was about to
-    // unwind foreign frames; the process stops here instead, with a defined exit code.
+    // wrapper). The builder must already sit in the invoke's unwind block. One catch dispatch whose
+    // handlers are filtered by __nativesharp_eh_filter and the panic filter -- which accept this
+    // compiler's own exceptions and panics and NOTHING else, so a foreign exception (a C++ one
+    // thrown inside the callback, say) is declined here and keeps propagating to whatever the host
+    // installed. The catch dispatch continues in the caller for the same reason. Reaching the trap
+    // means a NativeSharp exception was about to unwind foreign frames; the process stops here
+    // instead, with a defined exit code.
     bool emitCallbackBoundaryHandler(std::string& error);
 
     // System V x86-64 C boundary (OopLlvmSysVAbi.cpp): adapters between the NativeSharp shape of a signature and
@@ -761,8 +763,8 @@ private:
     // B-006 (an enclosing cleanup running during the unwind to a same-frame catch, destroying an
     // object still in scope), back when the compiler still depended on that unwind edge and had to
     // survive the cleanup being entered twice. B-006 was then fixed STRUCTURALLY instead -- the
-    // catchswitch unwinds to caller and the enclosing cleanups run explicitly on the
-    // no-clause-matched path, see lowerTryRegion -- which removed the double entry at its source
+    // catch dispatch does not continue at the enclosing cleanups, which run explicitly on the
+    // no-clause-matched path, see emitUnmatchedTryCatch -- which removed the double entry at its source
     // and left the flag with nothing to protect against.
     //
     // Worse, the flag was actively wrong. It lived per STORAGE SLOT, but a slot legitimately holds
@@ -783,7 +785,27 @@ private:
         std::size_t ordinal,
         const std::vector<std::size_t>& active) const noexcept;
 
-    LLVMValueRef activeFuncletPad() const noexcept;
+    LLVMValueRef activeHandlerDispatch() const noexcept;
+
+    // Exception dispatch (Itanium unwinding; see ExceptionDispatch). The block of the builder becomes the place
+    // where an exception arrives; the returned value is its {exception object, selector} pair.
+    LLVMValueRef exceptionDispatchValue(LLVMBasicBlockRef block);
+    std::size_t exceptionDispatchIndex(LLVMBasicBlockRef block);
+    // A cleanup: its code follows in the same block and ends with endCleanupLanding.
+    LLVMValueRef beginCleanupLanding(LLVMBuilderRef builder, const char* name);
+    // Continues unwinding at `next` (a dispatch of the function) or, when it is null, in the caller.
+    void endCleanupLanding(LLVMBuilderRef builder, LLVMValueRef dispatch, LLVMBasicBlockRef next);
+    // A catch dispatch; its handlers are added with addCatchHandler. An exception that no handler takes continues
+    // at `unmatched` or, when it is null, in the caller.
+    LLVMValueRef beginCatchDispatch(LLVMBuilderRef builder, LLVMBasicBlockRef unmatched, const char* name);
+    void addCatchHandler(LLVMValueRef dispatch, LLVMBasicBlockRef handler);
+    // Starts the handler in the block of the builder: `filter` decides in the search phase whether the handler
+    // takes the exception, and the unwinder's copy of the exception is released here.
+    LLVMValueRef beginCatchHandler(LLVMBuilderRef builder, LLVMValueRef dispatch, LLVMValueRef filter);
+    // Leaves a handler for ordinary code.
+    void leaveCatchHandler(LLVMBuilderRef builder, LLVMBasicBlockRef target);
+    // Adds the selector tests and the landing pads once the module is complete (LandingPadCompletion).
+    bool completeExceptionDispatch(std::string& error);
 
     LLVMValueRef buildNoUnwindCall(
         LLVMTypeRef functionType,
@@ -792,7 +814,7 @@ private:
         unsigned argumentCount,
         const char* name);
 
-    LLVMValueRef buildInvokeInCurrentFunclet(
+    LLVMValueRef buildUnwindingInvoke(
         LLVMTypeRef functionType,
         LLVMValueRef function,
         LLVMValueRef* arguments,
@@ -809,7 +831,7 @@ private:
     bool resolveExceptionalCleanupPath(
         const std::vector<std::size_t>& cleanupPath,
         const std::vector<std::size_t>& savedActive,
-        const std::vector<FuncletContext>& savedFunclets,
+        const std::vector<HandlerRegion>& savedHandlerRegions,
         LLVMBasicBlockRef sourceBlock,
         std::vector<std::size_t>& regionIndices,
         std::vector<LLVMValueRef>& parentPads,
@@ -3142,7 +3164,7 @@ private:
 
     // NS304-T13-F07: a custom allocator owns the raw block as soon as Allocate succeeds. If the
     // constructor unwinds, its own cleanup has already destroyed every initialized subobject; this
-    // caller-side cleanuppad must therefore release only the block and its descriptor sidecar,
+    // caller-side cleanup dispatch must therefore release only the block and its descriptor sidecar,
     // then continue the original unwind without running the object destructor.
     LLVMBasicBlockRef emitAllocatorConstructionFailureCleanup(
         LLVMValueRef object,
@@ -3390,22 +3412,10 @@ private:
 
     LLVMValueRef buildPow10(LLVMValueRef exponent, const char* stem);
 
-    // Every real toolchain (clang included) marks EVERY defined function `uwtable` on a Windows
-    // x64 target, unconditionally -- not just the ones that use exceptions. Before this call
-    // existed, nothing in this file ever set a single LLVM function attribute, so none of our
-    // emitted functions carried it. Setting it is correct, matches what every other Windows x64
-    // toolchain does, and is worth keeping on those grounds alone.
-    //
-    // ACCURACY NOTE (external audit item "comentarios contradictorios sobre la causa raíz",
-    // 2026-08-29): this comment used to assert that a missing `uwtable` was what corrupted
-    // BUGS_ENCONTRADOS/bug_try_catch_reuso_objeto_tras_catch.md's binary at runtime -- i.e. that
-    // this call was the fix for bug B-001. That claim was never checked by running anything, and it
-    // is FALSE: a controlled Wine re-run proved the attribute was already present in the built
-    // binary (`attributes #N = { uwtable(sync) }` on the very function that crashed) while the
-    // access violation still reproduced identically. B-001's actual fix is the per-function
-    // mem2reg legalization in src/LLVM/LlvmOptimizer.cpp. See
-    // claude/30_bloque0_correctness_gate_b001_b003.md for the full bisection. Treat this call as
-    // correct Windows x64 hygiene, NOT as the fix for any known bug.
+    // Every real toolchain (clang included) marks EVERY defined function `uwtable` on an x86-64
+    // target, unconditionally -- not just the ones that use exceptions: the unwinder needs the
+    // unwind table of every frame it walks. Setting it is correct hygiene, NOT the fix for any
+    // known bug.
     // Adds a simple enum function attribute by name. Null-tolerant; a name LLVM does not know is
     // ignored rather than fatal, so a future LLVM renaming degrades to "attribute not set".
     void applyFunctionAttribute(LLVMValueRef function, const char* attributeName);
@@ -3710,11 +3720,11 @@ private:
     LLVMTypeRef panicEhFilterFunctionType_ = nullptr;
     std::unordered_map<std::size_t, LLVMValueRef> typedCatchFilters_;
     // Multi-catch fix -- exception type ordinal -> the stable RTTI type id its catch clause tests
-    // against on the parent-side dispatch path. See lowerTryRegion's catchswitch comment.
+    // against in the clause tests after the catch dispatch. See emitTryCatchClauseTests.
     std::unordered_map<std::size_t, std::uint64_t> typedCatchTypeIds_;
     // Multi-catch fix -- innermost-last stack of the ENCLOSING catch clause bodies currently being
-    // lowered. Catch bodies are no longer lowered inside a funclet, so `rethrow` can no longer find
-    // its exception by walking funcletStack_; this is where it looks instead.
+    // lowered. Catch bodies are ordinary code of the function, not entries of handlerRegions_, so
+    // this is where `rethrow` finds its exception.
     //
     // CC1 EH-001 added the second field. `loopDepthAtEntry` is loopStack_.size() at the moment the
     // clause body started lowering, and it is what tells a `break`/`continue` whether it LEAVES this
@@ -3722,9 +3732,13 @@ private:
     // target loop frame already existed when the body began lands outside the body; one whose frame
     // was pushed inside it does not. See structuredExitLeavesCatchBody().
     std::vector<ActiveCatchBody> activeCatchExceptions_;
-    LLVMValueRef sehPersonalityFunction_ = nullptr;
+    LLVMValueRef personalityFunction_ = nullptr;
     LLVMValueRef cppUnwindDestructorBoundary_ = nullptr;
-    LLVMTypeRef sehPersonalityFunctionType_ = nullptr;
+    LLVMTypeRef personalityFunctionType_ = nullptr;
+    std::vector<ExceptionDispatch> exceptionDispatches_;
+    std::unordered_map<LLVMBasicBlockRef, std::size_t> exceptionDispatchIndices_;
+    LLVMValueRef endCatchFunction_ = nullptr;
+    LLVMTypeRef endCatchFunctionType_ = nullptr;
     LLVMValueRef memsetFunction_ = nullptr;
     LLVMTypeRef memsetFunctionType_ = nullptr;
     LLVMValueRef memcpyFunction_ = nullptr;
@@ -3764,7 +3778,7 @@ private:
     // code unit that defines the containing function emits the storage and its unload thunk.
     std::unordered_map<std::size_t, StaticLocalStorage> staticLocalStorage_;
     // Non-null only while the generated body of one type-initialization guard is being lowered.
-    // Potentially throwing calls and native-unwind panic use this cleanuppad to publish the
+    // Potentially throwing calls and native-unwind panic use this cleanup dispatch to publish the
     // terminal Failed state before preserving the original unwind to the caller.
     LLVMBasicBlockRef staticInitializationFailureUnwindBlock_ = nullptr;
     std::unordered_map<std::string, FunctionInfo> functions_;
@@ -3861,17 +3875,17 @@ private:
     // empty outside). The decimal arithmetic ops consult this single-threaded flag.
     std::string currentOverflowPolicy_;
     std::vector<ExceptionHandlerContext> exceptionHandlerStack_;
-    std::vector<FuncletContext> funcletStack_;
-    // EN: NSC-NEW-005: true while a synchronous finally body is lowered into the cleanup funclet
-    //     that only foreign exceptions reach. NativeSharp exceptions run that finally in parent code
-    //     (eh.finally.catch), so inside the funclet calls are nounwind and a nested try lowers only
-    //     its protected body and finally: an SEH cleanup funclet cannot contain an invoke or a
-    //     catchswitch.
-    // ES: NSC-NEW-005: verdadero mientras un finally síncrono se baja al funclet de limpieza al que
-    //     solo llegan excepciones ajenas. Las de NativeSharp ejecutan ese finally en código padre
-    //     (eh.finally.catch), así que dentro del funclet las llamadas son nounwind y un try anidado
-    //     baja solo su cuerpo protegido y su finally: un funclet de limpieza SEH no puede contener un
-    //     invoke ni un catchswitch.
+    std::vector<HandlerRegion> handlerRegions_;
+    // EN: NSC-NEW-005: true while a synchronous finally body is lowered into the cleanup dispatch
+    //     that only foreign exceptions reach. NativeSharp exceptions run that finally after a catch
+    //     dispatch (eh.finally.catch), and foreign exceptions are never caught (L14), so inside that
+    //     cleanup dispatch calls are nounwind and a nested try lowers only its protected body and
+    //     finally.
+    // ES: NSC-NEW-005: verdadero mientras un finally síncrono se baja al despacho de limpieza al que
+    //     solo llegan excepciones ajenas. Las de NativeSharp ejecutan ese finally tras un despacho de
+    //     captura (eh.finally.catch), y las ajenas nunca se atrapan (L14), así que dentro de ese
+    //     despacho de limpieza las llamadas son nounwind y un try anidado baja solo su cuerpo
+    //     protegido y su finally.
     bool foreignFinallyFallback_ = false;
     std::vector<LoopTargets> loopStack_;
     LLVMValueRef returnStorage_ = nullptr;

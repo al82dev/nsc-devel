@@ -735,11 +735,12 @@ std::vector<bool> ProjectMethodBodyModel::classLocalUsesAreProvenSafe(
     struct Visit { const ast::AstNode* node; const ast::AstNode* parent; const ast::AstNode* grandparent; };
     // EN: Exceptional paths (M1-07, doc 17): try/catch/finally and throw are ordinary flow for the local; the
     //     frame object's cleanup runs on every exceptional exit (runtime evidence m1-07\i-try-runtime). A local
-    //     declared inside a finally block stays rejected: a cleanup funclet cannot contain exceptional actions
-    //     (the same LLVM limit affects heap locals there).
+    //     declared inside a finally block stays rejected: the lowering of a cleanup handler region does not
+    //     support exceptional actions (the same limit affects heap locals there).
     // ES: Rutas excepcionales (M1-07, doc 17): try/catch/finally y throw son flujo ordinario para el local; la
     //     limpieza del objeto de marco corre en toda salida excepcional. Un local declarado dentro de un finally
-    //     sigue rechazado: un funclet de limpieza no puede contener acciones excepcionales.
+    //     sigue rechazado: el lowering de una region de limpieza no admite acciones
+    //     excepcionales.
     std::unordered_set<const ast::AstNode*> finallyDeclarations;
     {
         std::vector<std::pair<const ast::AstNode*, bool>> walk{{caller->syntax->first(), false}};

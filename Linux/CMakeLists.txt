@@ -887,7 +887,7 @@ add_library(nsc_llvm STATIC
     src/LLVM/Internal/ScopedDebugLocation.cpp
     src/LLVM/Internal/ScopedDebugScope.cpp
     src/LLVM/Internal/StandardErrorCapture.cpp
-    src/LLVM/Internal/WinEhCatchSwitchPhiLegalization.cpp
+    src/LLVM/Internal/LandingPadCompletion.cpp
     src/LLVM/Internal/X64InstructionWalker.cpp
     src/LLVM/LlvmDebugPrefixMap.cpp
     src/LLVM/CppLifetimeObjectEmitter.cpp
@@ -925,6 +925,7 @@ add_library(nsc_llvm STATIC
     src/LLVM/Lowering/OopLlvmRuntimeDeclarations.cpp
     src/LLVM/Lowering/OopLlvmStatements.cpp
     src/LLVM/Lowering/OopLlvmStaticLocals.cpp
+    src/LLVM/Lowering/OopLlvmExceptionDispatch.cpp
     src/LLVM/Lowering/OopLlvmStaticState.cpp
     src/LLVM/Lowering/OopLlvmStructuredExits.cpp
     src/LLVM/Lowering/OopLlvmThunksAndWrappers.cpp
@@ -952,6 +953,7 @@ add_library(nsc_llvm STATIC
 # like the LLVM libraries it links. ThinLtoBackend.cpp es el unico archivo con la API C++ de LLVM; se
 # compila sin RTTI, igual que las bibliotecas de LLVM que enlaza.
 set_source_files_properties(src/LLVM/Internal/ThinLtoBackend.cpp PROPERTIES COMPILE_OPTIONS "-fno-rtti")
+set_source_files_properties(src/LLVM/Internal/LandingPadCompletion.cpp PROPERTIES COMPILE_OPTIONS "-fno-rtti")
 if(NSC_HOST_LINKAGE STREQUAL "DYNAMIC")
     set_source_files_properties(src/LLVM/Internal/ThinLtoBackend.cpp PROPERTIES
         COMPILE_DEFINITIONS NSC_THINLTO_UNAVAILABLE=1)

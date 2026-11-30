@@ -166,9 +166,9 @@ std::optional<std::size_t> OopLlvmImplementation::activeCleanupIndex(
         return static_cast<std::size_t>(found - active.begin());
     }
 
-LLVMValueRef OopLlvmImplementation::activeFuncletPad() const noexcept
+LLVMValueRef OopLlvmImplementation::activeHandlerDispatch() const noexcept
 {
-        return funcletStack_.empty() ? nullptr : funcletStack_.back().pad;
+        return handlerRegions_.empty() ? nullptr : handlerRegions_.back().dispatch;
     }
 
 LLVMValueRef OopLlvmImplementation::buildNoUnwindCall(
@@ -178,24 +178,10 @@ LLVMValueRef OopLlvmImplementation::buildNoUnwindCall(
         unsigned argumentCount,
         const char* name)
 {
-        LLVMValueRef pad = activeFuncletPad();
-        if (pad == nullptr)
-        {
-            return LLVMBuildCall2(
-                builder_, functionType, function, arguments, argumentCount, name);
-        }
-        LLVMValueRef bundleArguments[] = {pad};
-        LLVMOperandBundleRef bundle = LLVMCreateOperandBundle(
-            "funclet", 7, bundleArguments, 1);
-        LLVMOperandBundleRef bundles[] = {bundle};
-        LLVMValueRef call = LLVMBuildCallWithOperandBundles(
-            builder_, functionType, function, arguments, argumentCount,
-            bundles, 1, name);
-        LLVMDisposeOperandBundle(bundle);
-        return call;
+        return LLVMBuildCall2(builder_, functionType, function, arguments, argumentCount, name);
     }
 
-LLVMValueRef OopLlvmImplementation::buildInvokeInCurrentFunclet(
+LLVMValueRef OopLlvmImplementation::buildUnwindingInvoke(
         LLVMTypeRef functionType,
         LLVMValueRef function,
         LLVMValueRef* arguments,
@@ -207,24 +193,10 @@ LLVMValueRef OopLlvmImplementation::buildInvokeInCurrentFunclet(
         // NSC-NEW-013: every invoke needs the function's personality; see emitExceptionalCleanupChain.
         // NSC-NEW-013: todo invoke necesita la personalidad de la función; ver
         // emitExceptionalCleanupChain.
-        if (currentFunction_ != nullptr && sehPersonalityFunction_ != nullptr)
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
-        LLVMValueRef pad = activeFuncletPad();
-        if (pad == nullptr)
-        {
-            return LLVMBuildInvoke2(
-                builder_, functionType, function, arguments, argumentCount,
-                normalBlock, unwindBlock, name);
-        }
-        LLVMValueRef bundleArguments[] = {pad};
-        LLVMOperandBundleRef bundle = LLVMCreateOperandBundle(
-            "funclet", 7, bundleArguments, 1);
-        LLVMOperandBundleRef bundles[] = {bundle};
-        LLVMValueRef invoke = LLVMBuildInvokeWithOperandBundles(
-            builder_, functionType, function, arguments, argumentCount,
-            normalBlock, unwindBlock, bundles, 1, name);
-        LLVMDisposeOperandBundle(bundle);
-        return invoke;
+        if (currentFunction_ != nullptr && personalityFunction_ != nullptr)
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
+        return LLVMBuildInvoke2(
+            builder_, functionType, function, arguments, argumentCount, normalBlock, unwindBlock, name);
     }
 
 LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
@@ -235,14 +207,14 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
         if (cleanupPath.empty()) return finalUnwindTarget;
         // EN: NSC-NEW-013: a cleanup chain can be the first exceptional construct of a function (the
         //     previous element of an array of shared owners is released on overwrite). Its
-        //     cleanuppads were built in a function without a personality, which the LLVM verifier
-        //     rejects. The chain sets the SEH personality itself.
+        //     cleanup dispatches need the function to have a personality, so the chain sets the
+        //     runtime personality itself.
         // ES: NSC-NEW-013: una cadena de limpieza puede ser la primera construcción excepcional de una
         //     función (el elemento anterior de un arreglo de dueños compartidos se libera al
-        //     sobrescribirlo). Sus cleanuppads se construían en una función sin personalidad, que el
-        //     verificador LLVM rechaza. La cadena fija ella misma la personalidad SEH.
-        if (currentFunction_ != nullptr && sehPersonalityFunction_ != nullptr)
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        //     sobrescribirlo). Sus despachos de limpieza necesitan que la función tenga personalidad,
+        //     así que la cadena fija ella misma la personalidad del runtime.
+        if (currentFunction_ != nullptr && personalityFunction_ != nullptr)
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
         LLVMBasicBlockRef sourceBlock = LLVMGetInsertBlock(builder_);
         if (sourceBlock == nullptr)
         {
@@ -251,31 +223,25 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
         }
 
         const std::vector<std::size_t> savedActive = activeCleanupRegions_;
-        const std::vector<FuncletContext> savedFunclets = funcletStack_;
+        const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
 
-        // Pass 1: resolve each ordinal's active-region index and funclet parent. Both are
-        // properties of the CALL SITE that started this chain (fixed for the whole chain, the
-        // same for every ordinal in it) -- nothing here depends on blocks built later in pass 2,
-        // which is exactly what the old single-pass version got wrong: it computed `parentPad`
-        // by scanning `savedFunclets` (the state from BEFORE this chain started) even for
-        // ordinals later in the path, so an outer ordinal's cleanuppad never actually saw the
-        // cleanuppad this same call just built for an inner ordinal as its parent.
+        // Pass 1: resolve each ordinal's active-region index and enclosing handler region. Both
+        // are properties of the CALL SITE that started this chain (fixed for the whole chain, the
+        // same for every ordinal in it) -- nothing here depends on blocks built later in pass 2.
         std::vector<std::size_t> regionIndices(cleanupPath.size());
         std::vector<LLVMValueRef> parentPads(cleanupPath.size());
         std::vector<std::size_t> parentPrefixes(cleanupPath.size());
         if (!resolveExceptionalCleanupPath(
-                cleanupPath, savedActive, savedFunclets, sourceBlock,
+                cleanupPath, savedActive, savedHandlerRegions, sourceBlock,
                 regionIndices, parentPads, parentPrefixes, error)) return nullptr;
 
         // Pass 2: build/reuse blocks from OUTERMOST to INNERMOST, so each ordinal's unwind
-        // target ("next") is already resolved -- either a previously-cached cleanuppad or a
+        // target ("next") is already resolved -- either a previously-cached cleanup dispatch or a
         // freshly built one -- by the time it is needed. Reusing a cached ordinal here is what
         // gives a cleanup region reached by several unwind chains (a RAII local's own scope-exit,
         // reached both from a try/catch's "no handler matched" edge and, independently, from a
-        // sibling try/finally further down the same method) exactly ONE cleanuppad instead of
-        // one independent "within none" cleanuppad per chain -- see CachedCleanup's comment and
-        // BUGS_ENCONTRADOS/bug_try_catch_reuso_objeto_tras_catch.md for the crash the duplicate
-        // lowering used to produce.
+        // sibling try/finally further down the same method) exactly ONE cleanup dispatch instead
+        // of one per chain -- see CachedCleanup's comment.
         LLVMBasicBlockRef next = finalUnwindTarget;
         for (std::size_t reverseIndex = 0; reverseIndex < cleanupPath.size(); ++reverseIndex)
         {
@@ -294,10 +260,10 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
             }
 
             LLVMBasicBlockRef block = appendBlock("eh.cleanup." + std::to_string(ordinal));
-            funcletStack_.clear();
+            handlerRegions_.clear();
             for (std::size_t index = 0; index < parentPrefix; ++index)
             {
-                funcletStack_.push_back(savedFunclets[index]);
+                handlerRegions_.push_back(savedHandlerRegions[index]);
             }
             activeCleanupRegions_.clear();
             for (std::size_t index = 0; index < regionIndex; ++index)
@@ -305,29 +271,28 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 activeCleanupRegions_.push_back(savedActive[index]);
             }
             enterBlock(block);
-            LLVMValueRef cleanupPad = LLVMBuildCleanupPad(
-                builder_, parentPad, nullptr, 0, "eh.cleanuppad");
+            LLVMValueRef cleanupPad = beginCleanupLanding(builder_, "eh.cleanuppad");
             if (cleanupPad == nullptr)
             {
                 activeCleanupRegions_ = savedActive;
-                funcletStack_ = savedFunclets;
+                handlerRegions_ = savedHandlerRegions;
                 enterBlock(sourceBlock);
                 error = "Stage 45.10 failed to create cleanuppad";
                 return nullptr;
             }
-            funcletStack_.push_back(FuncletContext{
-                cleanupPad, FuncletKind::Cleanup, regionIndex, nullptr, next});
+            handlerRegions_.push_back(HandlerRegion{
+                cleanupPad, HandlerRegionKind::Cleanup, regionIndex, nullptr, next});
 
             const auto actionNode = cleanupRegions_.find(ordinal);
             const bool synchronousYieldCleanup = coroutine_.asyncGenerator &&
                 actionNode != cleanupRegions_.end() &&
                 supportsMovedValueFinally(actionNode->second, memberModel_, coroutine_);
             const bool savedCancellationCleanup = coroutine_.emittingCancellationCleanup;
-            const bool savedSynchronousCleanup = coroutine_.synchronousFuncletCleanup;
+            const bool savedSynchronousCleanup = coroutine_.synchronousHandlerCleanup;
             if (synchronousYieldCleanup)
             {
                 coroutine_.emittingCancellationCleanup = true;
-                coroutine_.synchronousFuncletCleanup = true;
+                coroutine_.synchronousHandlerCleanup = true;
             }
             // NSC-NEW-005: the same condition as catchFinally below. / NSC-NEW-005: la misma condición
             // que catchFinally más abajo.
@@ -339,20 +304,20 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
             const bool cleaned = emitCleanupAction(ordinal, error);
             foreignFinallyFallback_ = savedForeignFallback;
             coroutine_.emittingCancellationCleanup = savedCancellationCleanup;
-            coroutine_.synchronousFuncletCleanup = savedSynchronousCleanup;
+            coroutine_.synchronousHandlerCleanup = savedSynchronousCleanup;
             if (!cleaned)
             {
                 activeCleanupRegions_ = savedActive;
-                funcletStack_ = savedFunclets;
+                handlerRegions_ = savedHandlerRegions;
                 enterBlock(sourceBlock);
                 return nullptr;
             }
             if (!terminated())
             {
-                LLVMBuildCleanupRet(builder_, cleanupPad, next);
+                endCleanupLanding(builder_, cleanupPad, next);
             }
 
-            // A NativeSharp exception can be caught outside the native cleanup funclet,
+            // A NativeSharp exception can be caught by a catch dispatch outside the cleanup dispatch,
             // giving a synchronous finally explicit ownership until it completes or replaces it.
             // Foreign exceptions retain the original native cleanup as the fallback.
             const auto action = cleanupRegions_.find(ordinal);
@@ -361,7 +326,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 action->second->kind == frontend::ProjectOopMirNodeKind::FinallyRegion;
             if (catchFinally)
             {
-                funcletStack_.clear();
+                handlerRegions_.clear();
                 activeCleanupRegions_.clear();
                 for (std::size_t index = 0; index < regionIndex; ++index)
                     activeCleanupRegions_.push_back(savedActive[index]);
@@ -369,12 +334,12 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 LLVMBasicBlockRef handler = appendBlock("eh.finally.catch.pad");
                 LLVMBasicBlockRef body = appendBlock("eh.finally.catch.body");
                 enterBlock(dispatch);
-                LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, block, 1, "eh.finally.switch");
-                LLVMAddHandler(catches, handler);
+                LLVMValueRef catches = beginCatchDispatch(builder_, block, "eh.finally.switch");
+                addCatchHandler(catches, handler);
                 enterBlock(handler);
                 LLVMValueRef filter[] = {ehFilterFunction_};
-                LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, filter, 1, "eh.finally.pad");
-                LLVMBuildCatchRet(builder_, pad, body);
+                beginCatchHandler(builder_, catches, filter[0]);
+                leaveCatchHandler(builder_, body);
                 enterBlock(body);
                 LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
                 LLVMValueRef owner = entryBlockAlloca(ptr, 8U, "eh.finally.owner");
@@ -384,7 +349,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 LLVMBuildStore(builder_, caught, owner);
                 LLVMBasicBlockRef replacementDispatch = appendBlock("eh.finally.replacement.dispatch");
                 exceptionHandlerStack_.push_back(ExceptionHandlerContext{
-                    0, replacementDispatch, activeCleanupRegions_.size(), funcletStack_.size()});
+                    0, replacementDispatch, activeCleanupRegions_.size(), handlerRegions_.size()});
                 activeCatchExceptions_.push_back(ActiveCatchBody{
                     caught, loopStack_.size(), owner, exceptionHandlerStack_.size(),
                     activeCleanupRegions_.size()});
@@ -394,7 +359,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 if (!completed)
                 {
                     activeCleanupRegions_ = savedActive;
-                    funcletStack_ = savedFunclets;
+                    handlerRegions_ = savedHandlerRegions;
                     enterBlock(sourceBlock);
                     return nullptr;
                 }
@@ -408,7 +373,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                     else
                     {
                         LLVMBasicBlockRef unreachable = appendBlock("eh.finally.throw.unreachable");
-                        buildInvokeInCurrentFunclet(nativeThrowFunctionType_, nativeThrowFunction_,
+                        buildUnwindingInvoke(nativeThrowFunctionType_, nativeThrowFunction_,
                             arguments, 1, unreachable, next, "");
                         enterBlock(unreachable);
                     }
@@ -416,16 +381,14 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 }
                 enterBlock(replacementDispatch);
                 LLVMBasicBlockRef foreignCleanup = appendBlock("eh.finally.foreign.release");
-                LLVMValueRef replacementSwitch = LLVMBuildCatchSwitch(
-                    builder_, nullptr, foreignCleanup, 1, "eh.finally.replacement.switch");
+                LLVMValueRef replacementSwitch = beginCatchDispatch(builder_, foreignCleanup, "eh.finally.replacement.switch");
                 LLVMBasicBlockRef replacementPadBlock = appendBlock("eh.finally.replacement.pad");
                 LLVMBasicBlockRef replacementBody = appendBlock("eh.finally.replacement.body");
-                LLVMAddHandler(replacementSwitch, replacementPadBlock);
+                addCatchHandler(replacementSwitch, replacementPadBlock);
                 enterBlock(replacementPadBlock);
                 LLVMValueRef replacementFilter[] = {ehFilterFunction_};
-                LLVMValueRef replacementPad = LLVMBuildCatchPad(
-                    builder_, replacementSwitch, replacementFilter, 1, "eh.finally.replacement.catch");
-                LLVMBuildCatchRet(builder_, replacementPad, replacementBody);
+                beginCatchHandler(builder_, replacementSwitch, replacementFilter[0]);
+                leaveCatchHandler(builder_, replacementBody);
                 enterBlock(replacementBody);
                 LLVMValueRef replacement = buildNoUnwindCall(
                     exceptionCurrentFunctionType_, exceptionCurrentFunction_, nullptr, 0,
@@ -433,7 +396,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 if (!emitCaughtExceptionRelease(owner, error))
                 {
                     activeCleanupRegions_ = savedActive;
-                    funcletStack_ = savedFunclets;
+                    handlerRegions_ = savedHandlerRegions;
                     enterBlock(sourceBlock);
                     return nullptr;
                 }
@@ -445,7 +408,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                     else
                     {
                         LLVMBasicBlockRef unreachable = appendBlock("eh.finally.replacement.unreachable");
-                        buildInvokeInCurrentFunclet(nativeThrowFunctionType_, nativeThrowFunction_,
+                        buildUnwindingInvoke(nativeThrowFunctionType_, nativeThrowFunction_,
                             arguments, 1, unreachable, next, "");
                         enterBlock(unreachable);
                     }
@@ -454,29 +417,28 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
                 // A foreign replacement is not accepted by the NativeSharp filter. Release
                 // the original exception while preserving the foreign unwind destination.
                 enterBlock(foreignCleanup);
-                LLVMValueRef foreignPad = LLVMBuildCleanupPad(
-                    builder_, nullptr, nullptr, 0, "eh.finally.foreign.pad");
+                LLVMValueRef foreignPad = beginCleanupLanding(builder_, "eh.finally.foreign.pad");
                 if (foreignPad == nullptr)
                 {
                     activeCleanupRegions_ = savedActive;
-                    funcletStack_ = savedFunclets;
+                    handlerRegions_ = savedHandlerRegions;
                     enterBlock(sourceBlock);
                     error = "Stage 45.10 failed to create foreign finally cleanup";
                     return nullptr;
                 }
-                funcletStack_.push_back(FuncletContext{
-                    foreignPad, FuncletKind::Cleanup, activeCleanupRegions_.size(), nullptr, next});
+                handlerRegions_.push_back(HandlerRegion{
+                    foreignPad, HandlerRegionKind::Cleanup, activeCleanupRegions_.size(), nullptr, next});
                 buildNoUnwindCall(exceptionClearFunctionType_, exceptionClearFunction_, nullptr, 0, "");
                 const bool foreignReleased = emitCaughtExceptionRelease(owner, error);
-                funcletStack_.pop_back();
+                handlerRegions_.pop_back();
                 if (!foreignReleased)
                 {
                     activeCleanupRegions_ = savedActive;
-                    funcletStack_ = savedFunclets;
+                    handlerRegions_ = savedHandlerRegions;
                     enterBlock(sourceBlock);
                     return nullptr;
                 }
-                if (!terminated()) LLVMBuildCleanupRet(builder_, foreignPad, next);
+                if (!terminated()) endCleanupLanding(builder_, foreignPad, next);
                 block = dispatch;
             }
 
@@ -485,7 +447,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
         }
 
         activeCleanupRegions_ = savedActive;
-        funcletStack_ = savedFunclets;
+        handlerRegions_ = savedHandlerRegions;
         enterBlock(sourceBlock);
         return next;
     }
@@ -493,7 +455,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
 bool OopLlvmImplementation::resolveExceptionalCleanupPath(
         const std::vector<std::size_t>& cleanupPath,
         const std::vector<std::size_t>& savedActive,
-        const std::vector<FuncletContext>& savedFunclets,
+        const std::vector<HandlerRegion>& savedHandlerRegions,
         LLVMBasicBlockRef sourceBlock,
         std::vector<std::size_t>& regionIndices,
         std::vector<LLVMValueRef>& parentPads,
@@ -516,11 +478,11 @@ bool OopLlvmImplementation::resolveExceptionalCleanupPath(
 
             LLVMValueRef parentPad = nullptr;
             std::size_t parentPrefix = 0;
-            for (std::size_t index = 0; index < savedFunclets.size(); ++index)
+            for (std::size_t index = 0; index < savedHandlerRegions.size(); ++index)
             {
-                if (*regionIndex >= savedFunclets[index].cleanupDepthAtEntry)
+                if (*regionIndex >= savedHandlerRegions[index].cleanupDepthAtEntry)
                 {
-                    parentPad = savedFunclets[index].pad;
+                    parentPad = savedHandlerRegions[index].dispatch;
                     parentPrefix = index + 1;
                 }
             }
@@ -543,7 +505,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
             asyncCallCleanup.emplace(activeCleanupRegions_.rbegin(), activeCleanupRegions_.rend());
 
         const bool hasLocalHandler = !exceptionHandlerStack_.empty() &&
-            exceptionHandlerStack_.back().funcletDepthAtEntry == funcletStack_.size();
+            exceptionHandlerStack_.back().handlerDepthAtEntry == handlerRegions_.size();
         if (hasLocalHandler)
         {
             retainedDepth = std::min(
@@ -551,12 +513,12 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                 activeCleanupRegions_.size());
             finalTarget = exceptionHandlerStack_.back().dispatchBlock;
         }
-        else if (!funcletStack_.empty())
+        else if (!handlerRegions_.empty())
         {
             retainedDepth = std::min(
-                funcletStack_.back().cleanupDepthAtEntry,
+                handlerRegions_.back().cleanupDepthAtEntry,
                 activeCleanupRegions_.size());
-            finalTarget = funcletStack_.back().unwindDestination;
+            finalTarget = handlerRegions_.back().unwindDestination;
         }
         else if (staticInitializationFailureUnwindBlock_ != nullptr)
         {
@@ -570,7 +532,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
         constexpr std::size_t maxExperimentalCleanupRegions = 8;
         bool supportedPath = asyncCallCleanup.has_value() && !asyncCallCleanup->empty() &&
             asyncCallCleanup->size() <= maxExperimentalCleanupRegions &&
-            (hasLocalHandler || finalTarget == nullptr) && funcletStack_.empty() &&
+            (hasLocalHandler || finalTarget == nullptr) && handlerRegions_.empty() &&
             (hasLocalHandler || exceptionHandlerStack_.empty()) && activeCatchExceptions_.empty() && ownedCaptureCells_.empty() &&
             coroutine_.future != nullptr && currentMirFunction_ != nullptr &&
             !currentMirFunction_->parameterTypeKeys.empty();
@@ -626,25 +588,25 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                 }
             }
             if (matchingFilter != nullptr && offset != 0 && ehFilterFunction_ != nullptr &&
-                sehPersonalityFunction_ != nullptr)
+                personalityFunction_ != nullptr)
             {
                 LLVMBasicBlockRef source = LLVMGetInsertBlock(builder_);
                 if (source == nullptr) { error = "async cleanup bridge has no insertion block"; return nullptr; }
                 const auto savedActive = activeCleanupRegions_;
-                const auto savedFunclets = funcletStack_;
+                const auto savedHandlerRegions = handlerRegions_;
                 LLVMBasicBlockRef fallback = emitExceptionalCleanupChain(*asyncCallCleanup, finalTarget, error);
                 if (!error.empty()) return nullptr;
-                LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                 LLVMBasicBlockRef dispatch = appendBlock("coro.cleanup.bridge.dispatch");
                 LLVMBasicBlockRef padBlock = appendBlock("coro.cleanup.bridge.pad");
                 LLVMBasicBlockRef body = appendBlock("coro.cleanup.bridge.body");
                 enterBlock(dispatch);
-                LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, fallback, 1, "coro.cleanup.bridge.switch");
-                LLVMAddHandler(catches, padBlock);
+                LLVMValueRef catches = beginCatchDispatch(builder_, fallback, "coro.cleanup.bridge.switch");
+                addCatchHandler(catches, padBlock);
                 enterBlock(padBlock);
                 LLVMValueRef filters[] = {matchingFilter};
-                LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, filters, 1, "coro.cleanup.bridge.catch");
-                LLVMBuildCatchRet(builder_, pad, body);
+                beginCatchHandler(builder_, catches, filters[0]);
+                leaveCatchHandler(builder_, body);
                 enterBlock(body);
                 LLVMValueRef ownerSlot = suspendedOwnerSlot != nullptr ? suspendedOwnerSlot :
                     byteOffset(coroutine_.future, offset, "coro.cleanup.bridge.owner");
@@ -659,13 +621,13 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                     if (!error.empty() || !emitAsyncCleanupReplacementCandidate(
                             (*asyncCallCleanup)[index], ownerSlot, matchingFilter, outer, error))
                     {
-                        activeCleanupRegions_ = savedActive; funcletStack_ = savedFunclets;
+                        activeCleanupRegions_ = savedActive; handlerRegions_ = savedHandlerRegions;
                         enterBlock(source); return nullptr;
                     }
                     const auto region = activeCleanupIndex((*asyncCallCleanup)[index], activeCleanupRegions_);
                     if (!region.has_value())
                     {
-                        activeCleanupRegions_ = savedActive; funcletStack_ = savedFunclets;
+                        activeCleanupRegions_ = savedActive; handlerRegions_ = savedHandlerRegions;
                         enterBlock(source); error = "async cleanup bridge lost its active region"; return nullptr;
                     }
                     activeCleanupRegions_.resize(*region);
@@ -680,7 +642,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                         LLVMBuildStore(builder_, LLVMConstNull(ptr), ownerSlot);
                         LLVMValueRef arguments[] = {pending};
                         LLVMBasicBlockRef impossible = appendBlock("coro.cleanup.bridge.throw.returned");
-                        if (buildInvokeInCurrentFunclet(nativeThrowFunctionType_, nativeThrowFunction_, arguments, 1,
+                        if (buildUnwindingInvoke(nativeThrowFunctionType_, nativeThrowFunction_, arguments, 1,
                                                         impossible, finalTarget, "") == nullptr)
                         {
                             error = "async cleanup could not restore local exception";
@@ -701,7 +663,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                         }
                         if (coroutine_.asyncGenerator && !markCoroutineFinished(error))
                         {
-                            activeCleanupRegions_ = savedActive; funcletStack_ = savedFunclets;
+                            activeCleanupRegions_ = savedActive; handlerRegions_ = savedHandlerRegions;
                             enterBlock(source); return nullptr;
                         }
                         LLVMBuildStore(builder_, LLVMConstInt(LLVMInt32TypeInContext(context_),
@@ -709,7 +671,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                         LLVMBuildRetVoid(builder_);
                     }
                 }
-                activeCleanupRegions_ = savedActive; funcletStack_ = savedFunclets;
+                activeCleanupRegions_ = savedActive; handlerRegions_ = savedHandlerRegions;
                 enterBlock(source);
                 return dispatch;
             }
@@ -720,7 +682,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
         if (!hasLocalHandler && finalTarget == nullptr && coroutine_.active &&
             coroutine_.future != nullptr && currentMirFunction_ != nullptr &&
             !currentMirFunction_->parameterTypeKeys.empty() && activeCleanupRegions_.empty() &&
-            exceptionHandlerStack_.empty() && funcletStack_.empty() && activeCatchExceptions_.empty() &&
+            exceptionHandlerStack_.empty() && handlerRegions_.empty() && activeCatchExceptions_.empty() &&
             ownedCaptureCells_.empty())
         {
             std::string key = currentMirFunction_->parameterTypeKeys.front();
@@ -742,22 +704,22 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
             if (matchingFilter != nullptr && errorOffset != 0)
             {
                 LLVMBasicBlockRef source = LLVMGetInsertBlock(builder_);
-                if (source == nullptr || ehFilterFunction_ == nullptr || sehPersonalityFunction_ == nullptr)
+                if (source == nullptr || ehFilterFunction_ == nullptr || personalityFunction_ == nullptr)
                 {
                     error = "experimental coroutine exception bridge is missing EH state";
                     return nullptr;
                 }
-                LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
                 LLVMBasicBlockRef dispatch = appendBlock("coro.call.exception.dispatch");
                 LLVMBasicBlockRef padBlock = appendBlock("coro.call.exception.pad");
                 LLVMBasicBlockRef handler = appendBlock("coro.call.exception.handler");
                 enterBlock(dispatch);
-                LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, nullptr, 1, "coro.call.switch");
-                LLVMAddHandler(catches, padBlock);
+                LLVMValueRef catches = beginCatchDispatch(builder_, nullptr, "coro.call.switch");
+                addCatchHandler(catches, padBlock);
                 enterBlock(padBlock);
                 LLVMValueRef filters[] = {matchingFilter};
-                LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, filters, 1, "coro.call.pad");
-                LLVMBuildCatchRet(builder_, pad, handler);
+                beginCatchHandler(builder_, catches, filters[0]);
+                leaveCatchHandler(builder_, handler);
                 enterBlock(handler);
                 LLVMValueRef caught = buildNoUnwindCall(exceptionCurrentFunctionType_, exceptionCurrentFunction_,
                     nullptr, 0, "coro.call.exception");
@@ -778,7 +740,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
 
         // A captured local/parameter has one reference owned by the creating activation. If an
         // invoke leaves that activation, normal return lowering never runs, so put that reference
-        // behind a function-level SEH cleanup. Local catches deliberately retain the cells: the
+        // behind a function-level cleanup dispatch. Local catches deliberately retain the cells: the
         // method is still alive and may continue using both the local and closures after catch.
         if (!hasLocalHandler && finalTarget == nullptr && !ownedCaptureCells_.empty())
         {
@@ -806,14 +768,14 @@ LLVMValueRef OopLlvmImplementation::buildPotentiallyThrowingCall(
         const char* name,
         std::string& error, const frontend::ProjectOopMirNode* callSite)
 {
-        if (coroutine_.asyncGenerator && coroutine_.synchronousFuncletCleanup &&
-            !funcletStack_.empty() && funcletStack_.back().kind == FuncletKind::Cleanup)
+        if (coroutine_.asyncGenerator && coroutine_.synchronousHandlerCleanup &&
+            !handlerRegions_.empty() && handlerRegions_.back().kind == HandlerRegionKind::Cleanup)
         {
             LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
             LLVMTypeRef parameterTypes[] = {ptr};
             LLVMTypeRef expectedType = LLVMFunctionType(LLVMVoidTypeInContext(context_), parameterTypes, 1, 0);
             if (argumentCount != 1U || functionType != expectedType || LLVMTypeOf(arguments[0]) != ptr ||
-                sehPersonalityFunction_ == nullptr || trapFunction_ == nullptr || trapFunctionType_ == nullptr)
+                personalityFunction_ == nullptr || trapFunction_ == nullptr || trapFunctionType_ == nullptr)
                 return failValue(error, "async unwind cleanup call cannot be guarded safely");
             std::size_t length = 0;
             const char* originalName = LLVMGetValueName2(function, &length);
@@ -839,7 +801,7 @@ LLVMValueRef OopLlvmImplementation::buildPotentiallyThrowingCall(
                 }
                 guard = LLVMAddFunction(module_, guardName.c_str(), functionType);
                 LLVMSetLinkage(guard, LLVMInternalLinkage);
-                LLVMSetPersonalityFn(guard, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(guard, personalityFunction_);
                 auto entry = LLVMAppendBasicBlockInContext(context_, guard, "entry");
                 auto done = LLVMAppendBasicBlockInContext(context_, guard, "done");
                 auto dispatch = LLVMAppendBasicBlockInContext(context_, guard, "dispatch");
@@ -850,17 +812,13 @@ LLVMValueRef OopLlvmImplementation::buildPotentiallyThrowingCall(
                 LLVMPositionBuilderAtEnd(helper, done);
                 LLVMBuildRetVoid(helper);
                 LLVMPositionBuilderAtEnd(helper, dispatch);
-                LLVMValueRef catches = LLVMBuildCatchSwitch(helper, nullptr, nullptr, 1, "async.guard.switch");
-                LLVMAddHandler(catches, handler);
+                LLVMValueRef catches = beginCatchDispatch(helper, nullptr, "async.guard.switch");
+                addCatchHandler(catches, handler);
                 LLVMPositionBuilderAtEnd(helper, handler);
                 LLVMValueRef filters[] = {filter};
-                LLVMValueRef pad = LLVMBuildCatchPad(helper, catches, filters, 1, "async.guard.pad");
+                beginCatchHandler(helper, catches, filters[0]);
                 LLVMValueRef trapArgs[] = {LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0)};
-                LLVMValueRef bundleArgs[] = {pad};
-                LLVMOperandBundleRef bundle = LLVMCreateOperandBundle("funclet", 7, bundleArgs, 1);
-                LLVMOperandBundleRef bundles[] = {bundle};
-                LLVMBuildCallWithOperandBundles(helper, trapFunctionType_, trapFunction_, trapArgs, 1, bundles, 1, "");
-                LLVMDisposeOperandBundle(bundle);
+                LLVMBuildCall2(helper, trapFunctionType_, trapFunction_, trapArgs, 1, "");
                 LLVMBuildUnreachable(helper);
                 LLVMDisposeBuilder(helper);
             }
@@ -877,7 +835,7 @@ LLVMValueRef OopLlvmImplementation::buildPotentiallyThrowingCall(
                 functionType, function, arguments, argumentCount, name);
         }
         LLVMBasicBlockRef normalBlock = appendBlock("eh.invoke.cont");
-        LLVMValueRef invoke = buildInvokeInCurrentFunclet(
+        LLVMValueRef invoke = buildUnwindingInvoke(
             functionType, function, arguments, argumentCount,
             normalBlock, unwindBlock, name);
         if (invoke == nullptr)
@@ -1177,7 +1135,7 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
         LLVMTypeRef i64 = LLVMInt64TypeInContext(context_);
         LLVMValueRef length = LLVMBuildLoad2(builder_, i64, array, (prefix + ".values.length").c_str());
         const auto dropEntry = valueDropEntries_.find(std::string(elementType));
-        const bool guarded = funcletStack_.empty() && dropEntry != valueDropEntries_.end();
+        const bool guarded = handlerRegions_.empty() && dropEntry != valueDropEntries_.end();
         LLVMBasicBlockRef outerUnwind = nullptr;
         LLVMBasicBlockRef exceptionalCleanup = nullptr;
         LLVMValueRef guardedDrop = nullptr;
@@ -1185,7 +1143,7 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
         {
             outerUnwind = buildCurrentUnwindDestination(error);
             if (!error.empty()) return false;
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
             exceptionalCleanup = appendBlock(prefix + ".values.exceptional");
             std::size_t nameLength = 0;
             const char* currentName = LLVMGetValueName2(currentFunction_, &nameLength);
@@ -1193,7 +1151,7 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
                 std::to_string(blockCounter_++);
             guardedDrop = LLVMAddFunction(module_, guardName.c_str(), dropEntry->second.functionType);
             LLVMSetLinkage(guardedDrop, LLVMInternalLinkage);
-            LLVMSetPersonalityFn(guardedDrop, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(guardedDrop, personalityFunction_);
             LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
             LLVMValueRef filter = LLVMGetNamedFunction(module_, "__nsc_cleanup_accept_any");
             LLVMBuilderRef helper = LLVMCreateBuilderInContext(context_);
@@ -1217,19 +1175,14 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
             LLVMPositionBuilderAtEnd(helper, guardDone);
             LLVMBuildRetVoid(helper);
             LLVMPositionBuilderAtEnd(helper, guardDispatch);
-            LLVMValueRef catches = LLVMBuildCatchSwitch(helper, nullptr, nullptr, 1, "array.guard.switch");
-            LLVMAddHandler(catches, guardHandler);
+            LLVMValueRef catches = beginCatchDispatch(helper, nullptr, "array.guard.switch");
+            addCatchHandler(catches, guardHandler);
             LLVMPositionBuilderAtEnd(helper, guardHandler);
             LLVMValueRef filterArguments[] = {filter};
-            LLVMValueRef catchPad = LLVMBuildCatchPad(helper, catches, filterArguments, 1, "array.guard.pad");
+            beginCatchHandler(helper, catches, filterArguments[0]);
             LLVMValueRef reason = LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0);
             LLVMValueRef trapArguments[] = {reason};
-            LLVMValueRef bundleArguments[] = {catchPad};
-            LLVMOperandBundleRef bundle = LLVMCreateOperandBundle("funclet", 7, bundleArguments, 1);
-            LLVMOperandBundleRef bundles[] = {bundle};
-            LLVMBuildCallWithOperandBundles(helper, trapFunctionType_, trapFunction_, trapArguments, 1,
-                                            bundles, 1, "");
-            LLVMDisposeOperandBundle(bundle);
+            LLVMBuildCall2(helper, trapFunctionType_, trapFunction_, trapArguments, 1, "");
             LLVMBuildUnreachable(helper);
             LLVMDisposeBuilder(helper);
         }
@@ -1269,7 +1222,7 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
         setArrayElementAlive(liveness, false);
         if (guarded)
             exceptionHandlerStack_.push_back(ExceptionHandlerContext{
-                0, exceptionalCleanup, activeCleanupRegions_.size(), funcletStack_.size()});
+                0, exceptionalCleanup, activeCleanupRegions_.size(), handlerRegions_.size()});
         const bool dropOk = emitValueDropAddress(address, elementType, prefix + ".value", error);
         if (guarded) exceptionHandlerStack_.pop_back();
         if (!dropOk) return false;
@@ -1281,8 +1234,8 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
         if (guarded)
         {
             enterBlock(exceptionalCleanup);
-            LLVMValueRef pad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0, "array.values.cleanup.pad");
-            funcletStack_.push_back(FuncletContext{pad, FuncletKind::Cleanup, 0, nullptr, outerUnwind});
+            LLVMValueRef pad = beginCleanupLanding(builder_, "array.values.cleanup.pad");
+            handlerRegions_.push_back(HandlerRegion{pad, HandlerRegionKind::Cleanup, 0, nullptr, outerUnwind});
             LLVMBasicBlockRef cleanupEntry = LLVMGetInsertBlock(builder_);
             LLVMBasicBlockRef cleanupCondition = appendBlock(prefix + ".values.cleanup.cond");
             LLVMBasicBlockRef cleanupBody = appendBlock(prefix + ".values.cleanup.body");
@@ -1320,8 +1273,8 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
             enterBlock(cleanupDone);
             LLVMValueRef releaseArguments[] = {array};
             buildNoUnwindCall(deallocationFunctionType_, deallocationFunction_, releaseArguments, 1, "");
-            funcletStack_.pop_back();
-            LLVMBuildCleanupRet(builder_, pad, outerUnwind);
+            handlerRegions_.pop_back();
+            endCleanupLanding(builder_, pad, outerUnwind);
         }
         enterBlock(doneBlock);
         return true;
@@ -1381,7 +1334,7 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMTypeRef i64 = LLVMInt64TypeInContext(context_);
         LLVMValueRef length = LLVMBuildLoad2(builder_, i64, array, (prefix + ".length").c_str());
-        const bool guarded = funcletStack_.empty() && isClassReferenceType(nameLookup_, elementType);
+        const bool guarded = handlerRegions_.empty() && isClassReferenceType(nameLookup_, elementType);
         LLVMBasicBlockRef outerUnwind = nullptr;
         LLVMBasicBlockRef exceptionalCleanup = nullptr;
         LLVMValueRef guardedDrop = nullptr;
@@ -1391,12 +1344,12 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
         {
             outerUnwind = buildCurrentUnwindDestination(error);
             if (!error.empty()) return false;
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
             exceptionalCleanup = appendBlock(prefix + ".elements.exceptional");
             LLVMValueRef outerFunction = currentFunction_;
             LLVMBasicBlockRef outerBlock = LLVMGetInsertBlock(builder_);
             const std::size_t outerCounter = blockCounter_;
-            const auto outerFunclets = funcletStack_;
+            const auto outerHandlerRegions = handlerRegions_;
             const auto outerHandlers = exceptionHandlerStack_;
             const auto outerCleanups = activeCleanupRegions_;
             std::size_t nameLength = 0;
@@ -1405,7 +1358,7 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
                 std::to_string(blockCounter_++);
             guardedDrop = LLVMAddFunction(module_, guardName.c_str(), guardType);
             LLVMSetLinkage(guardedDrop, LLVMInternalLinkage);
-            LLVMSetPersonalityFn(guardedDrop, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(guardedDrop, personalityFunction_);
             LLVMValueRef filter = LLVMGetNamedFunction(module_, "__nsc_cleanup_accept_any");
             if (filter == nullptr)
             {
@@ -1420,7 +1373,7 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
             }
             currentFunction_ = guardedDrop;
             blockCounter_ = 0;
-            funcletStack_.clear();
+            handlerRegions_.clear();
             exceptionHandlerStack_.clear();
             activeCleanupRegions_.clear();
             LLVMBasicBlockRef guardEntry = appendBlock("array.ref.guard.entry");
@@ -1432,21 +1385,21 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
             exceptionHandlerStack_.pop_back();
             if (guardOk && !terminated()) LLVMBuildRetVoid(builder_);
             enterBlock(guardDispatch);
-            LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, nullptr, 1, "array.ref.guard.switch");
+            LLVMValueRef catches = beginCatchDispatch(builder_, nullptr, "array.ref.guard.switch");
             LLVMBasicBlockRef guardHandler = appendBlock("array.ref.guard.handler");
-            LLVMAddHandler(catches, guardHandler);
+            addCatchHandler(catches, guardHandler);
             enterBlock(guardHandler);
             LLVMValueRef filterArguments[] = {filter};
-            LLVMValueRef catchPad = LLVMBuildCatchPad(builder_, catches, filterArguments, 1, "array.ref.guard.pad");
-            funcletStack_.push_back(FuncletContext{catchPad, FuncletKind::Catch, 0, nullptr, nullptr});
+            LLVMValueRef catchPad = beginCatchHandler(builder_, catches, filterArguments[0]);
+            handlerRegions_.push_back(HandlerRegion{catchPad, HandlerRegionKind::Catch, 0, nullptr, nullptr});
             LLVMValueRef reason = LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0);
             LLVMValueRef trapArguments[] = {reason};
             buildNoUnwindCall(trapFunctionType_, trapFunction_, trapArguments, 1, "");
-            funcletStack_.pop_back();
+            handlerRegions_.pop_back();
             LLVMBuildUnreachable(builder_);
             currentFunction_ = outerFunction;
             blockCounter_ = outerCounter;
-            funcletStack_ = outerFunclets;
+            handlerRegions_ = outerHandlerRegions;
             exceptionHandlerStack_ = outerHandlers;
             activeCleanupRegions_ = outerCleanups;
             enterBlock(outerBlock);
@@ -1483,7 +1436,7 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
         LLVMBuildStore(builder_, LLVMConstNull(ptr), slot);
         if (guarded)
             exceptionHandlerStack_.push_back(ExceptionHandlerContext{
-                0, exceptionalCleanup, activeCleanupRegions_.size(), funcletStack_.size()});
+                0, exceptionalCleanup, activeCleanupRegions_.size(), handlerRegions_.size()});
         const bool dropOk = emitOwnedPointerDestroy(child, elementType, prefix + ".element.destroy", error);
         if (guarded) exceptionHandlerStack_.pop_back();
         if (!dropOk) return false;
@@ -1499,8 +1452,8 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
         if (guarded)
         {
             enterBlock(exceptionalCleanup);
-            LLVMValueRef pad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0, "array.refs.cleanup.pad");
-            funcletStack_.push_back(FuncletContext{pad, FuncletKind::Cleanup, 0, nullptr, outerUnwind});
+            LLVMValueRef pad = beginCleanupLanding(builder_, "array.refs.cleanup.pad");
+            handlerRegions_.push_back(HandlerRegion{pad, HandlerRegionKind::Cleanup, 0, nullptr, outerUnwind});
             LLVMValueRef first = LLVMBuildAdd(builder_, index, LLVMConstInt(i64, 1, 0), "array.refs.cleanup.first");
             LLVMBasicBlockRef cleanupEntry = LLVMGetInsertBlock(builder_);
             LLVMBasicBlockRef cleanupCondition = appendBlock(prefix + ".refs.cleanup.cond");
@@ -1530,8 +1483,8 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
             enterBlock(cleanupDone);
             LLVMValueRef releaseArguments[] = {array};
             buildNoUnwindCall(deallocationFunctionType_, deallocationFunction_, releaseArguments, 1, "");
-            funcletStack_.pop_back();
-            LLVMBuildCleanupRet(builder_, pad, outerUnwind);
+            handlerRegions_.pop_back();
+            endCleanupLanding(builder_, pad, outerUnwind);
         }
         enterBlock(releaseBlock);
         return true;
@@ -1749,7 +1702,7 @@ bool OopLlvmImplementation::emitFixedArrayDropAddress(
             const auto [elementSize, ignoredAlignment] = captureValueLayout(*element, error);
             (void)ignoredAlignment;
             if (!error.empty() || elementSize == 0) return false;
-            if (funcletStack_.empty() && activeCleanupRegions_.empty())
+            if (handlerRegions_.empty() && activeCleanupRegions_.empty())
             {
                 frontend::ProjectOopMirDispatchTable plan;
                 for (std::uint64_t index = *count; index-- > 0;)
@@ -1783,9 +1736,9 @@ bool OopLlvmImplementation::emitStructValueDropMembers(
         std::string& error)
 {
         // Standalone value-drop entries can use the same exceptional suffix chain as
-        // class destruction. Inline cleanup in an existing funclet keeps its caller's
-        // established control flow instead of nesting an SEH cleanup pad.
-        if (funcletStack_.empty() && activeCleanupRegions_.empty() && exceptionHandlerStack_.empty())
+        // class destruction. Inline cleanup in an existing handler region keeps its caller's
+        // established control flow instead of nesting a cleanup dispatch.
+        if (handlerRegions_.empty() && activeCleanupRegions_.empty() && exceptionHandlerStack_.empty())
         {
             frontend::ProjectOopMirDispatchTable plan;
             for (const std::size_t memberOrdinal : memberModel_->membersOfType(layout.typeOrdinal))
@@ -1877,6 +1830,10 @@ bool OopLlvmImplementation::emitStructValueDropMembers(
         return true;
     }
 
+// EN: A C++ destructor that runs while an exception unwinds must not raise another one: the boundary calls it and
+//     ends the process when an exception leaves it, as C++ does.
+// ES: Un destructor C++ que corre mientras una excepcion se desenrolla no debe lanzar otra: la frontera lo llama y
+//     termina el proceso cuando una excepcion sale de el, como hace C++.
 LLVMValueRef OopLlvmImplementation::cppUnwindDestructorBoundary(std::string& error)
 {
         if (cppUnwindDestructorBoundary_ != nullptr) return cppUnwindDestructorBoundary_;
@@ -1887,20 +1844,13 @@ LLVMValueRef OopLlvmImplementation::cppUnwindDestructorBoundary(std::string& err
         constexpr const char* name = "__nsc_cpp_unwind_destructor_boundary";
         if (LLVMGetNamedFunction(module_, name) != nullptr)
             return failValue(error, "C++ unwind boundary symbol collides with an existing function");
-        LLVMTypeRef personalityType = LLVMFunctionType(LLVMInt32TypeInContext(context_), nullptr, 0, 1);
-        LLVMValueRef personality = LLVMGetNamedFunction(module_, "__CxxFrameHandler3");
-        if (personality == nullptr) personality = LLVMAddFunction(module_, "__CxxFrameHandler3", personalityType);
-        LLVMTypeRef terminateType = LLVMFunctionType(voidType, nullptr, 0, 0);
-        LLVMValueRef terminate = LLVMGetNamedFunction(module_, "__std_terminate");
-        if (terminate == nullptr) terminate = LLVMAddFunction(module_, "__std_terminate", terminateType);
-        LLVMValueRef boundary = LLVMAddFunction(module_, name, boundaryType);
-        if (personality == nullptr || terminate == nullptr || boundary == nullptr)
+        if (personalityFunction_ == nullptr || trapFunction_ == nullptr || trapFunctionType_ == nullptr)
             return failValue(error, "C++ unwind boundary declarations are unavailable");
-        if (LLVMGlobalGetValueType(personality) != personalityType ||
-            LLVMGlobalGetValueType(terminate) != terminateType)
-            return failValue(error, "C++ unwind boundary runtime declarations have incompatible types");
+        LLVMValueRef boundary = LLVMAddFunction(module_, name, boundaryType);
+        if (boundary == nullptr)
+            return failValue(error, "C++ unwind boundary declarations are unavailable");
         LLVMSetLinkage(boundary, LLVMInternalLinkage);
-        LLVMSetPersonalityFn(boundary, personality);
+        LLVMSetPersonalityFn(boundary, personalityFunction_);
         applyFunctionAttribute(boundary, "nounwind");
         LLVMBuilderRef helper = LLVMCreateBuilderInContext(context_);
         LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context_, boundary, "entry");
@@ -1913,10 +1863,9 @@ LLVMValueRef OopLlvmImplementation::cppUnwindDestructorBoundary(std::string& err
         LLVMPositionBuilderAtEnd(helper, success);
         LLVMBuildRetVoid(helper);
         LLVMPositionBuilderAtEnd(helper, failure);
-        LLVMValueRef pad = LLVMBuildCleanupPad(helper, nullptr, nullptr, 0, "cpp.terminate.pad");
-        LLVMOperandBundleRef bundle = LLVMCreateOperandBundle("funclet", 7, &pad, 1);
-        LLVMBuildCallWithOperandBundles(helper, terminateType, terminate, nullptr, 0, &bundle, 1, "");
-        LLVMDisposeOperandBundle(bundle);
+        beginCleanupLanding(helper, "cpp.terminate");
+        LLVMValueRef trapArguments[] = {LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0)};
+        LLVMBuildCall2(helper, trapFunctionType_, trapFunction_, trapArguments, 1, "");
         LLVMBuildUnreachable(helper);
         LLVMDisposeBuilder(helper);
         cppUnwindDestructorBoundary_ = boundary;
@@ -1971,7 +1920,7 @@ bool OopLlvmImplementation::emitValueDropAddress(
             //     tiene por que definirlo (un destructor por defecto en la clase).
             if (memberModel_->members()[destructor->memberOrdinal].cppLifetimeTrivial) return true;
             LLVMValueRef arguments[] = {address};
-            if (!funcletStack_.empty() && funcletStack_.back().kind == FuncletKind::Cleanup &&
+            if (!handlerRegions_.empty() && handlerRegions_.back().kind == HandlerRegionKind::Cleanup &&
                 !memberModel_->members()[destructor->memberOrdinal].cppLifetimeNonThrowing)
             {
                 LLVMValueRef boundary = cppUnwindDestructorBoundary(error);
@@ -2011,7 +1960,7 @@ bool OopLlvmImplementation::emitValueDropAddress(
                 return fail(error, "NativeSharp value drop glue was not declared: " +
                     layout->dropGlueEntryName);
             LLVMValueRef arguments[] = {address};
-            if (!funcletStack_.empty() && funcletStack_.back().kind == FuncletKind::Cleanup)
+            if (!handlerRegions_.empty() && handlerRegions_.back().kind == HandlerRegionKind::Cleanup)
             {
                 const std::string guardName = layout->dropGlueEntryName + ".unwind.guard";
                 LLVMValueRef guard = LLVMGetNamedFunction(module_, guardName.c_str());
@@ -2033,7 +1982,7 @@ bool OopLlvmImplementation::emitValueDropAddress(
                     }
                     guard = LLVMAddFunction(module_, guardName.c_str(), entry->second.functionType);
                     LLVMSetLinkage(guard, LLVMInternalLinkage);
-                    LLVMSetPersonalityFn(guard, sehPersonalityFunction_);
+                    LLVMSetPersonalityFn(guard, personalityFunction_);
                     LLVMBasicBlockRef guardEntry = LLVMAppendBasicBlockInContext(context_, guard, "entry");
                     LLVMBasicBlockRef guardDone = LLVMAppendBasicBlockInContext(context_, guard, "done");
                     LLVMBasicBlockRef guardDispatch = LLVMAppendBasicBlockInContext(context_, guard, "dispatch");
@@ -2045,19 +1994,14 @@ bool OopLlvmImplementation::emitValueDropAddress(
                     LLVMPositionBuilderAtEnd(helper, guardDone);
                     LLVMBuildRetVoid(helper);
                     LLVMPositionBuilderAtEnd(helper, guardDispatch);
-                    LLVMValueRef catches = LLVMBuildCatchSwitch(helper, nullptr, nullptr, 1, "drop.guard.switch");
-                    LLVMAddHandler(catches, guardHandler);
+                    LLVMValueRef catches = beginCatchDispatch(helper, nullptr, "drop.guard.switch");
+                    addCatchHandler(catches, guardHandler);
                     LLVMPositionBuilderAtEnd(helper, guardHandler);
                     LLVMValueRef filterArguments[] = {filter};
-                    LLVMValueRef pad = LLVMBuildCatchPad(helper, catches, filterArguments, 1, "drop.guard.pad");
+                    beginCatchHandler(helper, catches, filterArguments[0]);
                     LLVMValueRef reason = LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0);
                     LLVMValueRef trapArguments[] = {reason};
-                    LLVMValueRef bundleArguments[] = {pad};
-                    LLVMOperandBundleRef bundle = LLVMCreateOperandBundle("funclet", 7, bundleArguments, 1);
-                    LLVMOperandBundleRef bundles[] = {bundle};
-                    LLVMBuildCallWithOperandBundles(helper, trapFunctionType_, trapFunction_,
-                        trapArguments, 1, bundles, 1, "");
-                    LLVMDisposeOperandBundle(bundle);
+                    LLVMBuildCall2(helper, trapFunctionType_, trapFunction_, trapArguments, 1, "");
                     LLVMBuildUnreachable(helper);
                     LLVMDisposeBuilder(helper);
                 }
@@ -2183,14 +2127,10 @@ bool OopLlvmImplementation::emitRaiiDestroy(const frontend::ProjectOopMirNode* n
         LLVMValueRef value = LLVMBuildLoad2(builder_, ptr, found->second, "raii.owner.cleanup");
         LLVMBasicBlockRef destroyBlock = appendBlock("raii.destroy");
         LLVMBasicBlockRef doneBlock = appendBlock("raii.destroy.done");
-        // Bug B-006 fix -- see emitCleanupGuardBranch()'s comment. `__C_specific_handler` really does
-        // run an enclosing cleanup while unwinding to a catch in the same frame (verified against a
-        // clang-built C SEH reference program under the same Wine, which double-runs the analogous
-        // __finally identically -- this is the personality's documented behaviour, not a defect
-        // unique to this compiler), so a raii object whose scope encloses a try that catches gets
-        // its cleanup entered twice: once from the funclet during that unwind, once from the normal
-        // scope exit. The volatile flag below is what turns "the cleanup may be entered twice" into
-        // "the destructor runs exactly once".
+        // Bug B-006 fix -- see emitCleanupGuardBranch()'s comment. A raii object's cleanup can be
+        // entered from more than one path (an exceptional cleanup dispatch and the normal scope
+        // exit); the guard below is what turns "the cleanup may be entered twice" into "the
+        // destructor runs exactly once".
         emitCleanupGuardBranch(found->second, value, destroyBlock, doneBlock, "raii.owner");
         bool handled = false;
         if (!emitRaiiSpecialDestroy(node, value, doneBlock, handled, error)) return false;
@@ -2343,9 +2283,7 @@ bool OopLlvmImplementation::emitOwnedParameterDestroy(const frontend::ProjectOop
         // practice: silently truncating a caller's `count` field to 1 after any `owned`
         // value-type parameter method that also makes a nested call, e.g. exactly
         // `List<T>.Add`'s `EnsureCapacity(count + 1)` -- the bug foreach-over-List<T> testing
-        // caught). This was ALSO the exact root cause identified (but, per
-        // WORKLOG_CURRENT_STATE_52.md/WINE_EXECUTION_FINDINGS_STAGE52.md, never actually fixed in
-        // source) by the Stage 52 closure's Wine execution finding.
+        // caught). 
         //
         // A value type owns no separate heap allocation for `owned` to release, so the correct
         // fix is not "load fewer bytes" but "there is nothing to destroy here at all": skip the
@@ -2597,7 +2535,7 @@ bool OopLlvmImplementation::emitCleanupAction(std::size_t ordinal, std::string& 
             }
             const auto* body = cleanup->children.front().get();
             const auto suspensions = coroutine_.subtreeIds.find(body);
-            if (!coroutine_.active || !funcletStack_.empty() || suspensions == coroutine_.subtreeIds.end())
+            if (!coroutine_.active || !handlerRegions_.empty() || suspensions == coroutine_.subtreeIds.end())
                 return lowerStatement(body, error);
             std::unordered_map<std::int64_t, std::int64_t> ids;
             for (const std::int64_t id : suspensions->second)
@@ -2680,7 +2618,7 @@ bool OopLlvmImplementation::emitAsyncCleanupReplacementCandidate(
         std::size_t ordinal, LLVMValueRef ownerSlot, LLVMValueRef matchingFilter,
         LLVMBasicBlockRef outerUnwind, std::string& error)
 {
-        if (ownerSlot == nullptr || matchingFilter == nullptr || !funcletStack_.empty())
+        if (ownerSlot == nullptr || matchingFilter == nullptr || !handlerRegions_.empty())
             return fail(error, "async cleanup replacement requires an owner and a typed filter");
         const auto regionIndex = activeCleanupIndex(ordinal, activeCleanupRegions_);
         if (!regionIndex.has_value()) return fail(error, "async cleanup replacement region is inactive");
@@ -2692,7 +2630,7 @@ bool OopLlvmImplementation::emitAsyncCleanupReplacementCandidate(
         LLVMBasicBlockRef foreign = appendBlock("coro.cleanup.replacement.foreign");
         LLVMBasicBlockRef done = appendBlock("coro.cleanup.replacement.done");
         exceptionHandlerStack_.push_back(ExceptionHandlerContext{
-            0, dispatch, activeCleanupRegions_.size(), funcletStack_.size()});
+            0, dispatch, activeCleanupRegions_.size(), handlerRegions_.size()});
         LLVMValueRef savedCancellationOwner = coroutine_.cancellationExceptionOwner;
         const auto cleanup = cleanupRegions_.find(ordinal);
         if (coroutine_.asyncGenerator && cleanup != cleanupRegions_.end())
@@ -2707,13 +2645,12 @@ bool OopLlvmImplementation::emitAsyncCleanupReplacementCandidate(
         if (!cleaned) { activeCleanupRegions_ = savedActive; return false; }
         if (!terminated()) LLVMBuildBr(builder_, done);
         enterBlock(dispatch);
-        LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, foreign, 1,
-            "coro.cleanup.replacement.switch");
-        LLVMAddHandler(catches, padBlock);
+        LLVMValueRef catches = beginCatchDispatch(builder_, foreign, "coro.cleanup.replacement.switch");
+        addCatchHandler(catches, padBlock);
         enterBlock(padBlock);
         LLVMValueRef filters[] = {matchingFilter};
-        LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, filters, 1, "coro.cleanup.replacement.catch");
-        LLVMBuildCatchRet(builder_, pad, replacementBody);
+        beginCatchHandler(builder_, catches, filters[0]);
+        leaveCatchHandler(builder_, replacementBody);
         enterBlock(replacementBody);
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMValueRef replacement = buildNoUnwindCall(exceptionCurrentFunctionType_, exceptionCurrentFunction_,
@@ -2725,17 +2662,16 @@ bool OopLlvmImplementation::emitAsyncCleanupReplacementCandidate(
         { activeCleanupRegions_ = savedActive; return false; }
         if (!terminated()) LLVMBuildBr(builder_, done);
         enterBlock(foreign);
-        LLVMValueRef foreignPad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0,
-            "coro.cleanup.replacement.foreign.pad");
+        LLVMValueRef foreignPad = beginCleanupLanding(builder_, "coro.cleanup.replacement.foreign.pad");
         if (foreignPad == nullptr)
         { activeCleanupRegions_ = savedActive; return fail(error, "async cleanup foreign pad is missing"); }
-        funcletStack_.push_back(FuncletContext{
-            foreignPad, FuncletKind::Cleanup, activeCleanupRegions_.size(), nullptr, outerUnwind});
+        handlerRegions_.push_back(HandlerRegion{
+            foreignPad, HandlerRegionKind::Cleanup, activeCleanupRegions_.size(), nullptr, outerUnwind});
         buildNoUnwindCall(exceptionClearFunctionType_, exceptionClearFunction_, nullptr, 0, "");
         const bool released = emitCaughtExceptionReleaseDuringForeignUnwind(ownerSlot, error);
-        funcletStack_.pop_back();
+        handlerRegions_.pop_back();
         if (!released) { activeCleanupRegions_ = savedActive; return false; }
-        if (!terminated()) LLVMBuildCleanupRet(builder_, foreignPad, outerUnwind);
+        if (!terminated()) endCleanupLanding(builder_, foreignPad, outerUnwind);
         enterBlock(done);
         activeCleanupRegions_ = savedActive;
         return true;
@@ -2748,10 +2684,10 @@ bool OopLlvmImplementation::emitPendingExceptionReplacement(
         LLVMBasicBlockRef outerUnwind, std::string& error)
 {
         if (ownerSlot == nullptr || replacementSlot == nullptr || ownerSlot == replacementSlot ||
-            !funcletStack_.empty() || ehFilterFunction_ == nullptr || sehPersonalityFunction_ == nullptr ||
+            !handlerRegions_.empty() || ehFilterFunction_ == nullptr || personalityFunction_ == nullptr ||
             trapFunction_ == nullptr || trapFunctionType_ == nullptr)
             return fail(error, "async exception replacement has no owner or replacement");
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMValueRef old = LLVMBuildLoad2(builder_, ptr, ownerSlot, "coro.pending.owner");
         LLVMValueRef replacement = LLVMBuildLoad2(builder_, ptr, replacementSlot, "coro.replacement.owner");
@@ -2764,7 +2700,7 @@ bool OopLlvmImplementation::emitPendingExceptionReplacement(
         LLVMBuildCondBr(builder_, same, handover, release);
         enterBlock(release);
         exceptionHandlerStack_.push_back(ExceptionHandlerContext{
-            0, failure, activeCleanupRegions_.size(), funcletStack_.size()});
+            0, failure, activeCleanupRegions_.size(), handlerRegions_.size()});
         const bool released = emitCaughtExceptionRelease(ownerSlot, error);
         exceptionHandlerStack_.pop_back();
         if (!released) return false;
@@ -2782,16 +2718,16 @@ bool OopLlvmImplementation::emitPendingExceptionReplacement(
             LLVMDisposeBuilder(filterBuilder);
         }
         enterBlock(failure);
-        LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, nullptr, 1, "coro.replacement.switch");
-        LLVMAddHandler(catches, trap);
+        LLVMValueRef catches = beginCatchDispatch(builder_, nullptr, "coro.replacement.switch");
+        addCatchHandler(catches, trap);
         enterBlock(trap);
         LLVMValueRef filters[] = {filter};
-        LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, filters, 1, "coro.replacement.pad");
-        funcletStack_.push_back(FuncletContext{pad, FuncletKind::Catch, 0, nullptr, nullptr});
+        LLVMValueRef pad = beginCatchHandler(builder_, catches, filters[0]);
+        handlerRegions_.push_back(HandlerRegion{pad, HandlerRegionKind::Catch, 0, nullptr, nullptr});
         LLVMValueRef reason = LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0);
         LLVMValueRef arguments[] = {reason};
         buildNoUnwindCall(trapFunctionType_, trapFunction_, arguments, 1, "");
-        funcletStack_.pop_back();
+        handlerRegions_.pop_back();
         LLVMBuildUnreachable(builder_);
         enterBlock(handover);
         LLVMValueRef value = LLVMBuildLoad2(builder_, ptr, replacementSlot, "coro.replacement.value");
@@ -2804,7 +2740,7 @@ bool OopLlvmImplementation::emitCaughtExceptionReleaseDuringForeignUnwind(
         LLVMValueRef ownerSlot, std::string& error)
 {
         if (ownerSlot == nullptr || currentFunction_ == nullptr || trapFunction_ == nullptr ||
-            trapFunctionType_ == nullptr || sehPersonalityFunction_ == nullptr)
+            trapFunctionType_ == nullptr || personalityFunction_ == nullptr)
             return fail(error, "foreign unwind exception owner guard has incomplete state");
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMTypeRef parameters[] = {ptr};
@@ -2825,7 +2761,7 @@ bool OopLlvmImplementation::emitCaughtExceptionReleaseDuringForeignUnwind(
         LLVMBasicBlockRef outerBlock = LLVMGetInsertBlock(builder_);
         if (outerBlock == nullptr) return fail(error, "foreign unwind exception owner guard has no block");
         const std::size_t outerCounter = blockCounter_;
-        const auto outerFunclets = funcletStack_;
+        const auto outerHandlerRegions = handlerRegions_;
         const auto outerHandlers = exceptionHandlerStack_;
         const auto outerCleanups = activeCleanupRegions_;
         const auto outerCatches = activeCatchExceptions_;
@@ -2839,14 +2775,14 @@ bool OopLlvmImplementation::emitCaughtExceptionReleaseDuringForeignUnwind(
             ".foreign.exception.owner.guard." + std::to_string(blockCounter_++);
         LLVMValueRef guard = LLVMAddFunction(module_, guardName.c_str(), guardType);
         LLVMSetLinkage(guard, LLVMInternalLinkage);
-        LLVMSetPersonalityFn(guard, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(guard, personalityFunction_);
         currentFunction_ = guard;
         LLVMSetCurrentDebugLocation2(builder_, nullptr);
         currentDebugSubprogram_ = nullptr;
         currentDebugScope_ = nullptr;
         currentDebugFileKey_ = 0;
         blockCounter_ = 0;
-        funcletStack_.clear();
+        handlerRegions_.clear();
         exceptionHandlerStack_.clear();
         activeCleanupRegions_.clear();
         activeCatchExceptions_.clear();
@@ -2858,21 +2794,21 @@ bool OopLlvmImplementation::emitCaughtExceptionReleaseDuringForeignUnwind(
         exceptionHandlerStack_.pop_back();
         if (ok && !terminated()) LLVMBuildRetVoid(builder_);
         enterBlock(dispatch);
-        LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, nullptr, 1, "foreign.owner.guard.switch");
+        LLVMValueRef catches = beginCatchDispatch(builder_, nullptr, "foreign.owner.guard.switch");
         LLVMBasicBlockRef handler = appendBlock("foreign.owner.guard.handler");
-        LLVMAddHandler(catches, handler);
+        addCatchHandler(catches, handler);
         enterBlock(handler);
         LLVMValueRef filters[] = {filter};
-        LLVMValueRef catchPad = LLVMBuildCatchPad(builder_, catches, filters, 1, "foreign.owner.guard.pad");
-        funcletStack_.push_back(FuncletContext{catchPad, FuncletKind::Catch, 0, nullptr, nullptr});
+        LLVMValueRef catchPad = beginCatchHandler(builder_, catches, filters[0]);
+        handlerRegions_.push_back(HandlerRegion{catchPad, HandlerRegionKind::Catch, 0, nullptr, nullptr});
         LLVMValueRef reason = LLVMConstInt(LLVMInt32TypeInContext(context_), 20, 0);
         LLVMValueRef trapArguments[] = {reason};
         buildNoUnwindCall(trapFunctionType_, trapFunction_, trapArguments, 1, "");
-        funcletStack_.pop_back();
+        handlerRegions_.pop_back();
         LLVMBuildUnreachable(builder_);
         currentFunction_ = outerFunction;
         blockCounter_ = outerCounter + 1U;
-        funcletStack_ = outerFunclets;
+        handlerRegions_ = outerHandlerRegions;
         exceptionHandlerStack_ = outerHandlers;
         activeCleanupRegions_ = outerCleanups;
         activeCatchExceptions_ = outerCatches;

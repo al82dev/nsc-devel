@@ -174,6 +174,11 @@ bool OopLlvmImplementation::lower(std::string& error)
             debugBuilder_ = nullptr;
         }
 
+        if (!completeExceptionDispatch(error))
+        {
+            dispose();
+            return false;
+        }
         LLVMDisposeBuilder(builder_);
         builder_ = nullptr;
         char* verificationMessage = nullptr;

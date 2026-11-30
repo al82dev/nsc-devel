@@ -1718,8 +1718,8 @@ ast::AstNode* Parser::parseForStatement()
 // IMPLEMENTATION STRATEGY -- desugaring to already-existing, already-tested constructs:
 //
 // Rather than inventing new HIR/MIR/LLVM node kinds for foreach's control flow (the highest-risk
-// part of any loop feature -- see WINE_EXECUTION_FINDINGS_STAGE52.md for how much subtlety
-// already lives in this compiler's loop/RAII/cleanup-region lowering), `parseForeachStatement`
+// part of any loop feature -- much subtlety already lives in this compiler's
+// loop/RAII/cleanup-region lowering), `parseForeachStatement`
 // desugars `foreach (T x in expr) body` at PARSE TIME into an ordinary nested-block AST built
 // from the exact same node kinds (VariableDeclarationStatement, WhileStatement, MemberExpression,
 // CallExpression, IndexExpression, BinaryExpression, AssignmentExpression) any hand-written
@@ -2220,8 +2220,7 @@ ast::AstNode* Parser::makeForeachArrayCandidate(
     // as a trailing statement inside the body. That distinction is not cosmetic: a `continue`
     // inside a WhileStatement's body jumps straight to the condition check, so a trailing
     // increment statement placed after the (possibly `continue`-skipped) loop body would simply
-    // never run whenever the caller's body used `continue` -- an infinite loop on the same index,
-    // caught by the Wine execution smoke test in 52_x_nativesharp_foreach.md. A ForStatement's
+    // never run whenever the caller's body used `continue` -- an infinite loop on the same index. A ForStatement's
     // `continue` already jumps to the DEDICATED increment slot instead (see
     // ProjectOopHirModel::lowerStatement's ForStatement case and
     // ProjectOopLlvmLowerer::lowerFor's `incBlock`, both pre-existing and unmodified by foreach),

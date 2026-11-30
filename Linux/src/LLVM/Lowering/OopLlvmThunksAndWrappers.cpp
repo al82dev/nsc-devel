@@ -153,8 +153,7 @@ bool OopLlvmImplementation::emitCallbackBoundaryHandler(std::string& error)
         {
             return fail(error, "C1.3 callback boundary needs the SEH filter and trap");
         }
-        LLVMValueRef catchSwitch = LLVMBuildCatchSwitch(
-            builder_, nullptr, nullptr, 2, "boundary.catchswitch");
+        LLVMValueRef catchSwitch = beginCatchDispatch(builder_, nullptr, "boundary.catchswitch");
         if (catchSwitch == nullptr)
         {
             return fail(error, "C1.3 failed to create the callback boundary catchswitch");
@@ -162,23 +161,16 @@ bool OopLlvmImplementation::emitCallbackBoundaryHandler(std::string& error)
         const auto emitHandler = [&](LLVMValueRef filter, std::string_view stem) -> bool
         {
             LLVMBasicBlockRef padBlock = appendBlock(std::string(stem) + ".catchpad");
-            LLVMAddHandler(catchSwitch, padBlock);
+            addCatchHandler(catchSwitch, padBlock);
             enterBlock(padBlock);
             LLVMValueRef catchArguments[] = {filter};
-            LLVMValueRef catchPad = LLVMBuildCatchPad(
-                builder_, catchSwitch, catchArguments, 1,
-                (std::string(stem) + ".catch").c_str());
+            LLVMValueRef catchPad = beginCatchHandler(builder_, catchSwitch, catchArguments[0]);
             if (catchPad == nullptr) return false;
             LLVMValueRef reason = LLVMConstInt(
                 LLVMInt32TypeInContext(context_),
                 static_cast<std::uint64_t>(LlvmTrapReason::CallbackExceptionEscape), 0);
             LLVMValueRef trapArguments[] = {reason};
-            LLVMValueRef bundleArguments[] = {catchPad};
-            LLVMOperandBundleRef bundle = LLVMCreateOperandBundle("funclet", 7, bundleArguments, 1);
-            LLVMOperandBundleRef bundles[] = {bundle};
-            LLVMBuildCallWithOperandBundles(
-                builder_, trapFunctionType_, trapFunction_, trapArguments, 1, bundles, 1, "");
-            LLVMDisposeOperandBundle(bundle);
+            LLVMBuildCall2(builder_, trapFunctionType_, trapFunction_, trapArguments, 1, "");
             LLVMBuildUnreachable(builder_);
             return true;
         };
@@ -484,7 +476,7 @@ LLVMValueRef OopLlvmImplementation::callbackGuardThunk(
         {
             return failValue(error, "C1.3 callback boundary target is unavailable: " + targetName);
         }
-        if (sehPersonalityFunction_ == nullptr || ehFilterFunction_ == nullptr ||
+        if (personalityFunction_ == nullptr || ehFilterFunction_ == nullptr ||
             trapFunction_ == nullptr)
         {
             return failValue(error, "C1.3 callback boundary needs the SEH personality and filter");
@@ -547,7 +539,7 @@ LLVMValueRef OopLlvmImplementation::callbackGuardThunk(
             callbackGuardThunks_[cacheKey] = FunctionInfo{thunk, thunkType, nullptr};
             return thunk;
         }
-        LLVMSetPersonalityFn(thunk, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(thunk, personalityFunction_);
         if (!defineCallbackGuardThunkBody(
                 thunk, found->second, *mirFunction, vectorCall, internalSretReturn,
                 externalSretReturn, vectorReturnType, subprogram, error)) return nullptr;
@@ -1362,13 +1354,14 @@ bool OopLlvmImplementation::defineCAbiWrapper(
         // C1.3 "callback exception boundary": an `export extern C` entry point is the OTHER
         // door foreign code enters through, and it carries exactly the same hazard as a
         // callback -- a NativeSharp exception escaping here would unwind the HOST's frames
-        // with this compiler's SEH exception code. The wrapper already exists as its own
-        // function, so the guard is the same catchpad the callback thunk uses, emitted right
-        // here: invoke instead of call, one catchpad filtered by __nativesharp_eh_filter (so
-        // a genuine foreign SEH exception still propagates untouched), trap on catch.
+        // with this compiler's exception class. The wrapper already exists as its own
+        // function, so the guard is the same catch dispatch the callback thunk uses, emitted
+        // right here: invoke instead of call, handlers filtered by __nativesharp_eh_filter and
+        // the panic filter (so a genuine foreign exception still propagates untouched), trap on
+        // catch.
         LLVMBasicBlockRef returnBlock = appendBlock("cabi.return");
         LLVMBasicBlockRef unwindBlock = appendBlock("cabi.unwind");
-        LLVMSetPersonalityFn(wrapper, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(wrapper, personalityFunction_);
         LLVMValueRef result = LLVMBuildInvoke2(
             builder_, internal.functionType, internal.function,
             arguments.empty() ? nullptr : arguments.data(),
@@ -1417,7 +1410,7 @@ bool OopLlvmImplementation::defineValueDropEntries(std::string& error)
             cleanupChainCache_.clear();
             activeCleanupRegions_.clear();
             exceptionHandlerStack_.clear();
-            funcletStack_.clear();
+            handlerRegions_.clear();
             returnStorage_ = nullptr;
             sretStorage_ = nullptr;
             blockCounter_ = 0;
@@ -1520,7 +1513,7 @@ LLVMValueRef OopLlvmImplementation::beginObjectDestructionEntry(
         cleanupChainCache_.clear();
         activeCleanupRegions_.clear();
         exceptionHandlerStack_.clear();
-        funcletStack_.clear();
+        handlerRegions_.clear();
         returnStorage_ = nullptr;
         sretStorage_ = nullptr;
         blockCounter_ = 0;
@@ -1684,7 +1677,7 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
             LLVMBasicBlockRef outerBlock = LLVMGetInsertBlock(builder_);
             LLVMValueRef outerObject = object;
             const std::size_t outerBlockCounter = blockCounter_;
-            const auto outerFunclets = funcletStack_;
+            const auto outerHandlerRegions = handlerRegions_;
             const auto outerHandlers = exceptionHandlerStack_;
             std::size_t nameLength = 0;
             const char* name = LLVMGetValueName2(outerFunction, &nameLength);
@@ -1692,11 +1685,11 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
                 (base ? std::string("base") : std::to_string(index));
             LLVMValueRef guard = LLVMAddFunction(module_, guardName.c_str(), guardType);
             LLVMSetLinkage(guard, LLVMInternalLinkage);
-            LLVMSetPersonalityFn(guard, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(guard, personalityFunction_);
             currentFunction_ = guard;
             object = LLVMGetParam(guard, 0);
             blockCounter_ = 0;
-            funcletStack_.clear();
+            handlerRegions_.clear();
             exceptionHandlerStack_.clear();
             LLVMBasicBlockRef entry = appendBlock("cleanup.guard.entry");
             LLVMBasicBlockRef dispatch = appendBlock("cleanup.guard.dispatch");
@@ -1707,31 +1700,31 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
             exceptionHandlerStack_.pop_back();
             if (ok && !terminated()) LLVMBuildRetVoid(builder_);
             enterBlock(dispatch);
-            LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, nullptr, nullptr, 1, "cleanup.guard.switch");
+            LLVMValueRef catches = beginCatchDispatch(builder_, nullptr, "cleanup.guard.switch");
             LLVMBasicBlockRef handler = appendBlock("cleanup.guard.handler");
-            LLVMAddHandler(catches, handler);
+            addCatchHandler(catches, handler);
             enterBlock(handler);
             LLVMValueRef catchArguments[] = {filter};
-            LLVMValueRef catchPad = LLVMBuildCatchPad(builder_, catches, catchArguments, 1, "cleanup.guard.pad");
-            funcletStack_.push_back(FuncletContext{catchPad, FuncletKind::Catch, 0, nullptr, nullptr});
+            LLVMValueRef catchPad = beginCatchHandler(builder_, catches, catchArguments[0]);
+            handlerRegions_.push_back(HandlerRegion{catchPad, HandlerRegionKind::Catch, 0, nullptr, nullptr});
             // Runtime trap codes are 128 plus this dedicated double-exception reason.
             constexpr std::uint64_t doubleExceptionDuringCleanup = 20;
             LLVMValueRef reason = LLVMConstInt(LLVMInt32TypeInContext(context_), doubleExceptionDuringCleanup, 0);
             LLVMValueRef arguments[] = {reason};
             buildNoUnwindCall(trapFunctionType_, trapFunction_, arguments, 1, "");
-            funcletStack_.pop_back();
+            handlerRegions_.pop_back();
             LLVMBuildUnreachable(builder_);
             currentFunction_ = outerFunction;
             object = outerObject;
             blockCounter_ = outerBlockCounter;
-            funcletStack_ = outerFunclets;
+            handlerRegions_ = outerHandlerRegions;
             exceptionHandlerStack_ = outerHandlers;
             enterBlock(outerBlock);
             return ok ? guard : nullptr;
         };
         if (count != 0U || hasBase)
         {
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
             LLVMBasicBlockRef normal = LLVMGetInsertBlock(builder_);
             LLVMBasicBlockRef next = buildCurrentUnwindDestination(error);
             if (!error.empty()) return false;
@@ -1739,14 +1732,14 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
             {
                 LLVMBasicBlockRef block = appendBlock("destroy.cleanup.base");
                 enterBlock(block);
-                LLVMValueRef pad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0, "destroy.cleanup.pad");
-                funcletStack_.push_back(FuncletContext{pad, FuncletKind::Cleanup, 0, nullptr, nullptr});
+                LLVMValueRef pad = beginCleanupLanding(builder_, "destroy.cleanup.pad");
+                handlerRegions_.push_back(HandlerRegion{pad, HandlerRegionKind::Cleanup, 0, nullptr, nullptr});
                 LLVMValueRef guard = buildGuard(0, true);
                 if (guard == nullptr) return false;
                 LLVMValueRef arguments[] = {object};
                 buildNoUnwindCall(guardType, guard, arguments, 1, "");
-                funcletStack_.pop_back();
-                if (!terminated()) LLVMBuildCleanupRet(builder_, pad, next);
+                handlerRegions_.pop_back();
+                if (!terminated()) endCleanupLanding(builder_, pad, next);
                 next = block;
             }
             unwind[count] = next;
@@ -1754,14 +1747,14 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
             {
                 LLVMBasicBlockRef block = appendBlock("destroy.cleanup.step");
                 enterBlock(block);
-                LLVMValueRef pad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0, "destroy.cleanup.pad");
-                funcletStack_.push_back(FuncletContext{pad, FuncletKind::Cleanup, 0, nullptr, next});
+                LLVMValueRef pad = beginCleanupLanding(builder_, "destroy.cleanup.pad");
+                handlerRegions_.push_back(HandlerRegion{pad, HandlerRegionKind::Cleanup, 0, nullptr, next});
                 LLVMValueRef guard = buildGuard(index - 1U, false);
                 if (guard == nullptr) return false;
                 LLVMValueRef arguments[] = {object};
                 buildNoUnwindCall(guardType, guard, arguments, 1, "");
-                funcletStack_.pop_back();
-                if (!terminated()) LLVMBuildCleanupRet(builder_, pad, next);
+                handlerRegions_.pop_back();
+                if (!terminated()) endCleanupLanding(builder_, pad, next);
                 next = block;
                 unwind[index - 1U] = block;
             }
@@ -1822,17 +1815,17 @@ void OopLlvmImplementation::emitReleasingDestructionEntry(
         LLVMValueRef object = LLVMGetParam(currentFunction_, 0);
         LLVMSetValueName2(object, "object", 6);
         LLVMValueRef arguments[] = {object};
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
         LLVMBasicBlockRef normal = appendBlock("destroy-and-free.normal");
         LLVMBasicBlockRef cleanup = appendBlock("destroy-and-free.cleanup");
         LLVMBuildInvoke2(builder_, objectEntry.functionType, objectEntry.function, arguments, 1,
                          normal, cleanup, "");
         enterBlock(cleanup);
-        LLVMValueRef pad = LLVMBuildCleanupPad(builder_, nullptr, nullptr, 0, "destroy-and-free.pad");
-        funcletStack_.push_back(FuncletContext{pad, FuncletKind::Cleanup, 0, nullptr, nullptr});
+        LLVMValueRef pad = beginCleanupLanding(builder_, "destroy-and-free.pad");
+        handlerRegions_.push_back(HandlerRegion{pad, HandlerRegionKind::Cleanup, 0, nullptr, nullptr});
         buildNoUnwindCall(deallocationFunctionType_, deallocationFunction_, arguments, 1, "");
-        funcletStack_.pop_back();
-        LLVMBuildCleanupRet(builder_, pad, nullptr);
+        handlerRegions_.pop_back();
+        endCleanupLanding(builder_, pad, nullptr);
         enterBlock(normal);
         buildNoUnwindCall(deallocationFunctionType_, deallocationFunction_, arguments, 1, "");
         LLVMBuildRetVoid(builder_);

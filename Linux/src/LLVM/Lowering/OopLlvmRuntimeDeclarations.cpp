@@ -32,17 +32,9 @@ bool OopLlvmImplementation::declareRuntimeMemory(std::string& error)
         LLVMTypeRef trapParams[] = {i32};
         trapFunctionType_ = LLVMFunctionType(LLVMVoidTypeInContext(context_), trapParams, 1, 0);
         trapFunction_ = LLVMAddFunction(module_, kTrapFunctionName, trapFunctionType_);
-        // `nounwind` is both TRUE (the trap terminates the process; it never raises) and
-        // load-bearing for exception correctness. Without it, LLVM's inliner rewrites every trap
-        // CALL that ends up inside a `try` into an INVOKE, which extends that try's protected
-        // instruction range past the trap. The Windows personality treats the byte immediately
-        // after a protected range as still inside it (scope-table LabelEnd is "last instruction
-        // + 1"), so a catch handler laid out right after the range is seen as INSIDE the enclosing
-        // scope -- and an enclosing `finally` or cleanup is then silently skipped. Keeping the trap
-        // a plain call leaves its bytes OUTSIDE the range, which is exactly what pushes the handler
-        // past LabelEnd. See lowerExceptionalTransfer's comment and
-        // BUGS_ENCONTRADOS/bug_finally_saltado_por_layout_de_handler.md for the measurements,
-        // including the clang reproduction of the same hazard.
+        // `nounwind` is TRUE: the trap terminates the process; it never raises. It also keeps
+        // LLVM's inliner from rewriting a trap CALL that ends up inside a `try` into an INVOKE
+        // with a landing pad that can never be reached.
         applyFunctionAttribute(trapFunction_, "nounwind");
         applyFunctionAttribute(trapFunction_, "noreturn");
 
@@ -682,8 +674,10 @@ void OopLlvmImplementation::declareRuntimeExceptionsAndIntrinsics()
         panicEhFilterFunction_ = LLVMAddFunction(
             module_, kPanicEhFilterFunctionName, panicEhFilterFunctionType_);
 
-        sehPersonalityFunctionType_ = LLVMFunctionType(i32, nullptr, 0, 1);
-        sehPersonalityFunction_ = LLVMAddFunction(module_, kSehPersonalityFunctionName, sehPersonalityFunctionType_);
+        // The personality of NativeSharp frames: int (int version, int actions, uint64 class, exception, context).
+        LLVMTypeRef personalityParameters[] = {i32, i32, i64, ptr, ptr};
+        personalityFunctionType_ = LLVMFunctionType(i32, personalityParameters, 5, 0);
+        personalityFunction_ = LLVMAddFunction(module_, kPersonalityFunctionName, personalityFunctionType_);
 
         LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
         LLVMTypeRef i1 = LLVMInt1TypeInContext(context_);
@@ -744,7 +738,7 @@ bool OopLlvmImplementation::runtimeDeclarationsValid(std::string& error) const
             exceptionCurrentFunction_ == nullptr ||
             exceptionClearFunction_ == nullptr ||
             ehFilterFunction_ == nullptr || panicEhFilterFunction_ == nullptr ||
-            sehPersonalityFunction_ == nullptr ||
+            personalityFunction_ == nullptr ||
             memsetFunction_ == nullptr || memcpyFunction_ == nullptr || assumeFunction_ == nullptr)
         {
             error = "Stage 45.10 failed to declare OOP runtime/EH hooks";

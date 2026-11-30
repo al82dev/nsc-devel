@@ -31,13 +31,13 @@ bool OopLlvmImplementation::resolveStructuredExitTarget(
             if (!found) return fail(error, "T07-F05 labelled loop exit lost its LLVM target");
         }
         // A switch frame carries its own break target but the ENCLOSING LOOP's continue
-        // target, so the two sides can sit at different funclet depths. Picking the wrong one
-        // here would make a break unwind funclets it must not, or a continue skip funclets it
-        // must.
+        // target, so the two sides can sit at different handler region depths. Picking the wrong
+        // one here would make a break leave handler regions it must not, or a continue skip
+        // handler regions it must leave.
         targetFuncletDepth = isBreak
-            ? loopStack_[targetLoopIndex].funcletDepth
+            ? loopStack_[targetLoopIndex].handlerDepth
             : loopStack_[targetLoopIndex].continueFuncletDepth;
-        if (targetFuncletDepth > funcletStack_.size())
+        if (targetFuncletDepth > handlerRegions_.size())
             return fail(error, "Stage 45.10 loop target has an invalid funclet depth");
         if (isContinue && loopStack_[targetLoopIndex].continueTarget == nullptr)
             return fail(error, "continue reached the backend with no enclosing loop target");
@@ -70,10 +70,10 @@ bool OopLlvmImplementation::emitStructuredExitFunclets(
         std::size_t& pathIndex,
         std::string& error)
 {
-        while (funcletStack_.size() > targetFuncletDepth)
+        while (handlerRegions_.size() > targetFuncletDepth)
         {
-            const FuncletContext current = funcletStack_.back();
-            if (current.kind != FuncletKind::Catch)
+            const HandlerRegion current = handlerRegions_.back();
+            if (current.kind != HandlerRegionKind::Catch)
             {
                 return fail(error,
                     "Stage 45.10 semantic invariant forbids structured exit across an active cleanup funclet");
@@ -90,18 +90,12 @@ bool OopLlvmImplementation::emitStructuredExitFunclets(
                 ++pathIndex;
                 if (terminated()) return true;
             }
-            // NOT REACHED TODAY, and left standing deliberately. Since the B-006/B-007 fix the
-            // only push site for funcletStack_ builds FuncletKind::Cleanup entries, so the guard
-            // above always takes the failure branch and no exit ever unwinds a Catch funclet here.
-            // Verified by sweeping every push_back into funcletStack_, not assumed. It stays
-            // because it is the correct code for a Catch entry should one ever be pushed again --
-            // and if that happens the extra clear is harmless: __nativesharp_exception_clear only
-            // stores null into one TLS slot, so the EH-001 clear emitted above and this one are
-            // idempotent with respect to each other. That is what makes "clear twice" a non-issue
-            // rather than a bug to guard against.
+            // A structured exit that leaves a Catch handler region (the generated guards push one) branches
+            // out of it and clears the current exception; clearing twice is harmless, since
+            // __nativesharp_exception_clear only stores null into one thread-local slot.
             LLVMBasicBlockRef catchExit = appendBlock("eh.catch.exit");
-            LLVMBuildCatchRet(builder_, current.pad, catchExit);
-            funcletStack_.pop_back();
+            leaveCatchHandler(builder_, catchExit);
+            handlerRegions_.pop_back();
             enterBlock(catchExit);
             buildNoUnwindCall(exceptionClearFunctionType_, exceptionClearFunction_, nullptr, 0, "");
         }
@@ -275,7 +269,7 @@ bool OopLlvmImplementation::lowerStructuredExit(
         }
 
         const bool complexExit = !node->cleanupRegionOrdinals.empty() ||
-            funcletStack_.size() > targetFuncletDepth;
+            handlerRegions_.size() > targetFuncletDepth;
         if (isReturn && returnValue != nullptr && complexExit)
         {
             if (returnStorage_ == nullptr)
@@ -284,7 +278,7 @@ bool OopLlvmImplementation::lowerStructuredExit(
         }
 
         // CC1 EH-001. Before ANY of the exit shapes below -- simple branch, cleanup traversal,
-        // funclet unwind -- and on both paths equally, because the divergence being closed is
+        // handler region exit -- and on both paths equally, because the divergence being closed is
         // precisely that the simple one skipped it. Emitted BEFORE the cleanups rather than after,
         // matching what eh.catch.handled.N already does (it clears, then branches into the
         // `finally`): a destructor running on the way out may itself throw and publish a new
@@ -300,12 +294,12 @@ bool OopLlvmImplementation::lowerStructuredExit(
                 isReturn, isBreak, targetLoopIndex, returnValue, error);
 
         const std::vector<std::size_t> savedActive = activeCleanupRegions_;
-        const std::vector<FuncletContext> savedFunclets = funcletStack_;
+        const std::vector<HandlerRegion> savedHandlerRegions = handlerRegions_;
         std::size_t pathIndex = 0;
         auto restoreState = [&]()
         {
             activeCleanupRegions_ = savedActive;
-            funcletStack_ = savedFunclets;
+            handlerRegions_ = savedHandlerRegions;
         };
 
         if (!emitStructuredExitFunclets(
@@ -385,9 +379,10 @@ bool OopLlvmImplementation::lowerExceptionalTransfer(
 {
         if (!emitCatchOwnershipOnThrow(exception, error)) return false;
         if (terminated()) return true;
-        // NSC-NEW-005: a throw inside the foreign-exception cleanup funclet cannot unwind from it.
-        // NSC-NEW-005: un throw dentro del funclet de limpieza de excepciones ajenas no puede salir
-        // desenrollando.
+        // NSC-NEW-005: a throw inside the finally code that only foreign exceptions reach is lowered
+        // without an unwind destination (that code has no unwinding calls).
+        // NSC-NEW-005: un throw dentro del codigo finally al que solo llegan excepciones ajenas se
+        // baja sin destino de desenrollado (ese codigo no tiene llamadas que desenrollen).
         if (foreignFinallyFallback_)
         {
             LLVMValueRef fallbackArguments[] = {exception};
@@ -410,7 +405,7 @@ bool OopLlvmImplementation::lowerExceptionalTransfer(
                 if (handler->regionOrdinal == *node->exceptionTargetRegionOrdinal)
                 {
                     targetIsLocalToCurrentFunclet =
-                        handler->funcletDepthAtEntry == funcletStack_.size();
+                        handler->handlerDepthAtEntry == handlerRegions_.size();
                     retainedCleanupDepth = handler->retainedCleanupDepth;
                     break;
                 }
@@ -436,9 +431,9 @@ bool OopLlvmImplementation::lowerExceptionalTransfer(
                 });
             cleanupPath.insert(position, ordinal);
         }
-        if (!funcletStack_.empty() && !targetIsLocalToCurrentFunclet)
+        if (!handlerRegions_.empty() && !targetIsLocalToCurrentFunclet)
         {
-            const std::size_t boundaryDepth = funcletStack_.back().cleanupDepthAtEntry;
+            const std::size_t boundaryDepth = handlerRegions_.back().cleanupDepthAtEntry;
             cleanupPath.erase(
                 std::remove_if(
                     cleanupPath.begin(), cleanupPath.end(),
@@ -449,7 +444,7 @@ bool OopLlvmImplementation::lowerExceptionalTransfer(
                         return !index.has_value() || *index < boundaryDepth;
                     }),
                 cleanupPath.end());
-            finalTarget = funcletStack_.back().unwindDestination;
+            finalTarget = handlerRegions_.back().unwindDestination;
         }
 
         if (!node->exceptionTargetRegionOrdinal.has_value() && finalTarget == nullptr &&
@@ -468,29 +463,19 @@ bool OopLlvmImplementation::lowerExceptionalTransfer(
         if (unwindTarget != nullptr)
         {
             LLVMBasicBlockRef normalBlock = appendBlock("eh.throw.unreachable");
-            LLVMValueRef invoke = buildInvokeInCurrentFunclet(
+            LLVMValueRef invoke = buildUnwindingInvoke(
                 nativeThrowFunctionType_, nativeThrowFunction_, arguments, 1,
                 normalBlock, unwindTarget, "");
             if (invoke == nullptr) return fail(error, "Stage 45.10 failed to create exceptional invoke");
             enterBlock(normalBlock);
-            // This block is unreachable in principle -- __nativesharp_throw ends in RaiseException
-            // and never returns -- but it must NOT be left as a bare `unreachable`, which emits
-            // ZERO bytes. Bug found by real execution (see
-            // tests/unit/Stage45_10EhRaiiReuseAfterCatchTests.cpp scenario 14):
-            //
-            // `__C_specific_handler` decides whether a `__finally` scope is being exited by testing
-            // whether the unwind TargetIp lies inside that scope's [Begin, End) instruction range,
-            // where End is "last protected instruction + 1". When the last protected instruction is
-            // the throw call and this block emits nothing, the catch handler laid out next starts
-            // at exactly that End-1 address -- inside the range -- so the personality concludes the
-            // enclosing scope is NOT being left and silently skips its `finally`. At -O0 unrelated
-            // instructions happened to sit in between and hid it; at -O2 they do not.
-            //
-            // Verified against clang: for the equivalent C SEH nesting clang always has real
-            // normal-path code (the finally call plus the epilogue) between the protected range and
-            // the handler, so its TargetIp lands outside the range and its finally runs. Emitting a
-            // real trap here restores that property -- and, on the impossible edge where the throw
-            // does return, fails loudly instead of falling into the handler.
+            // This block is unreachable in principle -- __nativesharp_throw ends in
+            // _Unwind_RaiseException and never returns -- but it must NOT be left as a bare
+            // `unreachable`, which emits ZERO bytes (see
+            // tests/unit/Stage45_10EhRaiiReuseAfterCatchTests.cpp scenario 14). A real trap keeps the
+            // throw call from being the last instruction before whatever block is laid out next (a
+            // handler, say), so the exception tables never see the throw's return address fall
+            // into that block -- and, on the impossible edge where the throw does return, it fails
+            // loudly instead of falling into the next block.
             emitThrowReturnedTrap();
             return true;
         }
@@ -501,10 +486,9 @@ bool OopLlvmImplementation::lowerExceptionalTransfer(
         // when the throw has no unwind destination of its own -- typically a small method whose
         // only statement is `throw`. LLVM's INLINER then turns this plain call into an `invoke` at
         // any call site that does have one, synthesising an empty `.noexc` continuation block; if
-        // nothing follows the call here, that block emits zero bytes and the enclosing scope's
-        // `finally` (or `owned` parameter cleanup) is silently skipped at -O2 by exactly the
-        // TargetIp-inside-the-range rule described above. Emitting the trap on BOTH branches is
-        // what makes the property hold after inlining, not just before it.
+        // nothing follows the call here, that block emits zero bytes and the call is the last
+        // instruction before the next block. Emitting the trap on BOTH branches is what makes the
+        // property described above hold after inlining, not just before it.
         emitThrowReturnedTrap();
         return true;
     }
@@ -527,9 +511,9 @@ bool OopLlvmImplementation::lowerNativePanicTransfer(
 {
         std::vector<std::size_t> cleanupPath = node->cleanupRegionOrdinals;
         LLVMBasicBlockRef finalTarget = nullptr;
-        if (!funcletStack_.empty())
+        if (!handlerRegions_.empty())
         {
-            const std::size_t boundaryDepth = funcletStack_.back().cleanupDepthAtEntry;
+            const std::size_t boundaryDepth = handlerRegions_.back().cleanupDepthAtEntry;
             cleanupPath.erase(
                 std::remove_if(
                     cleanupPath.begin(), cleanupPath.end(),
@@ -540,7 +524,7 @@ bool OopLlvmImplementation::lowerNativePanicTransfer(
                         return !index.has_value() || *index < boundaryDepth;
                     }),
                 cleanupPath.end());
-            finalTarget = funcletStack_.back().unwindDestination;
+            finalTarget = handlerRegions_.back().unwindDestination;
         }
         else if (staticInitializationFailureUnwindBlock_ != nullptr)
         {
@@ -559,7 +543,7 @@ bool OopLlvmImplementation::lowerNativePanicTransfer(
         if (unwindTarget != nullptr)
         {
             LLVMBasicBlockRef normalBlock = appendBlock("panic.unexpected-return");
-            LLVMValueRef invoke = buildInvokeInCurrentFunclet(
+            LLVMValueRef invoke = buildUnwindingInvoke(
                 raiseExceptionFunctionType_, raiseExceptionFunction_, arguments, 4,
                 normalBlock, unwindTarget, "");
             if (invoke == nullptr)
@@ -582,20 +566,20 @@ bool OopLlvmImplementation::lowerNativePanicTransfer(
 
 bool OopLlvmImplementation::lowerRethrow(const frontend::ProjectOopMirNode* node, std::string& error)
 {
-        // Multi-catch fix: catch bodies are ordinary parent code now, not funclet interiors, so
-        // the innermost enclosing catch's exception object lives on activeCatchExceptions_ rather
-        // than on a Catch entry in funcletStack_. The funcletStack_ walk is kept as a fallback so
-        // any remaining path that still lowers a handler inside a funclet keeps working unchanged.
+        // Multi-catch: catch bodies are ordinary code of the function, not handler regions, so the
+        // innermost enclosing catch's exception object lives on activeCatchExceptions_ rather than
+        // on a Catch entry in handlerRegions_. The handlerRegions_ walk is the fallback for the
+        // generated code that does push a Catch handler region.
         LLVMValueRef exception =
             activeCatchExceptions_.empty() ? nullptr : activeCatchExceptions_.back().exception;
         if (coroutine_.active && !activeCatchExceptions_.empty() &&
             activeCatchExceptions_.back().ownerSlot != nullptr)
             exception = LLVMBuildLoad2(builder_, LLVMPointerTypeInContext(context_, 0),
                 activeCatchExceptions_.back().ownerSlot, "coro.catch.rethrow");
-        for (auto found = funcletStack_.rbegin();
-             exception == nullptr && found != funcletStack_.rend(); ++found)
+        for (auto found = handlerRegions_.rbegin();
+             exception == nullptr && found != handlerRegions_.rend(); ++found)
         {
-            if (found->kind == FuncletKind::Catch && found->caughtException != nullptr)
+            if (found->kind == HandlerRegionKind::Catch && found->caughtException != nullptr)
             {
                 exception = found->caughtException;
                 break;
@@ -604,7 +588,7 @@ bool OopLlvmImplementation::lowerRethrow(const frontend::ProjectOopMirNode* node
         if (exception == nullptr)
             return fail(error, "Stage 45.10 rethrow has no active caught NativeSharp exception");
         if (coroutine_.active && !coroutine_.asyncGenerator &&
-            !node->exceptionTargetRegionOrdinal.has_value() && funcletStack_.empty() &&
+            !node->exceptionTargetRegionOrdinal.has_value() && handlerRegions_.empty() &&
             currentMirFunction_ != nullptr && !currentMirFunction_->parameterTypeKeys.empty() &&
             currentMirFunction_->parameterTypeKeys.front().starts_with("future:"))
         {

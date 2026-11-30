@@ -1,21 +1,20 @@
 // Exception state and unwinding of the linux-x64 runtime.
 //
-// The exception being thrown or handled is kept per thread, like the TLS slot of the Win64 runtime.
+// The exception being thrown or handled is kept per thread.
 // __nativesharp_throw publishes the exception object and raises it through the Itanium unwinder
-// (_Unwind_RaiseException) as a foreign exception class of its own; the object travels in the
+// (_Unwind_RaiseException) with an exception class of its own; the object travels in the
 // exception header, so a handler in another module of the process reads the same object.
 //
-// Generated code reaches its handlers through landing pads (ElfExceptionLowering in nsc): every catch
-// clause names the filter function the Win64 code passes to its catchpad. __nsrt_personality_v0 reads the
+// Generated code reaches its handlers through landing pads (LandingPadCompletion in nsc): every catch
+// clause of a landing pad names the filter function of its handler. __nsrt_personality_v0 reads the
 // language-specific data area of each frame and calls those filters with null arguments during the search
-// phase, so a handler is chosen before any frame unwinds, as with the SEH filters of Win64; the cleanup
-// phase runs the cleanups of the frames below it and lands at the chosen handler. Only
-// NativeSharp exceptions match a catch clause; any other exception runs the cleanups and continues.
+// phase, so a handler is chosen before any frame unwinds; the cleanup phase runs the cleanup dispatches of
+// the frames below it and lands at the chosen handler. Only NativeSharp exceptions match a catch clause;
+// any other exception (a foreign one, e.g. from C++) runs the cleanups and finally blocks and continues.
 //
-// A panic (__nsrt_raise_exception with the NativeSharp panic code, which generated code calls where Win64
-// calls RaiseException) is an exception class of its own that only __nativesharp_panic_eh_filter catches.
-// When no frame catches it, every cleanup still runs (forced unwinding) and the process ends with exit
-// code 142, as when the Win64 entry catches a panic.
+// A panic (__nsrt_raise_exception with the NativeSharp panic code) is an exception class of its own that
+// only __nativesharp_panic_eh_filter catches. When no frame catches it, every cleanup still runs (forced
+// unwinding) and the process ends with exit code 142.
 //
 // An exception that no frame handles ends the process with SIGABRT after a message on standard error,
 // the behaviour of an uncaught exception in other Linux programs.
@@ -32,9 +31,9 @@
 #define NSRT_EXCEPTION_CLASS 0x4E5348504E534558ULL
 // "NSHP" "NSPN": the exception class of panics.
 #define NSRT_PANIC_EXCEPTION_CLASS 0x4E5348504E53504EULL
-// The exception code of a NativeSharp panic on Win64, passed unchanged by generated code.
+// The code generated code passes when it raises a NativeSharp panic.
 #define NSRT_PANIC_EXCEPTION_CODE 0xE04E5302u
-// Exit code of a process that a panic ends, as on Win64.
+// Exit code of a process that a panic ends.
 #define NSRT_PANIC_EXIT_CODE 142
 
 // Pointer encodings of the DWARF exception tables.
@@ -62,7 +61,7 @@ typedef struct NsrtUnwindException
     uintptr_t handlerAddress;
 } NsrtUnwindException;
 
-// A catch filter of generated code: int32_t filter(EXCEPTION_POINTERS*, void* frame) on Win64. On Linux it
+// A catch filter of generated code: int32_t filter(void*, void*). It
 // is called with null arguments and reads the current exception.
 typedef int32_t (*NsrtCatchFilter)(void*, void*);
 
@@ -144,7 +143,8 @@ int32_t __nativesharp_eh_filter(void* exceptionPointers, void* frame)
     return 1;
 }
 
-// Panics are not raised as exceptions on this target, so the panic filter matches nothing.
+// The personality matches a panic against this filter by its address (nsrt_catch_matches); called as a filter it
+// accepts nothing.
 int32_t __nativesharp_panic_eh_filter(void* exceptionPointers, void* frame)
 {
     (void)exceptionPointers;
@@ -512,7 +512,7 @@ static _Unwind_Reason_Code nsrt_panic_stop(
     return _URC_NO_REASON;
 }
 
-// Raises a panic. Generated code passes the arguments of the Win64 RaiseException call; only the NativeSharp
+// Raises a panic. Generated code passes the panic code, flags and an argument list; only the NativeSharp
 // panic code is raised by NativeSharp code.
 _Noreturn void __nsrt_raise_exception(uint32_t code, uint32_t flags, uint32_t argumentCount, const void* arguments)
 {

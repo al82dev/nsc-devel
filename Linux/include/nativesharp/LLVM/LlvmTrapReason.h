@@ -31,8 +31,8 @@ enum class LlvmTrapReason : std::uint32_t
     ImportBindingFailure = 12,
     // C1.3 "callback exception boundary": a NativeSharp exception reached the outer edge of a
     // function that FOREIGN C code called (an `extern C delegate` target, or an `export extern C`
-    // entry point). Letting it continue would unwind foreign frames with this compiler's SEH
-    // exception code -- frames whose cleanup contract this compiler knows nothing about -- so the
+    // entry point). Letting it continue would unwind foreign frames with this compiler's
+    // exception class -- frames whose cleanup contract this compiler knows nothing about -- so the
     // boundary stops it here. Exit code 128 + 13. See ProjectOopLlvmLowerer::callbackGuardThunk.
     CallbackExceptionEscape = 13,
     // NativeSharp T07 abort-profile panic(). Exit code is 128 + 14 = 142.

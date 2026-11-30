@@ -279,7 +279,7 @@ bool OopLlvmImplementation::defineStaticFieldAccessors(std::string& error)
             cleanupChainCache_.clear();
             activeCleanupRegions_.clear();
             exceptionHandlerStack_.clear();
-            funcletStack_.clear();
+            handlerRegions_.clear();
             returnStorage_ = nullptr;
             sretStorage_ = nullptr;
             blockCounter_ = 0;
@@ -436,7 +436,7 @@ void OopLlvmImplementation::prepareTypeInitializerFunction(
         cleanupChainCache_.clear();
         activeCleanupRegions_.clear();
         exceptionHandlerStack_.clear();
-        funcletStack_.clear();
+        handlerRegions_.clear();
         returnStorage_ = nullptr;
         sretStorage_ = nullptr;
         blockCounter_ = 0;
@@ -618,13 +618,12 @@ bool OopLlvmImplementation::emitTypeInitializerFailure(
         }
         LLVMBuildUnreachable(builder_);
         enterBlock(failureUnwind);
-        LLVMValueRef cleanupPad = LLVMBuildCleanupPad(
-            builder_, nullptr, nullptr, 0, "cctor.failure.pad");
+        LLVMValueRef cleanupPad = beginCleanupLanding(builder_, "cctor.failure.pad");
         if (cleanupPad == nullptr)
             return fail(error, "static initialization failed to create its terminal-state cleanuppad");
         LLVMValueRef failurePublish = LLVMBuildStore(builder_, failedState, stateGlobal);
         LLVMSetOrdering(failurePublish, LLVMAtomicOrderingSequentiallyConsistent);
-        LLVMBuildCleanupRet(builder_, cleanupPad, nullptr);
+        endCleanupLanding(builder_, cleanupPad, nullptr);
         return true;
     }
 
@@ -679,7 +678,7 @@ bool OopLlvmImplementation::defineTypeInitializer(
             LLVMBasicBlockRef done = appendBlock("cctor.done");
             LLVMBasicBlockRef failed = appendBlock("cctor.failed");
             LLVMBasicBlockRef failureUnwind = appendBlock("cctor.failure_unwind");
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
             enterBlock(entry);
             ScopedDebugLocation generatedLocation(
                 builder_, debugSubprogramLocation(debugRange, currentDebugSubprogram_));

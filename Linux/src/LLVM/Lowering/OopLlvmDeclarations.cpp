@@ -1423,7 +1423,7 @@ bool OopLlvmImplementation::defineTypedCatchFilter(
         LLVMValueRef function = LLVMAddFunction(module_, name.c_str(), ehFilterFunctionType_);
         if (function == nullptr)
             return fail(error, "Stage 45.11 failed to declare typed catch filter " + name);
-        // A typed filter is referenced only by this module's own Win64 EH tables. It is not a
+        // A typed filter is referenced only by this module's own landing-pad clauses. It is not a
         // runtime ABI entry and must not compete with the identical implementation detail
         // emitted by another precompiled producer or consumer for the same caught type.
         LLVMSetLinkage(function, LLVMInternalLinkage);
@@ -1434,8 +1434,8 @@ bool OopLlvmImplementation::defineTypedCatchFilter(
             return fail(error, "failed to create debug subprogram for typed catch filter " + name);
         if (subprogram != nullptr) LLVMSetSubprogram(function, subprogram);
         typedCatchFilters_[typeOrdinal] = function;
-        // Multi-catch fix (see lowerTryRegion's catchswitch comment): the parent-side clause
-        // dispatch tests the caught object with __nativesharp_rtti_is_class, which needs the
+        // Multi-catch (see emitTryCatchClauseTests): the clause tests after the catch dispatch
+        // test the caught object with __nativesharp_rtti_is_class, which needs the
         // same stable type id this filter compiles in, so remember it here rather than
         // re-scanning the dispatch tables at every catch site.
         typedCatchTypeIds_[typeOrdinal] = table.stableTypeId;
