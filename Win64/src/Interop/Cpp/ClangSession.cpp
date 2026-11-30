@@ -1711,6 +1711,61 @@ void addNamespaceAliasTypeNames(clang::ASTContext& astContext, std::vector<CppTy
             add(*reopening, prefix, *alias, 0);
 }
 
+// IN1. A record or enum declared in an inline namespace keeps that namespace in its identity
+//     (N::I::T), but C++ also names it N::T when the shorter name is not ambiguous. Each such shorter
+//     name becomes a type alias of the type, like the names of a namespace alias, so NativeSharp
+//     resolves `N.T` like `N.I.T`. Clang's qualified name drops exactly the inline segments that are
+//     redundant for the name, which is the rule of C++ qualified lookup. Typedefs already carry that
+//     name; class templates, their specializations and types nested in records are left out.
+void addInlineNamespaceTypeNames(clang::ASTContext& astContext, std::vector<CppTypeAliasDeclaration>& result)
+{
+    std::set<std::string> known;
+    for (const auto& value : result) known.insert(value.qualifiedName);
+    std::set<const clang::Decl*> seen;
+    std::function<void(const clang::DeclContext&, bool)> visit =
+        [&](const clang::DeclContext& scope, bool insideInline) {
+        for (const auto* declaration : scope.decls())
+        {
+            if (const auto* nested = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+            {
+                if (!nested->isAnonymousNamespace()) visit(*nested, insideInline || nested->isInline());
+                continue;
+            }
+            if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
+            {
+                visit(*linkage, insideInline);
+                continue;
+            }
+            if (!insideInline) continue;
+            const auto* tag = llvm::dyn_cast<clang::TagDecl>(declaration);
+            if (!tag || tag->isImplicit() || tag->getName().empty()) continue;
+            const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(tag);
+            if (llvm::isa<clang::ClassTemplateSpecializationDecl>(tag) ||
+                (record && record->getDescribedClassTemplate())) continue;
+            if (!seen.insert(tag->getCanonicalDecl()).second) continue;
+            if (const auto* definition = tag->getDefinition()) tag = definition;
+            const auto path = fullNamespacePath(tag->getDeclContext());
+            if (!path) continue;
+            const std::string full = path->empty() ? tag->getNameAsString() : *path + "::" + tag->getNameAsString();
+            const std::string spelled = tag->getQualifiedNameAsString();
+            if (spelled == full || !known.insert(spelled).second) continue;
+            CppTypeAliasDeclaration value;
+            value.name = tag->getNameAsString();
+            value.qualifiedName = spelled;
+            value.underlyingType = describeType(astContext.getCanonicalTagType(tag), astContext);
+            // The name has no declaration of its own: its identity is the type's and the name, as for the
+            // names of a namespace alias.
+            if (const auto usr = declarationUsr(tag)) value.clangUsr = *usr + "@nsc-name:" + spelled;
+            const auto location = astContext.getSourceManager().getPresumedLoc(tag->getLocation());
+            if (location.isValid())
+                value.location = CppSourcePoint{
+                    pathFromUtf8(location.getFilename()), location.getLine(), location.getColumn()};
+            result.push_back(std::move(value));
+        }
+    };
+    visit(*astContext.getTranslationUnitDecl(), false);
+}
+
 // EN: T10-002. Namespace aliases, using-declarations and using-directives at namespace scope give a
 //     function further qualified names. A namespace alias reaches every function in its target namespace
 //     and in the namespaces nested in it; a using-declaration names only the functions it brings in. A
@@ -4440,6 +4495,7 @@ public:
         std::vector<CppTypeAliasDeclaration> result;
         std::set<const clang::TypedefNameDecl*> seen;
         collectTypeAliases(*context.getTranslationUnitDecl(), context, seen, result);
+        addInlineNamespaceTypeNames(context, result);
         addNamespaceAliasTypeNames(context, result);
         // T19-003: a C macro that names a type is an alias with its name. / Una macro C que nombra un tipo es un alias
         //     con su nombre.
