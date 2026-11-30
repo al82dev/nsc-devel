@@ -1,4 +1,5 @@
 #include "../Internal/OopLlvmImplementation.h"
+#include "../Internal/LandingPadCall.h"
 #include "../Internal/LandingPadCompletion.h"
 #include "../Internal/LandingPadDispatch.h"
 #include "OopLlvmSupport.h"
@@ -144,6 +145,35 @@ void OopLlvmImplementation::leaveCatchHandler(LLVMBuilderRef builder, LLVMBasicB
     LLVMBuildBr(builder, target);
 }
 
+LLVMValueRef OopLlvmImplementation::recordForeignCall(LLVMValueRef call, std::string& error)
+{
+    if (call == nullptr)
+    {
+        return nullptr;
+    }
+    // NSC-NEW-005: the finally code that only foreign exceptions reach is lowered without unwinding calls.
+    if (foreignFinallyFallback_)
+    {
+        return call;
+    }
+    LLVMBasicBlockRef unwindBlock = buildCurrentUnwindDestination(error, nullptr);
+    if (!error.empty())
+    {
+        return nullptr;
+    }
+    if (unwindBlock == nullptr)
+    {
+        return call;
+    }
+    exceptionDispatchIndex(unwindBlock);
+    if (currentFunction_ != nullptr)
+    {
+        LLVMSetPersonalityFn(currentFunction_, personalityFunction_);
+    }
+    foreignCalls_.push_back(std::make_pair(call, unwindBlock));
+    return call;
+}
+
 bool OopLlvmImplementation::completeExceptionDispatch(std::string& error)
 {
     std::vector<LandingPadDispatch> dispatches;
@@ -170,9 +200,19 @@ bool OopLlvmImplementation::completeExceptionDispatch(std::string& error)
         }
         dispatches.push_back(dispatch);
     }
-    const bool completed = LandingPadCompletion::apply(module_, personalityFunction_, dispatches, error);
+    std::vector<LandingPadCall> calls;
+    calls.reserve(foreignCalls_.size());
+    for (const std::pair<LLVMValueRef, LLVMBasicBlockRef>& entry : foreignCalls_)
+    {
+        LandingPadCall call;
+        call.call = entry.first;
+        call.unwindDestination = entry.second;
+        calls.push_back(call);
+    }
+    const bool completed = LandingPadCompletion::apply(module_, personalityFunction_, dispatches, calls, error);
     exceptionDispatches_.clear();
     exceptionDispatchIndices_.clear();
+    foreignCalls_.clear();
     return completed;
 }
 }

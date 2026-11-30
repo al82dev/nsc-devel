@@ -1317,6 +1317,7 @@ LLVMValueRef OopLlvmImplementation::emitExternCDelegateCall(
             callArguments.empty() ? nullptr : callArguments.data(),
             static_cast<unsigned>(callArguments.size()),
             returnType == LLVMVoidTypeInContext(context_) ? "" : "cabi.callback.result");
+        if (recordForeignCall(call, error) == nullptr) return nullptr;
         auto addBoolAttribute = [&](LLVMAttributeIndex index, LLVMAttributeRef attribute)
             { LLVMAddCallSiteAttribute(call, index, attribute); };
         const auto applySysVExtension = [&](std::string_view key, unsigned index) {
@@ -1591,6 +1592,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateInvoke(
             LLVMValueRef call = LLVMBuildCall2(builder_, functionType, delegateValue, arguments.data(),
                 static_cast<unsigned>(arguments.size()), node->typeKey == "builtin:void" ? "" : "sysv.varptr.result");
             LLVMSetInstructionCallConv(call, LLVMX8664SysVCallConv);
+            if (recordForeignCall(call, error) == nullptr) return nullptr;
             if (plan.returnSignExtend || plan.returnZeroExtend)
             {
                 const std::string_view name = plan.returnSignExtend ? "signext" : "zeroext";
@@ -1847,6 +1849,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateInvoke(
             LLVMValueRef call = LLVMBuildCall2(builder_, functionType, delegateValue, physical.data(),
                 static_cast<unsigned>(physical.size()), voidCall ? "" : "sysv.cptr.ret");
             LLVMSetInstructionCallConv(call, LLVMX8664SysVCallConv);
+            if (recordForeignCall(call, error) == nullptr) return nullptr;
             const auto extension = [&](LLVMAttributeIndex index, bool signExtend, bool zeroExtend) -> bool {
                 if (!signExtend && !zeroExtend) return true;
                 const std::string_view name = signExtend ? "signext" : "zeroext";
@@ -1924,6 +1927,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateInvoke(
             LLVMTypeRef functionType = LLVMFunctionType(physical, &physical, 1, 0);
             LLVMValueRef call = LLVMBuildCall2(builder_, functionType, delegateValue, &argument, 1, "sysv.cpp.callback.result");
             LLVMSetInstructionCallConv(call, LLVMX8664SysVCallConv);
+            if (recordForeignCall(call, error) == nullptr) return nullptr;
             LLVMValueRef resultStore = LLVMBuildStore(builder_, call, slot);
             LLVMSetAlignment(resultStore, 4);
             LLVMValueRef result = LLVMBuildLoad2(builder_, carrier, slot, "sysv.cpp.callback.value");
@@ -2259,6 +2263,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateInvoke(
                 static_cast<unsigned>(physicalArguments.size()),
                 (indirectReturn || node->typeKey == "builtin:void") ? "" : "sysv.callback.result");
             LLVMSetInstructionCallConv(call, LLVMX8664SysVCallConv);
+            if (recordForeignCall(call, error) == nullptr) return nullptr;
             if (returnSignExtend || returnZeroExtend)
             {
                 const std::string_view name = returnSignExtend ? "signext" : "zeroext";
@@ -2484,6 +2489,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateInvoke(
             LLVMValueRef call = LLVMBuildCall2(builder_, functionType, delegateValue, physical.data(), count,
                 node->typeKey == "builtin:void" || indirectReturn ? "" : "regcall.callback.result");
             LLVMSetInstructionCallConv(call, LLVMX86RegCallCallConv);
+            if (recordForeignCall(call, error) == nullptr) return nullptr;
             if (indirectReturn)
                 applySretAttributes([&](LLVMAttributeIndex index, LLVMAttributeRef attribute)
                     { LLVMAddCallSiteAttribute(call, index, attribute); }, 0U, node->typeKey);

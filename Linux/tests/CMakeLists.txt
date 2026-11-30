@@ -44,6 +44,8 @@ set(NSC_TEST_NM "${_nsc_tests_c_compiler_folder}/llvm-nm" CACHE FILEPATH
     "Symbol lister of the shared library tests")
 set(NSC_TEST_DWARFDUMP "${_nsc_tests_c_compiler_folder}/llvm-dwarfdump" CACHE FILEPATH
     "DWARF reader of the debug information test")
+set(NSC_TEST_CXX_COMPILER "${_nsc_tests_c_compiler_folder}/clang++" CACHE FILEPATH
+    "C++ compiler of the foreign exception test (system C++ standard library)")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
 set(NSC_TEST_LONG_CASES "lib-394" CACHE STRING "Regression cases that get the long time limit")
@@ -119,11 +121,13 @@ set_tests_properties(linux.sysv-zmm-asm PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRE
     LABELS "linux;compiler;build-only")
 
 # Shared libraries (shared/): a NativeSharp program with a C .so, a C program with a NativeSharp .so, NativeSharp
-# with NativeSharp, and libraries loaded at run time with dlopen, at O0-O3.
-foreach(_nsc_tests_scenario IN ITEMS c-library from-c nativesharp dlopen)
+# with NativeSharp, libraries loaded at run time with dlopen, and a C++ exception crossing NativeSharp frames, at
+# O0-O3.
+foreach(_nsc_tests_scenario IN ITEMS c-library from-c nativesharp dlopen foreign-exception)
     add_test(NAME linux.shared.${_nsc_tests_scenario}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/shared_libraries.py" --nsc $<TARGET_FILE:nsc>
-            --cc "${NSC_TEST_C_COMPILER}" --nm "${NSC_TEST_NM}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+            --cc "${NSC_TEST_C_COMPILER}" --cxx "${NSC_TEST_CXX_COMPILER}" --nm "${NSC_TEST_NM}"
+            --stdlib "${_nsc_tests_work}/stdlib-O0"
             --work "${_nsc_tests_work}/shared-${_nsc_tests_scenario}" --scenario ${_nsc_tests_scenario})
     set_tests_properties(linux.shared.${_nsc_tests_scenario} PROPERTIES TIMEOUT 3600
         FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;shared")

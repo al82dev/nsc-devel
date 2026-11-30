@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LandingPadCall.h"
 #include "LandingPadDispatch.h"
 
 #include <string>
@@ -16,6 +17,8 @@ namespace nativesharp::llvm_backend
 //   of every dispatch the exception reaches from there, in the order they are tested, and it is a cleanup when
 //   one of those dispatches is a cleanup. The filters are the type information of the clauses: the personality
 //   calls them in the search phase.
+// - A call into C code made inside a protected region becomes an invoke that unwinds to its dispatch, so an
+//   exception thrown by foreign code runs the cleanups and finally blocks of NativeSharp frames.
 // - Every function with a dispatch gets the runtime personality.
 class LandingPadCompletion final
 {
@@ -25,6 +28,7 @@ public:
         void* module,
         void* personality,
         const std::vector<LandingPadDispatch>& dispatches,
+        const std::vector<LandingPadCall>& calls,
         std::string& error);
 };
 }

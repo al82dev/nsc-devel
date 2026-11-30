@@ -145,11 +145,30 @@ Provisional: a PIE also links the archive of the configured Clang's unwinder las
 system does not have) link; the `_Unwind_*` functions still come from the system support library. The library
 phase replaces that API with one of the system.
 
-## L14 (2026-11-30, provisional) What a NativeSharp shared library exports
+## L14 (2026-11-30) NativeSharp exceptions on Linux
+
+Owner decision. NativeSharp exceptions use a personality of their own, written in C in the runtime over the
+`_Unwind_*` interface (`__nsrt_personality_v0`, `LinuxRuntimeExceptions.c`), with their own exception classes (a
+NativeSharp exception and a panic). An exception of another class (foreign: a C++ exception, for example) runs the
+cleanups and `finally` blocks of NativeSharp frames but is never caught by a NativeSharp `catch`. There is one
+unwinder per process in each link mode: in a dynamic program or shared library, the shared support library of the
+system C compiler (`libgcc_s.so.1`), the one the system C++ standard library uses; in a static program, the
+unwinder of the configured Clang (`libunwind.a`).
+Implementation (2026-11-30): the lowering emits Itanium landing pads directly (no Windows funclets at any stage).
+A call into C code made inside a protected region, through an import or a C function pointer, is an invoke, so a
+foreign exception leaving it reaches the landing pads of the frame; the dispatch of a `try` passes an exception
+its filter does not take to the enclosing cleanups and `finally` blocks. Checked by `linux.shared.foreign-exception`
+(a C++ exception thrown through a NativeSharp shared library at O0-O3).
+Provisional (library phase): in dynamic mode, a program that calls the `unw_*` stack walking API of the Linux
+NativeSharp.Diagnostics also links the `unw_*` part of the configured Clang's unwinder (L13); exceptions never use
+it. It leaves when Diagnostics walks the stack with `_Unwind_Backtrace`.
+
+## L15 (2026-11-30, provisional) What a NativeSharp shared library exports
+
+Numbered L14 until 2026-11-30, when the owner's exception decision took that number.
 
 A NativeSharp `.so` exports its `export extern C` functions and nothing else (version script); its runtime and its
 NativeSharp types and methods stay local. Programs, NativeSharp or C, use it through that C interface. A NativeSharp
 interface between images (types, generics, exceptions across a `.so` boundary, one runtime per process) is not
 provided; it would need its own decision. Most common choice on Linux for a library with a C interface; taken
 under "if a phase needs a decision, take the most common Linux option".
-

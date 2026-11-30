@@ -1,0 +1,53 @@
+using NativeSharp.Core;
+
+// A foreign exception (thrown by C++ code through the callback) crosses NativeSharp frames: their finally blocks
+// run, their catch clauses do not take it, and it reaches the C++ handler of the caller. A NativeSharp exception
+// raised in the same frames is still caught.
+public static class Guarded
+{
+    public static export extern C int ns_guarded(Raise raise, Note note, int value)
+    {
+        try
+        {
+            try
+            {
+                raise(value);
+                note(1);
+            }
+            catch (InvalidOperationException error)
+            {
+                note(2);
+            }
+            finally
+            {
+                note(3);
+            }
+        }
+        catch
+        {
+            note(4);
+        }
+        finally
+        {
+            note(5);
+        }
+        return value;
+    }
+
+    public static export extern C int ns_native(Note note)
+    {
+        try
+        {
+            throw new InvalidOperationException("caught inside the library");
+        }
+        catch (InvalidOperationException error)
+        {
+            note(6);
+        }
+        finally
+        {
+            note(7);
+        }
+        return 0;
+    }
+}

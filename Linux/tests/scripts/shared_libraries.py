@@ -6,11 +6,14 @@
 - nativesharp: a NativeSharp program linked against a NativeSharp shared library through its C interface.
 - dlopen: a C program loads a NativeSharp shared library with dlopen, and a NativeSharp program binds one symbol
   defined by two C shared libraries at run time (dlopen and dlsym in the runtime).
+- foreign-exception: a C++ program calls a NativeSharp shared library whose callback throws a C++ exception; the
+  NativeSharp finally blocks run, its catch clauses do not take the exception and the C++ caller catches it.
 
 Every program runs from the folder of its libraries, which it finds through its run path ($ORIGIN).
 
 Usage: shared_libraries.py --nsc <nsc> --cc <clang> --nm <llvm-nm> --stdlib <stdlib O0 folder> --work <folder>
-                           --scenario <c-library|from-c|nativesharp|dlopen> [--levels O0 O1 O2 O3]
+                           --scenario <c-library|from-c|nativesharp|dlopen|foreign-exception>
+                           [--cxx <clang++>] [--levels O0 O1 O2 O3]
 """
 
 import argparse
@@ -49,11 +52,17 @@ class Context:
         return self.run_step("cc-" + name, [self.arguments.cc, "-O2", "-o", str(self.folder / name),
                                             str(HERE / "cside" / source)] + extra)
 
-    def nativesharp_library(self):
-        return self.run_step("nsc-nsdemo", [self.arguments.nsc, "--emit-project-oop-so",
-                                            str(HERE / "nslib" / "NsDemo.nsproj"), "-" + self.level, "-o",
-                                            str(self.folder / "libnsdemo.so"), "--library-reference-root",
-                                            self.arguments.stdlib, "--no-error-log", self.cache()])
+    def cxx_program(self, name, source, extra):
+        return self.run_step("cxx-" + name, [self.arguments.cxx, "-O2", "-o", str(self.folder / name),
+                                             str(HERE / "cside" / source)] + extra)
+
+    def nativesharp_library(self, project=None, output="libnsdemo.so"):
+        if project is None:
+            project = HERE / "nslib" / "NsDemo.nsproj"
+        return self.run_step("nsc-" + output, [self.arguments.nsc, "--emit-project-oop-so", str(project),
+                                               "-" + self.level, "-o", str(self.folder / output),
+                                               "--library-reference-root", self.arguments.stdlib, "--no-error-log",
+                                               self.cache()])
 
     def nativesharp_program(self, name, project, libraries):
         command = [self.arguments.nsc, "--emit-project-oop-exe", str(project), "-" + self.level, "-o",
@@ -117,11 +126,20 @@ def scenario_dlopen(context):
         context.run_program("Bound")
 
 
+def scenario_foreign_exception(context):
+    if not context.nativesharp_library(HERE / "foreign" / "NsForeign.nsproj", "libnsforeign.so"):
+        return
+    if context.cxx_program("foreign", "foreign.cpp", ["-L" + str(context.folder), "-lnsforeign",
+                                                      "-Wl,-rpath,$ORIGIN"]):
+        context.run_program("foreign")
+
+
 SCENARIOS = {
     "c-library": scenario_c_library,
     "from-c": scenario_from_c,
     "nativesharp": scenario_nativesharp,
     "dlopen": scenario_dlopen,
+    "foreign-exception": scenario_foreign_exception,
 }
 
 
@@ -130,11 +148,14 @@ def main():
     parser.add_argument("--nsc", required=True)
     parser.add_argument("--cc", required=True)
     parser.add_argument("--nm", required=True)
+    parser.add_argument("--cxx", default=None)
     parser.add_argument("--stdlib", required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--scenario", required=True, choices=sorted(SCENARIOS))
     parser.add_argument("--levels", nargs="+", default=["O0", "O1", "O2", "O3"])
     arguments = parser.parse_args()
+    if arguments.cxx is None:
+        arguments.cxx = arguments.cc + "++"
     work = linux_test_support.fresh_directory(arguments.work)
     failures = []
     for level in arguments.levels:

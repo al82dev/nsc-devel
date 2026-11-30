@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Name>NsForeign</Name>
+    <OutputType>SharedLibrary</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Raise.ns" />
+    <Compile Include="Note.ns" />
+    <Compile Include="Guarded.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

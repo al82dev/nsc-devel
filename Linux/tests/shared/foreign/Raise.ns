@@ -1,0 +1,1 @@
+extern C delegate void Raise(int value);

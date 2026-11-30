@@ -9,6 +9,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
+#include "llvm/Transforms/Utils/Local.h"
 
 #include <map>
 #include <set>
@@ -202,11 +203,17 @@ bool LandingPadCompletion::apply(
     void* module,
     void* personality,
     const std::vector<LandingPadDispatch>& dispatches,
+    const std::vector<LandingPadCall>& calls,
     std::string& error)
 {
     error.clear();
     if (dispatches.empty())
     {
+        if (!calls.empty())
+        {
+            error = "a call into C code unwinds to an exception dispatch that does not exist";
+            return false;
+        }
         return true;
     }
     llvm::Module& llvmModule = *static_cast<llvm::Module*>(module);
@@ -219,6 +226,22 @@ bool LandingPadCompletion::apply(
         llvm::BasicBlock* block = asBlock(dispatch.block);
         byBlock[block] = &dispatch;
         functions.insert(block->getParent());
+    }
+    for (const LandingPadCall& entry : calls)
+    {
+        llvm::CallInst* call = llvm::dyn_cast<llvm::CallInst>(static_cast<llvm::Value*>(entry.call));
+        llvm::BasicBlock* destination = asBlock(entry.unwindDestination);
+        if (call == nullptr)
+        {
+            error = "a recorded call into C code is not a call instruction";
+            return false;
+        }
+        if (byBlock.count(destination) == 0)
+        {
+            error = "a call into C code unwinds to a block that is not an exception dispatch";
+            return false;
+        }
+        llvm::changeToInvokeAndSplitBasicBlock(call, destination);
     }
     std::map<llvm::BasicBlock*, Clauses> clauses;
     std::set<llvm::BasicBlock*> visiting;

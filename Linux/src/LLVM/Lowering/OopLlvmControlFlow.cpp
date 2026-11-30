@@ -119,13 +119,14 @@ bool OopLlvmImplementation::lowerTryProtectedBody(
 
 bool OopLlvmImplementation::beginTryCatchDispatch(
         LLVMBasicBlockRef dispatchBlock,
+        LLVMBasicBlockRef foreignUnwind,
         bool hasFinally,
         LLVMValueRef& caughtException,
         LLVMBasicBlockRef& unmatchedBlock,
         std::string& error)
 {
         enterBlock(dispatchBlock);
-        LLVMValueRef catchSwitch = beginCatchDispatch(builder_, nullptr, "eh.catchswitch");
+        LLVMValueRef catchSwitch = beginCatchDispatch(builder_, foreignUnwind, "eh.catchswitch");
         if (catchSwitch == nullptr)
         {
             if (hasFinally) activeCleanupRegions_.pop_back();
@@ -444,17 +445,21 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             //     NativeSharp exception and leaves for ordinary code at once: that code tests the caught object
             //     against each clause type in source order and, when no clause matches, runs the enclosing
             //     cleanups (this try's finally first) and raises the exception again. An exception the filter does
-            //     not take (a foreign exception or a panic) is never caught here and leaves the frame.
+            //     not take (a foreign exception or a panic) is never caught here; it continues through the
+            //     cleanups and finally blocks that enclose the try, then leaves the frame (L14).
             // ES: El despacho del try. Su unico manejador, filtrado por __nativesharp_eh_filter, toma toda excepcion
             //     de NativeSharp y sale de inmediato a codigo ordinario: ese codigo prueba el objeto atrapado contra
             //     el tipo de cada clausula en orden y, si ninguna coincide, corre las limpiezas que lo encierran
             //     (primero el finally de este try) y vuelve a lanzar la excepcion. Una excepcion que el filtro no
-            //     toma (ajena o un panic) nunca se atrapa aqui y sale del marco.
+            //     toma (ajena o un panic) nunca se atrapa aqui; sigue por las limpiezas y bloques finally que
+            //     encierran al try y despues sale del marco (L14).
+            LLVMBasicBlockRef foreignUnwind = buildCurrentUnwindDestination(error, nullptr);
+            if (!error.empty()) return false;
             enterBlock(dispatchBlock);
             LLVMValueRef caughtException = nullptr;
             LLVMBasicBlockRef unmatchedBlock = nullptr;
             if (!beginTryCatchDispatch(
-                    dispatchBlock, hasFinally, caughtException, unmatchedBlock, error)) return false;
+                    dispatchBlock, foreignUnwind, hasFinally, caughtException, unmatchedBlock, error)) return false;
 
             // Clause selection, in source order. A catch-all clause terminates the chain; anything
             // after an unfiltered catch-all was already rejected up front. A filtered catch-all can

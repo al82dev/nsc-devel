@@ -806,6 +806,10 @@ private:
     void leaveCatchHandler(LLVMBuilderRef builder, LLVMBasicBlockRef target);
     // Adds the selector tests and the landing pads once the module is complete (LandingPadCompletion).
     bool completeExceptionDispatch(std::string& error);
+    // A call into C code (a C function pointer) can unwind a foreign exception through NativeSharp frames. Inside a
+    // protected region it becomes an invoke when the module is complete, so the cleanups and finally blocks of the
+    // frame run; it is returned unchanged.
+    LLVMValueRef recordForeignCall(LLVMValueRef call, std::string& error);
 
     LLVMValueRef buildNoUnwindCall(
         LLVMTypeRef functionType,
@@ -1273,6 +1277,7 @@ private:
 
     bool beginTryCatchDispatch(
         LLVMBasicBlockRef dispatchBlock,
+        LLVMBasicBlockRef foreignUnwind,
         bool hasFinally,
         LLVMValueRef& caughtException,
         LLVMBasicBlockRef& unmatchedBlock,
@@ -3737,6 +3742,7 @@ private:
     LLVMTypeRef personalityFunctionType_ = nullptr;
     std::vector<ExceptionDispatch> exceptionDispatches_;
     std::unordered_map<LLVMBasicBlockRef, std::size_t> exceptionDispatchIndices_;
+    std::vector<std::pair<LLVMValueRef, LLVMBasicBlockRef>> foreignCalls_;
     LLVMValueRef endCatchFunction_ = nullptr;
     LLVMTypeRef endCatchFunctionType_ = nullptr;
     LLVMValueRef memsetFunction_ = nullptr;
