@@ -12,6 +12,8 @@
 # - linux.sysv-zmm-asm: 512-bit SIMD values across `extern C`, built at O0-O3 with AVX-512 and compared in the
 #   assembly with the C compiler, without running (sysv-zmm/).
 # - linux.shared.<scenario>: shared libraries made and used by NativeSharp and C, and dlopen (shared/).
+# - linux.debug-info: DWARF 5 of a -g program at O0-O3.
+# - linux.faults: stack overflow and invalid access end the program with SIGSEGV (faults/).
 # - linux.diagnostic.<case>: the diagnostics nsc reports for a project of diagnostics/, against its expected.txt.
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
@@ -39,6 +41,8 @@ set(NSC_TEST_OBJDUMP "${_nsc_tests_c_compiler_folder}/llvm-objdump" CACHE FILEPA
     "Disassembler of the 512-bit System V comparison")
 set(NSC_TEST_NM "${_nsc_tests_c_compiler_folder}/llvm-nm" CACHE FILEPATH
     "Symbol lister of the shared library tests")
+set(NSC_TEST_DWARFDUMP "${_nsc_tests_c_compiler_folder}/llvm-dwarfdump" CACHE FILEPATH
+    "DWARF reader of the debug information test")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
 set(NSC_TEST_LONG_CASES "lib-394" CACHE STRING "Regression cases that get the long time limit")
@@ -123,6 +127,22 @@ foreach(_nsc_tests_scenario IN ITEMS c-library from-c nativesharp dlopen)
     set_tests_properties(linux.shared.${_nsc_tests_scenario} PROPERTIES TIMEOUT 3600
         FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;shared")
 endforeach()
+
+# Debug information: the System V probe built with -g at O0-O3 carries verified DWARF 5 naming its sources.
+add_test(NAME linux.debug-info
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/debug_info.py" --nsc $<TARGET_FILE:nsc>
+        --dwarfdump "${NSC_TEST_DWARFDUMP}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/debug-info" --project "${CMAKE_CURRENT_SOURCE_DIR}/sysv/SysVProbe.nsproj"
+        --source Main.ns --link-lib "${_nsc_tests_work}/sysv-probe/libsysvprobe.a")
+set_tests_properties(linux.debug-info PROPERTIES TIMEOUT 3600 DEPENDS linux.sysv-probe
+    FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler")
+
+# Hardware faults end the program with SIGSEGV; a stack overflow also writes a message (faults/).
+add_test(NAME linux.faults
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/faults.py" --nsc $<TARGET_FILE:nsc>
+        --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/faults")
+set_tests_properties(linux.faults PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
+    LABELS "linux;compiler")
 
 # long double is rejected with NS3049 wherever it is written as a type: locals, casts, pointers, arrays, members
 # and C signatures.

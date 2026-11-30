@@ -325,15 +325,15 @@ bool typeKeyIsViewLike(std::string_view typeKey, const ProjectNameLookup& nameLo
 bool isReservedStage47CAbiExportName(std::string_view name) noexcept
 {
     if (name.starts_with("__nativesharp_") || name.starts_with("__nsc_") ||
-        name.starts_with("llvm."))
+        name.starts_with("__nsrt_") || name.starts_with("llvm."))
     {
         return true;
     }
+    // Linux: the program start and image symbols of the system C runtime and linker, and the memory functions the
+    // code generator calls on its own.
     constexpr std::string_view reserved[] = {
-        "ExitProcess", "GetProcessHeap", "HeapAlloc", "HeapFree", "GetStdHandle",
-        "WriteFile", "TlsAlloc", "TlsGetValue", "TlsSetValue", "RaiseException",
-        "__chkstk", "__C_specific_handler", "strlen", "memset", "memcpy", "memmove",
-        "puts", "_fltused"};
+        "main", "_start", "_init", "_fini", "__dso_handle", "_DYNAMIC", "_GLOBAL_OFFSET_TABLE_",
+        "__libc_start_main", "strlen", "memset", "memcpy", "memmove"};
     return std::find(std::begin(reserved), std::end(reserved), name) != std::end(reserved);
 }
 

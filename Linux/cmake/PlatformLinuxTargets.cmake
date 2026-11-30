@@ -29,6 +29,7 @@ set(NSC_LINUX_RUNTIME_SOURCES
     src/Platform/Linux/Runtime/C/LinuxRuntimeFoundation.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeLibraries.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeProcess.c
+    src/Platform/Linux/Runtime/C/LinuxRuntimeSignals.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeSynchronization.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeThreading.c)
 set(NSC_LINUX_RUNTIME_HEADERS

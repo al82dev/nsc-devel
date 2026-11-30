@@ -90,14 +90,15 @@ void configureDebugModuleFlags(LLVMModuleRef module, LLVMContextRef context)
     LLVMTypeRef i32 = LLVMInt32TypeInContext(context);
     LLVMMetadataRef debugVersion = LLVMValueAsMetadata(
         LLVMConstInt(i32, LLVMDebugMetadataVersion(), 0));
-    LLVMMetadataRef codeView = LLVMValueAsMetadata(LLVMConstInt(i32, 1, 0));
+    // DWARF 5, the debug format of Linux; it stays inside the ELF products.
+    LLVMMetadataRef dwarfVersion = LLVMValueAsMetadata(LLVMConstInt(i32, 5, 0));
     LLVMMetadataRef nativeSharpDebugMajor = LLVMValueAsMetadata(
         LLVMConstInt(i32, kDebugMetadataMajor, 0));
     LLVMMetadataRef nativeSharpDebugMinor = LLVMValueAsMetadata(
         LLVMConstInt(i32, kDebugMetadataMinor, 0));
     LLVMAddModuleFlag(
         module, LLVMModuleFlagBehaviorWarning, "Debug Info Version", 18, debugVersion);
-    LLVMAddModuleFlag(module, LLVMModuleFlagBehaviorWarning, "CodeView", 8, codeView);
+    LLVMAddModuleFlag(module, LLVMModuleFlagBehaviorWarning, "Dwarf Version", 13, dwarfVersion);
     LLVMAddModuleFlag(
         module, LLVMModuleFlagBehaviorError,
         "NativeSharp Debug Metadata Major", 32, nativeSharpDebugMajor);

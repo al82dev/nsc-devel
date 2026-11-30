@@ -25,6 +25,10 @@
 // Program entry helpers called by the entry module that LinuxRuntimeBuilder generates.
 int32_t __nsrt_entry_main(void* mainFunction, int32_t passArguments);
 _Noreturn void __nsrt_entry_start(void* mainFunction, int32_t passArguments);
+// Hardware faults (LinuxRuntimeSignals.c): handlers installed by the program entry, alternate signal stacks.
+void __nsrt_install_fault_handlers(void);
+void* __nsrt_signal_stack_enter(void);
+void __nsrt_signal_stack_leave(void* memory);
 // Run-time binding of imports (LinuxRuntimeLibraries.c): the library handle, or null; the symbol, or null.
 void* __nsrt_library_open(const char* name);
 void* __nsrt_library_symbol(void* library, const char* name);

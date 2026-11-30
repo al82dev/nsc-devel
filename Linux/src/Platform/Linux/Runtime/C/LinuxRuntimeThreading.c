@@ -48,7 +48,9 @@ int32_t __nativesharp_thread_trampoline(void* cell)
 
 static void* nsrt_thread_start(void* cell)
 {
+    void* signalStack = __nsrt_signal_stack_enter();
     __nativesharp_thread_trampoline(cell);
+    __nsrt_signal_stack_leave(signalStack);
     return NULL;
 }
 

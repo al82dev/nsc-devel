@@ -15,7 +15,6 @@ namespace nativesharp::llvm_backend
 //   unwinder's exception (__nsrt_end_catch) and continue at the catchret target.
 // - cleanupret continues at the next pad of the function or resumes unwinding in the caller.
 // - Funclet operand bundles are dropped and the personality becomes __nsrt_personality_v0.
-// - Calls to the Win64 RaiseException (panics) call __nsrt_raise_exception of the Linux runtime instead.
 //
 // Functions without the funclet personality are not changed. The module is verified afterwards.
 class ElfExceptionLowering final

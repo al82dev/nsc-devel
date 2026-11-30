@@ -2,8 +2,7 @@
 
 #include <cstdint>
 
-// NSC305-L03. Runtime hook names (moved out of ProjectOopLlvmLowerer.cpp as a pure move). These
-// are the symbols the Windows runtime library exports and the OOP LLVM lowerer references.
+// NSC305-L03. Runtime hook names: the symbols the Linux runtime defines and the OOP LLVM lowerer references.
 namespace nativesharp::llvm_backend
 {
 inline constexpr const char* kAllocationFunctionName = "__nativesharp_alloc";
@@ -12,7 +11,8 @@ inline constexpr const char* kTrapFunctionName = "__nativesharp_trap";
 inline constexpr const char* kConsoleWriteLineFunctionName = "__nativesharp_console_write";
 inline constexpr const char* kConsoleReadLineFunctionName = "__nativesharp_console_readline";
 inline constexpr const char* kNativeThrowFunctionName = "__nativesharp_throw";
-inline constexpr const char* kRaiseExceptionFunctionName = "RaiseException";
+// Panics are raised by the Linux runtime through the Itanium unwinder (LinuxRuntimeExceptions.c).
+inline constexpr const char* kRaiseExceptionFunctionName = "__nsrt_raise_exception";
 inline constexpr std::uint32_t kNativeSharpPanicExceptionCode = 0xE04E5302U;
 inline constexpr const char* kExceptionCurrentFunctionName = "__nativesharp_exception_current";
 inline constexpr const char* kExceptionClearFunctionName = "__nativesharp_exception_clear";

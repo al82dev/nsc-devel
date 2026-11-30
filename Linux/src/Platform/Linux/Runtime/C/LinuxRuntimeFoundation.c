@@ -382,6 +382,7 @@ int32_t __nsrt_entry_main(void* mainFunction, int32_t passArguments)
     {
         nsrt_terminate(NSRT_RUNTIME_FAILURE_EXIT_CODE);
     }
+    __nsrt_install_fault_handlers();
     if (passArguments == 0)
     {
         NsrtMainWithoutArguments entry = (NsrtMainWithoutArguments)mainFunction;

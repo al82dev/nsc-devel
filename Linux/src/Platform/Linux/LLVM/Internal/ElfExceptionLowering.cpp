@@ -25,9 +25,6 @@ namespace
 constexpr const char* kFuncletPersonalityName = "__C_specific_handler";
 constexpr const char* kElfPersonalityName = "__nsrt_personality_v0";
 constexpr const char* kEndCatchName = "__nsrt_end_catch";
-// Generated code raises panics through the Win64 RaiseException; ELF targets use the Linux runtime's entry.
-constexpr const char* kWindowsRaiseName = "RaiseException";
-constexpr const char* kElfRaiseName = "__nsrt_raise_exception";
 
 using BlockFilters = std::map<llvm::BasicBlock*, std::vector<llvm::Constant*>>;
 using BlockFlags = std::map<llvm::BasicBlock*, bool>;
@@ -418,14 +415,6 @@ bool ElfExceptionLowering::apply(void* module, std::string& error)
 {
     error.clear();
     llvm::Module* llvmModule = static_cast<llvm::Module*>(module);
-    llvm::Function* windowsRaise = llvmModule->getFunction(kWindowsRaiseName);
-    if (windowsRaise != nullptr)
-    {
-        llvm::Function* elfRaise = llvm::cast<llvm::Function>(
-            llvmModule->getOrInsertFunction(kElfRaiseName, windowsRaise->getFunctionType()).getCallee());
-        windowsRaise->replaceAllUsesWith(elfRaise);
-        windowsRaise->eraseFromParent();
-    }
     llvm::Function* funcletPersonality = llvmModule->getFunction(kFuncletPersonalityName);
     if (funcletPersonality == nullptr)
     {
