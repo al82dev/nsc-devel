@@ -20,6 +20,7 @@
 #include "nativesharp/Diagnostics/DiagnosticId.h"
 #include "nativesharp/Diagnostics/DiagnosticSeverity.h"
 #include "nativesharp/Frontend/IntegerLiteralTyping.h"
+#include "nativesharp/Interop/CppSessionDiagnostic.h"
 #include "nativesharp/Frontend/ProjectIntegerEvaluator.h"
 #include "nativesharp/Frontend/ProjectConversionClassifier.h"
 #include "nativesharp/Frontend/ProjectMemberAccessibility.h"
@@ -1050,6 +1051,50 @@ bool ProjectMethodBodyModel::analyzePointerArithmetic(
     return true;
 }
 
+// EN: OP1. An operator expression whose operand is an imported C/C++ type falls back to the built-in operator
+//     when no C/C++ operator is a candidate, and then only said that the operands are not numeric. A C/C++
+//     operator that the header declares but NativeSharp cannot import is kept as a deferred candidate of the
+//     expression, as for a call; each one becomes a note with its reason and its declaration. When there is
+//     none, a note says that no C/C++ operator was imported for the operand types, which separates a
+//     declaration that was never found from one that was rejected.
+std::vector<std::string> ProjectMethodBodyModel::cppOperatorImportNotes(
+    const ast::AstNode* expression,
+    const ExpressionResult& left,
+    const ExpressionResult& right) const
+{
+    std::vector<std::string> notes;
+    if (namespaceFunctionModel_ != nullptr)
+        for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctions())
+        {
+            const auto& name = deferred.declaration.name;
+            if (deferred.directCall || deferred.syntax != expression || deferred.reason.empty() ||
+                !name.starts_with("operator")) continue;
+            std::string signature;
+            for (const auto& parameter : deferred.declaration.parameters)
+                signature += (signature.empty() ? "" : ", ") + parameter.typeSpelling;
+            notes.push_back("C/C++ operator '" + deferred.declaration.qualifiedName + "(" + signature +
+                ")' cannot be imported: " + deferred.reason);
+            if (deferred.declaration.location)
+                notes.push_back("'" + deferred.declaration.qualifiedName + "' is declared at " +
+                    interop::describeCppSourcePoint(*deferred.declaration.location));
+        }
+    if (!notes.empty() || nameLookup_ == nullptr) return notes;
+    std::vector<std::string> cppOperands;
+    for (const ExpressionResult* operand : {&left, &right})
+    {
+        if (!operand->valid || !operand->typeKey.starts_with("type:")) continue;
+        const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(operand->typeKey).substr(5));
+        const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+        if (imported != nullptr &&
+            std::find(cppOperands.begin(), cppOperands.end(), operand->typeKey) == cppOperands.end())
+            cppOperands.push_back(operand->typeKey);
+    }
+    for (const auto& typeKey : cppOperands)
+        notes.push_back("no C/C++ operator for this expression was imported for the operand type '" +
+            typeKey.substr(5) + "'");
+    return notes;
+}
+
 bool ProjectMethodBodyModel::analyzeArithmeticBinary(
     ExpressionResult& result,
     const ast::AstNode* expression,
@@ -1104,11 +1149,13 @@ bool ProjectMethodBodyModel::analyzeArithmeticBinary(
         }
     if (!common.has_value())
     {
-        diagnostics.report(
+        // OP1: an operand of an imported C/C++ type says why no C/C++ operator applied.
+        diagnostics.reportStructured(
             diagnostics::DiagnosticId::InvalidOperand,
             diagnostics::DiagnosticSeverity::Error,
             expression->range(),
-            "binary operator requires compatible numeric operands in Stage 34");
+            "binary operator requires compatible numeric operands in Stage 34",
+            {}, cppOperatorImportNotes(expression, left, right));
         return true;
     }
     result.typeKey = *common;
