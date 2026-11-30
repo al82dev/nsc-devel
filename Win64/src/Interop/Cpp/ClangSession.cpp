@@ -2366,6 +2366,13 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                         method->isDefined() &&
                         std::find(operatorMethods.begin(), operatorMethods.end(), method) == operatorMethods.end())
                         operatorMethods.push_back(method);
+        // TA1: the assignment C++ selects may be a specialization of an operator= template (std::unique_ptr's
+        //     `template <...> unique_ptr& operator=(unique_ptr&&)`), which is neither among the record's methods
+        //     nor yet instantiated; it is published like a declared one, and Clang instantiates it in the adapter.
+        for (const auto* selected : {moveAssignment, copyAssignment})
+            if (selected && selected->getPrimaryTemplate() &&
+                std::find(operatorMethods.begin(), operatorMethods.end(), selected) == operatorMethods.end())
+                operatorMethods.push_back(selected);
         // EN: X2. In C++20 `a != b` is rewritten as `!(a == b)` when no `!=` is declared (std iterators declare
         //     only `==`); such an `==` also publishes a `!=` whose adapter negates it.
         // ES: X2. En C++20 `a != b` se reescribe como `!(a == b)` si no se declara `!=`; ese `==` tambien publica un
@@ -3608,7 +3615,16 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                         std::vector<const clang::CXXRecordDecl*> next;
                         std::map<std::string, std::set<const clang::CXXRecordDecl*>> owners;
                         std::map<std::string, std::vector<const clang::CXXMethodDecl*>> overloads;
+                        // UD1: protected base members a public `using Base::name;` makes public in the record
+                        //     that declares it (std::shared_ptr's `using _Mybase::get;`).
+                        std::set<const clang::CXXMethodDecl*> exposed;
                         for (const auto* derived : bases)
+                        {
+                            std::set<std::string> publicUsing;
+                            for (const auto* member : derived->decls())
+                                if (const auto* usingDeclaration = llvm::dyn_cast<clang::UsingDecl>(member);
+                                    usingDeclaration && usingDeclaration->getAccess() == clang::AS_public)
+                                    publicUsing.insert(usingDeclaration->getNameAsString());
                             for (const clang::CXXBaseSpecifier& base : derived->bases())
                             {
                                 const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
@@ -3628,14 +3644,18 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 {
                                     if (method->isImplicit()) continue;
                                     owners[method->getNameAsString()].insert(baseRecord);
+                                    const bool usingExposed = method->getAccess() == clang::AS_protected &&
+                                        publicUsing.contains(method->getNameAsString());
                                     if (method->isStatic() || method->isDependentContext() ||
                                         method->getDescribedFunctionTemplate() || method->isDeleted() ||
-                                        method->getAccess() != clang::AS_public ||
+                                        (method->getAccess() != clang::AS_public && !usingExposed) ||
                                         llvm::isa<clang::CXXConstructorDecl>(method) ||
                                         llvm::isa<clang::CXXDestructorDecl>(method)) continue;
+                                    if (usingExposed) exposed.insert(method);
                                     overloads[method->getNameAsString()].push_back(method);
                                 }
                             }
+                        }
                         for (const auto& [name, methods] : overloads)
                         {
                             if (hidden.contains(name) || owners[name].size() != 1) continue;
@@ -3651,6 +3671,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 const auto usr = declarationUsr(method);
                                 if (!usr) continue;
                                 inherited.inherited = true;
+                                if (exposed.contains(method)) inherited.access = CppAccess::Public; // UD1
                                 inherited.dllImport = false;
                                 inherited.dispatchSymbol = cppMemberThunkSymbol(*recordUsr, *usr);
                                 value.methods.push_back(std::move(inherited));
@@ -5200,6 +5221,8 @@ public:
                                                            : "a" + index;
             }
             if (!spellable || !written.insert(name).second) continue;
+            // UD1: the member is named through the record the adapter is for (`&Derived::get`), so a base member
+            //     that a public `using Base::get;` exposes passes the access check; its type stays `Owner::*`.
             // EN: The member is named by a pointer to member of its own class, cast to its exact type: overload
             //     resolution cannot choose another member of the same name, and the call through the pointer
             //     keeps virtual dispatch and converts self to the declaring base as Clang does.
@@ -5220,8 +5243,25 @@ public:
                 clang::printTemplateArgumentList(stream, templateArguments->asArray(), policy);
                 memberName += stream.str();
             }
-            const std::string member = "static_cast<" + resultAlias + " (" + ownerType + "::*)(" + parameterTypes + ")" +
-                (method->isConst() ? " const" : "") + (rvalueReceiver ? " &&" : "") + ">(&" + ownerType + "::" +
+            // MC6: a member with a calling convention other than the default for members (`__vectorcall`) has a
+            //     pointer-to-member type that carries it; without it the cast does not compile and no adapter is
+            //     emitted.
+            std::string convention;
+            if (const auto* type = method->getType()->getAs<clang::FunctionType>();
+                type && type->getCallConv() != context.getDefaultCallingConvention(method->isVariadic(), true))
+                switch (type->getCallConv())
+                {
+                case clang::CC_C: convention = "__cdecl "; break;
+                case clang::CC_X86StdCall: convention = "__stdcall "; break;
+                case clang::CC_X86FastCall: convention = "__fastcall "; break;
+                case clang::CC_X86ThisCall: convention = "__thiscall "; break;
+                case clang::CC_X86VectorCall: convention = "__vectorcall "; break;
+                case clang::CC_X86RegCall: convention = "__regcall "; break;
+                default: break;
+                }
+            const std::string member = "static_cast<" + resultAlias + " (" + convention + ownerType + "::*)(" +
+                parameterTypes + ")" +
+                (method->isConst() ? " const" : "") + (rvalueReceiver ? " &&" : "") + ">(&" + self + "::" +
                 memberName + ")";
             const std::string call = rvalueReceiver && !request.freeOperator
                 ? "(static_cast<" + self + "&&>(*self).*" + member + ")(" + arguments + ")"
