@@ -105,6 +105,19 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   packages, regression O0 180 exit 0 (only change: lib-394 over 120 s with four cases in parallel in `regr.py`; it
   passes in CTest with its 300 s limit), ThinLTO fixtures at O2 69/70 (c31), `ctest` 215/215, `ctest -L long` 2/2.
 
+## Session 2026-11-29 (4)
+
+- [V] Long tests in the CTest configuration Long (`CONFIGURATIONS Long`): the default run leaves lib-362 out and
+  `ctest -C Long` runs it (873 s, exit 0); no command-line filter any more.
+- [V] One System V signature mixes a record of four floats (two XMM), a Float32x4 (`__m128`, one XMM) and a record of
+  three floats (two XMM), filling the eight XMM registers: the SIMD rule only applies to the Numerics carriers.
+  Imports, returns, exports, callbacks and C pointers at O0-O3, base level and x86-64-v3, against Clang 23.
+- [V] `__int128` alone crosses `extern C` in the Linux compiler (L11): arguments, results, exports, callbacks, C
+  pointers and the stack case, at O0-O3 against Clang 23 (`sysv-wide`).
+- [V] `long double` stays rejected; NS3049 now says it is not supported on Linux (80-bit x87) and to use `double`.
+- [V] Revalidation: `ctest` 215/215, `ctest -C Long` 2/2, probe 91/91 at O0-O3, Core O0-O3, examples equal to the
+  baseline, ThinLTO fixtures at O2 69/70 (c31).
+
 ## TLS (blocked, L8): what a static TLS library inside `Linux/` needs
 
 - A TLS 1.2/1.3 client with X.509 chain and name checks, linked statically into the programs nsc produces. The host
@@ -147,8 +160,7 @@ removed), or is ported to ELF shared objects.
 
 ## Next
 
-1. Language decision: `__int128` and `long double` at C boundaries (L10); the System V adapters already pass
-   `__int128`.
-2. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-3. Decide the C/C++ interop question above and remove or port that code.
-4. More Linux test programs for the libraries (Memory, Jobs, Logging, Transfer) in `nativesharp-libraries/Linux/tests`.
+1. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+2. Decide the C/C++ interop question above and remove or port that code.
+3. More Linux test programs for the libraries (Memory, Jobs, Logging, Transfer) in `nativesharp-libraries/Linux/tests`.
+4. `long double` locals report plain syntax errors instead of NS3049 (L11); 512-bit SIMD carriers not verified.
