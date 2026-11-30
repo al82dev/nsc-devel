@@ -1,2 +1,0 @@
-# Regression cases registered but disabled on Linux: "<project> <reason>". They are not changed.
-lib-362/Case.nsproj runs 4294967295 acquire and release cycles and does not end within the long limit (300 s) at O0

@@ -8,8 +8,8 @@
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
 # - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
-#   baselines/regression-expected-failures.txt are expected to fail on Linux and those of
-#   baselines/regression-disabled.txt are registered but not run; both files say why.
+#   baselines/regression-expected-failures.txt are expected to fail on Linux; those of baselines/regression-long.txt
+#   carry the label long and only run with ctest -L long. Both files say why.
 # - linux.libraries.O1-O3: every library package at that level.
 # - linux.library-test.<program>.<level>: the Linux test programs of the libraries (Linux/tests of the libraries
 #   checkout) at O0-O3.
@@ -28,7 +28,8 @@ set(NSC_TEST_C_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH
 set(NSC_TEST_ARCHIVER "${CMAKE_AR}" CACHE FILEPATH "Archiver of the System V probe")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
-set(NSC_TEST_LONG_CASES "lib-362;lib-394" CACHE STRING "Regression cases that get the long time limit")
+set(NSC_TEST_LONG_CASES "lib-394" CACHE STRING "Regression cases that get the long time limit")
+set(NSC_TEST_LONG_LABEL_TIMEOUT "1200" CACHE STRING "Time limit, in seconds, of the tests labelled long")
 
 set(_nsc_tests_scripts "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
 set(_nsc_tests_python "${Python3_EXECUTABLE}")
@@ -73,14 +74,14 @@ set_tests_properties(linux.libraries.O0 PROPERTIES TIMEOUT 7200 FIXTURES_SETUP l
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-O0.txt" _nsc_tests_cases REGEX "^[^#].*")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-expected-failures.txt" _nsc_tests_expected
     REGEX "^[^#].*")
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-disabled.txt" _nsc_tests_disabled
-    REGEX "^[^#].*")
-set(_nsc_tests_disabled_cases)
-foreach(_nsc_tests_line IN LISTS _nsc_tests_disabled)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-long.txt" _nsc_tests_long REGEX "^[^#].*")
+set(_nsc_tests_long_cases)
+foreach(_nsc_tests_line IN LISTS _nsc_tests_long)
     string(REGEX MATCH "^[^ ]+" _nsc_tests_case "${_nsc_tests_line}")
-    list(APPEND _nsc_tests_disabled_cases "${_nsc_tests_case}")
+    list(APPEND _nsc_tests_long_cases "${_nsc_tests_case}")
     list(APPEND _nsc_tests_cases "${_nsc_tests_case}")
 endforeach()
+set(NSC_TEST_LONG_TEST_NAMES)
 set(_nsc_tests_expected_cases)
 foreach(_nsc_tests_line IN LISTS _nsc_tests_expected)
     string(REGEX MATCH "^[^ ]+" _nsc_tests_case "${_nsc_tests_line}")
@@ -94,6 +95,10 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
         set(_nsc_tests_run_timeout "${NSC_TEST_LONG_CASE_TIMEOUT}")
     endif()
     math(EXPR _nsc_tests_limit "${_nsc_tests_run_timeout} + 900")
+    if(_nsc_tests_project IN_LIST _nsc_tests_long_cases)
+        set(_nsc_tests_limit "${NSC_TEST_LONG_LABEL_TIMEOUT}")
+        math(EXPR _nsc_tests_run_timeout "${NSC_TEST_LONG_LABEL_TIMEOUT} - 60")
+    endif()
     add_test(NAME linux.regression.${_nsc_tests_case}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/regression_case.py" --nsc $<TARGET_FILE:nsc>
             --project "${NSC_LIBRARIES_SOURCE_ROOT}/tests/regression/${_nsc_tests_project}"
@@ -101,9 +106,9 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
             --cache "${_nsc_tests_cache}" --level O0 --run-timeout ${_nsc_tests_run_timeout})
     set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES TIMEOUT ${_nsc_tests_limit}
         FIXTURES_REQUIRED linux-libraries-O0 LABELS "linux;regression")
-    if(_nsc_tests_project IN_LIST _nsc_tests_disabled_cases)
-        set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES DISABLED TRUE
-            LABELS "linux;regression;disabled")
+    if(_nsc_tests_project IN_LIST _nsc_tests_long_cases)
+        set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES LABELS "linux;regression;long")
+        list(APPEND NSC_TEST_LONG_TEST_NAMES "linux.regression.${_nsc_tests_case}")
     endif()
     if(_nsc_tests_project IN_LIST _nsc_tests_expected_cases)
         set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES WILL_FAIL TRUE
@@ -137,6 +142,9 @@ foreach(_nsc_tests_program IN LISTS _nsc_tests_programs)
             FIXTURES_REQUIRED linux-libraries-${_nsc_tests_level} LABELS "linux;libraries;library-test")
     endforeach()
 endforeach()
+
+# The tests labelled long are left out of the default run (CTestCustom.cmake of the build folder).
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/CTestCustom.cmake.in" "${CMAKE_BINARY_DIR}/CTestCustom.cmake" @ONLY)
 
 add_test(NAME linux.cc1-lto.O2
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cc1_lto.py" --nsc $<TARGET_FILE:nsc>

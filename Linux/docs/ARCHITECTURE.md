@@ -76,4 +76,6 @@ ctest --test-dir /root/nsc-build-linux-compiler
 Paths are cache settings: `NSC_TEST_WORK_ROOT` (default `<build>/linux-tests`), `NSC_TEST_COMPILER_TREE` (the tree whose
 examples and fixtures are read, default `Win64/`), `NSC_LIBRARIES_SOURCE_ROOT`, `NSC_TEST_C_COMPILER`,
 `NSC_TEST_ARCHIVER`. A regression case runs for at most `NSC_TEST_CASE_TIMEOUT` seconds (120), and the cases of
-`NSC_TEST_LONG_CASES` (lib-362, lib-394) for `NSC_TEST_LONG_CASE_TIMEOUT` (300).
+`NSC_TEST_LONG_CASES` (lib-394) for `NSC_TEST_LONG_CASE_TIMEOUT` (300). The cases of `baselines/regression-long.txt`
+(lib-362) carry the label `long`, run with `NSC_TEST_LONG_LABEL_TIMEOUT` (1200 s) and are left out of the default
+run by the generated `CTestCustom.cmake`; `ctest -L long` runs them.
