@@ -100,3 +100,7 @@ travel as Clang passes `__int128`: `i128` in two general registers, in memory as
 returned in RAX:RDX; where the NativeSharp shape of a callback or C pointer uses the Win64 form (the address of a
 copy, a `<2 x i64>` result) the System V adapters convert it. The Windows tree keeps rejecting them, as MSVC has no
 such type. Verified by `Linux/tests/sysv-wide` at O0-O3 against Clang 23.
+`long double` stays rejected (owner decision): NativeSharp has no 80-bit type, and few C APIs use one at their
+boundaries. The Linux diagnostic (NS3049) says it is not supported on Linux, that the C type there is the 80-bit
+x87 format, and to use `double` or a pointer. A `long double` local is not recognized as a type and reports plain
+syntax errors instead (unchanged).

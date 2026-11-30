@@ -59,7 +59,8 @@ constexpr std::array<LanguageSurfaceEntry, 16> kSurface = {{
      "destructor or owned fields, variants and opaque types without the copy modifier, and futures "
      "are move-only; named consuming reads require move(value) and await consumes its future"},
     {LanguageFeature::LongDouble, "long-double", LanguageDisposition::Rejected,
-     "Windows x64 MSVC ABI aliases long double to double; use double in NativeSharp"},
+     "it is not supported on Linux: the C long double there is the 80-bit x87 format, which NativeSharp has "
+     "no type for; use double, or pass the value through a pointer"},
     {LanguageFeature::ConditionDeclarations, "condition-declarations", LanguageDisposition::Implemented,
      "edge-scoped if, while and switch locals with definite assignment and cleanup"},
     {LanguageFeature::StaticLocals, "static-locals", LanguageDisposition::Implemented,
