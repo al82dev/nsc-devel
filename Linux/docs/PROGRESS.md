@@ -59,6 +59,44 @@ need Linux code and Linux copies of the build scripts (`python3 Linux/nativeshar
   Remaining failures are mostly language errors in the cases themselves and
   Windows path assumptions (`lib-144` writes `dir\file`).
 
+- [V] Revalidation (2026-11-29, after G6, the terminal restore of ConsoleUtils and the tests): probe 91/91 at
+  O0-O3, Core O0-O3, stdlib O0, examples equal to the baseline, 33 library packages, regression O0 181 exit 0 (the
+  only change from the previous run is lib-394, which ended within the limit), ThinLTO fixtures at O2 69/70 (c31).
+  No case that passed before fails.
+- [V] ConsoleUtils restores the terminal at exit (normal end, runtime error, SIGTERM, SIGKILL, Ctrl-C): pseudo-
+  terminal test `/root/nsc-linux-work/contest-exit`, no mouse reporting left on and the terminal mode restored.
+
+## System V records by value (G6)
+
+- [V] `extern C` imports, `export extern C` functions, `extern C delegate` callbacks and calls through C pointers
+  pass records by value with the System V AMD64 ABI (DECISIONS.md L10, `src/LLVM/Lowering/OopLlvmSysVAbi.cpp`).
+  Probe `Linux/tests/sysv`: no failures at O0, O1, O2 and O3, in both directions against Clang 23 (nsc calls C,
+  C calls nsc exports and callbacks, nsc calls C function pointers); records of 3 to 24 bytes, SSE, INTEGER and
+  mixed eightbytes, nested records, MEMORY records and register exhaustion.
+
+## Tests (`Linux/tests`, CTest)
+
+- [V] `ctest --test-dir /root/nsc-build-linux-compiler`: 190 tests; exit 0, 100% passed (189 run,
+  lib-362 disabled), 453 s.
+- Expected failures on Linux (WILL_FAIL, reason in `baselines/regression-expected-failures.txt`): lib-144 (hard-coded
+  '\' paths), lib-188 (Windows ROOT certificate store). Disabled: lib-362 (4294967295 cycles, beyond 300 s at O0;
+  alone it exits 0 in 809 s).
+- The scripts of `/root/nsc-linux-work/tools-compiler` stay as the working copies; the cc1 scripts now write to
+  `/root/nsc-linux-work/comp-cc1` with an explicit artifact cache, so nothing is written below `/root/nsc-devel/tests`
+  any more.
+
+## TLS (blocked, L8): what a static TLS library inside `Linux/` needs
+
+- A TLS 1.2/1.3 client with X.509 chain and name checks, linked statically into the programs nsc produces. The host
+  has static OpenSSL 3.5.5 archives (`/usr/lib/x86_64-linux-gnu/libssl.a`, `libcrypto.a`) and the CA bundle
+  `/etc/ssl/certs/ca-certificates.crt`, but programs linked by nsc only get the archives nsc links (C library,
+  compiler runtime, unwinder): a TLS library needs a way to name extra static archives per package (the libraries
+  catalog or `.nsproj`), or its sources copied and built inside `Linux/` with the toolchain Clang.
+- The Linux `Secur32`/`Crypt32` (Net) and the certificate calls of `TransferCrypt32` would map the SSPI handshake,
+  EncryptMessage/DecryptMessage and chain verification onto that library, keeping their members and contracts.
+- Owner decision pending: which library (OpenSSL from the host, or a small library vendored as source), and its
+  license.
+
 ## NSLink and NSAsm
 
 nsc does not depend on NSLink or on the NativeSharp assembler (NSAsm): they are NativeSharp tools for later. Until
@@ -89,12 +127,8 @@ removed), or is ported to ELF shared objects.
 
 ## Next
 
-1. SysV classification of records passed by value (G6): `extern C`, `extern C delegate` and `export extern C`
-   (SSE classes, 9-16 byte records, larger records and sret) in the C ABI lowering of `src/LLVM/Lowering`
-   (`OopLlvmTypesAbiAttributes.cpp`, `OopLlvmCalls.cpp`). Probe: `/root/nsc-linux-work/sysv/run-compiler.sh`
-   (today: 14 failures and a crash at O0).
-2. Own tests in `Linux/tests` with ctest: runtime probe, examples matrix, ThinLTO fixtures, library regression.
-3. Libraries: run each package at O1-O3; a Linux test program per package next to the copies; terminal mode
-   restore at exit for ConsoleUtils.
-4. TLS for Net and Transfer (blocked without an external library, L8).
-5. Decide the C/C++ interop question above and remove or port that code.
+1. Libraries at O1-O3, and a Linux test program per package next to the copies, registered in `Linux/tests`.
+2. G6 leftovers (DECISIONS.md L10): float arrays inside records, SIMD carriers as `__m128`/`__m256`, `_Float16`,
+   `__int128`, `_BitInt` and `long double` fields.
+3. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+4. Decide the C/C++ interop question above and remove or port that code.
