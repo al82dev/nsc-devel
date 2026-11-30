@@ -46,7 +46,8 @@ set(NSC_TEST_CXX_COMPILER "${_nsc_tests_c_compiler_folder}/clang++" CACHE FILEPA
     "C++ compiler of the foreign exception test (system C++ standard library)")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
-set(NSC_TEST_LONG_CASES "lib-394" CACHE STRING "Regression cases that get the long time limit")
+set(NSC_TEST_LONG_CASES "lib-090;lib-394" CACHE STRING
+    "Regression cases that get the long time limit (gigabytes of real data at O0)")
 set(NSC_TEST_LONG_LABEL_TIMEOUT "1200" CACHE STRING "Time limit, in seconds, of the tests labelled long")
 
 set(_nsc_tests_scripts "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
