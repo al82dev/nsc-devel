@@ -43,7 +43,7 @@ using namespace llvm_lowerer_detail;
 
 namespace llvm_lowerer_detail
 {
-const char* const kTargetTriple = "x86_64-pc-windows-msvc";
+const char* const kTargetTriple = "x86_64-unknown-linux-gnu";
 const char* const kTrapFunctionName = "__nativesharp_trap";
 const char* const kAllocationFunctionName = "__nativesharp_alloc";
 const char* const kDeallocationFunctionName = "__nativesharp_free";
