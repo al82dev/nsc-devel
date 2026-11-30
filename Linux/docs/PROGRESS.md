@@ -197,7 +197,19 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
 - The PE, PDB and COFF archive readers stay only for the library-reference runtime checks (library phase) and the
   MSVC C++ import runtimes (phase 4); Next says where each leaves.
 
+- [V] Close of the session: ctest 245/245, `ctest -C Long` 246/246 (lib-362 in 797 s), g10 dynamic and static
+  NO_REGRESSION, ThinLTO cc1 O2 70/70 (the work script now reads the Linux copies of the fixtures). The ThinLTO
+  stdlib of the work folder had to be rebuilt: precompiled metadata of the Windows triple is rejected now.
+
 ## C++ interop on Linux (phase 4, not done)
+
+State on 2026-11-30 (3): the modules and the library metadata use the Linux triple (`4bd63d9e5`). A C or C++
+library reference still stops at `ProjectCompilation.cpp` (the check that every session of the reference is ready
+requires the MSVC triple) and at `CompilationInputManifest::calculateIdentity` (sessions not captured); the C++
+sessions are created for the Linux triple by `CompilerSession.cpp` when `--cpp-clang-root` is given. Next step: a
+probe project with a C header reference (no C++ yet) built against the system C library, to find, one gate at a
+time, which of the MSVC-gated paths have a Linux equivalent that Clang already computes for the Linux triple
+(mangling, record layout, calling convention) and which must be written for the Itanium ABI.
 
 To be written for Linux, not taken from the MSVC interop (L12):
 - Sessions for `x86_64-unknown-linux-gnu` against the system C++ standard library headers.
