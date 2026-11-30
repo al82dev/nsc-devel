@@ -3076,6 +3076,19 @@ void Parser::parseMethodBody(
         if (!isPartialMethod) method->addModifier(TokenKind::KwAbstract);
         return;
     }
+    // EN: BM1. A method of a class or struct may be declared without a body (`void F(int x);`). It stays a
+    //     concrete method, not an abstract one; another declaration of the same method in the type may supply its
+    //     body, and without one the method has no code and may not be used (see the member model). A method
+    //     exported or imported through `export`/`extern` keeps requiring a body here.
+    if (!method->hasModifier(TokenKind::KwExtern) && !method->hasModifier(TokenKind::KwExport) &&
+        consumeIf(TokenKind::Semicolon))
+    {
+        std::string marker = method->auxiliaryText();
+        if (!marker.empty()) marker += ';';
+        marker += "method-declaration";
+        method->setAuxiliaryText(std::move(marker));
+        return;
+    }
     diagnostics_.report(
         diagnostics::DiagnosticId::ExpectedToken,
         diagnostics::DiagnosticSeverity::Error,

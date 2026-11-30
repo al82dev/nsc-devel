@@ -580,6 +580,7 @@ bool ProjectMemberModel::build(
     installConstantArrayCountNames(nameLookup);
 
     collectDeclaredTypeMembers(nameLookup, diagnostics);
+    validateUndefinedMethodDeclarations(diagnostics);
     collectExternalTraitImplMembers(nameLookup, diagnostics);
     for (const auto& imported : experimentalCppLifetimeMethods_)
         if (!addCppLifetimeMember(imported, nameLookup, diagnostics)) return false;

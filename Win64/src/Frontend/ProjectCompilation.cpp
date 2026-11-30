@@ -2243,6 +2243,78 @@ bool ProjectCompilation::compileProjectObjectLayouts(
     return true;
 }
 
+namespace
+{
+// EN: BM1. The method a HIR node or an interface slot names, when it is a method declared without a definition.
+const ClassMemberSymbol* undefinedMethod(const ProjectMemberModel& memberModel, std::optional<std::size_t> ordinal)
+{
+    if (!ordinal.has_value() || *ordinal >= memberModel.members().size()) return nullptr;
+    const ClassMemberSymbol& member = memberModel.members()[*ordinal];
+    return ProjectMemberModel::isUndefinedMethodDeclaration(member) ? &member : nullptr;
+}
+
+std::string undefinedMethodName(const ProjectNameLookup& nameLookup, const ClassMemberSymbol& member)
+{
+    if (member.declaringTypeOrdinal >= nameLookup.namedTypes().size()) return member.name;
+    return nameLookup.namedTypes()[member.declaringTypeOrdinal].identity.fullyQualifiedName() + "." + member.name;
+}
+
+std::string sourceLocationPrefix(const source::SourceManager& sources, const SourceRange& range)
+{
+    if (!range.isValid()) return {};
+    const std::string_view path = sources.getPath(range.begin());
+    if (path.empty()) return {};
+    const source::SourcePosition position = sources.getPosition(range.begin());
+    return std::string(path) + ':' + std::to_string(position.line) + ':' + std::to_string(position.column) + ": ";
+}
+
+// EN: BM1. A method declared without a definition has no code, so the first use of one is an error: a call, a
+//     delegate or function pointer that names it, a contract the lowering calls through (dispose, result), or an
+//     interface slot it fills. A declaration nothing uses compiles and leaves no reference behind.
+std::string undefinedMethodUse(
+    const ProjectOopHirModel& hir,
+    const ProjectMemberModel& memberModel,
+    const ProjectInterfaceModel& interfaceModel,
+    const ProjectNameLookup& nameLookup,
+    const source::SourceManager& sources)
+{
+    std::vector<const ProjectOopHirNode*> pending;
+    for (const ProjectOopHirFunction& function : hir.functions())
+        if (function.body) pending.push_back(function.body.get());
+    while (!pending.empty())
+    {
+        const ProjectOopHirNode* node = pending.back();
+        pending.pop_back();
+        for (const auto& child : node->children)
+            if (child) pending.push_back(child.get());
+        const std::optional<std::size_t> referenced[] = {
+            node->memberOrdinal, node->secondaryMemberOrdinal, node->resultSuccessTestMemberOrdinal,
+            node->resultSuccessExtractorMemberOrdinal, node->resultErrorExtractorMemberOrdinal,
+            node->resultErrorFactoryMemberOrdinal, node->resultErrorConversionMemberOrdinal,
+            node->disposeContractMemberOrdinal, node->disposeImplementationMemberOrdinal,
+            node->allocatorDeallocateMemberOrdinal};
+        for (const std::optional<std::size_t>& ordinal : referenced)
+        {
+            const ClassMemberSymbol* member = undefinedMethod(memberModel, ordinal);
+            if (member == nullptr) continue;
+            const SourceRange range = node->syntax != nullptr ? node->syntax->range() : SourceRange{};
+            return sourceLocationPrefix(sources, range) + "method '" + undefinedMethodName(nameLookup, *member) +
+                "' is declared without a definition and cannot be used";
+        }
+    }
+    for (const ClassInterfaceTablePlan& plan : interfaceModel.tablePlans())
+        for (const std::optional<std::size_t>& ordinal : plan.implementationMemberOrdinals)
+        {
+            const ClassMemberSymbol* member = undefinedMethod(memberModel, ordinal);
+            if (member == nullptr) continue;
+            return sourceLocationPrefix(sources, member->range) + "method '" +
+                undefinedMethodName(nameLookup, *member) +
+                "' is declared without a definition and cannot implement an interface member";
+        }
+    return {};
+}
+}
+
 bool ProjectCompilation::compileProjectOopHir(
     const std::filesystem::path& projectFile,
     std::string& loadError)
@@ -2319,6 +2391,9 @@ bool ProjectCompilation::compileProjectOopHir(
             }, loadError))
             return false;
         oopHirModel_->ownCppTemporaries(); // X2-05
+        // EN: BM1. Any use of a method declared without a definition.
+        loadError = undefinedMethodUse(*oopHirModel_, *memberModel_, *interfaceModel_, *nameLookup_, sourceManager_);
+        if (!loadError.empty()) return false;
         if (experimentalCppDiscardedLifetimeLoweringForTests_ || experimentalCppLocalLifetimeAnalysisForTests_)
         {
             using HirNode = ProjectOopHirNode;

@@ -2901,6 +2901,8 @@ void collectMetadataMemberOrdinals(
         if ((contractAccessibility || templateStaticField || templateMethodCandidate || templateInternalDependency ||
              templateDependencies.contains(ordinal)) &&
             !member.isControlledSpecializationFamily &&
+            // EN: BM1. A method declared without a definition has no code to publish.
+            !frontend::ProjectMemberModel::isUndefinedMethodDeclaration(member) &&
             rootTypes.contains(member.declaringTypeOrdinal))
         {
             memberOrdinals.push_back(ordinal);
