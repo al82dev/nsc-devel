@@ -293,45 +293,56 @@ static std::vector<std::string> cppDemandNamespaces(std::span<const CppSemanticI
         if (entry.declaration.name != name ||
             std::find(demand.visibleProjects.begin(), demand.visibleProjects.end(), entry.projectOrdinal) ==
                 demand.visibleProjects.end()) continue;
-        const auto& qualified = entry.declaration.qualifiedName;
-        const auto separator = qualified.rfind("::");
-        std::string dotted;
-        for (std::size_t i = 0; separator != std::string::npos && i < separator; ++i)
+        // EN: IN1. A record keeps its inline namespaces in its identity (N.I), while the qualified name of a free
+        //     operator drops the redundant ones (N::operator+) and keeps the full path among its alternate names.
+        //     Each name of the operator is compared, so an operand declared in an inline namespace still
+        //     associates the operator, as in C++ argument-dependent lookup.
+        std::vector<std::string> names{entry.declaration.qualifiedName};
+        names.insert(names.end(), entry.declaration.alternateQualifiedNames.begin(),
+                     entry.declaration.alternateQualifiedNames.end());
+        for (const auto& qualified : names)
         {
-            if (qualified[i] == ':' && i + 1 < separator && qualified[i + 1] == ':') { dotted.push_back('.'); ++i; }
-            else dotted.push_back(qualified[i]);
+            const auto separator = qualified.rfind("::");
+            std::string dotted;
+            for (std::size_t i = 0; separator != std::string::npos && i < separator; ++i)
+            {
+                if (qualified[i] == ':' && i + 1 < separator && qualified[i + 1] == ':') { dotted.push_back('.'); ++i; }
+                else dotted.push_back(qualified[i]);
+            }
+            // Only a namespace associated with an operand type, as in C++ argument-dependent lookup.
+            const auto associated = std::any_of(
+                entry.declaration.parameters.begin(), entry.declaration.parameters.end(),
+                [&](const CppFunctionParameter& parameter) {
+                    const CppType* type = &parameter.type;
+                    // T19-007: a `T&&` operand names its type too. / Un operando `T&&` tambien nombra su tipo.
+                    if ((type->kind == CppTypeKind::LValueReference || type->kind == CppTypeKind::RValueReference) &&
+                        type->element) type = type->element.get();
+                    std::string owner;
+                    if (type->kind == CppTypeKind::Record && type->recordIdentity)
+                    {
+                        for (const auto& segment : type->recordIdentity->namespaceSegments)
+                            owner += (owner.empty() ? "" : ".") + segment;
+                        return !type->recordIdentity->anonymousContext && owner == dotted;
+                    }
+                    if (type->kind != CppTypeKind::Enumeration || !type->enumIdentity) return false;
+                    const auto& enumQualified = type->enumIdentity->qualifiedName;
+                    std::vector<std::string> segments;
+                    for (std::size_t begin = 0; begin <= enumQualified.size();)
+                    {
+                        const auto end = enumQualified.find("::", begin);
+                        segments.push_back(enumQualified.substr(
+                            begin, end == std::string::npos ? std::string::npos : end - begin));
+                        if (end == std::string::npos) break;
+                        begin = end + 2;
+                    }
+                    if (segments.size() < 1 + type->enumIdentity->containingRecords.size()) return false;
+                    segments.resize(segments.size() - 1 - type->enumIdentity->containingRecords.size());
+                    for (const auto& segment : segments) owner += (owner.empty() ? "" : ".") + segment;
+                    return !type->enumIdentity->anonymousContext && owner == dotted;
+                });
+            if (associated && std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), dotted) ==
+                demand.lookupNamespaces.end()) demand.lookupNamespaces.push_back(std::move(dotted));
         }
-        // Only a namespace associated with an operand type, as in C++ argument-dependent lookup.
-        const auto associated = std::any_of(entry.declaration.parameters.begin(), entry.declaration.parameters.end(),
-            [&](const CppFunctionParameter& parameter) {
-                const CppType* type = &parameter.type;
-                // T19-007: a `T&&` operand names its type too. / Un operando `T&&` tambien nombra su tipo.
-                if ((type->kind == CppTypeKind::LValueReference || type->kind == CppTypeKind::RValueReference) &&
-                    type->element) type = type->element.get();
-                std::string owner;
-                if (type->kind == CppTypeKind::Record && type->recordIdentity)
-                {
-                    for (const auto& segment : type->recordIdentity->namespaceSegments)
-                        owner += (owner.empty() ? "" : ".") + segment;
-                    return !type->recordIdentity->anonymousContext && owner == dotted;
-                }
-                if (type->kind != CppTypeKind::Enumeration || !type->enumIdentity) return false;
-                const auto& enumQualified = type->enumIdentity->qualifiedName;
-                std::vector<std::string> segments;
-                for (std::size_t begin = 0; begin <= enumQualified.size();)
-                {
-                    const auto end = enumQualified.find("::", begin);
-                    segments.push_back(enumQualified.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
-                    if (end == std::string::npos) break;
-                    begin = end + 2;
-                }
-                if (segments.size() < 1 + type->enumIdentity->containingRecords.size()) return false;
-                segments.resize(segments.size() - 1 - type->enumIdentity->containingRecords.size());
-                for (const auto& segment : segments) owner += (owner.empty() ? "" : ".") + segment;
-                return !type->enumIdentity->anonymousContext && owner == dotted;
-            });
-        if (associated && std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), dotted) ==
-            demand.lookupNamespaces.end()) demand.lookupNamespaces.push_back(std::move(dotted));
     }
     return demand.lookupNamespaces;
 }
