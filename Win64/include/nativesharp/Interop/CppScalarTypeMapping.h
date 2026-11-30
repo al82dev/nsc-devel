@@ -15,6 +15,8 @@ struct CppScalarTypeMapping
     std::string canonicalCppType;
     bool isConst = false;
     bool isVolatile = false;
+    // WC2: a by-value pointer to `wchar_t`, which a NativeSharp string may reach (WC1).
+    bool wideCharacterPointee = false;
 };
 
 std::optional<CppScalarTypeMapping> mapCppScalarType(const CppType& type);

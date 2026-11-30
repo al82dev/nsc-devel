@@ -266,6 +266,9 @@ bool ProjectMemberModel::addCppLifetimeMember(
         parameter.name = "arg" + std::to_string(i);
         parameter.typeKey = imported.parameterTypeKeys[i];
         parameter.pointerPointeeReadonly = !imported.parameterPointeeReadonly.empty() && imported.parameterPointeeReadonly[i];
+        // WC2: a `const wchar_t*` parameter takes a NativeSharp string, as a function's does (WC1).
+        parameter.cppPointerPointeeWideCharacter = i < imported.parameterPointeeWideCharacter.size() &&
+            imported.parameterPointeeWideCharacter[i];
         parameter.passKind = imported.parameterPassKinds.empty() ? ParameterPassKind::Value
                                                                  : imported.parameterPassKinds[i];
         // T19-007: a C++ `T&&` parameter. / Un parametro C++ `T&&`.
@@ -642,6 +645,9 @@ bool ProjectMemberModel::build(
             parameter.name = "arg" + std::to_string(i);
             parameter.typeKey = imported.parameterTypeKeys[i];
             parameter.pointerPointeeReadonly = !imported.parameterPointeeReadonly.empty() && imported.parameterPointeeReadonly[i];
+            // WC2: a `const wchar_t*` parameter takes a NativeSharp string, as a function's does (WC1).
+            parameter.cppPointerPointeeWideCharacter = i < imported.parameterPointeeWideCharacter.size() &&
+                imported.parameterPointeeWideCharacter[i];
             parameter.passKind = imported.parameterPassKinds.empty() ? ParameterPassKind::Value
                                                                      : imported.parameterPassKinds[i];
             // T19-007: a C++ `T&&` parameter. / Un parametro C++ `T&&`.
@@ -744,6 +750,9 @@ bool ProjectMemberModel::build(
             parameter.name = "arg" + std::to_string(i);
             parameter.typeKey = imported.parameterTypeKeys[i];
             parameter.pointerPointeeReadonly = !imported.parameterPointeeReadonly.empty() && imported.parameterPointeeReadonly[i];
+            // WC2: a `const wchar_t*` parameter takes a NativeSharp string, as a function's does (WC1).
+            parameter.cppPointerPointeeWideCharacter = i < imported.parameterPointeeWideCharacter.size() &&
+                imported.parameterPointeeWideCharacter[i];
             parameter.passKind = imported.parameterPassKinds.empty() ? ParameterPassKind::Value
                                                                      : imported.parameterPassKinds[i];
             // T19-007: a C++ `T&&` parameter. / Un parametro C++ `T&&`.
