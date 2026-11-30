@@ -931,6 +931,16 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeAssignme
         right = bindLambdaToDelegate(
             expression->second(), left.typeKey, methodMemberOrdinal, scopeOrdinal, diagnostics);
     }
+    // NS1: the dynamic initializer of a namespace state (T18) is its declaration's initializer moved into an
+    //     assignment; a braced initializer is still filled against the state's declared type, as for a local
+    //     or a field (C7).
+    else if (expression->tokenKind() == TokenKind::Equal &&
+             expression->auxiliaryText() == "namespace-state-initializer" &&
+             expression->second()->kind() == ast::AstNodeKind::AggregateInitializerExpression)
+    {
+        right = bindAggregateInitializer(
+            expression->second(), left.typeKey, methodMemberOrdinal, scopeOrdinal, diagnostics);
+    }
     else
     {
         right = analyzeExpression(
