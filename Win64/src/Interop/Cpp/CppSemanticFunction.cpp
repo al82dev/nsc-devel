@@ -155,6 +155,24 @@ bool cScalarArray(const CppType& array)
         element->kind == CppTypeKind::UnsignedInteger || element->kind == CppTypeKind::Floating;
 }
 
+// VP1: the NativeSharp key of the Numerics carrier of a vector, when exactly one struct has its name.
+std::optional<std::string> vectorCarrierTypeKey(const CppType& type, const frontend::ProjectNameLookup& lookup)
+{
+    const auto* match = cppVectorCarrier(type);
+    if (!match) return std::nullopt;
+    std::optional<std::string> key;
+    for (const auto ordinal : lookup.typeOrdinalsForName(match->name))
+    {
+        if (ordinal >= lookup.namedTypes().size()) continue;
+        const auto& named = lookup.namedTypes()[ordinal];
+        if (named.kind != frontend::NamedTypeDeclarationKind::Struct ||
+            named.identity.fullyQualifiedNameView() != match->name) continue;
+        if (key) return std::nullopt;
+        key = "type:" + named.identity.key();
+    }
+    return key;
+}
+
 std::optional<CppScalarTypeMapping> mapFunctionType(
     const CppType& type, bool allowReadonlyPointee = false, const RecordIndex* records = nullptr,
     std::string_view moduleName = {}, std::size_t depth = 0,
@@ -549,6 +567,15 @@ std::optional<CppScalarTypeMapping> mapFunctionType(
             function.resultBitIntWidth = resultBitInt;
         }
         return CppScalarTypeMapping{language::functionTypeIdentity(function), type.canonicalSpelling, false, false};
+    }
+    // VP1: a vector behind a pointer (`XMVECTOR*`) is memory of its Numerics carrier, as the vector by value
+    //     is (VA1). Only its layout matters there, so no calling-convention plan is needed.
+    if (type.kind == CppTypeKind::FixedVector && depth > 0)
+    {
+        if (!lookup || type.isVolatile) return std::nullopt;
+        auto key = vectorCarrierTypeKey(type, *lookup);
+        if (!key) return std::nullopt;
+        return CppScalarTypeMapping{std::move(*key), type.canonicalSpelling, type.isConst, false};
     }
     if (type.kind != CppTypeKind::Pointer) return mapCppScalarType(type);
     // EN: Item 2.1. `const` below the top of a pointer to pointer: the carrier keeps the levels and the base
