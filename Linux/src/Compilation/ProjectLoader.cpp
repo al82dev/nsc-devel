@@ -1648,6 +1648,40 @@ bool loadLibraryArtifact(
     return false;
 }
 
+// EN: The library of a C or C++ reference is a Linux library: a static archive (.a) or a shared library (.so,
+//     .so.<version>).
+// ES: La biblioteca de una referencia C o C++ es una biblioteca de Linux: un archivo estatico (.a) o una
+//     biblioteca compartida (.so, .so.<version>).
+bool loadNativeLibraryArtifact(
+    const std::filesystem::path& unresolvedLibrary,
+    std::filesystem::path& library,
+    std::string& error)
+{
+    std::error_code filesystemError;
+    library = std::filesystem::weakly_canonical(unresolvedLibrary, filesystemError);
+    if (filesystemError || !std::filesystem::is_regular_file(library))
+    {
+        error = "referenced library does not exist: '" + displayPathUtf8(unresolvedLibrary) + "'";
+        return false;
+    }
+    const std::string name = library.filename().string();
+    if (library.extension() == ".a")
+    {
+        return true;
+    }
+    if (library.extension() == ".so")
+    {
+        return true;
+    }
+    if (name.find(".so.") != std::string::npos)
+    {
+        return true;
+    }
+    error = "a C or C++ library must be a static archive (.a) or a shared library (.so): '" +
+        displayPathUtf8(library) + "'";
+    return false;
+}
+
 bool loadMetadataArtifact(
     const LibraryReferenceDescriptor& reference,
     const std::filesystem::path& unresolvedLibrary,
@@ -1785,14 +1819,14 @@ std::optional<std::vector<CppLibraryReference>> loadCppLibraryReferences(
             const auto library = resolveLibraryReferencePath(projectDirectory, descriptor, options, *input.library,
                                                              error);
             if (!error.empty()) return std::nullopt;
-            if (!loadLibraryArtifact(library, reference.libraryPath, error)) return std::nullopt;
+            if (!loadNativeLibraryArtifact(library, reference.libraryPath, error)) return std::nullopt;
         }
         for (const auto& additional : input.additionalLibraries)
         {
             const auto library = resolveLibraryReferencePath(projectDirectory, descriptor, options, additional, error);
             if (!error.empty()) return std::nullopt;
             std::filesystem::path loaded;
-            if (!loadLibraryArtifact(library, loaded, error)) return std::nullopt;
+            if (!loadNativeLibraryArtifact(library, loaded, error)) return std::nullopt;
             reference.additionalLibraryPaths.push_back(std::move(loaded));
         }
         if (input.runtime)
