@@ -251,11 +251,34 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 - The libraries keep Win32-named Linux shims (`Kernel32`, `HeapImports`, `JobsKernel32`, `LoggingKernel32`, Win32 error
   codes): library phase (L7 on hold); not touched in this round.
 
+## Review 2026-11-30: open items
+
+- Exceptions are a provisional arrangement, not a minor item: the frontend emits Windows funclets (`catchswitch`,
+  `catchpad`, `cleanuppad`, personalities `__C_specific_handler` and `__CxxFrameHandler3`) in about 35 files and
+  `ElfExceptionLowering` rewrites them for ELF. This goes before phase 4, so the C++ interop is built on Itanium
+  landing pads only.
+- Unwinder of the produced programs (checked on the built test programs): `_Unwind_Backtrace`,
+  `_Unwind_RaiseException` and `_Unwind_Resume` come from the shared support library of the system C compiler
+  (`libgcc_s.so.1`, in `DT_NEEDED`) in a dynamic program and from the configured Clang's `libunwind.a` in a static
+  one. The static support library linked in dynamic mode (`libgcc.a`) does not define them. The extra
+  `libunwind.a` of dynamic mode only serves the `unw_*` calls of the Linux Diagnostics copy.
+- The Linux Diagnostics copy implements Windows APIs (`DiagnosticsKernel32.ns`, `RtlCaptureStackBackTrace`) over
+  Linux calls. The library phase replaces it with a Linux implementation under Linux names (stack walk with
+  `_Unwind_Backtrace`), not only a change of the calls inside it; then the extra `libunwind.a` leaves dynamic mode.
+- cc1 c31 is an open failure, not an expected one: its project in the Win64 tree reaches the libraries through
+  a Win64 path that does not exist here. More generally, the cc1 fixtures (70), the examples matrix and the
+  stage51 program are read from `Win64/`. Linux tests must not depend on files of `Win64/`: the Linux suite gets
+  its own copies of these fixtures under `Linux/tests`, pointing at the Linux libraries.
+
 ## Next
 
-1. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-2. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`.
-3. Exceptions are still lowered as funclets and rewritten to landing pads (`ElfExceptionLowering`); lower them to
-   landing pads directly and remove `WinEhCatchSwitchPhiLegalization` and the Windows runtime builder.
-4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512.
-5. The run time of lib-090 is close to its limit (see Session 2026-11-30).
+1. Exceptions: lower them to Itanium landing pads directly; remove `ElfExceptionLowering`,
+   `WinEhCatchSwitchPhiLegalization`, the Windows runtime builder and every MSVC personality or SEH name
+   (`__C_specific_handler`, `__CxxFrameHandler*`) from `Linux/`.
+2. Linux copies of the cc1 fixtures, the examples used by the matrix and stage51 under `Linux/tests`; c31 counts
+   as a failure until its copy passes.
+3. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`.
+4. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+5. Library phase: Diagnostics with Linux names and its own stack walk; then drop `libunwind.a` from dynamic mode.
+6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512.
+7. The run time of lib-090 is close to its limit (see Session 2026-11-30).

@@ -101,7 +101,8 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.cc1-lto.O2` | the cc1 fixtures with ThinLTO against a ThinLTO stdlib |
 
 `regression-expected-failures.txt` gives the reason of each case expected to fail on Linux (registered with
-`WILL_FAIL`); `cc1-c31-cadena-c` is expected to fail because it names a path of the Windows tree.
+`WILL_FAIL`); `cc1-c31-cadena-c` fails because it names a path of the Windows tree; it is an open failure
+(PROGRESS).
 
 Paths are cache settings: `NSC_TEST_WORK_ROOT` (default `<build>/linux-tests`), `NSC_TEST_COMPILER_TREE` (the tree whose
 examples and fixtures are read, default `Win64/`), `NSC_LIBRARIES_SOURCE_ROOT`, `NSC_TEST_C_COMPILER`,
