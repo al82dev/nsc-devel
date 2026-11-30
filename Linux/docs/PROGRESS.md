@@ -137,6 +137,46 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
 - Load-sensitive: lib-090 runs about 100 s of its 120 s limit and lib-394 about 118 s of its 300 s; with other
   builds running at the same time lib-090 went over its limit twice. Run CTest serially on an idle machine.
 
+## Session 2026-11-30 (2): Linux products, shared libraries, failures
+
+- [V] Phase 1: audit of the Windows mechanisms in `Linux/` (below) and L12, L13; L9 revoked; L7 and L8 on hold.
+- [V] Phase 2: PIE executables by default and static ones as an option (L13), PIC code, Linux output types in
+  `.nsproj`, `-static`/`-pie`; CTest runs the runtime probe, System V probes and examples in both modes; g10 passes
+  in both.
+- [V] Phase 3: shared libraries (`.so` with soname and a version script exporting only `export extern C`
+  functions, L14), `DT_RUNPATH` `$ORIGIN`, C and NativeSharp `.so` used by NativeSharp and C, run-time binding with
+  `dlopen`/`dlsym` in the runtime (`linux.shared.*`).
+- [ ] Phase 4, C++ interop with the Itanium ABI: stopped by its size (see "C++ interop on Linux" below); only the
+  first pieces are done (the Clang driver is `<root>/bin/clang`, C and C++ references take `.a` and `.so`). The
+  interop of `Linux/` does not work with C++ today: it is gated on the MSVC target and no MSVC code is to be used.
+- [V] Phase 5, failures: DWARF 5 instead of the CodeView flag that left `-g` programs without debug information
+  (verified with the DWARF verifier and gdb; `.debug_names` left out as the system compilers do); a stack overflow
+  writes a message on an alternate signal stack and every fault ends the program with its signal, installed by the
+  program entry only (`linux.faults`); panics are raised through the runtime directly (no Win32 name); the names
+  reserved for `export extern C` are the Linux runtime and C startup ones.
+- [V] Phase 6: `Win64/examples/project_stage51` (the largest example without platform libraries, 499 lines) built
+  from start to end as a PIE and statically at O0-O3 (`linux.program.stage51`).
+- [V] Phase 7, revalidation: `ctest` 244/244, `ctest -C Long` 245/245 (lib-362 777 s), g10 as a PIE and static
+  (probe 91/91 at O0-O3, Core O0-O3, tutorials equal to the baseline), ThinLTO fixtures at O2 69/70 (c31).
+- `g10.sh` compared an old output file before; it now compares the output of its own run (the round before also
+  matched the baseline when checked against its fresh output).
+
+## C++ interop on Linux (phase 4, not done)
+
+To be written for Linux, not taken from the MSVC interop (L12):
+- Sessions for `x86_64-unknown-linux-gnu` against the system C++ standard library headers.
+- An Itanium layer under `src/Platform/Linux/Interop`: names from Clang's Itanium mangling, vtable layout and
+  offsets from the Itanium vtable context, constructor (C1/C2) and destructor (D0/D1/D2) variants, `_ZTI`/`_ZTS`
+  type information; classes that are not trivial for calls passed and returned through a hidden reference, the
+  others classified by the System V rules of L10.
+- Exceptions: a C++ exception (class `GNUCC++`) that crosses NativeSharp frames runs their cleanups and continues
+  (the personality already does this for foreign classes); where it reaches the program entry, the process ends
+  as an uncaught C++ exception does. NativeSharp exceptions do not enter C++ frames (C boundaries catch them).
+- The frontend gates on the MSVC target (79 places) replaced by the Linux model, then the MSVC interop removed
+  from `Linux/`.
+- A probe against `clang++` 23 in both directions at O0-O3 (namespaces, classes, virtual dispatch, RTTI, classes
+  by value, exceptions).
+
 ## TLS (blocked, L8): what a static TLS library inside `Linux/` needs
 
 - A TLS 1.2/1.3 client with X.509 chain and name checks, linked statically into the programs nsc produces. The host
@@ -174,8 +214,8 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 | PE, PDB, COFF verifiers; subsystem (GUI/CUI) | `src/Linker/PeExecutableVerifier`, `PdbVerifier`, `CoffArchiveVerifier`, `src/LLVM/CoffObjectVerifier` | ELF verifiers (exist); subsystem removed | 2 |
 | DLL loading with a private loader, `ExternalImportValidation` | `src/Linker/UnicodeDllLoader`, `ExternalImportValidation` | `DT_NEEDED` and the dynamic loader; `dlopen`/`dlsym` | 3 |
 | COFF side of LLD (`lld-link`, MSVC target, ASan DLL) | `src/Linker/LldLinker.cpp` | ELF LLD only | 2 |
-| Static executables only (L9) | `Platform/Linux/Linker/LinuxExecutableBuilder`, `LinuxStaticToolchain` | PIE with `PT_INTERP`, `Scrt1.o`, `crtbeginS.o`/`crtendS.o`, C library of the system; static as an option | 2 |
-| Companion `.lib` import library and `.pdb` of a product | `src/Driver/ArtifactPublisher.cpp` | none: a `.so` is linked directly; debug information stays in the ELF file (DWARF) | 2, 5 |
+| (done 2026-11-30) Static executables only (L9) | `Platform/Linux/Linker/LinuxExecutableBuilder`, `LinuxStaticToolchain` | PIE with `PT_INTERP`, `Scrt1.o`, `crtbeginS.o`/`crtendS.o`, C library of the system; static as an option | 2 |
+| (pdb done 2026-11-30) Companion `.lib` import library and `.pdb` of a product | `src/Driver/ArtifactPublisher.cpp` | none: a `.so` is linked directly; debug information stays in the ELF file (DWARF) | 2, 5 |
 | `--emit-project-oop-dll`, OutputType values of Windows | `src/Driver/*`, `src/Compilation/ProjectLoader.cpp` | `.nsproj` output types with Linux names: executable (PIE or static), shared library `.so`, static library `.a` | 2, 3 |
 | Product file names `.lib` (packages and `LibraryReference`) | driver, product cache, library metadata | `lib<name>.a` and `lib<name>.so`; references to `.lib` stay readable until the library phase (L7 on hold) | 2 (provisional) |
 | MSVC runtime DLLs copied next to programs, PE runtime and DLL names checked | `src/Driver/RuntimeClosurePackaging`, `LibraryReferenceValidation`, `DriverLibraryCommands`, `--validate-system-imports` | `DT_NEEDED`, `DT_RUNPATH` `$ORIGIN`; the system C++ library | 3, 4 |
@@ -186,10 +226,10 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 | Mechanism | Where | Linux replacement | Phase |
 |---|---|---|---|
 | Exceptions lowered to Windows funclets (`catchswitch`, `catchpad`, `cleanuppad`, funclet bundles, `__C_specific_handler`) and rewritten to landing pads afterwards | `src/LLVM/Lowering/*` (control flow, cleanups, thunks, static locals), `src/LLVM/Internal/WinEhCatchSwitchPhiLegalization`, `Platform/Linux/LLVM/Internal/ElfExceptionLowering` | Itanium landing pads and the DWARF unwinder (the runtime already uses them); the funclet form leaves the Linux pipeline | 5 |
-| Panics through `RaiseException` with the Win64 exception code | lowering; `LinuxRuntimeExceptions.c` | a runtime raise call of its own; the code becomes an internal constant | 5 |
-| No debug information: the `CodeView` module flag makes the ELF backend emit no DWARF (`-g` objects have no `.debug_*` section) | `src/LLVM/Lowering/Support/DebugInfoEmission.cpp` | `Dwarf Version` 5 module flag | 5 |
+| (done 2026-11-30, name) Panics through `RaiseException` with the Win64 exception code | lowering; `LinuxRuntimeExceptions.c` | a runtime raise call of its own; the code becomes an internal constant | 5 |
+| (done 2026-11-30) No debug information: the `CodeView` module flag made the ELF backend emit no DWARF | `src/LLVM/Lowering/Support/DebugInfoEmission.cpp` | `Dwarf Version` 5 module flag | 5 |
 | `dllimport` declarations of Win32 functions (`GetModuleHandleExA/W`, `GetModuleFileNameW`, `LoadLibraryExW`, `GetProcAddress`, `MultiByteToWideChar`, `GetFileAttributesW`, activation contexts) for C++ DLL TLS | `src/LLVM/Lowering/OopLlvmCalls.cpp` | removed with the MSVC interop; `dlopen`/`dlsym` for run-time loading | 3, 4 |
-| Reserved names of Win32 and the Windows CRT (`ExitProcess`, `GetProcessHeap`, `HeapAlloc`, `TlsAlloc`, `RaiseException`, `__chkstk`, `__C_specific_handler`, ...) | `src/Frontend/MemberModel/BuildAndDeclaration.cpp` | the symbols of the Linux runtime and of the C runtime startup | 5 |
+| (done 2026-11-30) Reserved names of Win32 and the Windows CRT (`ExitProcess`, `GetProcessHeap`, `HeapAlloc`, `TlsAlloc`, `RaiseException`, `__chkstk`, `__C_specific_handler`, ...) | `src/Frontend/MemberModel/BuildAndDeclaration.cpp` | the symbols of the Linux runtime and of the C runtime startup | 5 |
 | Runtime symbol names taken from the Windows runtime builder | `src/Runtime/WindowsRuntimeBuilder.cpp` (still built), frontend and lowering | a Linux runtime contract (`Platform/Linux/Runtime`) | 5 |
 | Target named Windows x64 (`TargetInfo::WindowsX64`, `selectedWindowsX64CpuFeatureLevel`, `target=x86_64-pc-windows-msvc` in language manifests) | `src/Target`, `src/Language` | the `x86_64-unknown-linux-gnu` target | 5 |
 | Internal calling convention shaped like Win64 (records of 1, 2, 4, 8 bytes by value) with System V adapters at C boundaries (L10) | `src/LLVM/Lowering` | kept as NativeSharp's own convention inside an image (provisional); every boundary that leaves the image (C imports and exports, `.so` exports, callbacks, C pointers) is System V | 3 |
@@ -202,7 +242,7 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 ### Runtime
 | Mechanism | Where | Linux replacement | Phase |
 |---|---|---|---|
-| Hardware faults: no handler (Win64 ends the process through SEH) | `Platform/Linux/Runtime/C` | signals; a fault ends the process as a Linux program does (default action), with a message for stack overflow on an alternate signal stack | 5 |
+| (done 2026-11-30) Hardware faults: no handler | `Platform/Linux/Runtime/C` | signals; a fault ends the process as a Linux program does (default action), with a message for stack overflow on an alternate signal stack | 5 |
 | Exception state and unwinding | `LinuxRuntimeExceptions.c` | already Itanium/DWARF (`_Unwind_RaiseException`, personality, LSDA); the filters keep SEH-style arguments to be simplified | 5 |
 
 ### Outside the compiler
@@ -214,7 +254,8 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 ## Next
 
 1. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-2. Decide the C/C++ interop question above and remove or port that code.
-3. Build a large real project on Linux from start to end.
+2. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`.
+3. Exceptions are still lowered as funclets and rewritten to landing pads (`ElfExceptionLowering`); lower them to
+   landing pads directly and remove `WinEhCatchSwitchPhiLegalization` and the Windows runtime builder.
 4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512.
 5. The run time of lib-090 is close to its limit (see Session 2026-11-30).
