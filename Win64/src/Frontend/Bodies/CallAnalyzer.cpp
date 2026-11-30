@@ -9935,12 +9935,40 @@ void ProjectMethodBodyModel::diagnoseSyntheticNoViable(
     }
     if (!reportedPassKind)
     {
-        diagnostics.report(
+        // CF1: the argument types and each candidate's parameter types, so the mismatch can be seen.
+        std::vector<std::string> notes;
+        std::string argumentTypes;
+        for (const auto& argument : arguments)
+            argumentTypes += (argumentTypes.empty() ? "" : ", ") + readableTypeKey(argument.typeKey);
+        notes.push_back("arguments: (" + argumentTypes + ")");
+        for (const MethodCallCandidate& candidate : call.evaluatedCandidates)
+        {
+            if (notes.size() > 8) break;
+            const std::vector<MethodParameterSymbol>* parameters = nullptr;
+            std::string owner;
+            if (memberModel_ != nullptr && candidate.memberOrdinal < memberModel_->members().size())
+                parameters = &memberModel_->members()[candidate.memberOrdinal].parameters;
+            else if (namespaceFunctionModel_ != nullptr && candidate.memberOrdinal >= namespaceCallableBase_ &&
+                     candidate.memberOrdinal - namespaceCallableBase_ < namespaceFunctionModel_->functions().size())
+            {
+                const auto& function =
+                    namespaceFunctionModel_->functions()[candidate.memberOrdinal - namespaceCallableBase_];
+                parameters = &function.parameters;
+                owner = function.namespaceName;
+            }
+            if (parameters == nullptr) continue;
+            std::string parameterTypes;
+            for (const auto& parameter : *parameters)
+                parameterTypes += (parameterTypes.empty() ? "" : ", ") + readableTypeKey(parameter.typeKey);
+            notes.push_back("candidate: " + (owner.empty() ? "" : owner + ".") + call.methodName + "(" +
+                parameterTypes + ")");
+        }
+        diagnostics.reportStructured(
             diagnostics::DiagnosticId::InvalidConversion,
             diagnostics::DiagnosticSeverity::Error,
             syntax != nullptr ? syntax->range() : SourceRange{},
             "no viable Stage 38 overload of '" + call.methodName +
-                "' accepts the operand/argument types");
+                "' accepts the operand/argument types", {}, std::move(notes));
     }
 }
 

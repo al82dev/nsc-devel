@@ -27,7 +27,10 @@ readonly pointee mark. Behind a pointer only the vector's memory layout matters,
 needed. A `volatile` vector is not mapped. Functions, methods and records share `mapFunctionType`, so all of
 them get the mapping.
 
-## Not verified
+`cppCallableRecordIsVisible` (member model) accepts a `NativeSharp.Core.Numerics` carrier behind a pointer as
+a NativeSharp type visible to every project, as it already did for the `_Float16` carrier. Without that, a C++
+method with such a parameter stopped the whole compilation.
 
-The dev compiler builds with this change. A program that calls such a function was compiled in this batch;
-the results are in its report.
+## Verified
+
+The dev compiler was built, and programs that call such functions and methods were compiled with it.
