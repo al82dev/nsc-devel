@@ -1,0 +1,9 @@
+extern C delegate long double LongDoubleOperation(long double value);
+
+public static class Extern
+{
+    extern C from "m"
+    {
+        public long double sqrtl(long double value);
+    }
+}

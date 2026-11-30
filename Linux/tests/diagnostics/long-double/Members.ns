@@ -1,0 +1,9 @@
+public static class Members
+{
+    public static long double Field;
+
+    public static long double Identity(long double value)
+    {
+        return value;
+    }
+}

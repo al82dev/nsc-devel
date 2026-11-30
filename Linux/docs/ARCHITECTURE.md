@@ -65,6 +65,7 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.runtime-probe` | the embedded runtime at O0-O3 (`linux-runtime/`) |
 | `linux.stdlib.O0` | the five stdlib packages at O0 (setup of the System V probe) |
 | `linux.sysv-probe` | records by value across `extern C` at O0-O3, both directions, against the C compiler |
+| `linux.diagnostic.<case>` | the diagnostics of a project of `diagnostics/` against its `expected.txt` |
 | `linux.examples` | NativeSharp.Core and the tutorial examples at O0-O3 against `baselines/examples.txt` |
 | `linux.libraries.O0` | every library package at O0 (setup of the regression cases) |
 | `linux.regression.<case>` | each case of `baselines/regression-O0.txt`; expected failures in `baselines` |

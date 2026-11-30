@@ -7,6 +7,7 @@
 # - linux.sysv-probe: records by value across `extern C` at O0-O3, against the C compiler (sysv/).
 # - linux.sysv-simd-probe[.avx], linux.sysv-wide-probe: SIMD values, _Float16 and records with __int128 (sysv-simd/,
 #   sysv-wide/).
+# - linux.diagnostic.<case>: the diagnostics nsc reports for a project of diagnostics/, against its expected.txt.
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
 # - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
@@ -76,6 +77,14 @@ add_test(NAME linux.sysv-wide-probe
         --project WideProbe.nsproj --source wideprobe.c)
 set_tests_properties(linux.sysv-simd-probe linux.sysv-simd-probe.avx linux.sysv-wide-probe PROPERTIES
     TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler")
+
+# long double is rejected with NS3049 wherever it is written as a type: locals, casts, pointers, arrays, members
+# and C signatures.
+add_test(NAME linux.diagnostic.long-double
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/diagnostic_case.py" --nsc $<TARGET_FILE:nsc>
+        --case "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics/long-double" --project LongDouble.nsproj
+        "--message=it is not supported on Linux: the C long double there is the 80-bit x87 format")
+set_tests_properties(linux.diagnostic.long-double PROPERTIES TIMEOUT 600 LABELS "linux;compiler;diagnostic")
 
 add_test(NAME linux.examples
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>

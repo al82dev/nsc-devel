@@ -111,6 +111,14 @@ bool Parser::beginTypeScan(
     while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier &&
            (tokens_[cursor].lexeme() == "dyn" || tokens_[cursor].lexeme() == "some"))
         ++cursor;
+    // `long double` is parsed as a rejected type (NS3049) by parseDeferredTypePrefix, so the
+    // lookahead accepts the same prefix. Without it a local declaration is read as an expression.
+    if (cursor + 1U < tokens_.size() &&
+        tokens_[cursor].kind() == TokenKind::KwLong &&
+        tokens_[cursor + 1U].kind() == TokenKind::KwDouble)
+    {
+        ++cursor;
+    }
     if (cursor >= tokens_.size()) return false;
     if (tokens_[cursor].kind() == TokenKind::Identifier &&
         tokens_[cursor].lexeme() == "fn")

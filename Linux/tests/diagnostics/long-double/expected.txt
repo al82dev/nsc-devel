@@ -1,0 +1,12 @@
+# Diagnostics the long double case must report, as <file>:<line>:<column>:<id>. Nothing else may be reported.
+Extern.ns:1:19:NS3049
+Extern.ns:1:51:NS3049
+Extern.ns:7:16:NS3049
+Extern.ns:7:34:NS3049
+Locals.ns:5:9:NS3049
+Locals.ns:7:24:NS3049
+Locals.ns:8:9:NS3049
+Locals.ns:9:9:NS3049
+Members.ns:3:19:NS3049
+Members.ns:5:19:NS3049
+Members.ns:5:40:NS3049

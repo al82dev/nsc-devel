@@ -1,0 +1,14 @@
+public static class Locals
+{
+    public static int Run()
+    {
+        long double value = 1.0;
+        long count = 3;
+        var widened = (long double)count;
+        long double* address = null;
+        long double[] values;
+        double narrow = (double)count;
+        long twice = count * 2;
+        return (int)twice;
+    }
+}

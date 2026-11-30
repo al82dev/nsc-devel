@@ -102,5 +102,6 @@ copy, a `<2 x i64>` result) the System V adapters convert it. The Windows tree k
 such type. Verified by `Linux/tests/sysv-wide` at O0-O3 against Clang 23.
 `long double` stays rejected (owner decision): NativeSharp has no 80-bit type, and few C APIs use one at their
 boundaries. The Linux diagnostic (NS3049) says it is not supported on Linux, that the C type there is the 80-bit
-x87 format, and to use `double` or a pointer. A `long double` local is not recognized as a type and reports plain
-syntax errors instead (unchanged).
+x87 format, and to use `double` or a pointer. The type lookahead of statements accepts `long double` too
+(2026-11-30), so a local, a cast, a pointer or an array of it reports NS3049 instead of plain syntax errors; verified
+by `Linux/tests/diagnostics/long-double` (CTest `linux.diagnostic.long-double`).

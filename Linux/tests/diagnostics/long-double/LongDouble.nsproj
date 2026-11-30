@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>LongDouble</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Locals.ns" />
+    <Compile Include="Members.ns" />
+    <Compile Include="Extern.ns" />
+  </ItemGroup>
+</Project>
