@@ -114,6 +114,11 @@ bool cppCallableRecordIsVisible(std::string_view key, std::size_t projectOrdinal
     const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
     // T13-007: a NativeSharp struct mirrored for a C++ template. / Un struct NativeSharp reflejado para C++.
     if (!imported && lookup.isCppNativeMirrorType(key.substr(5))) return true;
+    // VP1: a NativeSharp.Core.Numerics carrier (a vector behind a pointer, `XMVECTOR*`) is a NativeSharp type,
+    //     visible to every project, as the `_Float16` carrier is.
+    if (!imported && ordinal && *ordinal < lookup.namedTypes().size() &&
+        lookup.namedTypes()[*ordinal].identity.fullyQualifiedNameView().starts_with("NativeSharp.Core.Numerics."))
+        return true;
     return imported && (imported->projectOrdinal == projectOrdinal ||
         (allowReconciledCType && (imported->origin == CppImportedTypeOrigin::CEnum ||
                                   imported->origin == CppImportedTypeOrigin::CStruct ||
