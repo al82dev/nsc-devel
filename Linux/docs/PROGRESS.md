@@ -76,6 +76,11 @@ need Linux code and Linux copies of the build scripts (`python3 Linux/nativeshar
 
 ## Tests (`Linux/tests`, CTest)
 
+CTest is the reference for validation from 2026-11-29: `ctest --test-dir /root/nsc-build-linux-compiler` and
+`ctest -C Long` for the long cases. The scripts of `/root/nsc-linux-work/tools-compiler` are older tools kept as
+they are: `regr.py` in particular runs every case with 120 s and four at a time, so lib-394 can go over its limit
+there although it passes in CTest with 300 s; its results no longer decide a regression.
+
 - [V] `ctest --test-dir /root/nsc-build-linux-compiler`: 190 tests; exit 0, 100% passed (189 run,
   lib-362 disabled), 453 s.
 - Expected failures on Linux (WILL_FAIL, reason in `baselines/regression-expected-failures.txt`): lib-144 (hard-coded
