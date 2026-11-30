@@ -1,0 +1,173 @@
+public struct S4 { public int a; }
+public struct S8 { public int a; public int b; }
+public struct F8 { public float x; public float y; }
+public struct S12 { public int a; public int b; public int c; }
+public struct F12 { public float x; public float y; public float z; }
+public struct S16 { public long a; public long b; }
+public struct D16 { public double x; public double y; }
+public struct M16 { public long a; public double x; }
+public struct S24 { public long a; public long b; public long c; }
+
+public struct MF8 { public int a; public float b; }
+public struct N16 { public F8 f; public S8 s; }
+public struct FD16 { public float x; public float y; public double z; }
+public struct C3 { public byte a; public byte b; public byte c; }
+public struct B24 { public double a; public double b; public double c; }
+
+extern C delegate int Transform(int value);
+extern C delegate N16 MakeN16(float x, float y, int a, int b);
+extern C delegate S24 Make24(long a, long b, long c);
+extern C delegate long Mixed(MF8 m, N16 n, FD16 f, C3 c);
+extern C delegate double Combine(D16 d, S12 s);
+
+class Program
+{
+    extern C from "sysvprobe"
+    {
+        public int c_add(int a, int b);
+        public double c_mix(int a, double b, long c, float d);
+        public long c_ints(long a, long b, long c, long d, long e, long f, long g, long h);
+        public double c_doubles(double a, double b, double c, double d, double e, double f, double g, double h,
+                                double i, double j);
+        public int c_s4(S4 s);
+        public int c_s8(S8 s);
+        public float c_f8(F8 s);
+        public int c_s12(S12 s);
+        public float c_f12(F12 s);
+        public long c_s16(S16 s);
+        public double c_d16(D16 s);
+        public double c_m16(M16 s);
+        public long c_s24(S24 s);
+        public long c_after_regs(long a, long b, long c, long d, long e, S16 s);
+        public S8 c_ret_s8(int a, int b);
+        public F8 c_ret_f8(float x, float y);
+        public S12 c_ret_s12(int a, int b, int c);
+        public F12 c_ret_f12(float x, float y, float z);
+        public S16 c_ret_s16(long a, long b);
+        public D16 c_ret_d16(double x, double y);
+        public M16 c_ret_m16(long a, double x);
+        public S24 c_ret_s24(long a, long b, long c);
+        public int c_callback(Transform f, int v);
+        public double c_callback_records(Combine f);
+        public int c_check_exports();
+        public MakeN16 c_get_make_n16();
+        public Make24 c_get_make24();
+        public Mixed c_get_mixed();
+        public long c_mixed(MF8 m, N16 n, FD16 f, C3 c);
+        public double c_doubles_then_d16(double a, double b, double c, double d, double e, double f, double g,
+                                         double h, D16 s);
+    }
+
+    public static export extern C long ns_mixed(MF8 m, N16 n, FD16 f, C3 c)
+    {
+        return (long)((float)m.a + m.b) * 1000000L + (long)(n.f.x + n.f.y + (float)n.s.a + (float)n.s.b) * 10000L +
+               (long)((double)f.x + (double)f.y + f.z) * 100L + (long)c.a + (long)c.b + (long)c.c;
+    }
+
+    public static export extern C N16 ns_ret_n16(float x, float y, int a, int b)
+    {
+        N16 r = new N16(); r.f.x = x; r.f.y = y; r.s.a = a; r.s.b = b; return r;
+    }
+
+    public static export extern C B24 ns_ret_b24(double a, double b, double c)
+    {
+        B24 r = new B24(); r.a = a; r.b = b; r.c = c; return r;
+    }
+
+    public static export extern C C3 ns_ret_c3(byte a, byte b, byte c)
+    {
+        C3 r = new C3(); r.a = a; r.b = b; r.c = c; return r;
+    }
+
+    public static export extern C double ns_doubles_then_d16(double a, double b, double c, double d, double e,
+                                                             double f, double g, double h, D16 s)
+    {
+        return a + b + c + d + e + f + g + h + s.x * 10.0 + s.y;
+    }
+
+    public static export extern C long ns_after_regs(long a, long b, long c, long d, long e, S16 s)
+    {
+        return a + b + c + d + e + s.a * 10 + s.b;
+    }
+
+    public static export extern C FD16 ns_ret_fd16(float x, float y, double z)
+    {
+        FD16 r = new FD16(); r.x = x; r.y = y; r.z = z; return r;
+    }
+
+    public static export extern C S12 ns_echo_s12(S12 s)
+    {
+        return s;
+    }
+
+    public static int Twice(int value) { return value * 2; }
+
+    public static double Mix(D16 d, S12 s) { return d.x * 1000.0 + d.y * 100.0 + (double)(s.a * 100 + s.b * 10 + s.c); }
+
+    public static int Main()
+    {
+        int failures = 0;
+        if (c_add(40, 2) != 42) { Console.WriteLine("FAIL add"); failures = failures + 1; }
+        if (c_mix(1, 2.5, 3, 0.5f) != 7.0) { Console.WriteLine("FAIL mix"); failures = failures + 1; }
+        if (c_ints(1, 1, 1, 1, 1, 1, 1, 1) != 36) { Console.WriteLine("FAIL ints"); failures = failures + 1; }
+        if (c_doubles(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0) != 55.0) { Console.WriteLine("FAIL doubles"); failures = failures + 1; }
+        S4 s4 = new S4(); s4.a = 7;
+        if (c_s4(s4) != 7) { Console.WriteLine("FAIL s4"); failures = failures + 1; }
+        S8 s8 = new S8(); s8.a = 4; s8.b = 2;
+        if (c_s8(s8) != 42) { Console.WriteLine("FAIL s8"); failures = failures + 1; }
+        F8 f8 = new F8(); f8.x = 4.0f; f8.y = 2.0f;
+        if (c_f8(f8) != 42.0f) { Console.WriteLine("FAIL f8"); failures = failures + 1; }
+        S12 s12 = new S12(); s12.a = 1; s12.b = 2; s12.c = 3;
+        if (c_s12(s12) != 123) { Console.WriteLine("FAIL s12"); failures = failures + 1; }
+        F12 f12 = new F12(); f12.x = 1.0f; f12.y = 2.0f; f12.z = 3.0f;
+        if (c_f12(f12) != 123.0f) { Console.WriteLine("FAIL f12"); failures = failures + 1; }
+        S16 s16 = new S16(); s16.a = 4; s16.b = 2;
+        if (c_s16(s16) != 42) { Console.WriteLine("FAIL s16"); failures = failures + 1; }
+        D16 d16 = new D16(); d16.x = 4.0; d16.y = 2.0;
+        if (c_d16(d16) != 42.0) { Console.WriteLine("FAIL d16"); failures = failures + 1; }
+        M16 m16 = new M16(); m16.a = 4; m16.x = 2.0;
+        if (c_m16(m16) != 42.0) { Console.WriteLine("FAIL m16"); failures = failures + 1; }
+        S24 s24 = new S24(); s24.a = 1; s24.b = 2; s24.c = 3;
+        if (c_s24(s24) != 123) { Console.WriteLine("FAIL s24"); failures = failures + 1; }
+        if (c_after_regs(1, 1, 1, 1, 1, s16) != 47) { Console.WriteLine("FAIL after_regs"); failures = failures + 1; }
+        S8 r8 = c_ret_s8(4, 2);
+        if (r8.a != 4 || r8.b != 2) { Console.WriteLine("FAIL ret_s8"); failures = failures + 1; }
+        F8 rf8 = c_ret_f8(4.0f, 2.0f);
+        if (rf8.x != 4.0f || rf8.y != 2.0f) { Console.WriteLine("FAIL ret_f8"); failures = failures + 1; }
+        S12 r12 = c_ret_s12(1, 2, 3);
+        if (r12.a != 1 || r12.b != 2 || r12.c != 3) { Console.WriteLine("FAIL ret_s12"); failures = failures + 1; }
+        F12 rf12 = c_ret_f12(1.0f, 2.0f, 3.0f);
+        if (rf12.x != 1.0f || rf12.y != 2.0f || rf12.z != 3.0f) { Console.WriteLine("FAIL ret_f12"); failures = failures + 1; }
+        S16 r16 = c_ret_s16(4, 2);
+        if (r16.a != 4 || r16.b != 2) { Console.WriteLine("FAIL ret_s16"); failures = failures + 1; }
+        D16 rd16 = c_ret_d16(4.0, 2.0);
+        if (rd16.x != 4.0 || rd16.y != 2.0) { Console.WriteLine("FAIL ret_d16"); failures = failures + 1; }
+        M16 rm16 = c_ret_m16(4, 2.0);
+        if (rm16.a != 4 || rm16.x != 2.0) { Console.WriteLine("FAIL ret_m16"); failures = failures + 1; }
+        S24 r24 = c_ret_s24(1, 2, 3);
+        if (r24.a != 1 || r24.b != 2 || r24.c != 3) { Console.WriteLine("FAIL ret_s24"); failures = failures + 1; }
+        Transform t = Twice;
+        if (c_callback(t, 20) != 41) { Console.WriteLine("FAIL callback"); failures = failures + 1; }
+        Combine m = Mix;
+        if (c_callback_records(m) != 1750.0 + 123.0) { Console.WriteLine("FAIL callback_records"); failures = failures + 1; }
+        int exportFailures = c_check_exports();
+        if (exportFailures != 0) { Console.WriteLine("FAIL exports " + exportFailures.ToString()); failures = failures + 1; }
+        MakeN16 makeN16 = c_get_make_n16();
+        N16 pn = makeN16(1.5f, 2.5f, 3, 4);
+        if (pn.f.x != 1.5f || pn.f.y != 2.5f || pn.s.a != 3 || pn.s.b != 4) { Console.WriteLine("FAIL ptr_n16"); failures = failures + 1; }
+        Make24 make24 = c_get_make24();
+        S24 p24 = make24(1, 2, 3);
+        if (p24.a != 1 || p24.b != 2 || p24.c != 3) { Console.WriteLine("FAIL ptr_s24"); failures = failures + 1; }
+        MF8 mf = new MF8(); mf.a = 1; mf.b = 2.0f;
+        N16 nn = new N16(); nn.f.x = 3.0f; nn.f.y = 4.0f; nn.s.a = 5; nn.s.b = 6;
+        FD16 fd = new FD16(); fd.x = 1.0f; fd.y = 2.0f; fd.z = 3.0;
+        C3 c3 = new C3(); c3.a = (byte)7; c3.b = (byte)8; c3.c = (byte)9;
+        long expectedMixed = 3180624L;
+        if (c_mixed(mf, nn, fd, c3) != expectedMixed) { Console.WriteLine("FAIL mixed"); failures = failures + 1; }
+        Mixed mixed = c_get_mixed();
+        if (mixed(mf, nn, fd, c3) != expectedMixed) { Console.WriteLine("FAIL ptr_mixed"); failures = failures + 1; }
+        if (c_doubles_then_d16(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, d16) != 50.0) { Console.WriteLine("FAIL doubles_then_d16"); failures = failures + 1; }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

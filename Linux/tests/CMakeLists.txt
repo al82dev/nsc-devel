@@ -1,0 +1,115 @@
+# Tests of the Linux compiler, registered with CTest:
+#
+#   ctest --test-dir <build folder>
+#
+# - linux.runtime-probe: the embedded runtime at O0-O3 (linux-runtime/).
+# - linux.stdlib.O0: the five stdlib packages at O0 (setup of the System V probe).
+# - linux.sysv-probe: records by value across `extern C` at O0-O3, against the C compiler (sysv/).
+# - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
+# - linux.libraries.O0: every library package at O0 (setup of the regression cases).
+# - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
+#   baselines/regression-expected-failures.txt are expected to fail on Linux and those of
+#   baselines/regression-disabled.txt are registered but not run; both files say why.
+# - linux.cc1-lto.O2: the cc1 fixtures with ThinLTO against a ThinLTO stdlib.
+#
+# Every path comes from a cache setting; the examples and fixtures are read from the compiler tree given by
+# NSC_TEST_COMPILER_TREE and are never changed.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+set(NSC_TEST_WORK_ROOT "${CMAKE_BINARY_DIR}/linux-tests" CACHE PATH
+    "Folder where the Linux tests build and run their programs")
+set(NSC_TEST_COMPILER_TREE "${CMAKE_CURRENT_SOURCE_DIR}/../../Win64" CACHE PATH
+    "Compiler tree whose examples and cc1 fixtures the Linux tests read")
+set(NSC_TEST_C_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH
+    "C compiler of the runtime and System V probes")
+set(NSC_TEST_ARCHIVER "${CMAKE_AR}" CACHE FILEPATH "Archiver of the System V probe")
+set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
+set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
+set(NSC_TEST_LONG_CASES "lib-362;lib-394" CACHE STRING "Regression cases that get the long time limit")
+
+set(_nsc_tests_scripts "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
+set(_nsc_tests_python "${Python3_EXECUTABLE}")
+set(_nsc_tests_work "${NSC_TEST_WORK_ROOT}")
+set(_nsc_tests_cache "${NSC_TEST_WORK_ROOT}/artifact-cache")
+
+add_test(NAME linux.runtime-probe
+    COMMAND ${_nsc_tests_python} "${CMAKE_CURRENT_SOURCE_DIR}/linux-runtime/run_linux_runtime_probe.py"
+        $<TARGET_FILE:nsc> "${NSC_TEST_C_COMPILER}" "${_nsc_tests_work}/runtime-probe")
+set_tests_properties(linux.runtime-probe PROPERTIES TIMEOUT 1800 LABELS "linux;compiler")
+
+add_test(NAME linux.stdlib.O0
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/stdlib_build.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --output "${_nsc_tests_work}/stdlib-O0" --level O0
+        --cache "${_nsc_tests_cache}")
+set_tests_properties(linux.stdlib.O0 PROPERTIES TIMEOUT 3600 FIXTURES_SETUP linux-stdlib-O0
+    LABELS "linux;libraries")
+
+add_test(NAME linux.sysv-probe
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/sysv-probe")
+set_tests_properties(linux.sysv-probe PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
+    LABELS "linux;compiler")
+
+add_test(NAME linux.examples
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${NSC_TEST_COMPILER_TREE}/examples"
+        --work "${_nsc_tests_work}/examples" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples.txt")
+set_tests_properties(linux.examples PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")
+
+add_test(NAME linux.libraries.O0
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/libraries_build.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --output "${_nsc_tests_work}/libraries" --level O0
+        --cache "${_nsc_tests_cache}")
+set_tests_properties(linux.libraries.O0 PROPERTIES TIMEOUT 7200 FIXTURES_SETUP linux-libraries-O0
+    LABELS "linux;libraries")
+
+# Regression cases. A line of regression-O0.txt is the project of a case, relative to tests/regression of the
+# libraries checkout; a line of regression-expected-failures.txt is "<project> <reason>". The test is named after
+# the folder of the case.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-O0.txt" _nsc_tests_cases REGEX "^[^#].*")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-expected-failures.txt" _nsc_tests_expected
+    REGEX "^[^#].*")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-disabled.txt" _nsc_tests_disabled
+    REGEX "^[^#].*")
+set(_nsc_tests_disabled_cases)
+foreach(_nsc_tests_line IN LISTS _nsc_tests_disabled)
+    string(REGEX MATCH "^[^ ]+" _nsc_tests_case "${_nsc_tests_line}")
+    list(APPEND _nsc_tests_disabled_cases "${_nsc_tests_case}")
+    list(APPEND _nsc_tests_cases "${_nsc_tests_case}")
+endforeach()
+set(_nsc_tests_expected_cases)
+foreach(_nsc_tests_line IN LISTS _nsc_tests_expected)
+    string(REGEX MATCH "^[^ ]+" _nsc_tests_case "${_nsc_tests_line}")
+    list(APPEND _nsc_tests_expected_cases "${_nsc_tests_case}")
+    list(APPEND _nsc_tests_cases "${_nsc_tests_case}")
+endforeach()
+foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
+    string(REGEX MATCH "^[^/]+" _nsc_tests_case "${_nsc_tests_project}")
+    set(_nsc_tests_run_timeout "${NSC_TEST_CASE_TIMEOUT}")
+    if(_nsc_tests_case IN_LIST NSC_TEST_LONG_CASES)
+        set(_nsc_tests_run_timeout "${NSC_TEST_LONG_CASE_TIMEOUT}")
+    endif()
+    math(EXPR _nsc_tests_limit "${_nsc_tests_run_timeout} + 900")
+    add_test(NAME linux.regression.${_nsc_tests_case}
+        COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/regression_case.py" --nsc $<TARGET_FILE:nsc>
+            --project "${NSC_LIBRARIES_SOURCE_ROOT}/tests/regression/${_nsc_tests_project}"
+            --libraries-output "${_nsc_tests_work}/libraries" --work "${_nsc_tests_work}/regression/${_nsc_tests_case}"
+            --cache "${_nsc_tests_cache}" --level O0 --run-timeout ${_nsc_tests_run_timeout})
+    set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES TIMEOUT ${_nsc_tests_limit}
+        FIXTURES_REQUIRED linux-libraries-O0 LABELS "linux;regression")
+    if(_nsc_tests_project IN_LIST _nsc_tests_disabled_cases)
+        set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES DISABLED TRUE
+            LABELS "linux;regression;disabled")
+    endif()
+    if(_nsc_tests_project IN_LIST _nsc_tests_expected_cases)
+        set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES WILL_FAIL TRUE
+            LABELS "linux;regression;expected-failure")
+    endif()
+endforeach()
+
+add_test(NAME linux.cc1-lto.O2
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cc1_lto.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --tree "${NSC_TEST_COMPILER_TREE}"
+        --work "${_nsc_tests_work}/cc1-lto-O2" --level O2 --expected-failure cc1-c31-cadena-c)
+set_tests_properties(linux.cc1-lto.O2 PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")

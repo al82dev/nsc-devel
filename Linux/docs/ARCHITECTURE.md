@@ -51,3 +51,29 @@ tools for later; nsc does not depend on them, and their Linux versions will plug
 
 `Linux/` builds only the Linux platform box and its default target is always `linux-x64`. The Windows code that
 remains is listed in PROGRESS.md ("Windows code still in `Linux/`").
+
+## Tests
+
+`Linux/tests` registers the tests of the Linux compiler with CTest (`NSC_LINUX_TESTS`, on by default):
+
+```
+ctest --test-dir /root/nsc-build-linux-compiler
+```
+
+| Test | What it checks |
+|---|---|
+| `linux.runtime-probe` | the embedded runtime at O0-O3 (`linux-runtime/`) |
+| `linux.stdlib.O0` | the five stdlib packages at O0 (setup of the System V probe) |
+| `linux.sysv-probe` | records by value across `extern C` at O0-O3, both directions, against the C compiler |
+| `linux.examples` | NativeSharp.Core and the tutorial examples at O0-O3 against `baselines/examples.txt` |
+| `linux.libraries.O0` | every library package at O0 (setup of the regression cases) |
+| `linux.regression.<case>` | each case of `baselines/regression-O0.txt`; expected failures in `baselines` |
+| `linux.cc1-lto.O2` | the cc1 fixtures with ThinLTO against a ThinLTO stdlib |
+
+`regression-expected-failures.txt` gives the reason of each case expected to fail on Linux (registered with
+`WILL_FAIL`); `cc1-c31-cadena-c` is expected to fail because it names a path of the Windows tree.
+
+Paths are cache settings: `NSC_TEST_WORK_ROOT` (default `<build>/linux-tests`), `NSC_TEST_COMPILER_TREE` (the tree whose
+examples and fixtures are read, default `Win64/`), `NSC_LIBRARIES_SOURCE_ROOT`, `NSC_TEST_C_COMPILER`,
+`NSC_TEST_ARCHIVER`. A regression case runs for at most `NSC_TEST_CASE_TIMEOUT` seconds (120), and the cases of
+`NSC_TEST_LONG_CASES` (lib-362, lib-394) for `NSC_TEST_LONG_CASE_TIMEOUT` (300).

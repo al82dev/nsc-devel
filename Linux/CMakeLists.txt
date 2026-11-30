@@ -1261,3 +1261,11 @@ install(FILES "${NSC_NUMERIC_CONTRACT}" DESTINATION share/nativesharp/runtime)
 install(FILES "${NSC_INSTALLATION_FILE_LIST}" DESTINATION share/nativesharp/toolchain)
 
 
+
+# EN: Tests of the Linux compiler (Linux/tests), registered with CTest: ctest --test-dir <build folder>.
+# ES: Pruebas del compilador de Linux (Linux/tests), registradas en CTest: ctest --test-dir <carpeta de build>.
+option(NSC_LINUX_TESTS "Register the tests of Linux/tests with CTest" ON)
+if(NSC_LINUX_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
