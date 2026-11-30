@@ -140,7 +140,17 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledInstanceFieldFrame(
     {
         IterativeExpressionFrame& frame = frames.back();
         const MethodNameBinding& binding = *frame.fieldBinding;
-        if (frame.materializeReceiverTemporary)
+        // RR1: a receiver that is the load of a call returning a reference (`GetIO().Framerate` with a C++
+        //     `T& GetIO()`) already denotes an object in place: its field is read through the returned address.
+        //     A temporary would copy the object (bytes of a C++ record that may not be trivially copyable).
+        if (frame.materializeReceiverTemporary && lowered &&
+            lowered->kind == ProjectOopHirNodeKind::PointerLoad && lowered->children.size() == 1 &&
+            lowered->children[0] && lowered->children[0]->referenceResult)
+        {
+            auto address = std::move(lowered->children[0]);
+            lowered = std::move(address);
+        }
+        else if (frame.materializeReceiverTemporary)
         {
             auto temporary = makeNode(
                 ProjectOopHirNodeKind::TemporaryAddress,
