@@ -108,6 +108,55 @@ inline bool cppFunctionTypeCallable(const CppFunctionType& signature) noexcept
          signature.parameterTypes.empty() && !signature.variadic);
 }
 
+// EN: T19-036. The NativeSharp.Core.Numerics carrier of each lane type and count: 128 bits (XMM) and 256 bits
+//     (YMM, which needs the CPU level x86-64-v3).
+// ES: T19-036. El portador de NativeSharp.Core.Numerics de cada tipo y numero de carriles: 128 bits (XMM) y
+//     256 bits (YMM, que necesita el nivel de CPU x86-64-v3).
+struct CppVectorCarrier
+{
+    bool floating;
+    std::uint64_t laneBits;
+    std::uint64_t lanes;
+    const char* name;
+};
+
+// EN: VA1. The carrier of a Clang vector type by its lane type and count, or null. A function's vector parameter
+//     or result (T19-036) and an alias of a vector type both name it; the ABI checks stay with the function.
+inline const CppVectorCarrier* cppVectorCarrier(const CppType& type) noexcept
+{
+    static constexpr CppVectorCarrier carriers[] = {
+        {true, 32, 4, "NativeSharp.Core.Numerics.Float32x4"},
+        {true, 64, 2, "NativeSharp.Core.Numerics.Float64x2"},
+        {false, 32, 4, "NativeSharp.Core.Numerics.Int32x4"},
+        {false, 64, 2, "NativeSharp.Core.Numerics.Int64x2"},
+        {true, 32, 8, "NativeSharp.Core.Numerics.Float32x8"},
+        {true, 64, 4, "NativeSharp.Core.Numerics.Float64x4"},
+        {false, 32, 8, "NativeSharp.Core.Numerics.Int32x8"},
+        {false, 64, 4, "NativeSharp.Core.Numerics.Int64x4"},
+        // EN: 512 bits (`__m512`, `vector_size(64)`). Under cdecl/ms_abi the Win64 convention passes the vector by the
+        //     address of an aligned copy and returns it through memory, which LLVM lowers from the same `<N x T>`
+        //     declaration as Clang, without AVX-512. Under `__vectorcall` it would travel in ZMM registers: not mapped.
+        // ES: 512 bits. Con cdecl/ms_abi la convencion Win64 pasa el vector por la direccion de una copia alineada y lo
+        //     devuelve por memoria, lo que LLVM baja desde la misma declaracion `<N x T>` que Clang, sin AVX-512. Con
+        //     `__vectorcall` viajaria en registros ZMM: no se mapea.
+        {true, 32, 16, "NativeSharp.Core.Numerics.Float32x16"},
+        {true, 64, 8, "NativeSharp.Core.Numerics.Float64x8"},
+        {false, 32, 16, "NativeSharp.Core.Numerics.Int32x16"},
+        {false, 64, 8, "NativeSharp.Core.Numerics.Int64x8"},
+    };
+    if (type.kind != CppTypeKind::FixedVector || !type.element || !type.arrayCount) return nullptr;
+    const CppType& lane = *type.element;
+    const bool floatingLane = lane.kind == CppTypeKind::Floating;
+    const bool integerLane = lane.kind == CppTypeKind::SignedInteger;
+    for (const auto& candidate : carriers)
+    {
+        if ((candidate.floating ? !floatingLane : !integerLane) || !lane.sizeBits ||
+            *lane.sizeBits != candidate.laneBits || *type.arrayCount != candidate.lanes) continue;
+        return &candidate;
+    }
+    return nullptr;
+}
+
 // EN: Item 2.1. NativeSharp writes `T const**`: the readonly mark of a pointer to pointer belongs to the base type
 //     (T08-D17). For a pointer whose pointee is another pointer, the mark is the `const` of the base of the chain;
 //     for a single level, the `const` of the pointee, as before.

@@ -1120,6 +1120,20 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto& aliasType = selected->declaration.underlyingType;
+        // EN: VA1. An alias of a 128-, 256- or 512-bit Clang vector (`typedef __m128 V;`) names the
+        //     NativeSharp.Core.Numerics carrier that a function's vector parameter or result takes (T19-036), so a
+        //     local, field or parameter of the alias type holds the value such a function returns. The name is
+        //     resolved from the use site; without NativeSharp.Core the carrier is reported as an unknown type.
+        if (const auto* carrier = interop::cppVectorCarrier(aliasType);
+            carrier != nullptr && aliasType.sizeBits &&
+            (*aliasType.sizeBits == 128 || *aliasType.sizeBits == 256 || *aliasType.sizeBits == 512) &&
+            !aliasType.isConst && !aliasType.isVolatile && !syntax->isPointeeConst())
+        {
+            auto* mutableSyntax = const_cast<ast::TypeSyntax*>(syntax);
+            mutableSyntax->setBaseTokenKind(lexer::TokenKind::Identifier);
+            mutableSyntax->setBaseName(std::string(carrier->name));
+            return true;
+        }
         if (selected->targetTriple == "x86_64-pc-windows-msvc" &&
             aliasType.kind == interop::CppTypeKind::Pointer && aliasType.element &&
             aliasType.element->isVolatile && aliasType.element->kind != interop::CppTypeKind::Pointer)
