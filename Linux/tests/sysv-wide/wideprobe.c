@@ -26,6 +26,8 @@ _Float16 c_call_half(HalfOperation f) { return f((_Float16)3); }
 static _Float16 c_neg_impl(_Float16 h) { return -h; }
 HalfOperation c_get_neg(void) { return c_neg_impl; }
 
+extern i128 ns_i128_mul(i128 a, int64_t b);
+extern i128 ns_i128_after_regs(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, i128 x);
 extern WI ns_wi_add(WI a, WI b);
 extern _Float16 ns_h_neg(_Float16 h);
 extern HHF ns_hhf_swap(HHF s);
@@ -33,6 +35,9 @@ extern HHF ns_hhf_swap(HHF s);
 int32_t c_check_wide_exports(void)
 {
     int32_t failures = 0;
+    i128 big = ((i128)3 << 80) + 11;
+    if (ns_i128_mul(big, 3) != big * 3) failures++;
+    if (ns_i128_after_regs(1, 2, 3, 4, 5, big) != big + 15) failures++;
     WI a = { ((i128)1 << 100) + 1 };
     WI b = { 2 };
     WI s = ns_wi_add(a, b);

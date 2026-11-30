@@ -87,11 +87,16 @@ otherwise, and a 512-bit one likewise with AVX-512; as results they always come 
 and as an SSE field of a record. Records with `__int128` fields are two INTEGER eightbytes (or memory). Verified by
 `Linux/tests/sysv-simd` (base and x86-64-v3) and `Linux/tests/sysv-wide` at O0-O3 against Clang 23.
 Left out (provisional, unchanged behavior):
-- `__int128` alone at a C boundary: the language rejects `i128` and `u128` in `extern C` signatures (the Stage 47 C
-  ABI rule shared with the Windows tree). The adapters already pass it as System V does (`i128` in two registers,
-  callbacks and C pointers included), so allowing it is a language decision.
-- `long double`: the language rejects it (on Windows it is `double`) and has no 80-bit type; on Linux it would be
-  x87 (class X87, in memory as an argument, in st(0) as a result). Adding it is a language decision.
+- `__int128` alone and `long double`: see L11.
 - 512-bit carriers are not verified: the host has no AVX-512.
 - variadic C functions, C++ imports with a Clang plan, and `vectorcall`, `regcall`, `sysv_abi` and `preserve_*`
   conventions keep their existing lowering.
+
+## L11 (2026-11-29) `__int128` at C boundaries on Linux; `long double` stays rejected
+
+Owner decision. `i128` and `u128` cross `extern C` in the Linux compiler only (`isStage47CAbiType` of the Linux
+copy): arguments, results, `export extern C`, `extern C delegate` callbacks and calls through C pointers. They
+travel as Clang passes `__int128`: `i128` in two general registers, in memory as a whole when only one is left,
+returned in RAX:RDX; where the NativeSharp shape of a callback or C pointer uses the Win64 form (the address of a
+copy, a `<2 x i64>` result) the System V adapters convert it. The Windows tree keeps rejecting them, as MSVC has no
+such type. Verified by `Linux/tests/sysv-wide` at O0-O3 against Clang 23.

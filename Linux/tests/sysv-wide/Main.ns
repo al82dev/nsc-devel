@@ -6,11 +6,18 @@ public struct TI { public long tag; public i128 v; }
 public struct HHF { public Half a; public Half b; public float c; }
 
 extern C delegate Half HalfOperation(Half h);
+extern C delegate i128 WideOperation(i128 a, i128 b);
 
 class Program
 {
     extern C from "wideprobe"
     {
+        public i128 c_i128_add(i128 a, i128 b);
+        public long c_i128_high(i128 a);
+        public i128 c_i128_after_regs(long a, long b, long c, long d, long e, i128 x);
+        public TI c_ti_make(long tag, i128 v);
+        public i128 c_call_wide(WideOperation f);
+        public WideOperation c_get_sub();
         public WI c_wi_twice(WI w);
         public long c_ti_low(TI t);
         public Half c_h_twice(Half h);
@@ -27,6 +34,21 @@ class Program
         Half h = default(Half);
         h.Bits = (ushort)bits;
         return h;
+    }
+
+    public static export extern C i128 ns_i128_mul(i128 a, long b)
+    {
+        return a * (i128)b;
+    }
+
+    public static export extern C i128 ns_i128_after_regs(long a, long b, long c, long d, long e, i128 x)
+    {
+        return x + (i128)(a + b + c + d + e);
+    }
+
+    public static i128 Add(i128 a, i128 b)
+    {
+        return a + b;
     }
 
     public static export extern C WI ns_wi_add(WI a, WI b)
@@ -61,6 +83,15 @@ class Program
     {
         int failures = 0;
         i128 big = ((i128)1 << 70) + (i128)5;
+        if (c_i128_add(big, (i128)7) != big + (i128)7) { Console.WriteLine("FAIL i128_add"); failures = failures + 1; }
+        if (c_i128_high(big) != 64L) { Console.WriteLine("FAIL i128_high"); failures = failures + 1; }
+        if (c_i128_after_regs(1L, 1L, 1L, 1L, 1L, big) != big + (i128)5) { Console.WriteLine("FAIL i128_after_regs"); failures = failures + 1; }
+        TI tm = c_ti_make(5L, big);
+        if (tm.tag != 5L || tm.v != big) { Console.WriteLine("FAIL ti_make"); failures = failures + 1; }
+        WideOperation add = Add;
+        if (c_call_wide(add) != big + (i128)7) { Console.WriteLine("FAIL callback_wide"); failures = failures + 1; }
+        WideOperation sub = c_get_sub();
+        if (sub(big, (i128)5) != (i128)1 << 70) { Console.WriteLine("FAIL pointer_wide"); failures = failures + 1; }
         WI w = default(WI); w.v = big;
         WI ww = c_wi_twice(w);
         if (ww.v != big * (i128)2) { Console.WriteLine("FAIL wi_twice"); failures = failures + 1; }

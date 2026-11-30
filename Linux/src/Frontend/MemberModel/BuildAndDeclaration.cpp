@@ -385,6 +385,14 @@ bool isStage47CAbiType(
     {
         return true;
     }
+    // EN: Linux compiler: __int128 is part of the System V C ABI (two general registers, or memory as a whole),
+    //     so i128 and u128 cross it; the System V adapters of the C boundaries pass them as Clang does (L11).
+    // ES: Compilador de Linux: __int128 es parte del ABI C de System V (dos registros generales, o memoria
+    //     completa), asi que i128 y u128 la cruzan; los adaptadores System V las pasan como Clang (L11).
+    if (typeKey == "builtin:i128" || typeKey == "builtin:u128")
+    {
+        return true;
+    }
     if (typeKey == "builtin:string" || typeKey.ends_with("[]") || typeKey.find('[') != std::string_view::npos)
     {
         return false;
