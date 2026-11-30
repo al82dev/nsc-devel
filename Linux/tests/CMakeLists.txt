@@ -11,7 +11,7 @@
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
 # - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
 #   baselines/regression-expected-failures.txt are expected to fail on Linux; those of baselines/regression-long.txt
-#   carry the label long and only run with ctest -L long. Both files say why.
+#   belong to the Long test configuration and only run with ctest -C Long. Both files say why.
 # - linux.libraries.O1-O3: every library package at that level.
 # - linux.library-test.<program>.<level>: the Linux test programs of the libraries (Linux/tests of the libraries
 #   checkout) at O0-O3.
@@ -103,7 +103,6 @@ foreach(_nsc_tests_line IN LISTS _nsc_tests_long)
     list(APPEND _nsc_tests_long_cases "${_nsc_tests_case}")
     list(APPEND _nsc_tests_cases "${_nsc_tests_case}")
 endforeach()
-set(NSC_TEST_LONG_TEST_NAMES)
 set(_nsc_tests_expected_cases)
 foreach(_nsc_tests_line IN LISTS _nsc_tests_expected)
     string(REGEX MATCH "^[^ ]+" _nsc_tests_case "${_nsc_tests_line}")
@@ -121,7 +120,11 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
         set(_nsc_tests_limit "${NSC_TEST_LONG_LABEL_TIMEOUT}")
         math(EXPR _nsc_tests_run_timeout "${NSC_TEST_LONG_LABEL_TIMEOUT} - 60")
     endif()
-    add_test(NAME linux.regression.${_nsc_tests_case}
+    set(_nsc_tests_configurations)
+    if(_nsc_tests_project IN_LIST _nsc_tests_long_cases)
+        set(_nsc_tests_configurations CONFIGURATIONS Long)
+    endif()
+    add_test(NAME linux.regression.${_nsc_tests_case} ${_nsc_tests_configurations}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/regression_case.py" --nsc $<TARGET_FILE:nsc>
             --project "${NSC_LIBRARIES_SOURCE_ROOT}/tests/regression/${_nsc_tests_project}"
             --libraries-output "${_nsc_tests_work}/libraries" --work "${_nsc_tests_work}/regression/${_nsc_tests_case}"
@@ -130,7 +133,6 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
         FIXTURES_REQUIRED linux-libraries-O0 LABELS "linux;regression")
     if(_nsc_tests_project IN_LIST _nsc_tests_long_cases)
         set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES LABELS "linux;regression;long")
-        list(APPEND NSC_TEST_LONG_TEST_NAMES "linux.regression.${_nsc_tests_case}")
     endif()
     if(_nsc_tests_project IN_LIST _nsc_tests_expected_cases)
         set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES WILL_FAIL TRUE
@@ -165,8 +167,9 @@ foreach(_nsc_tests_program IN LISTS _nsc_tests_programs)
     endforeach()
 endforeach()
 
-# The tests labelled long are left out of the default run (CTestCustom.cmake of the build folder).
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/CTestCustom.cmake.in" "${CMAKE_BINARY_DIR}/CTestCustom.cmake" @ONLY)
+# The long tests only exist in the Long test configuration (ctest -C Long). An earlier build folder may hold the
+# CTestCustom.cmake that used to filter them; it is removed so it cannot hide them.
+file(REMOVE "${CMAKE_BINARY_DIR}/CTestCustom.cmake")
 
 add_test(NAME linux.cc1-lto.O2
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cc1_lto.py" --nsc $<TARGET_FILE:nsc>
