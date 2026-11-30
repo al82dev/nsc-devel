@@ -929,6 +929,8 @@ bool ProjectOopHirModel::regularFunctionShouldBeSkipped(
          member.kind != ClassMemberKind::Constructor &&
          member.kind != ClassMemberKind::Destructor) || member.isAbstract)
         return true;
+    // EN: BM1. A method declared without a definition has no code; its uses are reported after HIR is built.
+    if (ProjectMemberModel::isUndefinedMethodDeclaration(member)) return true;
     // NSC-LIMIT-018. Signatures of a closed generic type are eager. For executables, ordinary
     // template method bodies are analyzed only after a real call or delegate conversion
     // selects them. Library products additionally demand their complete public/protected

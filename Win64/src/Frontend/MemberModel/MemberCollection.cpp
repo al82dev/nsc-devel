@@ -84,6 +84,104 @@ void ProjectMemberModel::mergePartialMethod(
                 type.identity.fullyQualifiedName() + "'");
 }
 
+namespace
+{
+bool hasMethodDeclarationMarker(const ClassMemberSymbol& member) noexcept
+{
+    return member.kind == ClassMemberKind::Method && member.syntax != nullptr &&
+        member.syntax->auxiliaryText().find("method-declaration") != std::string::npos;
+}
+}
+
+bool ProjectMemberModel::isUndefinedMethodDeclaration(const ClassMemberSymbol& member) noexcept
+{
+    return hasMethodDeclarationMarker(member) && member.syntax->first() == nullptr;
+}
+
+bool ProjectMemberModel::isMethodDeclarationMerge(
+    const ClassMemberSymbol& symbol,
+    const ClassMemberSymbol& previous) noexcept
+{
+    return symbol.kind == ClassMemberKind::Method && previous.kind == ClassMemberKind::Method &&
+        symbol.syntax != nullptr && previous.syntax != nullptr &&
+        (hasMethodDeclarationMarker(symbol) || hasMethodDeclarationMarker(previous));
+}
+
+void ProjectMemberModel::mergeMethodDeclaration(
+    const ClassMemberSymbol& symbol,
+    const ClassMemberSymbol& previous,
+    const NamedTypeDeclaration& type,
+    diagnostics::DiagnosticEngine& diagnostics) const
+{
+    // EN: BM1. A declaration written with `;` and another declaration of the same method (same signature) in the
+    //     type are one method. The first one is kept, with its parameters and default values, and receives the
+    //     body of the other one when it has none. Both must declare the method the same way, because the body is
+    //     analyzed against the kept declaration: same result type, static, accessibility, virtual, override and
+    //     sealed modifiers, effects, error type and parameter names; default values belong to the first one.
+    const std::string name = type.identity.fullyQualifiedName() + "." + symbol.name;
+    std::string difference;
+    if (symbol.declaredTypeKey != previous.declaredTypeKey ||
+        symbol.isReferenceReturn != previous.isReferenceReturn)
+        difference = "result type";
+    else if (symbol.isStatic != previous.isStatic)
+        difference = "static modifier";
+    else if (symbol.accessibility != previous.accessibility)
+        difference = "accessibility";
+    else if (symbol.isVirtual != previous.isVirtual || symbol.isOverride != previous.isOverride ||
+             symbol.isSealed != previous.isSealed)
+        difference = "virtual, override or sealed modifiers";
+    else if (symbol.effects.bits() != previous.effects.bits() ||
+             symbol.declaredErrorTypeKey != previous.declaredErrorTypeKey)
+        difference = "effects or error type";
+    else if (symbol.parameters.size() != previous.parameters.size())
+        difference = "parameters";
+    else
+    {
+        for (std::size_t index = 0; index < symbol.parameters.size(); ++index)
+        {
+            if (symbol.parameters[index].name != previous.parameters[index].name)
+            {
+                difference = "parameter names";
+                break;
+            }
+            if (symbol.parameters[index].defaultValueSyntax != nullptr)
+            {
+                difference = "default values (declare them only on the first declaration)";
+                break;
+            }
+        }
+    }
+    if (!difference.empty())
+    {
+        reportDuplicate(symbol, previous, diagnostics,
+            "declarations of method '" + name + "' differ in " + difference);
+        return;
+    }
+    if (previous.syntax->first() != nullptr && symbol.syntax->first() != nullptr)
+    {
+        reportDuplicate(symbol, previous, diagnostics, "method '" + name + "' has more than one definition");
+        return;
+    }
+    if (previous.syntax->first() == nullptr && symbol.syntax->first() != nullptr)
+        const_cast<ast::AstNode*>(previous.syntax)->setFirst(symbol.syntax->first());
+}
+
+void ProjectMemberModel::validateUndefinedMethodDeclarations(diagnostics::DiagnosticEngine& diagnostics) const
+{
+    // EN: BM1. A virtual, override or sealed method fills a slot of its type's virtual table, so a declaration of
+    //     one needs a definition even when no call names it.
+    for (const ClassMemberSymbol& member : members_)
+    {
+        if (!isUndefinedMethodDeclaration(member) || (!member.isVirtual && !member.isOverride && !member.isSealed))
+            continue;
+        diagnostics.report(
+            diagnostics::DiagnosticId::ExpectedDeclaration,
+            diagnostics::DiagnosticSeverity::Error,
+            member.range,
+            "virtual, override or sealed method '" + member.name + "' is declared without a definition");
+    }
+}
+
 bool ProjectMemberModel::controlledSpecializationsMayCoexist(
     const ClassMemberSymbol& symbol,
     const ClassMemberSymbol& previous) const
@@ -130,6 +228,11 @@ bool ProjectMemberModel::memberConflictsWithPrevious(
     if (isPartialMethodMerge(symbol, previous))
     {
         mergePartialMethod(symbol, previous, type, diagnostics);
+        return true;
+    }
+    if (isMethodDeclarationMerge(symbol, previous))
+    {
+        mergeMethodDeclaration(symbol, previous, type, diagnostics);
         return true;
     }
     // F06 validates the complete declaration family after semantic constraint

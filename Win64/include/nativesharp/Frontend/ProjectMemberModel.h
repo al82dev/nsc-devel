@@ -97,6 +97,9 @@ public:
     std::span<const ModuleInitializationRecord> moduleInitializers() const noexcept;
     std::span<const MemberBodyBinding> bodyBindings() const noexcept;
     std::span<const std::size_t> membersOfType(std::size_t typeOrdinal) const noexcept;
+    // EN: BM1. A method declared with `;` instead of a body, for which no declaration of the same method in the
+    //     type supplied a body. It has no code: it is not lowered, not published, and any use of it is an error.
+    static bool isUndefinedMethodDeclaration(const ClassMemberSymbol& member) noexcept;
     std::span<const std::size_t> membersDeclaredByType(
         std::size_t typeOrdinal) const noexcept;
     bool hasMembersDeclaredByTypeIndex() const noexcept;
@@ -535,6 +538,17 @@ private:
         const ClassMemberSymbol& previous,
         const NamedTypeDeclaration& type,
         diagnostics::DiagnosticEngine& diagnostics) const;
+    // EN: BM1. Two declarations of the same method in a type, at least one of them written with `;`.
+    static bool isMethodDeclarationMerge(
+        const ClassMemberSymbol& symbol,
+        const ClassMemberSymbol& previous) noexcept;
+    void mergeMethodDeclaration(
+        const ClassMemberSymbol& symbol,
+        const ClassMemberSymbol& previous,
+        const NamedTypeDeclaration& type,
+        diagnostics::DiagnosticEngine& diagnostics) const;
+    // EN: BM1. A method declaration left without a definition cannot take part in virtual dispatch.
+    void validateUndefinedMethodDeclarations(diagnostics::DiagnosticEngine& diagnostics) const;
     bool controlledSpecializationsMayCoexist(
         const ClassMemberSymbol& symbol,
         const ClassMemberSymbol& previous) const;
