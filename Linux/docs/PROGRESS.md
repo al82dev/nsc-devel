@@ -85,6 +85,21 @@ need Linux code and Linux copies of the build scripts (`python3 Linux/nativeshar
   `/root/nsc-linux-work/comp-cc1` with an explicit artifact cache, so nothing is written below `/root/nsc-devel/tests`
   any more.
 
+## Session 2026-11-29 (3)
+
+- [V] Fixed arrays inside records (`float[4] v;`) classified element by element at `extern C` (L10).
+- [V] SIMD carriers as `__m128`/`__m256` (base level and x86-64-v3), `_Float16` alone and in records, records with
+  `__int128` fields: probes `sysv-simd` (base and AVX) and `sysv-wide` at O0-O3 against Clang 23, both directions.
+  Pending a language decision (L10): `__int128` alone and `long double` at C boundaries (the language rejects them);
+  512-bit carriers not verified (no AVX-512 on the host).
+- [V] Library test programs (System, Diagnostics, ConsoleUtils with its pseudo-terminal and exit tests, Net) moved
+  to `nativesharp-libraries/Linux/tests`; CTest builds the libraries at O0-O3 and runs each program at every
+  level: all pass, none fails only at O1-O3.
+- [V] lib-362 runs with `ctest -L long` (label long, 1200 s): 844 s, exit 0; it is left out of the default run.
+- [V] Revalidation: probe 91/91 at O0-O3, Core O0-O3, stdlib O0, examples equal to the baseline, 33 library
+  packages, regression O0 180 exit 0 (only change: lib-394 over 120 s with four cases in parallel in `regr.py`; it
+  passes in CTest with its 300 s limit), ThinLTO fixtures at O2 69/70 (c31), `ctest` 215/215, `ctest -L long` 2/2.
+
 ## TLS (blocked, L8): what a static TLS library inside `Linux/` needs
 
 - A TLS 1.2/1.3 client with X.509 chain and name checks, linked statically into the programs nsc produces. The host
@@ -127,8 +142,8 @@ removed), or is ported to ELF shared objects.
 
 ## Next
 
-1. Libraries at O1-O3, and a Linux test program per package next to the copies, registered in `Linux/tests`.
-2. G6 leftovers (DECISIONS.md L10): float arrays inside records, SIMD carriers as `__m128`/`__m256`, `_Float16`,
-   `__int128`, `_BitInt` and `long double` fields.
-3. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-4. Decide the C/C++ interop question above and remove or port that code.
+1. Language decision: `__int128` and `long double` at C boundaries (L10); the System V adapters already pass
+   `__int128`.
+2. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+3. Decide the C/C++ interop question above and remove or port that code.
+4. More Linux test programs for the libraries (Memory, Jobs, Logging, Transfer) in `nativesharp-libraries/Linux/tests`.
