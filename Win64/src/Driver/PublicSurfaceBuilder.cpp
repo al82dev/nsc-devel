@@ -196,6 +196,9 @@ bool PublicSurfaceBuilder::emitParameter(const interop::LibraryMetadataParameter
     std::string defaultValue;
     if (!sourceDefaultValue(parameter, defaultValue, error))
         return false;
+    // EN: ED1. An enum constant is named through the parameter's own type, which is its enum.
+    if (parameter.defaultValueKind == interop::LibraryMetadataDefaultValueKind::EnumConstant)
+        defaultValue = parameterType + "." + defaultValue;
     if (!defaultValue.empty())
         (*generated) << " = " << defaultValue;
     return true;

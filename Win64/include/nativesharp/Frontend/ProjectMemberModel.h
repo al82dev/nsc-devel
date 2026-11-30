@@ -453,6 +453,16 @@ private:
         const MethodParameterSymbol& parameter,
         const ast::AstNode* valueSyntax,
         const ProjectNameLookup& nameLookup) const;
+    // EN: ED1. The enum named by the qualifier of a default argument `E.Member` (or `Outer.E.Member`), when the
+    //     qualifier binds to exactly one type and that type is an enum; nullopt for any other default.
+    static std::optional<std::size_t> defaultEnumConstantType(
+        const ast::AstNode* valueSyntax,
+        const ProjectNameLookup& nameLookup);
+    // EN: ED1. True when the enum declares a constant with this name.
+    bool enumDeclaresConstant(
+        std::size_t enumOrdinal,
+        std::string_view name,
+        const ProjectNameLookup& nameLookup) const;
     void validateDefaultParameter(
         const MethodParameterSymbol& parameter,
         bool& sawOptionalParameter,

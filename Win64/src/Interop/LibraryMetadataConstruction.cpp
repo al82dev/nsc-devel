@@ -303,6 +303,17 @@ bool metadataDefaultValue(
             parameter.defaultValueKind = LibraryMetadataDefaultValueKind::String;
             parameter.defaultValueText = value->text();
             return true;
+        case ast::AstNodeKind::MemberExpression:
+            // EN: ED1. A constant of the parameter's enum, validated by the member model: its name travels, the
+            //     consumer qualifies it with the parameter's type.
+            if (negative)
+            {
+                error = "default parameter metadata cannot negate an enum constant";
+                return false;
+            }
+            parameter.defaultValueKind = LibraryMetadataDefaultValueKind::EnumConstant;
+            parameter.defaultValueText = value->text();
+            return true;
         default:
             error = "default parameter metadata requires a literal expression";
             return false;

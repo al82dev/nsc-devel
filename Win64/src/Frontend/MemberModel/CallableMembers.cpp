@@ -147,7 +147,31 @@ void ProjectMemberModel::validateDefaultParameter(
              ast::AstNodeKind::IntegerLiteralExpression ||
          parameter.defaultValueSyntax->first()->kind() ==
              ast::AstNodeKind::FloatingLiteralExpression);
-    if (!literal && !signedLiteral)
+    // EN: ED1. A default that names a constant of an enum (`Mode.Fast`, `Outer.Mode.Fast`) is a constant as well.
+    //     Its qualifier is resolved by the name lookup, as any type name written in the declaration's scope. The
+    //     enum must be the parameter's type and must declare the constant; no conversion is applied, so an enum
+    //     constant is not a default of an integer parameter nor of another enum.
+    const std::optional<std::size_t> enumOrdinal = literal || signedLiteral
+        ? std::nullopt : defaultEnumConstantType(parameter.defaultValueSyntax, nameLookup);
+    if (enumOrdinal.has_value())
+    {
+        const NamedTypeDeclaration& enumType = nameLookup.namedTypes()[*enumOrdinal];
+        const std::string enumName = enumType.identity.fullyQualifiedName();
+        if (parameter.typeKey != "type:" + enumType.identity.key())
+            diagnostics.report(
+                diagnostics::DiagnosticId::InvalidConversion,
+                diagnostics::DiagnosticSeverity::Error,
+                parameter.defaultValueSyntax->range(),
+                "default value of enum '" + enumName + "' cannot convert to parameter type '" +
+                    parameter.typeKey + "'");
+        else if (!enumDeclaresConstant(*enumOrdinal, parameter.defaultValueSyntax->text(), nameLookup))
+            diagnostics.report(
+                diagnostics::DiagnosticId::UnknownMember,
+                diagnostics::DiagnosticSeverity::Error,
+                parameter.defaultValueSyntax->range(),
+                "enum '" + enumName + "' has no constant '" + parameter.defaultValueSyntax->text() + "'");
+    }
+    else if (!literal && !signedLiteral)
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidOperand,
             diagnostics::DiagnosticSeverity::Error,
