@@ -1,4 +1,5 @@
 #include "Internal/DriverInternal.h"
+#include "Internal/ProjectCommandSupport.h"
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "../LLVM/Internal/CppTlsDllAlias.h"
@@ -161,7 +162,12 @@ bool appendReferencedCppRuntimes(const frontend::ProjectCompilation &compilation
         error = "a dynamically resolved C TLS runtime is missing from the declared dependencies";
         return false;
     }
+    // RC1: the imported DLL names as written, to find a DLL that no reference declares as its Runtime.
+    std::vector<std::string> importedList(image.importedLibraries.begin(), image.importedLibraries.end());
     for (const auto &name : image.importedLibraries) importedNames.insert(foldedName(name));
+    // RC1: the folder of the system DLLs; a DLL found there is the system's own and is never packaged.
+    std::filesystem::path systemDirectory;
+    if (const auto root = environmentValue("SystemRoot")) systemDirectory = std::filesystem::path(*root) / "System32";
     std::size_t scanned = 0;
     bool changed = true;
     while (changed)
@@ -176,7 +182,7 @@ bool appendReferencedCppRuntimes(const frontend::ProjectCompilation &compilation
                 return false;
             }
             for (const auto &name : verifier.info().importedLibraries)
-                importedNames.insert(foldedName(name));
+                if (importedNames.insert(foldedName(name)).second) importedList.push_back(name);
             ++scanned;
         }
         for (const auto &candidate : candidates)
@@ -186,6 +192,28 @@ bool appendReferencedCppRuntimes(const frontend::ProjectCompilation &compilation
                 selected.push_back(candidate);
                 changed = true;
             }
+        // EN: RC1. A DLL that the program or a packaged DLL imports but that no reference declares (the DLL of an
+        //     import library listed among a reference's libraries, or a dependency of a declared runtime) is
+        //     taken from the folder of a packaged DLL, the same sibling rule the closure check uses (T08-D05b).
+        //     A name the system folder holds is the system's DLL and is left to the loader.
+        std::unordered_set<std::string> packagedNames;
+        for (const auto &path : selected) packagedNames.insert(foldedPathKey(path.filename()));
+        for (const auto &name : importedList)
+        {
+            if (packagedNames.contains(foldedName(name))) continue;
+            std::error_code ec;
+            if (!systemDirectory.empty() && std::filesystem::is_regular_file(systemDirectory / name, ec)) continue;
+            for (std::size_t owner = 0; owner < selected.size(); ++owner)
+            {
+                const std::filesystem::path sibling = selected[owner].parent_path() / name;
+                if (!std::filesystem::is_regular_file(sibling, ec) ||
+                    !selectedPaths.insert(foldedPathKey(sibling)).second) continue;
+                selected.push_back(sibling);
+                packagedNames.insert(foldedName(name));
+                changed = true;
+                break;
+            }
+        }
     }
     runtimeLibraries = std::move(selected);
     dynamicallyLoadedRuntimes = std::move(dynamicPaths);

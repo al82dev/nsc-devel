@@ -391,6 +391,23 @@ def compiler_post_build_sibling_commands(
                     ],
                     nsasm_source,
                 ),
+                # NSDBG links the zlib and zstd archives that the compiler tree defines (nsc_zlib, nsc_zstd). The
+                # NSC step builds only nsc.exe, which does not need them, so a fresh compiler tree has none until
+                # they are built here.
+                (
+                    f"Construir dependencias NSDBG {mode}",
+                    [
+                        tools["cmake"],
+                        "--build",
+                        compiler_build.as_posix(),
+                        "--target",
+                        "nsc_zlib",
+                        "nsc_zstd",
+                        "--parallel",
+                        str(config.jobs),
+                    ],
+                    SOURCE_ROOT,
+                ),
                 (
                     f"Configurar NSDBG {mode}",
                     [

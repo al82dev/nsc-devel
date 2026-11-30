@@ -87,6 +87,7 @@ class Win32SiblingToolchainTests(unittest.TestCase):
                     "Construir NSC Release",
                     "Configurar NSAsm Release",
                     "Construir NSAsm Release",
+                    "Construir dependencias NSDBG Release",
                     "Configurar NSDBG Release",
                     "Construir NSDBG Release",
                 ],
@@ -100,15 +101,17 @@ class Win32SiblingToolchainTests(unittest.TestCase):
             self.assertIn("-DNSC_ENABLE_CPP_INTEROP=ON", joined[2])
             self.assertIn("-DClang_DIR=", joined[2])
             self.assertIn(f"-DNSASM_PRODUCT_OUTPUT_DIR={output}", joined[4])
-            self.assertIn(f"-DNSDBG_PRODUCT_OUTPUT_DIR={output}", joined[6])
-            self.assertIn(f"-DNSDBG_NSASM_EXECUTABLE={output}/nsasm.exe", joined[6])
-            self.assertIn(f"-DNSDBG_NSLINK_EXECUTABLE={output}/nslink.exe", joined[6])
-            self.assertIn(f"-DNSDBG_NSC_EXECUTABLE={output}/nsc.exe", joined[6])
+            self.assertIn(f"-DNSDBG_PRODUCT_OUTPUT_DIR={output}", joined[7])
+            self.assertIn(f"-DNSDBG_NSASM_EXECUTABLE={output}/nsasm.exe", joined[7])
+            self.assertIn(f"-DNSDBG_NSLINK_EXECUTABLE={output}/nslink.exe", joined[7])
+            self.assertIn(f"-DNSDBG_NSC_EXECUTABLE={output}/nsc.exe", joined[7])
             self.assertIn("--target nslink", joined[1])
             self.assertIn("--target nsc", joined[3])
             self.assertIn("--target nsasm", joined[5])
-            self.assertIn("--target nsdbg", joined[7])
-            self.assertTrue(all("test" not in command.casefold() for command in joined[1::2]))
+            self.assertIn("--target nsc_zlib nsc_zstd", joined[6])
+            self.assertIn("--target nsdbg", joined[8])
+            builds = [joined[1], joined[3], joined[5], joined[6], joined[8]]
+            self.assertTrue(all("test" not in command.casefold() for command in builds))
             self.assertIn(
                 f"-DNSC_NSLINK_EXECUTABLE={(root / 'baseline' / 'bin' / 'nslink.exe').resolve().as_posix()}",
                 baseline_configure[0][1],
