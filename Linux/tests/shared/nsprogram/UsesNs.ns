@@ -1,0 +1,68 @@
+using NativeSharp.Core;
+
+// Calls a NativeSharp shared library through its C interface, as any other program would.
+public static class UsesNs
+{
+    extern C from "libnsdemo.so"
+    {
+        public int ns_mul(int left, int right);
+        public double ns_length2(Point point);
+        public int ns_fold(int* values, int count, Combine combine);
+        public long ns_text_length(byte* text);
+    }
+
+    public static int Add(int left, int right)
+    {
+        return left + right;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        if (ns_mul(6, 7) != 42)
+        {
+            Console.WriteLine("FAIL mul");
+            failures = failures + 1;
+        }
+        Point point = new Point();
+        point.x = 6.0;
+        point.y = 8.0;
+        if (ns_length2(point) != 100.0)
+        {
+            Console.WriteLine("FAIL length2");
+            failures = failures + 1;
+        }
+        int[] values = new int[3];
+        values[0] = 1;
+        values[1] = 2;
+        values[2] = 3;
+        Combine add = Add;
+        int folded = 0;
+        unsafe("pass the array to the library")
+        {
+            folded = ns_fold(&values[0], 3, add);
+        }
+        if (folded != 6)
+        {
+            Console.WriteLine("FAIL fold");
+            failures = failures + 1;
+        }
+        byte[] text = new byte[4];
+        text[0] = (byte)97;
+        text[1] = (byte)98;
+        text[2] = (byte)99;
+        text[3] = (byte)0;
+        long length = 0L;
+        unsafe("pass the string to the library")
+        {
+            length = ns_text_length(&text[0]);
+        }
+        if (length != 3L)
+        {
+            Console.WriteLine("FAIL text");
+            failures = failures + 1;
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

@@ -674,11 +674,12 @@ bool OopLlvmImplementation::ensureRuntimeImportBindingFunctions(std::string& err
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMTypeRef loadLibraryParameters[] = {ptr};
         loadLibraryFunctionType_ = LLVMFunctionType(ptr, loadLibraryParameters, 1, 0);
-        loadLibraryFunction_ = LLVMAddFunction(module_, "LoadLibraryA", loadLibraryFunctionType_);
+        // The Linux runtime loads the library with the dynamic loader (dlopen) and looks the symbol up (dlsym).
+        loadLibraryFunction_ = LLVMAddFunction(module_, "__nsrt_library_open", loadLibraryFunctionType_);
         LLVMTypeRef getProcAddressParameters[] = {ptr, ptr};
         getProcAddressFunctionType_ = LLVMFunctionType(ptr, getProcAddressParameters, 2, 0);
         getProcAddressFunction_ =
-            LLVMAddFunction(module_, "GetProcAddress", getProcAddressFunctionType_);
+            LLVMAddFunction(module_, "__nsrt_library_symbol", getProcAddressFunctionType_);
         if (loadLibraryFunction_ == nullptr || getProcAddressFunction_ == nullptr)
             return fail(error, "C1.2 failed to declare the runtime import-binding entry points");
         applyFunctionAttribute(loadLibraryFunction_, "nounwind");
@@ -708,9 +709,31 @@ bool OopLlvmImplementation::emitRuntimeBoundForwarding(
             forwarded[index] = LLVMGetParam(importFunction, index);
         }
         const bool returnsVoid = sretReturn || function.returnTypeKey == "builtin:void";
+        // System V: the bound address is a C function, so a signature with a record by value is called through the
+        // adapter that converts the NativeSharp shape (the pointer goes last).
+        LLVMValueRef callee = target;
+        LLVMTypeRef calleeType = importType;
+        std::vector<bool> records;
+        for (const std::string& parameter : function.parameterTypeKeys)
+        {
+            records.push_back(sysvIsRecordTypeKey(parameter));
+        }
+        if (sysvBoundaryNeeded(function.parameterTypeKeys, records, function.returnTypeKey))
+        {
+            LLVMTypeRef adapterType = nullptr;
+            LLVMValueRef adapter = sysvPointerCallAdapter(
+                importType, function.parameterTypeKeys, function.returnTypeKey, adapterType, error);
+            if (adapter == nullptr)
+            {
+                return false;
+            }
+            callee = adapter;
+            calleeType = adapterType;
+            forwarded.push_back(target);
+        }
         LLVMValueRef result = LLVMBuildCall2(
-            builder_, importType, target, forwarded.empty() ? nullptr : forwarded.data(),
-            parameterCount, returnsVoid ? "" : "import.result");
+            builder_, calleeType, callee, forwarded.empty() ? nullptr : forwarded.data(),
+            static_cast<unsigned>(forwarded.size()), returnsVoid ? "" : "import.result");
         if (result == nullptr)
         {
             return fail(error, "C1.2 failed to emit the runtime-bound import forwarding call");

@@ -25,6 +25,15 @@ public:
         std::span<const std::filesystem::path> objects,
         std::span<const std::filesystem::path> libraries) const;
 
+    // A shared library: position-independent objects linked with -shared, its soname, and a version script that
+    // keeps every symbol local except the exported ones.
+    std::vector<std::string> sharedLibraryArguments(
+        const std::filesystem::path& output,
+        const std::string& soname,
+        const std::filesystem::path& versionScript,
+        std::span<const std::filesystem::path> objects,
+        std::span<const std::filesystem::path> libraries) const;
+
     std::vector<std::filesystem::path> inputFiles(LinuxLinkMode mode) const;
 
     // The program interpreter of dynamic executables.

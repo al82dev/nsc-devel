@@ -1,0 +1,8 @@
+// The same symbol from the second shared library.
+public static class Beta
+{
+    extern C from "libbeta.so"
+    {
+        public int lib_version();
+    }
+}

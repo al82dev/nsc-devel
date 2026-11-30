@@ -1,0 +1,8 @@
+// The symbol as the first shared library defines it.
+public static class Alpha
+{
+    extern C from "libalpha.so"
+    {
+        public int lib_version();
+    }
+}

@@ -25,6 +25,9 @@
 // Program entry helpers called by the entry module that LinuxRuntimeBuilder generates.
 int32_t __nsrt_entry_main(void* mainFunction, int32_t passArguments);
 _Noreturn void __nsrt_entry_start(void* mainFunction, int32_t passArguments);
+// Run-time binding of imports (LinuxRuntimeLibraries.c): the library handle, or null; the symbol, or null.
+void* __nsrt_library_open(const char* name);
+void* __nsrt_library_symbol(void* library, const char* name);
 
 // Exit code used when the runtime cannot initialise or publish its own state. Same value as the
 // Win64 runtime.

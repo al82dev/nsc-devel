@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Name>Bound</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Bound.ns" />
+    <Compile Include="Alpha.ns" />
+    <Compile Include="Beta.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

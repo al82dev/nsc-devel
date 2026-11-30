@@ -307,7 +307,7 @@ void addImplicitCompilerOptions(CompilerRunConfiguration& configuration)
         (configuration.arguments.front() == "--emit-project-oop-obj" ||
          configuration.arguments.front() == "--emit-project-oop-exe" ||
          configuration.arguments.front() == "--emit-project-oop-lib" ||
-         configuration.arguments.front() == "--emit-project-oop-dll" ||
+         configuration.arguments.front() == "--emit-project-oop-so" ||
          configuration.arguments.front() == "--emit-project-c-header" ||
          configuration.arguments.front() == "--emit-project-library-metadata");
     if (buildCommand && !configuration.quiet && !explicitProgress)

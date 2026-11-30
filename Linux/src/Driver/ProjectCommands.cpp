@@ -1617,7 +1617,7 @@ void selectBuildAction(
     }
     else
     {
-        action = "--emit-project-oop-dll";
+        action = "--emit-project-oop-so";
         fileName = "lib" + moduleName + ".so";
     }
 }

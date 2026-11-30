@@ -61,17 +61,19 @@ void printHelpUsagePart1(std::ostream &output)
            << "  nsc --emit-project-oop-obj <file.nsproj> [-O0|-O1|-O2|-O3] -o "
               "<file.obj> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
               "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n"
-           << "  nsc --emit-project-oop-exe <file.nsproj> [-O0|-O1|-O2|-O3] -o "
-              "<file.exe> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
-              "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n";
+           << "  nsc --emit-project-oop-exe <file.nsproj> [-O0|-O1|-O2|-O3] [-static|-pie] -o "
+              "<file> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
+              "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n"
+           << "  Executables are position-independent (PIE) and use the C library of the system unless the "
+              "project OutputType is StaticExecutable or -static is given.\n";
 }
 void printHelpUsagePart2(std::ostream &output)
 {
     output << "  nsc --emit-project-oop-lib <file.nsproj> [-O0|-O1|-O2|-O3] -o "
-              "<file.lib> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
+              "<lib<name>.a> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
               "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n"
-           << "  nsc --emit-project-oop-dll <file.nsproj> [-O0|-O1|-O2|-O3] -o "
-              "<file.dll> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
+           << "  nsc --emit-project-oop-so <file.nsproj> [-O0|-O1|-O2|-O3] -o "
+              "<lib<name>.so> [--profile=debug|release] [-g0|-gline-tables-only|-g] "
               "[-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>]\n"
            << "  Project defaults: OptimizationLevel, OutputPath, LibraryReferenceRoot, "
               "CompilerJobs, GenericInstantiationDepth, GenericInstantiationLimit "

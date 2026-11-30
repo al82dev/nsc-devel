@@ -11,6 +11,7 @@
 #   sysv-wide/).
 # - linux.sysv-zmm-asm: 512-bit SIMD values across `extern C`, built at O0-O3 with AVX-512 and compared in the
 #   assembly with the C compiler, without running (sysv-zmm/).
+# - linux.shared.<scenario>: shared libraries made and used by NativeSharp and C, and dlopen (shared/).
 # - linux.diagnostic.<case>: the diagnostics nsc reports for a project of diagnostics/, against its expected.txt.
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
@@ -36,6 +37,8 @@ set(NSC_TEST_ARCHIVER "${CMAKE_AR}" CACHE FILEPATH "Archiver of the System V pro
 get_filename_component(_nsc_tests_c_compiler_folder "${NSC_TEST_C_COMPILER}" DIRECTORY)
 set(NSC_TEST_OBJDUMP "${_nsc_tests_c_compiler_folder}/llvm-objdump" CACHE FILEPATH
     "Disassembler of the 512-bit System V comparison")
+set(NSC_TEST_NM "${_nsc_tests_c_compiler_folder}/llvm-nm" CACHE FILEPATH
+    "Symbol lister of the shared library tests")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
 set(NSC_TEST_LONG_CASES "lib-394" CACHE STRING "Regression cases that get the long time limit")
@@ -109,6 +112,17 @@ add_test(NAME linux.sysv-zmm-asm
         --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-zmm")
 set_tests_properties(linux.sysv-zmm-asm PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
     LABELS "linux;compiler;build-only")
+
+# Shared libraries (shared/): a NativeSharp program with a C .so, a C program with a NativeSharp .so, NativeSharp
+# with NativeSharp, and libraries loaded at run time with dlopen, at O0-O3.
+foreach(_nsc_tests_scenario IN ITEMS c-library from-c nativesharp dlopen)
+    add_test(NAME linux.shared.${_nsc_tests_scenario}
+        COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/shared_libraries.py" --nsc $<TARGET_FILE:nsc>
+            --cc "${NSC_TEST_C_COMPILER}" --nm "${NSC_TEST_NM}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+            --work "${_nsc_tests_work}/shared-${_nsc_tests_scenario}" --scenario ${_nsc_tests_scenario})
+    set_tests_properties(linux.shared.${_nsc_tests_scenario} PROPERTIES TIMEOUT 3600
+        FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;shared")
+endforeach()
 
 # long double is rejected with NS3049 wherever it is written as a type: locals, casts, pointers, arrays, members
 # and C signatures.

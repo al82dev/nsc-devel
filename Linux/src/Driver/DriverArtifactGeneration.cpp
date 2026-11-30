@@ -1191,7 +1191,7 @@ bool prepareDynamicLibraryProject(std::string_view inputPath,
     const compilation::Project *rootProject = compilation.projectGraph()->rootProject();
     if (rootProject == nullptr || rootProject->outputKind() != compilation::ProjectOutputKind::SharedLibrary)
     {
-        error << "nsc: error: --emit-project-oop-dll requires root OutputType SharedLibrary\n";
+        error << "nsc: error: --emit-project-oop-so requires root OutputType SharedLibrary\n";
         return false;
     }
     return true;

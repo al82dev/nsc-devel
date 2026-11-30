@@ -23,7 +23,7 @@ bool isProjectBuildAction(std::span<const std::string_view> arguments) noexcept
         (arguments[0] == "--emit-project-oop-obj" ||
          arguments[0] == "--emit-project-oop-exe" ||
          arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
+         arguments[0] == "--emit-project-oop-so");
 }
 
 bool isProjectSettingsAction(std::span<const std::string_view> arguments)
@@ -198,11 +198,11 @@ InvocationCapabilities classifyInvocation(
         (arguments[0] == "--emit-project-oop-obj" ||
          arguments[0] == "--emit-project-oop-exe" ||
          arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
+         arguments[0] == "--emit-project-oop-so");
     const bool artifactCache = projectOutput &&
         (arguments[0] == "--emit-project-oop-exe" ||
          arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
+         arguments[0] == "--emit-project-oop-so");
     return {executable, debug, artifactCache};
 }
 
@@ -375,7 +375,7 @@ ExitCode validateCompilerLinkOptions(
         arguments.size() == 4U && arguments[2] == "-o" &&
         (arguments[0] == "--emit-project-oop-exe" ||
          arguments[0] == "--emit-project-oop-lib" ||
-         arguments[0] == "--emit-project-oop-dll");
+         arguments[0] == "--emit-project-oop-so");
     const bool incrementalLinkCapableInvocation =
         arguments.size() == 4U && arguments[2] == "-o" &&
         arguments[0] == "--emit-project-oop-exe";
@@ -398,7 +398,7 @@ ExitCode validateCompilerLinkOptions(
         !arguments[0].empty() && arguments[0].front() != '-';
     const bool systemImportCapableInvocation = fileExecutableInvocation ||
         (arguments.size() == 4U && arguments[2] == "-o" &&
-         (arguments[0] == "--emit-project-oop-exe" || arguments[0] == "--emit-project-oop-dll" ||
+         (arguments[0] == "--emit-project-oop-exe" || arguments[0] == "--emit-project-oop-so" ||
           arguments[0] == "--emit-exe"));
     if (invocation.validateSystemImports && !systemImportCapableInvocation)
     {

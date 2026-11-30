@@ -145,3 +145,11 @@ Provisional: a PIE also links the archive of the configured Clang's unwinder las
 system does not have) link; the `_Unwind_*` functions still come from the system support library. The library
 phase replaces that API with one of the system.
 
+## L14 (2026-11-30, provisional) What a NativeSharp shared library exports
+
+A NativeSharp `.so` exports its `export extern C` functions and nothing else (version script); its runtime and its
+NativeSharp types and methods stay local. Programs, NativeSharp or C, use it through that C interface. A NativeSharp
+interface between images (types, generics, exceptions across a `.so` boundary, one runtime per process) is not
+provided; it would need its own decision. Most common choice on Linux for a library with a C interface; taken
+under "if a phase needs a decision, take the most common Linux option".
+

@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Name>UsesC</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="UsesC.ns" />
+    <Compile Include="../nslib/Point.ns" />
+    <Compile Include="../nslib/Combine.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

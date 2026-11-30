@@ -11,7 +11,10 @@
 
 #include "nativesharp/Platform/Linux/Linker/LinuxExecutableBuilder.h"
 #include "nativesharp/Platform/Linux/Linker/LinuxLibraryBuilder.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxSharedLibraryBuilder.h"
 #include "nativesharp/Compilation/ProjectLoader.h"
+
+#include <algorithm>
 
 namespace nativesharp::driver
 {
@@ -21,6 +24,44 @@ namespace
 //     cannot be loaded here reports its error later, when it is compiled.
 // ES: Verdadero cuando el proyecto pide un ejecutable estatico (OutputType StaticExecutable). Un proyecto que no
 //     se puede cargar aqui reporta su error despues, al compilarse.
+// EN: The C names of the `export extern C` functions of the root project: the only symbols a shared library
+//     exports.
+// ES: Los nombres C de las funciones `export extern C` del proyecto raiz: los unicos simbolos que exporta una
+//     biblioteca compartida.
+std::vector<std::string> collectSharedLibraryExports(const frontend::ProjectCompilation &compilation)
+{
+    std::vector<std::string> symbols;
+    const auto types = compilation.nameLookup()->namedTypes();
+    const std::size_t rootProjectOrdinal = compilation.projectGraph()->projects().size() - 1;
+    for (const frontend::ProjectOopMirFunction &function : compilation.oopMirModel()->functions())
+    {
+        if (function.cAbiName.empty())
+        {
+            continue;
+        }
+        if (function.isImportedC)
+        {
+            continue;
+        }
+        if (function.isImportedNative)
+        {
+            continue;
+        }
+        if (function.declaringTypeOrdinal >= types.size())
+        {
+            continue;
+        }
+        if (types[function.declaringTypeOrdinal].projectOrdinal != rootProjectOrdinal)
+        {
+            continue;
+        }
+        symbols.push_back(function.cAbiName);
+    }
+    std::sort(symbols.begin(), symbols.end());
+    symbols.erase(std::unique(symbols.begin(), symbols.end()), symbols.end());
+    return symbols;
+}
+
 bool projectAsksForStaticExecutable(std::string_view inputPath)
 {
     std::string loadError;
@@ -391,16 +432,73 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
                                                        std::string_view linkerSelection,
                                                        std::ostream &output, std::ostream &error)
 {
-    (void)inputPath;
-    (void)outputPath;
-    (void)optimizationLevel;
-    (void)debugInformation;
-    (void)debugPrefixMaps;
-    (void)linkTimeOptimization;
-    (void)extraLinkLibraries;
-    (void)linkerSelection;
-    (void)output;
-    error << "nsc: error: NativeSharp dynamic libraries are not supported on linux-x64; build a static library\n";
-    return ExitCode::CompilationError;
+    std::string loadError;
+    std::optional<compilation::CompilationInputManifest> manifest =
+        loadCompilationInputManifest(pathFromUtf8(inputPath), loadError);
+    if (!manifest.has_value())
+    {
+        error << "nsc: error: " << loadError << '\n';
+        return ExitCode::CompilationError;
+    }
+    const std::string selectedLinker = selectDirectLinkedProductLinker(*manifest, linkerSelection, extraLinkLibraries);
+    addCompilationProductIdentity(*manifest, "shared-library", pathFromUtf8(outputPath));
+    addCompilationCodegenIdentity(*manifest, optimizationLevel, debugInformation, debugPrefixMaps,
+                                  linkTimeOptimization);
+    addCompilationLinkIdentity(*manifest, false, extraLinkLibraries, selectedLinker);
+    frontend::ProjectCompilation compilation;
+    bool restored = false;
+    if (!prepareDynamicLibraryProject(inputPath, *manifest, compilation, restored, error))
+    {
+        return ExitCode::CompilationError;
+    }
+    if (restored)
+    {
+        output << manifest->bundleLookup().resultOutput;
+        return ExitCode::Success;
+    }
+    std::vector<std::filesystem::path> linkLibraries = extraLinkLibraries;
+    std::vector<std::filesystem::path> runtimeLibraries;
+    std::vector<linker::ExternalImportModule> inheritedImports;
+    std::string referenceError;
+    if (!appendValidatedLibraryReferences(compilation, linkLibraries, runtimeLibraries, referenceError,
+                                          &inheritedImports))
+    {
+        error << "nsc: error: precompiled library reference validation failed: " << referenceError << '\n';
+        return ExitCode::CompilationError;
+    }
+    const std::vector<std::string> exports = collectSharedLibraryExports(compilation);
+    std::string codeGenerationError;
+    std::unique_ptr<llvm_backend::ProjectOopObjectBundle> objectBundle = generateProjectObjects(
+        compilation, debugInformation, optimizationLevel, debugPrefixMaps, linkTimeOptimization, codeGenerationError,
+        false, {}, exports, true);
+    if (objectBundle == nullptr)
+    {
+        error << "nsc: error: " << codeGenerationError << '\n';
+        return ExitCode::CompilationError;
+    }
+    const std::filesystem::path destination = pathFromUtf8(outputPath);
+    std::error_code directoryError;
+    if (destination.has_parent_path())
+    {
+        std::filesystem::create_directories(destination.parent_path(), directoryError);
+    }
+    linker::LinuxSharedLibraryBuilder builder;
+    builder.setLinkLibraries(linkLibraries);
+    builder.setExports(exports);
+    std::string buildError;
+    if (!builder.buildObjects(objectBundle->objectFiles(), destination, optimizationLevel, buildError))
+    {
+        error << "nsc: error: OOP linux-x64 shared library generation failed: " << buildError << '\n';
+        return ExitCode::CompilationError;
+    }
+    std::ostringstream resultOutput;
+    resultOutput << "linux-x64 shared library: ok\n"
+                 << "soname: " << builder.info().soname << '\n'
+                 << "exports: " << exports.size() << '\n'
+                 << "objects: " << objectBundle->objectFiles().size() << '\n';
+    manifest->setBundleResultOutput(resultOutput.str());
+    publishCompilationBundle(*manifest);
+    output << resultOutput.str();
+    return ExitCode::Success;
 }
 } // namespace nativesharp::driver

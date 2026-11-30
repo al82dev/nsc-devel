@@ -27,6 +27,7 @@ set(NSC_LINUX_RUNTIME_SOURCES
     src/Platform/Linux/Runtime/C/LinuxRuntimeExceptions.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeFilesystem.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeFoundation.c
+    src/Platform/Linux/Runtime/C/LinuxRuntimeLibraries.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeProcess.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeSynchronization.c
     src/Platform/Linux/Runtime/C/LinuxRuntimeThreading.c)
@@ -37,7 +38,7 @@ set(NSC_LINUX_RUNTIME_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/linux-runtime")
 # Paths are given relative to the source tree so the module identifiers in the IR do not depend on
 # where the build directory is.
 set(NSC_LINUX_RUNTIME_FLAGS
-    --target=x86_64-unknown-linux-gnu -std=c17 -O2 -fno-pic -Wall -Wextra)
+    --target=x86_64-unknown-linux-gnu -std=c17 -O2 -fPIC -Wall -Wextra)
 set(NSC_LINUX_RUNTIME_BITCODE)
 foreach(NSC_LINUX_RUNTIME_SOURCE IN LISTS NSC_LINUX_RUNTIME_SOURCES)
     get_filename_component(NSC_LINUX_RUNTIME_NAME "${NSC_LINUX_RUNTIME_SOURCE}" NAME_WE)
@@ -130,6 +131,7 @@ add_library(nsc_linux_backend STATIC
     src/Platform/Linux/Linker/Internal/ElfArchiveWriter.cpp
     src/Platform/Linux/Linker/LinuxExecutableBuilder.cpp
     src/Platform/Linux/Linker/LinuxLibraryBuilder.cpp
+    src/Platform/Linux/Linker/LinuxSharedLibraryBuilder.cpp
     src/Platform/Linux/Linker/LinuxToolchain.cpp
     src/Platform/Linux/Linker/TargetArchiveWriter.cpp)
 target_include_directories(nsc_linux_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include

@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Name>NsDemo</Name>
+    <OutputType>SharedLibrary</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Point.ns" />
+    <Compile Include="Combine.ns" />
+    <Compile Include="Exports.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

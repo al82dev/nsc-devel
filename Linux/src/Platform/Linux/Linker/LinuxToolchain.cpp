@@ -32,6 +32,21 @@ constexpr std::array<std::string_view, 6> kDynamicLibcFiles = {
     "Scrt1.o", "crti.o", "crtn.o", "libc.so", "libc_nonshared.a", "libm.so"};
 constexpr std::array<std::string_view, 4> kGccFiles = {"crtbeginS.o", "crtendS.o", "libgcc.a", "libgcc_s.so"};
 constexpr const char* kProgramInterpreter = "/lib64/ld-linux-x86-64.so.2";
+// Shared libraries are looked up next to the program or library that needs them first (DT_RUNPATH).
+constexpr const char* kOriginRunPath = "$ORIGIN";
+
+void appendDynamicOptions(std::vector<std::string>& arguments)
+{
+    arguments.push_back("-z");
+    arguments.push_back("relro");
+    arguments.push_back("-z");
+    arguments.push_back("now");
+    arguments.push_back("--hash-style=gnu");
+    arguments.push_back("--build-id");
+    arguments.push_back("--enable-new-dtags");
+    arguments.push_back("-rpath");
+    arguments.push_back(kOriginRunPath);
+}
 
 std::filesystem::path configuredDirectory(const char* variable, const char* fallback)
 {
@@ -186,12 +201,7 @@ std::vector<std::string> LinuxToolchain::linkArguments(
         "-m", "elf_x86_64", "--eh-frame-hdr", "-z", "noexecstack", "-o", output.string()};
     if (mode == LinuxLinkMode::Dynamic)
     {
-        arguments.push_back("-z");
-        arguments.push_back("relro");
-        arguments.push_back("-z");
-        arguments.push_back("now");
-        arguments.push_back("--hash-style=gnu");
-        arguments.push_back("--build-id");
+        appendDynamicOptions(arguments);
         appendDynamicStart(arguments);
     }
     else
@@ -214,6 +224,31 @@ std::vector<std::string> LinuxToolchain::linkArguments(
     {
         appendStaticEnd(arguments);
     }
+    return arguments;
+}
+
+std::vector<std::string> LinuxToolchain::sharedLibraryArguments(
+    const std::filesystem::path& output,
+    const std::string& soname,
+    const std::filesystem::path& versionScript,
+    std::span<const std::filesystem::path> objects,
+    std::span<const std::filesystem::path> libraries) const
+{
+    std::vector<std::string> arguments = {
+        "-m", "elf_x86_64", "--eh-frame-hdr", "-z", "noexecstack", "-o", output.string(), "-shared", "-soname",
+        soname, "--version-script", versionScript.string(), "-z", "defs"};
+    appendDynamicOptions(arguments);
+    arguments.push_back((libcDirectory_ / "crti.o").string());
+    arguments.push_back((gccDirectory_ / "crtbeginS.o").string());
+    for (const std::filesystem::path& object : objects)
+    {
+        arguments.push_back(object.string());
+    }
+    for (const std::filesystem::path& library : libraries)
+    {
+        arguments.push_back(library.string());
+    }
+    appendDynamicEnd(arguments);
     return arguments;
 }
 

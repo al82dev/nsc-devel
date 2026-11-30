@@ -1,0 +1,1 @@
+extern C delegate int Combine(int left, int right);

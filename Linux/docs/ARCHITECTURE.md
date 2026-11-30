@@ -60,6 +60,18 @@ Products (L13). nsc generates position-independent code for every product. `src/
 - `.nsproj` `OutputType`: `Executable` (PIE, default; `Exe` is an older name), `StaticExecutable`, `SharedLibrary`
   (`.so`), `StaticLibrary` (`.a`; `Library` is an older name). `-static` and `-pie` on the command line choose the
   executable mode over the project. `nsc build` names its products `<name>`, `lib<name>.a` and `lib<name>.so`.
+- Shared libraries (`--emit-project-oop-so`, OutputType `SharedLibrary`): `LinuxSharedLibraryBuilder` links the
+  program objects with the runtime support module (no program entry; the runtime reads the command line from its
+  `.init_array` function) using `-shared`, the file name as `DT_SONAME`, `-z defs` and a version script that exports
+  only the `export extern C` functions of the root project; every other symbol, the runtime included, is local, so
+  each image keeps its own runtime. Visibility is decided there, at link time, because one precompiled library is
+  linked into executables and shared libraries alike.
+- Dynamic executables and shared libraries carry `DT_RUNPATH` `$ORIGIN`: libraries next to them are found first.
+  A C or NativeSharp shared library is linked by naming it (`--link-lib <path>/lib<name>.so`), which adds its
+  `DT_NEEDED`; a NativeSharp shared library is used through its C interface (`extern C from "lib<name>.so"`).
+- An import whose symbol two libraries define is bound at its first call: the runtime loads the library of its
+  `extern C from` with `dlopen` and looks the symbol up with `dlsym` (`__nsrt_library_open`, `__nsrt_library_symbol`,
+  `LinuxRuntimeLibraries.c`); a signature with a record by value goes through the System V pointer-call adapter.
 
 ## State of the copy
 
@@ -81,6 +93,7 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.sysv-probe` | records by value across `extern C` at O0-O3, both directions, against the C compiler |
 | `linux.sysv-zmm-asm` | 512-bit SIMD across `extern C` at O0-O3, compared in the assembly with Clang (not run) |
 | `linux.diagnostic.<case>` | the diagnostics of a project of `diagnostics/` against its `expected.txt` |
+| `linux.shared.<scenario>` | shared libraries at O0-O3 (`shared/`): `c-library`, `from-c`, `nativesharp`, `dlopen` |
 | `.static` variants | `linux.sysv-probe`, `linux.sysv-wide-probe` and `linux.examples` linked statically |
 | `linux.examples` | NativeSharp.Core and the tutorial examples at O0-O3 against `baselines/examples.txt` |
 | `linux.libraries.O0` | every library package at O0 (setup of the regression cases) |

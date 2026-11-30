@@ -1,0 +1,28 @@
+using NativeSharp.Core;
+
+// Two libraries define lib_version, so each import is bound at its first call by loading its own library at run
+// time (dlopen and dlsym) instead of by the link.
+public static class Bound
+{
+    public static int Main()
+    {
+        int failures = 0;
+        if (Alpha.lib_version() != 100)
+        {
+            Console.WriteLine("FAIL alpha");
+            failures = failures + 1;
+        }
+        if (Beta.lib_version() != 200)
+        {
+            Console.WriteLine("FAIL beta");
+            failures = failures + 1;
+        }
+        if (Alpha.lib_version() != 100)
+        {
+            Console.WriteLine("FAIL alpha again");
+            failures = failures + 1;
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

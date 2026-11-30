@@ -1,0 +1,60 @@
+using NativeSharp.Core;
+
+// The C interface of the shared library. Only these functions are exported; everything else, the runtime
+// included, stays local to the library.
+public static class Exports
+{
+    private static int calls = 0;
+
+    public static export extern C int ns_mul(int left, int right)
+    {
+        calls = calls + 1;
+        return left * right;
+    }
+
+    public static export extern C double ns_length2(Point point)
+    {
+        return point.x * point.x + point.y * point.y;
+    }
+
+    public static export extern C int ns_fold(int* values, int count, Combine combine)
+    {
+        int total = 0;
+        unsafe("read the caller array")
+        {
+            total = values[0];
+            int index = 1;
+            while (index < count)
+            {
+                total = combine(total, values[index]);
+                index = index + 1;
+            }
+        }
+        return total;
+    }
+
+    // Measures a C string through a NativeSharp string and an exception caught inside the library.
+    public static export extern C long ns_text_length(byte* text)
+    {
+        long length = 0L;
+        unsafe("read the caller string")
+        {
+            while (text[length] != (byte)0)
+            {
+                length = length + 1L;
+            }
+        }
+        try
+        {
+            if (length > 0L)
+            {
+                throw new InvalidOperationException("caught inside the library");
+            }
+        }
+        catch (InvalidOperationException error)
+        {
+            length = length + (long)calls - (long)calls;
+        }
+        return length;
+    }
+}

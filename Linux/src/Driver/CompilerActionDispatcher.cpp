@@ -700,7 +700,7 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchEmission() co
             arguments_[1], arguments_[3], invocation_.optimizationLevel,
             invocation_.debugInformation, invocation_.debugPrefixMaps,
             invocation_.linkTimeOptimization, invocation_.linkerSelection, output_, error_);
-    if (action == "--emit-project-oop-dll")
+    if (action == "--emit-project-oop-so")
         return Driver::runProjectOopDynamicLibraryGeneration(
             arguments_[1], arguments_[3], invocation_.optimizationLevel,
             invocation_.debugInformation, invocation_.debugPrefixMaps,

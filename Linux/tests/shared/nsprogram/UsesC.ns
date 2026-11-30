@@ -1,0 +1,66 @@
+using NativeSharp.Core;
+
+// Calls a C shared library linked by the program: plain values, a record by value in both directions and a
+// callback the library calls back.
+public static class UsesC
+{
+    extern C from "libcmath.so"
+    {
+        public int cm_add(int left, int right);
+        public double cm_length2(Point point);
+        public Point cm_scale(Point point, double factor);
+        public int cm_fold(int* values, int count, Combine combine);
+    }
+
+    public static int Subtract(int left, int right)
+    {
+        return left - right;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        if (cm_add(40, 2) != 42)
+        {
+            Console.WriteLine("FAIL add");
+            failures = failures + 1;
+        }
+        Point point = new Point();
+        point.x = 3.0;
+        point.y = 4.0;
+        if (cm_length2(point) != 25.0)
+        {
+            Console.WriteLine("FAIL length2");
+            failures = failures + 1;
+        }
+        Point scaled = cm_scale(point, 2.0);
+        if (scaled.x != 6.0)
+        {
+            Console.WriteLine("FAIL scale x");
+            failures = failures + 1;
+        }
+        if (scaled.y != 8.0)
+        {
+            Console.WriteLine("FAIL scale y");
+            failures = failures + 1;
+        }
+        int[] values = new int[4];
+        values[0] = 100;
+        values[1] = 1;
+        values[2] = 2;
+        values[3] = 3;
+        Combine subtract = Subtract;
+        int folded = 0;
+        unsafe("pass the array to C")
+        {
+            folded = cm_fold(&values[0], 4, subtract);
+        }
+        if (folded != 94)
+        {
+            Console.WriteLine("FAIL fold");
+            failures = failures + 1;
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}
