@@ -72,8 +72,9 @@ The identity of the type, its layout and its imported members are unchanged. Onl
   not checked case by case.
 - If the target type itself is not imported, the declaration now gets past the parser and the failure moves to
   name lookup or member analysis. Its message was not checked.
-- An expression that starts with the short name (`Lib.Factory.Create(...)`) depends on how expression lookup
-  uses type aliases. Not traced.
+- An expression that starts with the short name (`Lib.Factory.Create(...)`) binds its receiver through
+  `resolveExpressionTypeCandidates`, which already resolves imported C/C++ type aliases (T19-005) for the MSVC
+  target. This was read in the code, not run.
 - Spellings that drop only some of several nested inline namespaces are not added. Only Clang's spelling is.
 - A qualified name the parser does not know (`A.B value;`) still reports `expected ';'` rather than an unknown
   type. The parser's fallback for unknown types accepts only a single identifier.
