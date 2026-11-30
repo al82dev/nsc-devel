@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c18_stackalloc_hardening</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

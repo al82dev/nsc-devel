@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Name>c64_ns3_pin_drop_boundary</Name>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+  </ItemGroup>
+</Project>

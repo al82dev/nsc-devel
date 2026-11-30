@@ -1,28 +1,25 @@
-"""ThinLTO check: the stdlib packages built with -flto=thin at one level, then the cc1 correctness fixtures of the
-compiler tree built with -flto=thin against them; each fixture must exit with its expected code.
+"""ThinLTO check: the stdlib packages built with -flto=thin at one level, then the cc1 correctness fixtures built
+with -flto=thin against them; each fixture must exit with its expected code.
 
-The fixtures and their expected codes come from tests/unit/Cc1CorrectnessTests.cpp of the tree given by --tree.
-Fixtures named by --expected-failure are reported and do not fail the test.
+The fixtures are the Linux copies in Linux/tests/cc1; --fixtures names their list (project relative to the folder
+of the list's parent, label, expected exit code). Fixtures named by --expected-failure are reported and do not fail
+the test.
 
-Usage: cc1_lto.py --nsc <nsc> --libraries <checkout> --tree <compiler tree> --work <folder> [--level O2]
+Usage: cc1_lto.py --nsc <nsc> --libraries <checkout> --fixtures <fixtures.txt> --work <folder> [--level O2]
                   [--expected-failure <label>]...
 """
 
 import argparse
 import pathlib
-import re
 import sys
 
 import linux_test_support
-
-FIXTURE = re.compile(r'checkFixture\(\s*tests,\s*root,\s*"([^"]+)",\s*"([^"]+)",\s*(-?\d+)\s*\)')
-
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--nsc", required=True)
     parser.add_argument("--libraries", required=True)
-    parser.add_argument("--tree", required=True)
+    parser.add_argument("--fixtures", required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--level", default="O2")
     parser.add_argument("--expected-failure", action="append", default=[])
@@ -36,9 +33,16 @@ def main():
         for package in failed:
             print("FAIL stdlib " + package)
         return 1
-    tree = pathlib.Path(arguments.tree)
-    text = (tree / "tests" / "unit" / "Cc1CorrectnessTests.cpp").read_text(encoding="utf-8")
-    fixtures = FIXTURE.findall(text)
+    listing = pathlib.Path(arguments.fixtures).resolve()
+    tree = listing.parent.parent
+    fixtures = []
+    for line in listing.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        if line.startswith("#"):
+            continue
+        project, label, expected = line.split()
+        fixtures.append((project, label, expected))
     unexpected = []
     expected_failures = 0
     for project, label, expected in fixtures:

@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c41_propiedad_receptor_struct</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

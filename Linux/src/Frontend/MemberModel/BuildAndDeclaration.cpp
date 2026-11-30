@@ -329,11 +329,18 @@ bool isReservedStage47CAbiExportName(std::string_view name) noexcept
     {
         return true;
     }
-    // Linux: the program start and image symbols of the system C runtime and linker, and the memory functions the
-    // code generator calls on its own.
+    // Linux: the program start and image symbols of the system C runtime and linker.
     constexpr std::string_view reserved[] = {
         "main", "_start", "_init", "_fini", "__dso_handle", "_DYNAMIC", "_GLOBAL_OFFSET_TABLE_",
-        "__libc_start_main", "strlen", "memset", "memcpy", "memmove"};
+        "__libc_start_main"};
+    return std::find(std::begin(reserved), std::end(reserved), name) != std::end(reserved);
+}
+
+// The functions of the system C library that the code generator calls on its own. A NativeSharp export with one
+// of these names would replace the C library's; an import (`extern C from` the C library) is that same function.
+bool isSystemCLibraryExportName(std::string_view name) noexcept
+{
+    constexpr std::string_view reserved[] = {"strlen", "memset", "memcpy", "memmove"};
     return std::find(std::begin(reserved), std::end(reserved), name) != std::end(reserved);
 }
 
@@ -1414,7 +1421,8 @@ void ProjectMemberModel::validateCAbiMember(
             diagnostics::DiagnosticSeverity::Error,
             symbol.range,
             "Stage 47 export extern C does not expose generic methods or members of generic types");
-    if (isReservedStage47CAbiExportName(symbol.cAbiName))
+    const bool systemCLibraryExport = symbol.isExportedC && isSystemCLibraryExportName(symbol.cAbiName);
+    if (isReservedStage47CAbiExportName(symbol.cAbiName) || systemCLibraryExport)
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidType,
             diagnostics::DiagnosticSeverity::Error,

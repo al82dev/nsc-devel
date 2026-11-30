@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>Tutorial08HerenciaPolimorfismo</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

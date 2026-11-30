@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup><Name>c26_driver_minimo</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <LibraryReference Include="NativeSharpCoreIO.lib" Metadata="NativeSharpCoreIO.nsmeta" />
+    <LibraryReference Include="NativeSharpCoreDiagnostics.lib" Metadata="NativeSharpCoreDiagnostics.nsmeta" />
+  </ItemGroup>
+</Project>

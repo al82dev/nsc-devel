@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Name>c69_ns3_extension_methods</Name>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+  </ItemGroup>
+</Project>

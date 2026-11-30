@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c34_enum_nombre</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

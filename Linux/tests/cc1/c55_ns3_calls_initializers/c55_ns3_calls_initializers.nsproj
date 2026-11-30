@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Name>c55_ns3_calls_initializers</Name>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+  </ItemGroup>
+</Project>

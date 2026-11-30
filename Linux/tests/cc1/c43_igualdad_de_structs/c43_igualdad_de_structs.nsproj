@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c43_igualdad_de_structs</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

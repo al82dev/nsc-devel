@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c12_pointer_arith</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

@@ -26,14 +26,12 @@
 #   checkout) at O0-O3.
 # - linux.cc1-lto.O2: the cc1 fixtures with ThinLTO against a ThinLTO stdlib.
 #
-# Every path comes from a cache setting; the examples and fixtures are read from the compiler tree given by
-# NSC_TEST_COMPILER_TREE and are never changed.
+# Every path comes from a cache setting. The examples, the cc1 fixtures and the stage51 program are Linux copies in
+# this folder (examples/, cc1/, programs/); the suite reads no file of another compiler tree.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(NSC_TEST_WORK_ROOT "${CMAKE_BINARY_DIR}/linux-tests" CACHE PATH
     "Folder where the Linux tests build and run their programs")
-set(NSC_TEST_COMPILER_TREE "${CMAKE_CURRENT_SOURCE_DIR}/../../Win64" CACHE PATH
-    "Compiler tree whose examples and cc1 fixtures the Linux tests read")
 set(NSC_TEST_C_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH
     "C compiler of the runtime and System V probes")
 set(NSC_TEST_ARCHIVER "${CMAKE_AR}" CACHE FILEPATH "Archiver of the System V probe")
@@ -149,11 +147,11 @@ add_test(NAME linux.faults
 set_tests_properties(linux.faults PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
     LABELS "linux;compiler")
 
-# The largest example of the compiler tree that needs no platform library, built from start to end as a PIE and
-# statically at O0-O3.
+# The largest example program that needs no platform library (programs/stage51), built from start to end as a PIE
+# and statically at O0-O3.
 add_test(NAME linux.program.stage51
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/real_program.py" --nsc $<TARGET_FILE:nsc>
-        --project "${NSC_TEST_COMPILER_TREE}/examples/project_stage51/Stage51String.nsproj"
+        --project "${CMAKE_CURRENT_SOURCE_DIR}/programs/stage51/Stage51String.nsproj"
         --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/program-stage51")
 set_tests_properties(linux.program.stage51 PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
     LABELS "linux;compiler")
@@ -168,11 +166,11 @@ set_tests_properties(linux.diagnostic.long-double PROPERTIES TIMEOUT 600 LABELS 
 
 add_test(NAME linux.examples
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
-        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${NSC_TEST_COMPILER_TREE}/examples"
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${CMAKE_CURRENT_SOURCE_DIR}/examples"
         --work "${_nsc_tests_work}/examples" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples.txt")
 add_test(NAME linux.examples.static
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
-        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${NSC_TEST_COMPILER_TREE}/examples"
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${CMAKE_CURRENT_SOURCE_DIR}/examples"
         --work "${_nsc_tests_work}/examples-static" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples.txt"
         --nsc-flag=-static)
 set_tests_properties(linux.examples linux.examples.static PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")
@@ -267,6 +265,6 @@ file(REMOVE "${CMAKE_BINARY_DIR}/CTestCustom.cmake")
 
 add_test(NAME linux.cc1-lto.O2
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cc1_lto.py" --nsc $<TARGET_FILE:nsc>
-        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --tree "${NSC_TEST_COMPILER_TREE}"
-        --work "${_nsc_tests_work}/cc1-lto-O2" --level O2 --expected-failure cc1-c31-cadena-c)
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/cc1/fixtures.txt"
+        --work "${_nsc_tests_work}/cc1-lto-O2" --level O2)
 set_tests_properties(linux.cc1-lto.O2 PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")

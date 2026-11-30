@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>C68Ns3IntegerRange</Name>
+    <OutputType>Exe</OutputType>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+  </ItemGroup>
+</Project>

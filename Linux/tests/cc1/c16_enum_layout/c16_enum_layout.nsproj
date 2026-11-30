@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c16_enum_layout</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

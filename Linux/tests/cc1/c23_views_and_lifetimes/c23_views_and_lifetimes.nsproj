@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup><Name>c23_views_and_lifetimes</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>
