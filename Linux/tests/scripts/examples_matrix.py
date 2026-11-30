@@ -1,10 +1,11 @@
 """Examples matrix: NativeSharp.Core and every tutorial example at O0, O1, O2 and O3.
 
 Each example is compiled with --emit-exe against the Core built for its level and run with no input. The exit
-code, the line count and the MD5 of the output of every example that runs must equal the baseline.
+code, the line count and the MD5 of the output of every example that runs must equal the baseline. --nsc-flag
+passes a flag to every executable build (-static for static executables).
 
 Usage: examples_matrix.py --nsc <nsc> --libraries <checkout> --examples <folder> --work <folder>
-                          --baseline <file>
+                          --baseline <file> [--nsc-flag <flag>]...
 """
 
 import argparse
@@ -24,6 +25,7 @@ def main():
     parser.add_argument("--examples", required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--baseline", required=True)
+    parser.add_argument("--nsc-flag", action="append", default=[])
     arguments = parser.parse_args()
     work = linux_test_support.fresh_directory(arguments.work)
     core_project = linux_test_support.stdlib_project(arguments.libraries, "NativeSharp.Core")
@@ -47,7 +49,7 @@ def main():
             environment = linux_test_support.environment_with(NSC_CORE_LIBRARY_ROOT=str(work / ("core-" + level)))
             code, text = linux_test_support.run(
                 [arguments.nsc, "--emit-exe", str(example / "Main.ns"), "-" + level, "-o", str(program),
-                 "--no-error-log"], timeout=600, environment=environment)
+                 "--no-error-log"] + arguments.nsc_flag, timeout=600, environment=environment)
             (directory / "build.log").write_text(text)
             if code != 0:
                 continue

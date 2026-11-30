@@ -389,6 +389,7 @@ ExitCode Driver::dumpRuntimeLlvm(std::ostream &output, std::ostream &error)
 ExitCode Driver::runExecutableGeneration(std::string_view inputPath,
     std::string_view outputPath,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
+    std::string_view linkMode,
     std::ostream &output,
     std::ostream &error)
 {
@@ -412,7 +413,7 @@ ExitCode Driver::runExecutableGeneration(std::string_view inputPath,
     const std::string projectText = project->string();
     return runProjectOopExecutableGeneration(
         projectText, outputPath, optimizationLevel, llvm_backend::DebugInformationKind::None, {},
-        llvm_backend::LinkTimeOptimizationMode::None, false, {}, {}, output, error);
+        llvm_backend::LinkTimeOptimizationMode::None, false, {}, {}, linkMode, output, error);
 }
 
 void Driver::printVersion(std::ostream &output)

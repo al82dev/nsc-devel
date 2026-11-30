@@ -192,7 +192,9 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
         cpuName.c_str(),
         featureString.c_str(),
         codeGenerationLevel(level),
-        llvm_api::LLVMRelocDefault,
+        // Position-independent code (L13): it links into PIE executables, shared libraries and static
+        // executables alike.
+        llvm_api::LLVMRelocPIC,
         llvm_api::LLVMCodeModelDefault);
     if (machine == nullptr)
     {

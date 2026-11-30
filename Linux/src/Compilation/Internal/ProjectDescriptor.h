@@ -21,6 +21,7 @@ struct ProjectDescriptor final
     std::optional<std::string> name;
     std::optional<std::string> packageName;
     std::optional<ProjectOutputKind> outputKind;
+    bool staticExecutable = false;
     std::optional<language::PanicProfile> panicProfile;
     std::optional<std::string> panicHandler;
     std::optional<CppConsumerVolatileMode> cppConsumerVolatileMode;

@@ -1,10 +1,11 @@
 """Runs the linux-x64 runtime probe at O0, O1, O2 and O3.
 
 The runtime IR comes from `nsc --dump-runtime-llvm`, so the probe checks the module nsc embeds and
-verifies against the runtime ABI contract. For each level the IR is compiled with Clang, linked
-statically with LinuxRuntimeProbe.c and run with a fixed command line and standard input.
+verifies against the runtime ABI contract. For each level the IR is compiled with Clang, linked with
+LinuxRuntimeProbe.c (statically, or as a PIE against the C library of the system with "dynamic") and run with a
+fixed command line and standard input.
 
-Usage: run_linux_runtime_probe.py <nsc> <clang> <work directory>
+Usage: run_linux_runtime_probe.py <nsc> <clang> <work directory> [static|dynamic]
 """
 
 import pathlib
@@ -18,9 +19,15 @@ def run(command, **options):
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         print(__doc__)
         return 2
+    mode = sys.argv[4] if len(sys.argv) == 5 else "static"
+    link_flags = ["-static", "-fuse-ld=bfd"]
+    compile_flags = []
+    if mode == "dynamic":
+        link_flags = ["-pie", "-fuse-ld=bfd"]
+        compile_flags = ["-fPIE"]
     nsc = sys.argv[1]
     clang = sys.argv[2]
     work = pathlib.Path(sys.argv[3]).resolve()
@@ -41,9 +48,9 @@ def main():
         runtime_object = level_directory / "runtime.o"
         probe = level_directory / "probe"
         steps = [
-            [clang, "-" + level, "-c", str(runtime_ir), "-o", str(runtime_object)],
-            [clang, "-" + level, "-static", "-fuse-ld=bfd", "-o", str(probe), str(here / "LinuxRuntimeProbe.c"),
-             str(runtime_object)],
+            [clang, "-" + level] + compile_flags + ["-c", str(runtime_ir), "-o", str(runtime_object)],
+            [clang, "-" + level] + compile_flags + link_flags + ["-o", str(probe), str(here / "LinuxRuntimeProbe.c"),
+                                                                 str(runtime_object)],
         ]
         built = True
         for step in steps:

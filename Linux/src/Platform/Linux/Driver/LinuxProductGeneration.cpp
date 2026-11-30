@@ -11,16 +11,33 @@
 
 #include "nativesharp/Platform/Linux/Linker/LinuxExecutableBuilder.h"
 #include "nativesharp/Platform/Linux/Linker/LinuxLibraryBuilder.h"
+#include "nativesharp/Compilation/ProjectLoader.h"
 
 namespace nativesharp::driver
 {
 namespace
 {
+// EN: True when the project file asks for a static executable (OutputType StaticExecutable). A project that
+//     cannot be loaded here reports its error later, when it is compiled.
+// ES: Verdadero cuando el proyecto pide un ejecutable estatico (OutputType StaticExecutable). Un proyecto que no
+//     se puede cargar aqui reporta su error despues, al compilarse.
+bool projectAsksForStaticExecutable(std::string_view inputPath)
+{
+    std::string loadError;
+    const std::optional<compilation::Project> project =
+        activeProjectLoader().load(pathFromUtf8(inputPath), loadError);
+    if (!project.has_value())
+    {
+        return false;
+    }
+    return project->staticExecutable();
+}
+
 // EN: The program objects, the precompiled libraries and the runtime module are linked into a static ELF
 //     executable.
 // ES: Los objetos del programa, las bibliotecas precompiladas y el modulo del runtime se enlazan en un ejecutable
 //     ELF estatico.
-bool publishLinuxExecutableArtifact(std::string_view outputPath,
+bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLinkMode linkMode,
                                     const frontend::ProjectOopMirFunction &entryFunction,
                                     const llvm_backend::ProjectOopObjectBundle &objectBundle,
                                     llvm_backend::LlvmOptimizationLevel optimizationLevel,
@@ -38,6 +55,7 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath,
     }
     linker::LinuxExecutableBuilder builder;
     builder.setMainArguments(!entryFunction.parameterTypeKeys.empty());
+    builder.setLinkMode(linkMode);
     builder.setLinkLibraries(linkLibraries);
     if (!measureDriverPhase("executable-build",
                             [&]
@@ -197,7 +215,7 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
                                                    llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
                                                    bool incrementalLink,
                                                    const std::vector<std::filesystem::path> &extraLinkLibraries,
-                                                   std::string_view linkerSelection,
+                                                   std::string_view linkerSelection, std::string_view linkMode,
                                                    std::ostream &output, std::ostream &error)
 {
     std::string loadError;
@@ -209,7 +227,25 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
         return ExitCode::CompilationError;
     }
     const std::string selectedLinker = selectDirectLinkedProductLinker(*manifest, linkerSelection, extraLinkLibraries);
-    addCompilationProductIdentity(*manifest, "executable", pathFromUtf8(outputPath));
+    // EN: -static or -pie on the command line, else the OutputType of the project; a PIE by default (L13).
+    linker::LinuxLinkMode selectedLinkMode = linker::LinuxLinkMode::Dynamic;
+    if (linkMode == "static")
+    {
+        selectedLinkMode = linker::LinuxLinkMode::Static;
+    }
+    else if (linkMode.empty())
+    {
+        if (projectAsksForStaticExecutable(inputPath))
+        {
+            selectedLinkMode = linker::LinuxLinkMode::Static;
+        }
+    }
+    const char *productKind = "executable";
+    if (selectedLinkMode == linker::LinuxLinkMode::Static)
+    {
+        productKind = "static-executable";
+    }
+    addCompilationProductIdentity(*manifest, productKind, pathFromUtf8(outputPath));
     addCompilationCodegenIdentity(*manifest, optimizationLevel, debugInformation, debugPrefixMaps,
                                   linkTimeOptimization);
     addCompilationLinkIdentity(*manifest, incrementalLink, extraLinkLibraries, selectedLinker);
@@ -266,8 +302,8 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
         return ExitCode::CompilationError;
     }
     std::ostringstream resultOutput;
-    if (!publishLinuxExecutableArtifact(outputPath, *entryFunction, *objectBundle, optimizationLevel, linkLibraries,
-                                        resultOutput, error))
+    if (!publishLinuxExecutableArtifact(outputPath, selectedLinkMode, *entryFunction, *objectBundle, optimizationLevel,
+                                        linkLibraries, resultOutput, error))
     {
         explainMissingCppSymbols(compilation, objectBundle->objectFiles(), linkLibraries, error);
         return ExitCode::CompilationError;

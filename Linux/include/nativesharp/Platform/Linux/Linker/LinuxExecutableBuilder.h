@@ -2,6 +2,7 @@
 
 #include "nativesharp/LLVM/LlvmOptimizationLevel.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableInfo.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxLinkMode.h"
 
 #include <filesystem>
 #include <span>
@@ -14,7 +15,7 @@ namespace nativesharp::linker
 // Builds a static linux-x64 executable from the program objects: the runtime module of
 // LinuxRuntimeBuilder (support functions and entry for `mainSymbol`) is emitted as an ELF object at the
 // program's optimization level and linked in the nsc process with the program objects, the NativeSharp
-// libraries and the files of LinuxStaticToolchain. The result is verified before it is reported.
+// libraries and the files of LinuxToolchain. The result is verified before it is reported.
 class LinuxExecutableBuilder final
 {
 public:
@@ -22,6 +23,7 @@ public:
     void setMainArguments(bool enabled) noexcept;
     // Static libraries (ELF archives) linked after the program objects.
     void setLinkLibraries(std::vector<std::filesystem::path> libraries);
+    void setLinkMode(LinuxLinkMode mode) noexcept;
 
     bool buildObjects(
         std::span<const std::filesystem::path> programObjects,
@@ -45,5 +47,6 @@ private:
     ElfExecutableInfo info_;
     std::string linkerMessages_;
     bool mainArguments_ = false;
+    LinuxLinkMode linkMode_ = LinuxLinkMode::Dynamic;
 };
 }

@@ -229,6 +229,12 @@ ExitCode validateActionOptions(
                  "OOP object, executable, static library, or DLL\n";
         return ExitCode::CommandLineError;
     }
+    if (!invocation.linkMode.empty() &&
+        !capabilities.executable)
+    {
+        error << "nsc: error: -static and -pie are supported when emitting an executable\n";
+        return ExitCode::CommandLineError;
+    }
     const bool explicitCache = invocation.artifactCacheSeen ||
         invocation.artifactCacheDisabled || invocation.artifactCacheMaximumSeen;
     if (explicitCache && !capabilities.artifactCache)

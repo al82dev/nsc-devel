@@ -2,7 +2,9 @@
 #
 #   ctest --test-dir <build folder>
 #
-# - linux.runtime-probe: the embedded runtime at O0-O3 (linux-runtime/).
+# - linux.runtime-probe[.dynamic]: the embedded runtime at O0-O3 (linux-runtime/), static and as a PIE.
+# - Executables are PIEs by default (L13); the .static variants of the System V probes and of the examples link
+#   the same programs statically.
 # - linux.stdlib.O0: the five stdlib packages at O0 (setup of the System V probe).
 # - linux.sysv-probe: records by value across `extern C` at O0-O3, against the C compiler (sysv/).
 # - linux.sysv-simd-probe[.avx], linux.sysv-wide-probe: SIMD values, _Float16 and records with __int128 (sysv-simd/,
@@ -47,7 +49,11 @@ set(_nsc_tests_cache "${NSC_TEST_WORK_ROOT}/artifact-cache")
 add_test(NAME linux.runtime-probe
     COMMAND ${_nsc_tests_python} "${CMAKE_CURRENT_SOURCE_DIR}/linux-runtime/run_linux_runtime_probe.py"
         $<TARGET_FILE:nsc> "${NSC_TEST_C_COMPILER}" "${_nsc_tests_work}/runtime-probe")
-set_tests_properties(linux.runtime-probe PROPERTIES TIMEOUT 1800 LABELS "linux;compiler")
+add_test(NAME linux.runtime-probe.dynamic
+    COMMAND ${_nsc_tests_python} "${CMAKE_CURRENT_SOURCE_DIR}/linux-runtime/run_linux_runtime_probe.py"
+        $<TARGET_FILE:nsc> "${NSC_TEST_C_COMPILER}" "${_nsc_tests_work}/runtime-probe-dynamic" dynamic)
+set_tests_properties(linux.runtime-probe linux.runtime-probe.dynamic PROPERTIES TIMEOUT 1800
+    LABELS "linux;compiler")
 
 add_test(NAME linux.stdlib.O0
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/stdlib_build.py" --nsc $<TARGET_FILE:nsc>
@@ -60,8 +66,13 @@ add_test(NAME linux.sysv-probe
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
         --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
         --work "${_nsc_tests_work}/sysv-probe")
-set_tests_properties(linux.sysv-probe PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
-    LABELS "linux;compiler")
+# Executables are PIEs by default (L13); the .static variants link the same programs statically.
+add_test(NAME linux.sysv-probe.static
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/sysv-probe-static" --nsc-flag=-static)
+set_tests_properties(linux.sysv-probe linux.sysv-probe.static PROPERTIES TIMEOUT 3600
+    FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler")
 
 # SIMD values (__m128, __m256) and _Float16 or __int128 inside records, against the C compiler. The AVX variant
 # builds the program with CpuLevel x86-64-v3 and the C side with -march=x86-64-v3, so it needs a CPU with AVX2.
@@ -80,7 +91,13 @@ add_test(NAME linux.sysv-wide-probe
         --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
         --work "${_nsc_tests_work}/sysv-wide-probe" --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-wide"
         --project WideProbe.nsproj --source wideprobe.c)
-set_tests_properties(linux.sysv-simd-probe linux.sysv-simd-probe.avx linux.sysv-wide-probe PROPERTIES
+add_test(NAME linux.sysv-wide-probe.static
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/sysv-wide-probe-static" --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-wide"
+        --project WideProbe.nsproj --source wideprobe.c --nsc-flag=-static)
+set_tests_properties(linux.sysv-simd-probe linux.sysv-simd-probe.avx linux.sysv-wide-probe
+    linux.sysv-wide-probe.static PROPERTIES
     TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler")
 
 # 512-bit SIMD values (__m512, __m512d, __m512i): the host may lack AVX-512, so the program is built and linked
@@ -105,7 +122,12 @@ add_test(NAME linux.examples
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
         --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${NSC_TEST_COMPILER_TREE}/examples"
         --work "${_nsc_tests_work}/examples" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples.txt")
-set_tests_properties(linux.examples PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")
+add_test(NAME linux.examples.static
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${NSC_TEST_COMPILER_TREE}/examples"
+        --work "${_nsc_tests_work}/examples-static" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples.txt"
+        --nsc-flag=-static)
+set_tests_properties(linux.examples linux.examples.static PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")
 
 add_test(NAME linux.libraries.O0
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/libraries_build.py" --nsc $<TARGET_FILE:nsc>

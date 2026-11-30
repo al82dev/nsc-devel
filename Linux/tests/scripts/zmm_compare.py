@@ -729,7 +729,7 @@ def main():
     probe = pathlib.Path(arguments.probe)
     work = linux_test_support.fresh_directory(arguments.work)
     for source, output in (("zmmprobe.c", "zmmprobe.o"), ("zmmref.c", "zmmref.o")):
-        code, text = linux_test_support.run([arguments.cc, "-O2", "-fno-pic", "-mavx512f",
+        code, text = linux_test_support.run([arguments.cc, "-O2", "-fPIC", "-mavx512f",
                                              "-fno-optimize-sibling-calls", "-c", str(probe / source), "-o",
                                              str(work / output)])
         if code != 0:

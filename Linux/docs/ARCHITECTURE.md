@@ -47,10 +47,24 @@ LLD (`ld.lld`, ELF) links nsc and, from inside nsc, the products it generates. N
 tools for later; nsc does not depend on them, and their Linux versions will plug into the existing settings
 (`NSC_NSLINK_EXECUTABLE`, `NSC_NSASM_EXECUTABLE`, `NSC_LINKER`).
 
+Products (L13). nsc generates position-independent code for every product. `src/Platform/Linux/Linker`:
+- `LinuxToolchain` finds the link inputs of each mode and gives the LLD arguments. A dynamic executable is a PIE
+  (`-pie`, `PT_INTERP` `/lib64/ld-linux-x86-64.so.2`, `Scrt1.o`, `crti.o`, `crtbeginS.o` ... `crtendS.o`,
+  `crtn.o`, the C library of the system and its compiler support library `libgcc`/`libgcc_s`, `-z relro -z now`,
+  `--build-id`). A static executable keeps the static C library, the compiler runtime and the unwinder of the
+  configured Clang. Directories: `NSC_LINUX_LIBC_DIRECTORY`, `NSC_LINUX_GCC_DIRECTORY` (dynamic),
+  `NSC_LINUX_COMPILER_RT_DIRECTORY`, `NSC_LINUX_UNWIND_DIRECTORY` (static), detected by CMake from the C compiler.
+- `LinuxExecutableBuilder` links the program objects with the runtime module; `ElfExecutableVerifier` checks the
+  result by kind (dynamic executable: `ET_DYN`, the system interpreter, `DT_NEEDED` of the C library; static
+  executable: `ET_EXEC`, no interpreter, no dynamic section; shared library: `ET_DYN`, `DT_SONAME`).
+- `.nsproj` `OutputType`: `Executable` (PIE, default; `Exe` is an older name), `StaticExecutable`, `SharedLibrary`
+  (`.so`), `StaticLibrary` (`.a`; `Library` is an older name). `-static` and `-pie` on the command line choose the
+  executable mode over the project. `nsc build` names its products `<name>`, `lib<name>.a` and `lib<name>.so`.
+
 ## State of the copy
 
-`Linux/` builds only the Linux platform box and its default target is always `linux-x64`. The Windows code that
-remains is listed in PROGRESS.md ("Windows code still in `Linux/`").
+`Linux/` builds only the Linux platform box and its default target is always `linux-x64`. The Windows mechanisms
+that remain, with their Linux replacements, are listed in PROGRESS.md ("Windows mechanisms in `Linux/`").
 
 ## Tests
 
@@ -62,11 +76,12 @@ ctest --test-dir /root/nsc-build-linux-compiler
 
 | Test | What it checks |
 |---|---|
-| `linux.runtime-probe` | the embedded runtime at O0-O3 (`linux-runtime/`) |
+| `linux.runtime-probe[.dynamic]` | the embedded runtime at O0-O3 (`linux-runtime/`), static and as a PIE |
 | `linux.stdlib.O0` | the five stdlib packages at O0 (setup of the System V probe) |
 | `linux.sysv-probe` | records by value across `extern C` at O0-O3, both directions, against the C compiler |
 | `linux.sysv-zmm-asm` | 512-bit SIMD across `extern C` at O0-O3, compared in the assembly with Clang (not run) |
 | `linux.diagnostic.<case>` | the diagnostics of a project of `diagnostics/` against its `expected.txt` |
+| `.static` variants | `linux.sysv-probe`, `linux.sysv-wide-probe` and `linux.examples` linked statically |
 | `linux.examples` | NativeSharp.Core and the tutorial examples at O0-O3 against `baselines/examples.txt` |
 | `linux.libraries.O0` | every library package at O0 (setup of the regression cases) |
 | `linux.regression.<case>` | each case of `baselines/regression-O0.txt`; expected failures in `baselines` |

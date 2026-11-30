@@ -744,11 +744,11 @@ bool ThinLtoBackend::run(
     config.DefaultTriple = targetMachine.triple();
     config.OptLevel = levelNumber(level);
     config.CGOptLevel = codeGenerationLevel(level);
-    // LLVMCreateTargetMachine runs with LLVMRelocDefault and LLVMCodeModelDefault; let LLVM pick the
-    // same effective models instead of the LTO defaults.
-    // LLVMCreateTargetMachine usa LLVMRelocDefault y LLVMCodeModelDefault; LLVM elige los mismos
-    // modelos efectivos en lugar de los valores por omision de LTO.
-    config.RelocModel = std::nullopt;
+    // Position-independent code like LlvmTargetMachine (L13: PIE executables and shared libraries); the code
+    // model stays the default one.
+    // Codigo independiente de la posicion como LlvmTargetMachine (L13: ejecutables PIE y bibliotecas
+    // compartidas); el modelo de codigo queda el de omision.
+    config.RelocModel = llvm::Reloc::PIC_;
     config.CodeModel = std::nullopt;
     // A final link drops what nothing references only when each function and data object has its
     // own section (item 50). Un enlace final solo tira lo que nadie referencia cuando cada funcion y

@@ -145,6 +145,21 @@ OptionResult handleTraceAndIncrementalLink(OptionContext& context)
         context.invocation.cpuLevelSeen = true;
         return matched();
     }
+    if (context.argument == "-static" ||
+        context.argument == "-pie")
+    {
+        const std::string mode = context.argument == "-static" ? "static" : "pie";
+        if (!context.invocation.linkMode.empty())
+        {
+            if (context.invocation.linkMode != mode)
+            {
+                context.error << "nsc: error: -static and -pie cannot be used together\n";
+                return matched(ExitCode::CommandLineError);
+            }
+        }
+        context.invocation.linkMode = mode;
+        return matched();
+    }
     if (context.argument != "--incremental-link") return noMatch();
     context.invocation.incrementalLink = true;
     return matched();

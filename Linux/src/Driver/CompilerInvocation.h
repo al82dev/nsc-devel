@@ -44,6 +44,8 @@ struct CompilerInvocation final
         llvm_backend::LinkTimeOptimizationMode::None;
     bool linkTimeOptimizationSeen = false;
     bool incrementalLink = false;
+    // -static or -pie: how an executable is linked; empty takes the OutputType of the project (L13).
+    std::string linkMode;
     bool addressSanitizer = false;
     std::filesystem::path addressSanitizerClang;
     std::filesystem::path addressSanitizerRuntime;

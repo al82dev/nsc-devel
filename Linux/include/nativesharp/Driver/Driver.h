@@ -71,6 +71,7 @@ private:
         bool incrementalLink,
         const std::vector<std::filesystem::path>& extraLinkLibraries,
         std::string_view linkerSelection,
+        std::string_view linkMode,
         std::ostream& output,
         std::ostream& error);
     static ExitCode runProjectOopStaticLibraryGeneration(
@@ -139,6 +140,7 @@ private:
         std::string_view inputPath,
         std::string_view outputPath,
         llvm_backend::LlvmOptimizationLevel optimizationLevel,
+        std::string_view linkMode,
         std::ostream& output,
         std::ostream& error);
     static ExitCode runProject(

@@ -273,9 +273,16 @@ std::optional<bool> parseIdentityProperty(
             error = "project property 'OutputType' is declared more than once";
             return false;
         }
-        if (equalsFolded(value, "Exe"))
+        // Linux names: Executable (a PIE, the default), StaticExecutable, SharedLibrary (.so) and StaticLibrary
+        // (.a). Exe and Library are older names of Executable and StaticLibrary.
+        if (equalsFolded(value, "Executable") || equalsFolded(value, "Exe"))
         {
             descriptor.outputKind = ProjectOutputKind::Executable;
+        }
+        else if (equalsFolded(value, "StaticExecutable"))
+        {
+            descriptor.outputKind = ProjectOutputKind::Executable;
+            descriptor.staticExecutable = true;
         }
         else if (equalsFolded(value, "Library") || equalsFolded(value, "StaticLibrary"))
         {
@@ -287,7 +294,7 @@ std::optional<bool> parseIdentityProperty(
         }
         else
         {
-            error = "OutputType must be 'Exe', 'Library', 'StaticLibrary', or 'SharedLibrary'";
+            error = "OutputType must be 'Executable', 'StaticExecutable', 'SharedLibrary' or 'StaticLibrary'";
             return false;
         }
         return true;
@@ -2021,7 +2028,7 @@ std::optional<Project> ProjectLoader::load(
         loadSdkReferences(projectDirectory, descriptor, error);
     if (!sdkReferences.has_value()) return std::nullopt;
 
-    return Project(
+    Project project(
         canonicalProject,
         moduleName,
         descriptor.outputKind.value_or(ProjectOutputKind::Executable),
@@ -2035,6 +2042,8 @@ std::optional<Project> ProjectLoader::load(
         std::move(descriptor.friendModules),
         std::move(*cppLibraryReferences),
         descriptor.cppConsumerVolatileMode);
+    project.setStaticExecutable(descriptor.staticExecutable);
+    return project;
 }
 
 ProjectLoaderStatistics ProjectLoader::statistics() const

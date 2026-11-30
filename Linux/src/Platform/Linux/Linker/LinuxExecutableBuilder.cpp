@@ -5,7 +5,7 @@
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableLinker.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
-#include "nativesharp/Platform/Linux/Linker/LinuxStaticToolchain.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxToolchain.h"
 #include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
 #include "../../../Linker/Internal/ScopedTemporaryDirectory.h"
@@ -39,6 +39,11 @@ void LinuxExecutableBuilder::setMainArguments(bool enabled) noexcept
 void LinuxExecutableBuilder::setLinkLibraries(std::vector<std::filesystem::path> libraries)
 {
     linkLibraries_ = std::move(libraries);
+}
+
+void LinuxExecutableBuilder::setLinkMode(LinuxLinkMode mode) noexcept
+{
+    linkMode_ = mode;
 }
 
 const ElfExecutableInfo& LinuxExecutableBuilder::info() const noexcept
@@ -98,8 +103,8 @@ bool LinuxExecutableBuilder::buildObjects(
         error = "linux-x64 executable output path is empty";
         return false;
     }
-    LinuxStaticToolchain toolchain;
-    if (!toolchain.locate(error))
+    LinuxToolchain toolchain;
+    if (!toolchain.locate(linkMode_, error))
     {
         return false;
     }
@@ -116,7 +121,7 @@ bool LinuxExecutableBuilder::buildObjects(
     }
     std::vector<std::filesystem::path> objects(programObjects.begin(), programObjects.end());
     objects.push_back(runtimeObject);
-    const std::vector<std::string> arguments = toolchain.linkArguments(outputPath, objects, linkLibraries_);
+    const std::vector<std::string> arguments = toolchain.linkArguments(linkMode_, outputPath, objects, linkLibraries_);
     ElfExecutableLinker linker;
     if (!linker.link(arguments, error))
     {
@@ -125,7 +130,12 @@ bool LinuxExecutableBuilder::buildObjects(
         return false;
     }
     ElfExecutableVerifier verifier;
-    if (!verifier.verify(outputPath))
+    ElfImageKind kind = ElfImageKind::DynamicExecutable;
+    if (linkMode_ == LinuxLinkMode::Static)
+    {
+        kind = ElfImageKind::StaticExecutable;
+    }
+    if (!verifier.verify(outputPath, kind))
     {
         error = "linux-x64 executable verification failed: " + verifier.error();
         std::error_code removeError;

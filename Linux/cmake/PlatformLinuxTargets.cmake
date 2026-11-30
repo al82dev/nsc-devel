@@ -75,7 +75,8 @@ target_sources(nsc_runtime PRIVATE
     src/Platform/Linux/Runtime/LinuxRuntimeBuilder.cpp
     "${NSC_LINUX_RUNTIME_IR_SOURCE}")
 
-# Static linking of linux-x64 executables with LLD inside nsc (nsc_linux_backend).
+# Linking of linux-x64 products with LLD inside nsc (nsc_linux_backend): PIE executables by default, static
+# executables on request.
 #
 # The default directories of the C library startup files and archives, of the compiler runtime and of
 # the unwinder are taken from the configured Clang; NSC_LINUX_LIBC_DIRECTORY,
@@ -114,8 +115,14 @@ if(NOT NSC_LINUX_UNWIND_DIRECTORY)
     set(NSC_LINUX_UNWIND_DIRECTORY "${NSC_LINUX_UNWIND_DIRECTORY_DETECTED}" CACHE PATH
         "Directory of libunwind.a for linux-x64 executables")
 endif()
+if(NOT NSC_LINUX_GCC_DIRECTORY)
+    nsc_linux_toolchain_directory(NSC_LINUX_GCC_DIRECTORY_DETECTED -print-file-name=crtbeginS.o)
+    set(NSC_LINUX_GCC_DIRECTORY "${NSC_LINUX_GCC_DIRECTORY_DETECTED}" CACHE PATH
+        "Directory of crtbeginS.o, crtendS.o, libgcc.a and libgcc_s.so for dynamic linux-x64 products")
+endif()
 message(STATUS "linux-x64 link: C library ${NSC_LINUX_LIBC_DIRECTORY}, compiler runtime "
-    "${NSC_LINUX_COMPILER_RT_DIRECTORY}, unwinder ${NSC_LINUX_UNWIND_DIRECTORY}")
+    "${NSC_LINUX_COMPILER_RT_DIRECTORY}, unwinder ${NSC_LINUX_UNWIND_DIRECTORY}, "
+    "compiler support library ${NSC_LINUX_GCC_DIRECTORY}")
 
 add_library(nsc_linux_backend STATIC
     src/Platform/Linux/Linker/ElfExecutableLinker.cpp
@@ -123,7 +130,7 @@ add_library(nsc_linux_backend STATIC
     src/Platform/Linux/Linker/Internal/ElfArchiveWriter.cpp
     src/Platform/Linux/Linker/LinuxExecutableBuilder.cpp
     src/Platform/Linux/Linker/LinuxLibraryBuilder.cpp
-    src/Platform/Linux/Linker/LinuxStaticToolchain.cpp
+    src/Platform/Linux/Linker/LinuxToolchain.cpp
     src/Platform/Linux/Linker/TargetArchiveWriter.cpp)
 target_include_directories(nsc_linux_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/Platform/Linux/Linker)
@@ -131,7 +138,8 @@ target_include_directories(nsc_linux_backend SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS}
 target_compile_definitions(nsc_linux_backend PRIVATE
     NSC_LINUX_LIBC_DIRECTORY_DEFAULT="${NSC_LINUX_LIBC_DIRECTORY}"
     NSC_LINUX_COMPILER_RT_DIRECTORY_DEFAULT="${NSC_LINUX_COMPILER_RT_DIRECTORY}"
-    NSC_LINUX_UNWIND_DIRECTORY_DEFAULT="${NSC_LINUX_UNWIND_DIRECTORY}")
+    NSC_LINUX_UNWIND_DIRECTORY_DEFAULT="${NSC_LINUX_UNWIND_DIRECTORY}"
+    NSC_LINUX_GCC_DIRECTORY_DEFAULT="${NSC_LINUX_GCC_DIRECTORY}")
 # ElfExecutableLinker.cpp and ElfArchiveWriter.cpp use the C++ API of LLD and LLVM; they are compiled
 # without RTTI like those libraries.
 if(NOT LLVM_ENABLE_RTTI)

@@ -44,6 +44,16 @@ const std::string& Project::moduleName() const noexcept
     return moduleName_;
 }
 
+bool Project::staticExecutable() const noexcept
+{
+    return staticExecutable_;
+}
+
+void Project::setStaticExecutable(bool value) noexcept
+{
+    staticExecutable_ = value;
+}
+
 ProjectOutputKind Project::outputKind() const noexcept
 {
     return outputKind_;

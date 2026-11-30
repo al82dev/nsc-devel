@@ -6,7 +6,7 @@ checks. The program prints its failures and exits with their count.
 
 Usage: sysv_probe.py --nsc <nsc> --cc <clang> --ar <llvm-ar> --stdlib <stdlib O0 folder> --work <folder>
                      [--levels O0 O1 O2 O3] [--probe <folder>] [--project <nsproj>] [--source <c file>]
-                     [--cflag <flag>]...
+                     [--cflag <flag>]... [--nsc-flag <flag>]...
 """
 
 import argparse
@@ -28,11 +28,12 @@ def main():
     parser.add_argument("--project", default="SysVProbe.nsproj")
     parser.add_argument("--source", default="sysvprobe.c")
     parser.add_argument("--cflag", action="append", default=[])
+    parser.add_argument("--nsc-flag", action="append", default=[])
     arguments = parser.parse_args()
     probe = pathlib.Path(arguments.probe)
     work = linux_test_support.fresh_directory(arguments.work)
     code, text = linux_test_support.run(
-        [arguments.cc, "-O2", "-fno-pic"] + arguments.cflag +
+        [arguments.cc, "-O2", "-fPIC"] + arguments.cflag +
         ["-c", str(probe / arguments.source), "-o", str(work / "sysvprobe.o")])
     if code != 0:
         print(text)
@@ -47,7 +48,7 @@ def main():
         code, text = linux_test_support.run(
             [arguments.nsc, "--emit-project-oop-exe", str(probe / arguments.project), "-" + level, "-o",
              str(program), "--library-reference-root", arguments.stdlib, "--link-lib",
-             str(work / "libsysvprobe.a"), "--artifact-cache=" + str(work / "artifact-cache"), "--no-error-log"],
+             str(work / "libsysvprobe.a"), "--artifact-cache=" + str(work / "artifact-cache"), "--no-error-log"] + arguments.nsc_flag,
             timeout=1800)
         (work / ("build-" + level + ".log")).write_text(text)
         if code != 0:

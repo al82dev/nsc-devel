@@ -135,4 +135,13 @@ removed. The audit in PROGRESS ("Windows mechanisms in Linux/") lists each one w
 Owner decision. Executables produced by nsc are dynamic by default: position-independent (PIE), with the program
 interpreter and the C library of the system (`DT_NEEDED`), started by the system C runtime objects. Static
 executables stay as an option. nsc itself is always static.
+Implementation (2026-11-30): every object is position-independent (PIC), so one precompiled library links into a
+PIE, a static executable or a shared library. A PIE links `Scrt1.o`, `crti.o`, `crtbeginS.o`, `crtendS.o`,
+`crtn.o`, the C library of the system and its compiler support library (`libgcc`, `libgcc_s` as needed), as the
+system C compiler driver does; the exception unwinder of a PIE is the one of that support library. `.nsproj`
+`OutputType` `StaticExecutable`, or `-static`, gives a static executable.
+Provisional: a PIE also links the archive of the configured Clang's unwinder last, so that programs calling its
+`unw_*` stack walking API (the Linux NativeSharp.Diagnostics declares it `from "libunwind.so.1"`, a library the
+system does not have) link; the `_Unwind_*` functions still come from the system support library. The library
+phase replaces that API with one of the system.
 

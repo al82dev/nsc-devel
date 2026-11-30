@@ -677,7 +677,7 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchEmission() co
         !arguments_[0].empty() && arguments_[0].front() != '-')
     {
         return Driver::runExecutableGeneration(
-            arguments_[0], arguments_[2], invocation_.optimizationLevel, output_, error_);
+            arguments_[0], arguments_[2], invocation_.optimizationLevel, invocation_.linkMode, output_, error_);
     }
     if (arguments_.size() != 4U || arguments_[2] != "-o") return {};
     const std::string_view action = arguments_[0];
@@ -694,7 +694,7 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchEmission() co
             arguments_[1], arguments_[3], invocation_.optimizationLevel,
             invocation_.debugInformation, invocation_.debugPrefixMaps,
             invocation_.linkTimeOptimization, invocation_.incrementalLink,
-            invocation_.extraLinkLibraries, invocation_.linkerSelection, output_, error_);
+            invocation_.extraLinkLibraries, invocation_.linkerSelection, invocation_.linkMode, output_, error_);
     if (action == "--emit-project-oop-lib")
         return Driver::runProjectOopStaticLibraryGeneration(
             arguments_[1], arguments_[3], invocation_.optimizationLevel,
@@ -714,7 +714,7 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchEmission() co
             arguments_[1], arguments_[3], output_, error_);
     if (action == "--emit-exe")
         return Driver::runExecutableGeneration(
-            arguments_[1], arguments_[3], invocation_.optimizationLevel, output_, error_);
+            arguments_[1], arguments_[3], invocation_.optimizationLevel, invocation_.linkMode, output_, error_);
     return {};
 }
 

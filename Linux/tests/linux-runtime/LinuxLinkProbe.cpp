@@ -1,7 +1,7 @@
-// Links a static linux-x64 executable from ELF objects with LinuxExecutableBuilder, the path nsc uses for
-// executables, so the builder can be tested before the driver reaches it.
+// Links a linux-x64 executable from ELF objects with LinuxExecutableBuilder, the path nsc uses for executables, so
+// the builder can be tested before the driver reaches it. The executable is a PIE unless --static is given.
 //
-// Usage: nsc_linux_link_probe -o <output> --entry <symbol> [-O0|-O1|-O2|-O3] [--main-arguments]
+// Usage: nsc_linux_link_probe -o <output> --entry <symbol> [-O0|-O1|-O2|-O3] [--main-arguments] [--static]
 //                             [--library <archive>]... <object>...
 
 #include "nativesharp/LLVM/LlvmOptimizationLevel.h"
@@ -46,6 +46,7 @@ int main(int argc, char** argv)
     std::filesystem::path output;
     std::string entry;
     bool mainArguments = false;
+    nativesharp::linker::LinuxLinkMode mode = nativesharp::linker::LinuxLinkMode::Dynamic;
     nativesharp::llvm_backend::LlvmOptimizationLevel level = nativesharp::llvm_backend::LlvmOptimizationLevel::O0;
     std::vector<std::filesystem::path> objects;
     std::vector<std::filesystem::path> libraries;
@@ -84,6 +85,10 @@ int main(int argc, char** argv)
         {
             mainArguments = true;
         }
+        else if (argument == "--static")
+        {
+            mode = nativesharp::linker::LinuxLinkMode::Static;
+        }
         else if (parseLevel(argument, level))
         {
             continue;
@@ -96,6 +101,7 @@ int main(int argc, char** argv)
     nativesharp::linker::LinuxExecutableBuilder builder;
     builder.setMainArguments(mainArguments);
     builder.setLinkLibraries(libraries);
+    builder.setLinkMode(mode);
     std::string error;
     if (!builder.buildObjects(objects, output, level, entry, error))
     {

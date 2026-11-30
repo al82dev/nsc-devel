@@ -1,5 +1,5 @@
 #include "Internal/CompilationInputManifestFactory.h"
-#include "nativesharp/Platform/Linux/Linker/LinuxStaticToolchain.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxToolchain.h"
 #include "Internal/DriverInternal.h"
 
 #include "nativesharp/Compilation/PrecompiledProjectPreparation.h"
@@ -156,17 +156,9 @@ void addCompilationCodegenIdentity(
     }
     if (debugInformation != llvm_backend::DebugInformationKind::None)
     {
+        // Debug information stays inside the ELF product, so the bundle requires no companion file.
         manifest.addIdentityField(
             "debug-source-root", pathToUtf8(manifest.rootDirectory()));
-        if ((manifest.bundleProductKind() == "executable" ||
-             manifest.bundleProductKind() == "dynamic-library") &&
-            !manifest.requiredBundleOutputNames().empty())
-        {
-            std::filesystem::path pdb =
-                manifest.requiredBundleOutputNames().front();
-            pdb.replace_extension(".pdb");
-            manifest.addRequiredBundleOutput(std::move(pdb));
-        }
     }
 }
 
@@ -211,15 +203,15 @@ void addLinkToolInput(
 
 /// EN: Adds the link tools of the manifest's product to its bundle identity. Linux products are linked by LLD
 ///     inside nsc, which the compiler identity already covers; the external linker selected for the product
-///     (NSLink, NSC_LINKER, --linker) is an input too; executables also read the static C library,
-///     compiler runtime and unwinder files of LinuxStaticToolchain, which become inputs of the manifest.
+///     (NSLink, NSC_LINKER, --linker) is an input too; executables and shared libraries also read the files of
+///     LinuxToolchain for their link mode, which become inputs of the manifest.
 ///     Static libraries are GNU archives written by nsc and read no tool file.
 ///     Precondition: addCompilationProductIdentity already set the bundle product kind.
 /// ES: Agrega a la identidad del bundle las herramientas de enlace del producto. Los productos de Linux se
 ///     enlazan con LLD dentro de nsc, que ya cubre la identidad del compilador; el enlazador externo elegido
-///     para el producto (NSLink, NSC_LINKER, --linker) tambien es entrada; los ejecutables tambien leen
-///     los archivos estaticos de la biblioteca de C, del runtime del compilador y del unwinder de
-///     LinuxStaticToolchain, que se vuelven entradas del manifiesto. Las bibliotecas estaticas son archivos GNU
+///     para el producto (NSLink, NSC_LINKER, --linker) tambien es entrada; los ejecutables y las bibliotecas
+///     compartidas tambien leen los archivos de LinuxToolchain de su modo de enlace, que se vuelven entradas del
+///     manifiesto. Las bibliotecas estaticas son archivos GNU
 ///     que escribe nsc y no leen ningun archivo de herramienta.
 ///     Precondicion: addCompilationProductIdentity ya fijo el tipo de producto del bundle.
 void addCompilationLinkToolIdentity(compilation::CompilationInputManifest& manifest, std::string_view linkerSelection)
@@ -234,14 +226,19 @@ void addCompilationLinkToolIdentity(compilation::CompilationInputManifest& manif
     {
         return;
     }
-    linker::LinuxStaticToolchain toolchain;
+    linker::LinuxLinkMode mode = linker::LinuxLinkMode::Dynamic;
+    if (manifest.bundleProductKind() == "static-executable")
+    {
+        mode = linker::LinuxLinkMode::Static;
+    }
+    linker::LinuxToolchain toolchain;
     std::string toolchainError;
-    if (!toolchain.locate(toolchainError))
+    if (!toolchain.locate(mode, toolchainError))
     {
         manifest.addIdentityField("link-tool-toolchain", "unavailable");
         return;
     }
-    const std::vector<std::filesystem::path> files = toolchain.inputFiles();
+    const std::vector<std::filesystem::path> files = toolchain.inputFiles(mode);
     for (std::size_t index = 0; index < files.size(); ++index)
     {
         addLinkToolInput(manifest, "toolchain-" + std::to_string(index), files[index]);

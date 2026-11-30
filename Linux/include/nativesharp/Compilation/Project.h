@@ -48,6 +48,9 @@ public:
     std::string_view panicHandler() const noexcept;
     std::string_view packageName() const noexcept;
     std::span<const std::string> friendModules() const noexcept;
+    // True when the project asks for a static executable (OutputType StaticExecutable) instead of a PIE.
+    bool staticExecutable() const noexcept;
+    void setStaticExecutable(bool value) noexcept;
 
 private:
     std::filesystem::path projectFile_;
@@ -63,5 +66,6 @@ private:
     std::string panicHandler_;
     std::string packageName_;
     std::vector<std::string> friendModules_;
+    bool staticExecutable_ = false;
 };
 }

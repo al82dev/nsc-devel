@@ -1595,25 +1595,30 @@ void printDependencyProvenance(
                << pathText(record.path) << " sha256=" << record.fingerprint << '\n';
 }
 
+// EN: Linux file names: an executable has no extension, a static library is lib<name>.a and a shared library
+//     lib<name>.so.
+// ES: Nombres de Linux: un ejecutable no lleva extension, una biblioteca estatica es lib<nombre>.a y una
+//     compartida lib<nombre>.so.
 void selectBuildAction(
     compilation::ProjectOutputKind outputKind,
+    const std::string& moduleName,
     std::string& action,
-    std::string& extension)
+    std::string& fileName)
 {
     if (outputKind == compilation::ProjectOutputKind::Executable)
     {
         action = "--emit-project-oop-exe";
-        extension = ".exe";
+        fileName = moduleName;
     }
     else if (outputKind == compilation::ProjectOutputKind::Library)
     {
         action = "--emit-project-oop-lib";
-        extension = ".lib";
+        fileName = "lib" + moduleName + ".a";
     }
     else
     {
         action = "--emit-project-oop-dll";
-        extension = ".dll";
+        fileName = "lib" + moduleName + ".so";
     }
 }
 
@@ -1704,10 +1709,10 @@ ExitCode executeConfiguredBuild(
     BuildResult* buildResult)
 {
     std::string action;
-    std::string extension;
-    selectBuildAction(loaded.outputKind(), action, extension);
+    std::string fileName;
+    selectBuildAction(loaded.outputKind(), loaded.moduleName(), action, fileName);
     const fs::path artifact = projectSettings.outputPath.value_or(
-        project.parent_path() / "bin" / configuration / (loaded.moduleName() + extension));
+        project.parent_path() / "bin" / configuration / fileName);
     std::error_code fileError;
     fs::create_directories(artifact.parent_path(), fileError);
     if (fileError)
@@ -1750,7 +1755,8 @@ ExitCode executeConfiguredBuild(
         return result.failure(error, message, ExitCode::InternalError);
     if (buildResult != nullptr)
         *buildResult = BuildResult{
-            project, artifact, compilerOutputText, compilerError.str()};
+            project, artifact, loaded.outputKind() == compilation::ProjectOutputKind::Executable,
+            compilerOutputText, compilerError.str()};
     return result.success(output,
         "Build succeeded: " + artifact.string(),
         "\"artifact\":\"" + jsonEscape(pathText(artifact)) +
@@ -1976,7 +1982,7 @@ ExitCode runRun(std::span<const std::string_view> raw, std::ostream& output, std
     std::ostringstream buildOutput;
     const ExitCode code = executeBuild(options, parsed.json, executor, buildOutput, error, &built);
     if (code != ExitCode::Success) return code;
-    if (built.artifact.extension() != ".exe") return result.failure(error, "nsc run requires an executable project");
+    if (!built.executable) return result.failure(error, "nsc run requires an executable project");
 #if defined(_WIN32)
     unsigned long processExit = 0;
     if (!parsed.json) output << buildOutput.str();
