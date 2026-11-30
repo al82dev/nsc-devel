@@ -1151,6 +1151,54 @@ bool ProjectMemberModel::defaultParameterValueIsCompatible(
           named->kind == NamedTypeDeclarationKind::Delegate));
 }
 
+std::optional<std::size_t> ProjectMemberModel::defaultEnumConstantType(
+    const ast::AstNode* valueSyntax,
+    const ProjectNameLookup& nameLookup)
+{
+    if (valueSyntax == nullptr || valueSyntax->kind() != ast::AstNodeKind::MemberExpression ||
+        valueSyntax->first() == nullptr || valueSyntax->text().empty())
+        return std::nullopt;
+    const ExpressionTypeNameBinding* binding = nameLookup.expressionTypeBinding(valueSyntax->first());
+    if (binding == nullptr || binding->candidateTypeOrdinals.size() != 1U) return std::nullopt;
+    const std::size_t ordinal = binding->candidateTypeOrdinals.front();
+    if (ordinal >= nameLookup.namedTypes().size() ||
+        nameLookup.namedTypes()[ordinal].kind != NamedTypeDeclarationKind::Enum)
+        return std::nullopt;
+    return ordinal;
+}
+
+bool ProjectMemberModel::enumDeclaresConstant(
+    std::size_t enumOrdinal,
+    std::string_view name,
+    const ProjectNameLookup& nameLookup) const
+{
+    // EN: ED1. The constants already collected (an enum collected before this callable) answer directly.
+    if (enumOrdinal < membersByName_.size())
+    {
+        const auto found = membersByName_[enumOrdinal].find(std::string(name));
+        if (found != membersByName_[enumOrdinal].end())
+            for (const std::size_t memberOrdinal : found->second)
+                if (memberOrdinal < members_.size() && members_[memberOrdinal].isEnumConstant) return true;
+    }
+    // EN: ED1. Members are collected in type order, so an enum may be collected after the callable whose default
+    //     names one of its constants. Its declaration answers then: the enumerators of an imported C++ enum, or
+    //     the member declarations of the enum's source.
+    const CppImportedTypeDeclaration* imported = nameLookup.cppImportedType(enumOrdinal);
+    if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppEnum)
+    {
+        for (const auto& member : imported->scopedEnumMembers)
+            if (member.name == name) return true;
+        return false;
+    }
+    const ast::AstNode* syntax = nameLookup.namedTypes()[enumOrdinal].syntax;
+    if (syntax == nullptr) return false;
+    for (const ast::AstNode* memberNode : syntax->children())
+        if (memberNode != nullptr && memberNode->kind() == ast::AstNodeKind::EnumMemberDeclaration &&
+            memberNode->text() == name)
+            return true;
+    return false;
+}
+
 void ProjectMemberModel::validateCallableParameterIdentity(
     const MethodParameterSymbol& parameter,
     const ClassMemberSymbol& symbol,

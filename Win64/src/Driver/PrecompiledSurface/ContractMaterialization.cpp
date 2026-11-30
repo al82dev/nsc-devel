@@ -724,6 +724,15 @@ bool sourceDefaultValue(const interop::LibraryMetadataParameter &parameter, std:
     case Kind::String:
         source = escapedStringLiteral(parameter.defaultValueText);
         return true;
+    case Kind::EnumConstant:
+        // EN: ED1. The constant's name; the caller qualifies it with the spelled parameter type (`E.Member`).
+        if (parameter.defaultValueText.empty())
+        {
+            error = "metadata enum-constant default has no constant name";
+            return false;
+        }
+        source = parameter.defaultValueText;
+        return true;
     }
     error = "metadata contains an unknown default-value kind";
     return false;

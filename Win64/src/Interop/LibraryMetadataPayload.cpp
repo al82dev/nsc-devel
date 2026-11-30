@@ -1382,7 +1382,7 @@ bool decodeParameter(
     {
         std::uint8_t defaultKind = 0;
         if (!reader.u8(defaultKind) ||
-            defaultKind > static_cast<std::uint8_t>(LibraryMetadataDefaultValueKind::String) ||
+            defaultKind > static_cast<std::uint8_t>(LibraryMetadataDefaultValueKind::EnumConstant) ||
             !reader.u8(parameter.defaultValueFlags) || parameter.defaultValueFlags > 1U ||
             !reader.u64(parameter.defaultValueBits) || !reader.text(parameter.defaultValueText))
         {
@@ -1608,7 +1608,7 @@ bool decodeNamespaceFunctionParameter(
         !reader.u8(parameterPack) || parameterPack > 1U ||
         !reader.u8(dynamicTrait) || dynamicTrait > 1U ||
         !reader.u8(defaultKind) ||
-        defaultKind > static_cast<std::uint8_t>(LibraryMetadataDefaultValueKind::String) ||
+        defaultKind > static_cast<std::uint8_t>(LibraryMetadataDefaultValueKind::EnumConstant) ||
         !reader.u8(parameter.defaultValueFlags) || parameter.defaultValueFlags > 1U ||
         !reader.u64(parameter.defaultValueBits) || !reader.text(parameter.defaultValueText))
     {

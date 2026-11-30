@@ -221,6 +221,31 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDefaultArgument(
         case ast::AstNodeKind::NullLiteralExpression:
             value = makeNode(ProjectOopHirNodeKind::NullConstant, current, target);
             break;
+        case ast::AstNodeKind::MemberExpression:
+        {
+            // EN: ED1. A constant of the parameter's enum (the member model checked that the default names one):
+            //     the same value node a written `E.Member` lowers to, so the call gets the enum value itself.
+            const std::optional<std::size_t> enumOrdinal = target.starts_with("type:") && nameLookup_ != nullptr
+                ? nameLookup_->typeOrdinalForIdentity(std::string_view(target).substr(5)) : std::nullopt;
+            std::optional<std::size_t> constantOrdinal;
+            if (enumOrdinal.has_value() && memberModel_ != nullptr)
+                for (const std::size_t ordinal : memberModel_->membersOfType(*enumOrdinal))
+                    if (ordinal < memberModel_->members().size() &&
+                        memberModel_->members()[ordinal].isEnumConstant &&
+                        memberModel_->members()[ordinal].name == current->text())
+                    {
+                        constantOrdinal = ordinal;
+                        break;
+                    }
+            if (!constantOrdinal.has_value())
+            {
+                error = "NSC-LIMIT-020 default argument names no constant of enum '" + target + "'";
+                return nullptr;
+            }
+            value = makeNode(ProjectOopHirNodeKind::StaticFieldValue, current, target);
+            value->memberOrdinal = *constantOrdinal;
+            break;
+        }
         default:
             error = "NSC-LIMIT-020 default argument is not a supported literal constant";
             return nullptr;
