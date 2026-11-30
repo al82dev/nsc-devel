@@ -12,7 +12,6 @@ class LlvmTargetMachine;
 
 std::string_view nativeSanitizerName(NativeSanitizerKind kind) noexcept;
 std::string_view nativeSanitizerPipeline(NativeSanitizerKind kind) noexcept;
-std::string_view nativeSanitizerWindowsRuntime(NativeSanitizerKind kind) noexcept;
 
 class LlvmNativeSanitizer final
 {

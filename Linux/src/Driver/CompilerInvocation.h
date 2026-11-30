@@ -46,9 +46,6 @@ struct CompilerInvocation final
     bool incrementalLink = false;
     // -static or -pie: how an executable is linked; empty takes the OutputType of the project (L13).
     std::string linkMode;
-    bool addressSanitizer = false;
-    std::filesystem::path addressSanitizerClang;
-    std::filesystem::path addressSanitizerRuntime;
     // EN: Freeze DEC-13: opt-in check of `extern C from "<dll>"` symbols against host DLLs.
     // ES: Congelamiento DEC-13: comprobacion opcional de simbolos `extern C from "<dll>"` contra
     //     las DLL del host.

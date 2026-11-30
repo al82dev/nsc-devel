@@ -653,8 +653,6 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
 {
     llvm_backend::ProjectOopObjectGenerator objectGenerator;
     configureObjectGeneratorProgress(objectGenerator);
-    if (activeExecutionScope != nullptr && !activeExecutionScope->addressSanitizerClang.empty())
-        objectGenerator.setAddressSanitizer(true);
     objectGenerator.setThinLtoUnitBitcodeCapture(captureThinLtoUnits);
     objectGenerator.setThinLtoLibraryUnits(std::move(thinLtoLibraries));
     // Native objects emitted from Clang sessions are appended after ThinLTO.

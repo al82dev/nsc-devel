@@ -25,15 +25,6 @@ std::string_view nativeSanitizerPipeline(NativeSanitizerKind kind) noexcept
     return {};
 }
 
-std::string_view nativeSanitizerWindowsRuntime(NativeSanitizerKind kind) noexcept
-{
-    switch (kind)
-    {
-    case NativeSanitizerKind::Address: return "clang_rt.asan_dynamic-x86_64";
-    }
-    return {};
-}
-
 bool LlvmNativeSanitizer::instrument(
     LlvmModule& module,
     const LlvmTargetMachine& targetMachine,
