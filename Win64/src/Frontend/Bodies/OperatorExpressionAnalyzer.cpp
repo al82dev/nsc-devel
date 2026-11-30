@@ -436,6 +436,11 @@ bool ProjectMethodBodyModel::analyzeOverloadedBinary(
     ExpressionResult overloaded = resolveSyntheticCall(
         expression, methodMemberOrdinal, scopeOrdinal, operatorName, std::move(candidates),
         arguments, nullptr, {}, std::nullopt, false, false, diagnostics, true);
+    // OP1: when no overload is viable, the C/C++ operators of the expression that could not be imported say why.
+    if (!overloaded.valid)
+        for (auto& note : cppOperatorImportNotes(expression, left, right, false))
+            diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Note,
+                expression->range(), std::move(note));
     if (overloaded.valid)
     {
         // EN: T19-007. An operator that returns a reference (a C++ `P& operator<<(P&, int)`) denotes the place it
@@ -1060,7 +1065,8 @@ bool ProjectMethodBodyModel::analyzePointerArithmetic(
 std::vector<std::string> ProjectMethodBodyModel::cppOperatorImportNotes(
     const ast::AstNode* expression,
     const ExpressionResult& left,
-    const ExpressionResult& right) const
+    const ExpressionResult& right,
+    bool includeMissing) const
 {
     std::vector<std::string> notes;
     if (namespaceFunctionModel_ != nullptr)
@@ -1078,7 +1084,7 @@ std::vector<std::string> ProjectMethodBodyModel::cppOperatorImportNotes(
                 notes.push_back("'" + deferred.declaration.qualifiedName + "' is declared at " +
                     interop::describeCppSourcePoint(*deferred.declaration.location));
         }
-    if (!notes.empty() || nameLookup_ == nullptr) return notes;
+    if (!notes.empty() || !includeMissing || nameLookup_ == nullptr) return notes;
     std::vector<std::string> cppOperands;
     for (const ExpressionResult* operand : {&left, &right})
     {

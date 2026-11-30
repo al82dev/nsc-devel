@@ -4422,7 +4422,8 @@ private:
     std::vector<std::string> cppOperatorImportNotes(
         const ast::AstNode* expression,
         const ExpressionResult& left,
-        const ExpressionResult& right) const;
+        const ExpressionResult& right,
+        bool includeMissing = true) const;
     ExpressionResult analyzeAssignment(
         const ast::AstNode* expression,
         std::size_t methodMemberOrdinal,

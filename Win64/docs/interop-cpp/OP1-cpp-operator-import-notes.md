@@ -44,4 +44,10 @@ The error messages and when they are reported are unchanged. Only notes are adde
 - Nothing was compiled or run.
 - That every rejected operator declaration reaches the deferred list was not traced through each rejection
   path of the provider. A rejection before the demand stage produces the second note instead.
-- Comparison and unary operators keep their current messages; only these two errors were changed.
+- Comparison and unary operators keep their current messages; only these errors were changed.
+
+## Addendum
+
+When C/C++ operator candidates exist but none is viable (`no viable Stage 38 overload of 'op_<Operator>'`), the
+deferred candidates of the expression are reported as notes after that error. The note that no operator was
+imported is left out in that case, because some were.

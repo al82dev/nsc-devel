@@ -602,8 +602,19 @@ bool ProjectMemberModel::build(
                 return !cppCallableRecordIsVisible(key, imported.projectOrdinal, nameLookup) || !valueTypeIsAllowed(key);
             }))
         {
+            // CF1: the method and the type that failed, so the message points at the declaration.
+            std::string culprit = !owner || owner->projectOrdinal != imported.projectOrdinal
+                ? "owner '" + imported.ownerIdentityKey + "'" : "result '" + imported.returnTypeKey + "'";
+            for (const auto& key : imported.parameterTypeKeys)
+                if (owner && owner->projectOrdinal == imported.projectOrdinal &&
+                    (!cppCallableRecordIsVisible(key, imported.projectOrdinal, nameLookup) || !valueTypeIsAllowed(key)))
+                {
+                    culprit = "parameter '" + key + "'";
+                    break;
+                }
             diagnostics.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
-                SourceRange{}, "C++ instance method owner or parameter type is not imported in its project");
+                SourceRange{}, "C++ instance method owner or parameter type is not imported in its project: '" +
+                    imported.ownerIdentityKey + "::" + imported.name + "', " + culprit);
             return false;
         }
     }
