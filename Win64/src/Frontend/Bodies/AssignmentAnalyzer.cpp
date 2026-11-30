@@ -2749,12 +2749,14 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishNumericCo
         // ES: LKF-376: string += solo se baja sobre un local string raii; otros destinos llegaban al
         //     mensaje numérico, que no decía qué necesita string +=.
         const bool stringAppend = compoundBase == TokenKind::Plus && left.typeKey == "builtin:string";
-        diagnostics.report(
+        // OP1: an operand of an imported C/C++ type says why no C/C++ operator applied.
+        diagnostics.reportStructured(
             diagnostics::DiagnosticId::InvalidOperand,
             diagnostics::DiagnosticSeverity::Error,
             expression->range(),
             stringAppend ? "string += needs a raii string local as its target"
-                         : "compound assignment requires compatible numeric operands in Stage 34");
+                         : "compound assignment requires compatible numeric operands in Stage 34",
+            {}, stringAppend ? std::vector<std::string>{} : cppOperatorImportNotes(expression, left, right));
         return {};
     }
     const ProjectImplicitConversion narrowing =

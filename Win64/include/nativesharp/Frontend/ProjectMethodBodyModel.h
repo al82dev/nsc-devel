@@ -4418,6 +4418,11 @@ private:
         lexer::TokenKind operation,
         std::size_t scopeOrdinal,
         diagnostics::DiagnosticEngine& diagnostics) const;
+    // OP1. Notes that say why no C/C++ operator could be used for an operator expression.
+    std::vector<std::string> cppOperatorImportNotes(
+        const ast::AstNode* expression,
+        const ExpressionResult& left,
+        const ExpressionResult& right) const;
     ExpressionResult analyzeAssignment(
         const ast::AstNode* expression,
         std::size_t methodMemberOrdinal,
