@@ -1051,6 +1051,23 @@ std::string normalizeUnnamedLocations(std::string spelling)
     return result;
 }
 
+// EN: WC1. Whether `type` is `wchar_t`: the C++ builtin type, or in C (which has no builtin wide character type)
+//     the `wchar_t` typedef that the C library declares, reached through any chain of typedefs (`WCHAR`).
+bool namesWideCharacter(clang::QualType type)
+{
+    for (unsigned depth = 0; !type.isNull() && depth < 64; ++depth)
+    {
+        if (type->isSpecificBuiltinType(clang::BuiltinType::WChar_S) ||
+            type->isSpecificBuiltinType(clang::BuiltinType::WChar_U))
+            return true;
+        const auto* alias = type->getAs<clang::TypedefType>();
+        if (alias == nullptr) return false;
+        if (alias->getDecl()->getName() == "wchar_t") return true;
+        type = alias->getDecl()->getUnderlyingType();
+    }
+    return false;
+}
+
 CppType describeType(clang::QualType type, clang::ASTContext& context, unsigned depth = 0)
 {
     CppType result;
@@ -1070,6 +1087,7 @@ CppType describeType(clang::QualType type, clang::ASTContext& context, unsigned 
     result.isConst = canonical.isConstQualified();
     result.isVolatile = canonical.isVolatileQualified();
     result.isRestrict = canonical.isRestrictQualified();
+    result.wideCharacter = namesWideCharacter(type); // WC1
     const clang::Type* raw = canonical.getTypePtr();
     // C3-02: the width of `_BitInt(N)`. / El ancho de `_BitInt(N)`.
     if (const auto* bitInt = raw->getAs<clang::BitIntType>()) result.bitIntWidth = bitInt->getNumBits();
@@ -1223,7 +1241,13 @@ CppType describeType(clang::QualType type, clang::ASTContext& context, unsigned 
     }
 
     if (!element.isNull() && depth < 64)
-        result.element = std::make_shared<CppType>(describeType(element, context, depth + 1));
+    {
+        CppType described = describeType(element, context, depth + 1);
+        // WC1: the written pointee keeps the typedefs (`const WCHAR*`) that the canonical one has lost.
+        if (result.kind == CppTypeKind::Pointer && !described.wideCharacter)
+            described.wideCharacter = namesWideCharacter(type->getPointeeType());
+        result.element = std::make_shared<CppType>(std::move(described));
+    }
     if (result.kind != CppTypeKind::Unsupported && result.kind != CppTypeKind::Void &&
         result.kind != CppTypeKind::Function && result.kind != CppTypeKind::LValueReference &&
         result.kind != CppTypeKind::RValueReference && !raw->isIncompleteType() &&

@@ -79,6 +79,9 @@ struct MethodParameterSymbol final
     //     C): cada acceso por el puntero es atomico y secuencialmente consistente, como en C. No es
     //     sintaxis de usuario.
     bool cppPointerPointeeAtomic = false;
+    // EN: WC1. The parameter of an imported function is a pointer to `wchar_t`, a C wide character string when its
+    //     pointee is read-only. Not user syntax.
+    bool cppPointerPointeeWideCharacter = false;
     std::uint8_t pointerLevelQualifiers = 0; // C1-02: intermediate pointer level qualifiers (Language/PointerLevelQualifiers.h).
     // C3-06: the other member types of a C transparent union parameter, accepted as arguments. / Los otros
     //     tipos miembro de un parametro union transparente C, aceptados como argumentos.

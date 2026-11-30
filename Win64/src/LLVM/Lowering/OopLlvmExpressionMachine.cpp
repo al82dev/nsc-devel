@@ -2339,7 +2339,7 @@ bool OopLlvmImplementation::lowerExpressionFrame041Convert(
         if (std::find(claimedCStringArguments_.begin(), claimedCStringArguments_.end(), current) ==
             claimedCStringArguments_.end())
         {
-            values.push_back(buildCStringStackCopy(value));
+            values.push_back(buildStringArgumentStackCopy(current, value));
             return true;
         }
         values.push_back(value);
@@ -5443,8 +5443,10 @@ namespace nativesharp::llvm_backend
 // ES: L-003. Verdadero para la conversion de una cadena en tiempo de ejecucion a un argumento `const char*` C.
 bool OopLlvmImplementation::isCStringArgument(const frontend::ProjectOopMirNode* node) const noexcept
 {
+    // WC1: also the wide copy for a C/C++ `const wchar_t*`.
     return node != nullptr && node->kind == frontend::ProjectOopMirNodeKind::Convert && node->conversionKind &&
-        *node->conversionKind == frontend::ProjectConversionKind::StringToCharPointer;
+        (*node->conversionKind == frontend::ProjectConversionKind::StringToCharPointer ||
+         *node->conversionKind == frontend::ProjectConversionKind::StringToWideCharPointer);
 }
 
 // EN: L-003. Replaces every runtime-string argument of `call` by a NUL-terminated copy of its bytes in a dynamic
@@ -5472,7 +5474,7 @@ LLVMValueRef OopLlvmImplementation::materializeCStringArguments(const frontend::
             LLVMValueRef intrinsic = LLVMGetIntrinsicDeclaration(module_, id, &pointer, 1);
             save = LLVMBuildCall2(builder_, LLVMGlobalGetValueType(intrinsic), intrinsic, nullptr, 0, "cstr.save");
         }
-        arguments[index] = buildCStringStackCopy(arguments[index]);
+        arguments[index] = buildStringArgumentStackCopy(argument, arguments[index]);
     }
     return save;
 }
@@ -5512,6 +5514,221 @@ LLVMValueRef OopLlvmImplementation::buildCStringStackCopy(LLVMValueRef string)
     LLVMValueRef result = LLVMBuildPhi(builder_, pointer, "cstr");
     LLVMValueRef incoming[] = {LLVMConstNull(pointer), buffer};
     LLVMBasicBlockRef blocks[] = {entryBlock, copyEnd};
+    LLVMAddIncoming(result, incoming, blocks, 2);
+    return result;
+}
+
+// EN: WC1. The stack copy that the string argument `node` makes of `string`: the NUL-terminated bytes for a C
+//     `const char*` (L-003), or the text in the width of the target's `wchar_t` for a `const wchar_t*`, which is the
+//     pointee of the conversion's target: 2 bytes (UTF-16) for `ushort*`/`short*`, 4 bytes (UTF-32) otherwise.
+LLVMValueRef OopLlvmImplementation::buildStringArgumentStackCopy(const frontend::ProjectOopMirNode* node,
+    LLVMValueRef string)
+{
+    if (node == nullptr || !node->conversionKind ||
+        *node->conversionKind != frontend::ProjectConversionKind::StringToWideCharPointer)
+        return buildCStringStackCopy(string);
+    const bool narrowUnit = node->typeKey == "builtin:ushort*" || node->typeKey == "builtin:short*";
+    return buildWideStringStackCopy(string, narrowUnit ? 2U : 4U);
+}
+
+// WC1: byte `index + offset` of the UTF-8 text at `data`, zero-extended to 32 bits.
+LLVMValueRef OopLlvmImplementation::loadWideSourceByte(LLVMValueRef data, LLVMValueRef index, unsigned offset)
+{
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(context_);
+    LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
+    LLVMValueRef position = offset == 0 ? index
+        : LLVMBuildAdd(builder_, index, LLVMConstInt(i64, offset, 0), "wstr.at");
+    LLVMValueRef address = LLVMBuildGEP2(builder_, i8, data, &position, 1, "wstr.byte.addr");
+    LLVMValueRef byte = LLVMBuildLoad2(builder_, i8, address, "wstr.byte");
+    return LLVMBuildZExt(builder_, byte, LLVMInt32TypeInContext(context_), "wstr.byte32");
+}
+
+// EN: WC1. A NUL-terminated copy of a string's UTF-8 text (length at offset 0, bytes at offset 8) re-encoded in
+//     `unitBytes`-wide units, in a dynamic stack allocation; a null string gives null. A unit of 2 bytes is UTF-16
+//     (a code point above U+FFFF becomes a surrogate pair), one of 4 bytes UTF-32. Each code point takes at most as
+//     many units as it has UTF-8 bytes, so `length + 1` units always suffice. A lead byte that does not start a
+//     sequence complete within the text, and a code point above U+10FFFF, become U+FFFD. Continuation bytes are
+//     not validated: a NativeSharp string is UTF-8. As the narrow copy, its storage ends with the enclosing loop
+//     iteration or the frame, or earlier when a caller restores the stack. Complexity: O(length).
+LLVMValueRef OopLlvmImplementation::buildWideStringStackCopy(LLVMValueRef string, unsigned unitBytes)
+{
+    LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(context_);
+    LLVMTypeRef i32 = LLVMInt32TypeInContext(context_);
+    LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
+    LLVMTypeRef unit = unitBytes == 2 ? LLVMInt16TypeInContext(context_) : i32;
+    LLVMValueRef function = LLVMGetBasicBlockParent(LLVMGetInsertBlock(builder_));
+    LLVMBasicBlockRef entryBlock = LLVMGetInsertBlock(builder_);
+    LLVMBasicBlockRef copyBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.copy");
+    LLVMBasicBlockRef loopBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.loop");
+    LLVMBasicBlockRef decodeBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.decode");
+    LLVMBasicBlockRef oneBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.one");
+    LLVMBasicBlockRef twoBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.two");
+    LLVMBasicBlockRef threeBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.three");
+    LLVMBasicBlockRef fourBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.four");
+    LLVMBasicBlockRef invalidBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.invalid");
+    LLVMBasicBlockRef emitBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.emit");
+    LLVMBasicBlockRef pairBlock = unitBytes == 2
+        ? LLVMAppendBasicBlockInContext(context_, function, "wstr.pair") : nullptr;
+    LLVMBasicBlockRef singleBlock = unitBytes == 2
+        ? LLVMAppendBasicBlockInContext(context_, function, "wstr.single") : nullptr;
+    LLVMBasicBlockRef finishBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.finish");
+    LLVMBasicBlockRef doneBlock = LLVMAppendBasicBlockInContext(context_, function, "wstr.done");
+
+    LLVMValueRef isNull = LLVMBuildICmp(builder_, LLVMIntEQ, string, LLVMConstNull(pointer), "wstr.null");
+    LLVMBuildCondBr(builder_, isNull, doneBlock, copyBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, copyBlock);
+    LLVMValueRef length = LLVMBuildLoad2(builder_, i64, string, "wstr.length");
+    LLVMValueRef dataOffset = LLVMConstInt(i64, 8, 0);
+    LLVMValueRef data = LLVMBuildGEP2(builder_, i8, string, &dataOffset, 1, "wstr.data");
+    LLVMValueRef units = LLVMBuildAdd(builder_, length, LLVMConstInt(i64, 1, 0), "wstr.units");
+    LLVMValueRef buffer = LLVMBuildArrayAlloca(builder_, unit, units, "wstr.buffer");
+    LLVMSetAlignment(buffer, unitBytes);
+    LLVMBuildBr(builder_, loopBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, loopBlock);
+    LLVMValueRef byteIndex = LLVMBuildPhi(builder_, i64, "wstr.i");
+    LLVMValueRef unitIndex = LLVMBuildPhi(builder_, i64, "wstr.j");
+    LLVMValueRef more = LLVMBuildICmp(builder_, LLVMIntULT, byteIndex, length, "wstr.more");
+    LLVMBuildCondBr(builder_, more, decodeBlock, finishBlock);
+
+    // The class of the sequence: 1 to 4 bytes, or 0 for a lead byte without a complete sequence.
+    LLVMPositionBuilderAtEnd(builder_, decodeBlock);
+    LLVMValueRef lead = loadWideSourceByte(data, byteIndex, 0);
+    LLVMValueRef remaining = LLVMBuildSub(builder_, length, byteIndex, "wstr.remaining");
+    LLVMValueRef isOne = LLVMBuildICmp(builder_, LLVMIntULT, lead, LLVMConstInt(i32, 0x80, 0), "wstr.is1");
+    LLVMValueRef isTwo = LLVMBuildAnd(builder_,
+        LLVMBuildICmp(builder_, LLVMIntEQ, LLVMBuildAnd(builder_, lead, LLVMConstInt(i32, 0xE0, 0), "wstr.m2"),
+                      LLVMConstInt(i32, 0xC0, 0), "wstr.lead2"),
+        LLVMBuildICmp(builder_, LLVMIntUGE, remaining, LLVMConstInt(i64, 2, 0), "wstr.room2"), "wstr.is2");
+    LLVMValueRef isThree = LLVMBuildAnd(builder_,
+        LLVMBuildICmp(builder_, LLVMIntEQ, LLVMBuildAnd(builder_, lead, LLVMConstInt(i32, 0xF0, 0), "wstr.m3"),
+                      LLVMConstInt(i32, 0xE0, 0), "wstr.lead3"),
+        LLVMBuildICmp(builder_, LLVMIntUGE, remaining, LLVMConstInt(i64, 3, 0), "wstr.room3"), "wstr.is3");
+    LLVMValueRef isFour = LLVMBuildAnd(builder_,
+        LLVMBuildICmp(builder_, LLVMIntEQ, LLVMBuildAnd(builder_, lead, LLVMConstInt(i32, 0xF8, 0), "wstr.m4"),
+                      LLVMConstInt(i32, 0xF0, 0), "wstr.lead4"),
+        LLVMBuildICmp(builder_, LLVMIntUGE, remaining, LLVMConstInt(i64, 4, 0), "wstr.room4"), "wstr.is4");
+    LLVMValueRef sequence = LLVMBuildSelect(builder_, isFour, LLVMConstInt(i32, 4, 0), LLVMConstInt(i32, 0, 0),
+                                            "wstr.class4");
+    sequence = LLVMBuildSelect(builder_, isThree, LLVMConstInt(i32, 3, 0), sequence, "wstr.class3");
+    sequence = LLVMBuildSelect(builder_, isTwo, LLVMConstInt(i32, 2, 0), sequence, "wstr.class2");
+    sequence = LLVMBuildSelect(builder_, isOne, LLVMConstInt(i32, 1, 0), sequence, "wstr.class1");
+    LLVMValueRef dispatch = LLVMBuildSwitch(builder_, sequence, invalidBlock, 4);
+    LLVMAddCase(dispatch, LLVMConstInt(i32, 1, 0), oneBlock);
+    LLVMAddCase(dispatch, LLVMConstInt(i32, 2, 0), twoBlock);
+    LLVMAddCase(dispatch, LLVMConstInt(i32, 3, 0), threeBlock);
+    LLVMAddCase(dispatch, LLVMConstInt(i32, 4, 0), fourBlock);
+
+    LLVMValueRef mask6 = LLVMConstInt(i32, 0x3F, 0);
+    LLVMPositionBuilderAtEnd(builder_, oneBlock);
+    LLVMBuildBr(builder_, emitBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, twoBlock);
+    LLVMValueRef twoHigh = LLVMBuildShl(builder_, LLVMBuildAnd(builder_, lead, LLVMConstInt(i32, 0x1F, 0), "wstr.t0"),
+                                        LLVMConstInt(i32, 6, 0), "wstr.t0s");
+    LLVMValueRef twoLow = LLVMBuildAnd(builder_, loadWideSourceByte(data, byteIndex, 1), mask6, "wstr.t1");
+    LLVMValueRef twoPoint = LLVMBuildOr(builder_, twoHigh, twoLow, "wstr.cp2");
+    LLVMBuildBr(builder_, emitBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, threeBlock);
+    LLVMValueRef threeHigh = LLVMBuildShl(builder_,
+        LLVMBuildAnd(builder_, lead, LLVMConstInt(i32, 0x0F, 0), "wstr.h0"), LLVMConstInt(i32, 12, 0), "wstr.h0s");
+    LLVMValueRef threeMiddle = LLVMBuildShl(builder_,
+        LLVMBuildAnd(builder_, loadWideSourceByte(data, byteIndex, 1), mask6, "wstr.h1"), LLVMConstInt(i32, 6, 0),
+        "wstr.h1s");
+    LLVMValueRef threeLow = LLVMBuildAnd(builder_, loadWideSourceByte(data, byteIndex, 2), mask6, "wstr.h2");
+    LLVMValueRef threePoint = LLVMBuildOr(builder_, LLVMBuildOr(builder_, threeHigh, threeMiddle, "wstr.h01"),
+                                          threeLow, "wstr.cp3");
+    LLVMBuildBr(builder_, emitBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, fourBlock);
+    LLVMValueRef fourTop = LLVMBuildShl(builder_,
+        LLVMBuildAnd(builder_, lead, LLVMConstInt(i32, 0x07, 0), "wstr.f0"), LLVMConstInt(i32, 18, 0), "wstr.f0s");
+    LLVMValueRef fourHigh = LLVMBuildShl(builder_,
+        LLVMBuildAnd(builder_, loadWideSourceByte(data, byteIndex, 1), mask6, "wstr.f1"), LLVMConstInt(i32, 12, 0),
+        "wstr.f1s");
+    LLVMValueRef fourMiddle = LLVMBuildShl(builder_,
+        LLVMBuildAnd(builder_, loadWideSourceByte(data, byteIndex, 2), mask6, "wstr.f2"), LLVMConstInt(i32, 6, 0),
+        "wstr.f2s");
+    LLVMValueRef fourLow = LLVMBuildAnd(builder_, loadWideSourceByte(data, byteIndex, 3), mask6, "wstr.f3");
+    LLVMValueRef fourPoint = LLVMBuildOr(builder_,
+        LLVMBuildOr(builder_, fourTop, fourHigh, "wstr.f01"),
+        LLVMBuildOr(builder_, fourMiddle, fourLow, "wstr.f23"), "wstr.f0123");
+    LLVMValueRef fourValid = LLVMBuildICmp(builder_, LLVMIntULT, fourPoint, LLVMConstInt(i32, 0x110000, 0),
+                                           "wstr.f.valid");
+    fourPoint = LLVMBuildSelect(builder_, fourValid, fourPoint, LLVMConstInt(i32, 0xFFFD, 0), "wstr.cp4");
+    LLVMBuildBr(builder_, emitBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, invalidBlock);
+    LLVMBuildBr(builder_, emitBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, emitBlock);
+    LLVMValueRef codePoint = LLVMBuildPhi(builder_, i32, "wstr.cp");
+    LLVMValueRef pointValues[] = {lead, twoPoint, threePoint, fourPoint, LLVMConstInt(i32, 0xFFFD, 0)};
+    LLVMBasicBlockRef pointBlocks[] = {oneBlock, twoBlock, threeBlock, fourBlock, invalidBlock};
+    LLVMAddIncoming(codePoint, pointValues, pointBlocks, 5);
+    LLVMValueRef consumed = LLVMBuildPhi(builder_, i64, "wstr.n");
+    LLVMValueRef consumedValues[] = {LLVMConstInt(i64, 1, 0), LLVMConstInt(i64, 2, 0), LLVMConstInt(i64, 3, 0),
+                                     LLVMConstInt(i64, 4, 0), LLVMConstInt(i64, 1, 0)};
+    LLVMAddIncoming(consumed, consumedValues, pointBlocks, 5);
+    LLVMValueRef nextByte = LLVMBuildAdd(builder_, byteIndex, consumed, "wstr.i.next");
+    LLVMValueRef one = LLVMConstInt(i64, 1, 0);
+    if (unitBytes == 2)
+    {
+        LLVMValueRef supplementary = LLVMBuildICmp(builder_, LLVMIntUGE, codePoint, LLVMConstInt(i32, 0x10000, 0),
+                                                   "wstr.supplementary");
+        LLVMBuildCondBr(builder_, supplementary, pairBlock, singleBlock);
+
+        LLVMPositionBuilderAtEnd(builder_, pairBlock);
+        LLVMValueRef offset = LLVMBuildSub(builder_, codePoint, LLVMConstInt(i32, 0x10000, 0), "wstr.v");
+        LLVMValueRef high = LLVMBuildOr(builder_, LLVMConstInt(i32, 0xD800, 0),
+            LLVMBuildLShr(builder_, offset, LLVMConstInt(i32, 10, 0), "wstr.v.hi"), "wstr.hi");
+        LLVMValueRef low = LLVMBuildOr(builder_, LLVMConstInt(i32, 0xDC00, 0),
+            LLVMBuildAnd(builder_, offset, LLVMConstInt(i32, 0x3FF, 0), "wstr.v.lo"), "wstr.lo");
+        LLVMValueRef highAddress = LLVMBuildGEP2(builder_, unit, buffer, &unitIndex, 1, "wstr.hi.addr");
+        LLVMBuildStore(builder_, LLVMBuildTrunc(builder_, high, unit, "wstr.hi16"), highAddress);
+        LLVMValueRef lowIndex = LLVMBuildAdd(builder_, unitIndex, one, "wstr.j.lo");
+        LLVMValueRef lowAddress = LLVMBuildGEP2(builder_, unit, buffer, &lowIndex, 1, "wstr.lo.addr");
+        LLVMBuildStore(builder_, LLVMBuildTrunc(builder_, low, unit, "wstr.lo16"), lowAddress);
+        LLVMValueRef pairNext = LLVMBuildAdd(builder_, unitIndex, LLVMConstInt(i64, 2, 0), "wstr.j.pair");
+        LLVMBuildBr(builder_, loopBlock);
+
+        LLVMPositionBuilderAtEnd(builder_, singleBlock);
+        LLVMValueRef singleAddress = LLVMBuildGEP2(builder_, unit, buffer, &unitIndex, 1, "wstr.unit.addr");
+        LLVMBuildStore(builder_, LLVMBuildTrunc(builder_, codePoint, unit, "wstr.unit16"), singleAddress);
+        LLVMValueRef singleNext = LLVMBuildAdd(builder_, unitIndex, one, "wstr.j.single");
+        LLVMBuildBr(builder_, loopBlock);
+
+        LLVMValueRef byteValues[] = {LLVMConstInt(i64, 0, 0), nextByte, nextByte};
+        LLVMBasicBlockRef byteBlocks[] = {copyBlock, pairBlock, singleBlock};
+        LLVMAddIncoming(byteIndex, byteValues, byteBlocks, 3);
+        LLVMValueRef unitValues[] = {LLVMConstInt(i64, 0, 0), pairNext, singleNext};
+        LLVMAddIncoming(unitIndex, unitValues, byteBlocks, 3);
+    }
+    else
+    {
+        LLVMValueRef unitAddress = LLVMBuildGEP2(builder_, unit, buffer, &unitIndex, 1, "wstr.unit.addr");
+        LLVMBuildStore(builder_, codePoint, unitAddress);
+        LLVMValueRef unitNext = LLVMBuildAdd(builder_, unitIndex, one, "wstr.j.next");
+        LLVMBuildBr(builder_, loopBlock);
+        LLVMValueRef byteValues[] = {LLVMConstInt(i64, 0, 0), nextByte};
+        LLVMBasicBlockRef byteBlocks[] = {copyBlock, emitBlock};
+        LLVMAddIncoming(byteIndex, byteValues, byteBlocks, 2);
+        LLVMValueRef unitValues[] = {LLVMConstInt(i64, 0, 0), unitNext};
+        LLVMAddIncoming(unitIndex, unitValues, byteBlocks, 2);
+    }
+
+    LLVMPositionBuilderAtEnd(builder_, finishBlock);
+    LLVMValueRef terminator = LLVMBuildGEP2(builder_, unit, buffer, &unitIndex, 1, "wstr.end");
+    LLVMBuildStore(builder_, LLVMConstInt(unit, 0, 0), terminator);
+    LLVMBuildBr(builder_, doneBlock);
+
+    LLVMPositionBuilderAtEnd(builder_, doneBlock);
+    LLVMValueRef result = LLVMBuildPhi(builder_, pointer, "wstr");
+    LLVMValueRef incoming[] = {LLVMConstNull(pointer), buffer};
+    LLVMBasicBlockRef blocks[] = {entryBlock, finishBlock};
     LLVMAddIncoming(result, incoming, blocks, 2);
     return result;
 }

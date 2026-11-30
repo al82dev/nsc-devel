@@ -113,6 +113,16 @@ ProjectImplicitConversion ProjectMethodBodyModel::classifyCFrontierConversion(
         (target == "builtin:sbyte*" || target == "builtin:byte*" || target == "builtin:char*") &&
         parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
         return {ProjectConversionKind::StringToCharPointer, 4, source.typeKey, target, std::nullopt};
+    // EN: WC1. A `string` or a literal reaches a C/C++ `const wchar_t*` as a NUL-terminated copy of its text in the
+    //     encoding of the target's `wchar_t`: UTF-16 for a 16-bit one, UTF-32 for a 32-bit one. As for L-003 the
+    //     call lowering makes the copy on the stack, and the pointer is valid for the call only. A parameter that
+    //     may write through the pointer, or a pointer to a plain integer type, does not receive it.
+    if ((source.typeKey == "builtin:string" || source.typeKey == "string-literal") &&
+        parameter.cppPointerPointeeWideCharacter && parameter.passKind == ParameterPassKind::Value &&
+        parameter.pointerPointeeReadonly &&
+        (target == "builtin:ushort*" || target == "builtin:short*" || target == "builtin:uint*" ||
+         target == "builtin:int*"))
+        return {ProjectConversionKind::StringToWideCharPointer, 4, source.typeKey, target, std::nullopt};
     // EN: Item 3.3 (D3). Between integer and floating types C converts implicitly to the parameter type
     //     (`double` to `float`, `int` to `unsigned int`); only at this boundary, never between NativeSharp values.
     //     `bool` and `char` keep NativeSharp's rules: a C `_Bool` takes any nonzero value as true only through an
