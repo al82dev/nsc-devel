@@ -10,6 +10,9 @@
 # - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
 #   baselines/regression-expected-failures.txt are expected to fail on Linux and those of
 #   baselines/regression-disabled.txt are registered but not run; both files say why.
+# - linux.libraries.O1-O3: every library package at that level.
+# - linux.library-test.<program>.<level>: the Linux test programs of the libraries (Linux/tests of the libraries
+#   checkout) at O0-O3.
 # - linux.cc1-lto.O2: the cc1 fixtures with ThinLTO against a ThinLTO stdlib.
 #
 # Every path comes from a cache setting; the examples and fixtures are read from the compiler tree given by
@@ -106,6 +109,33 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
         set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES WILL_FAIL TRUE
             LABELS "linux;regression;expected-failure")
     endif()
+endforeach()
+
+# Library packages at O1-O3 and the Linux test programs of the libraries (Linux/tests of the libraries checkout,
+# one folder per program) at every level.
+foreach(_nsc_tests_level IN ITEMS O1 O2 O3)
+    add_test(NAME linux.libraries.${_nsc_tests_level}
+        COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/libraries_build.py" --nsc $<TARGET_FILE:nsc>
+            --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --output "${_nsc_tests_work}/libraries"
+            --level ${_nsc_tests_level} --cache "${_nsc_tests_cache}")
+    set_tests_properties(linux.libraries.${_nsc_tests_level} PROPERTIES TIMEOUT 7200
+        FIXTURES_SETUP linux-libraries-${_nsc_tests_level} LABELS "linux;libraries")
+endforeach()
+file(GLOB _nsc_tests_programs LIST_DIRECTORIES true "${NSC_LIBRARIES_SOURCE_ROOT}/Linux/tests/*")
+foreach(_nsc_tests_program IN LISTS _nsc_tests_programs)
+    if(NOT EXISTS "${_nsc_tests_program}/Case.nsproj")
+        continue()
+    endif()
+    get_filename_component(_nsc_tests_name "${_nsc_tests_program}" NAME)
+    foreach(_nsc_tests_level IN ITEMS O0 O1 O2 O3)
+        add_test(NAME linux.library-test.${_nsc_tests_name}.${_nsc_tests_level}
+            COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/library_program.py" --nsc $<TARGET_FILE:nsc>
+                --program "${_nsc_tests_program}" --libraries-output "${_nsc_tests_work}/libraries"
+                --work "${_nsc_tests_work}/library-tests/${_nsc_tests_name}/${_nsc_tests_level}"
+                --cache "${_nsc_tests_cache}" --level ${_nsc_tests_level})
+        set_tests_properties(linux.library-test.${_nsc_tests_name}.${_nsc_tests_level} PROPERTIES TIMEOUT 2400
+            FIXTURES_REQUIRED linux-libraries-${_nsc_tests_level} LABELS "linux;libraries;library-test")
+    endforeach()
 endforeach()
 
 add_test(NAME linux.cc1-lto.O2
