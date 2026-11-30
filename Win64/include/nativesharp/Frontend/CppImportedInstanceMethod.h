@@ -49,6 +49,8 @@ struct CppImportedInstanceMethod
     bool isDeleted = false; // X1-03: a `= delete` method. / Un metodo `= delete`.
     // X1-05: an `&&` receiver: called on a temporary only. / Un receptor `&&`: solo sobre un temporal.
     bool receiverRvalue = false;
+    // WC2: which parameters are by-value pointers to `wchar_t`, which a NativeSharp string may reach (WC1).
+    std::vector<bool> parameterPointeeWideCharacter = {};
 };
 
 enum class CppImportedLifetimeKind { Constructor, Destructor };
@@ -80,5 +82,7 @@ struct CppImportedLifetimeMethod
     // EN: T6. A constructor template specialization deduced for a construction; on equal conversions C++ prefers
     //     a non-template constructor to it.
     bool templateSpecialization = false;
+    // WC2: which parameters are by-value pointers to `wchar_t`, which a NativeSharp string may reach (WC1).
+    std::vector<bool> parameterPointeeWideCharacter = {};
 };
 }

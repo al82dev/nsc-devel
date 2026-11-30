@@ -1441,6 +1441,10 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
         if (reference)
             mapped->isConst = parameter.type.element->kind == CppTypeKind::Pointer &&
                 cppPointeeReadonlyForNativeSharp(*parameter.type.element);
+        // WC2: a by-value pointer to `wchar_t`, as WC1 marks a function parameter. The canonical spelling also finds it
+        //     in a type read back from precompiled metadata.
+        mapped->wideCharacterPointee = !reference && type.kind == CppTypeKind::Pointer && type.element &&
+            (type.element->wideCharacter || type.element->unqualifiedCanonicalSpelling == "wchar_t");
         parameters.push_back(std::move(*mapped));
         objectSizeModes.push_back(parameter.objectSizeMode
             ? static_cast<std::uint8_t>(1 + *parameter.objectSizeMode + (parameter.objectSizeDynamic ? 4 : 0)) : 0);
@@ -1475,6 +1479,7 @@ frontend::CppImportedInstanceMethod toCppImportedInstanceMethod(const CppSemanti
     {
         result.parameterTypeKeys.push_back(parameter.nativeSharpTypeKey);
         result.parameterPointeeReadonly.push_back(parameter.nativeSharpTypeKey.ends_with('*') && parameter.isConst);
+        result.parameterPointeeWideCharacter.push_back(parameter.wideCharacterPointee);
     }
     result.objectSizeModes = method.objectSizeModes;
     result.parameterPassKinds = method.passKinds;
@@ -1584,6 +1589,10 @@ CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
         if (reference)
             mapped->isConst = parameter.type.element->kind == CppTypeKind::Pointer &&
                 cppPointeeReadonlyForNativeSharp(*parameter.type.element);
+        // WC2: a by-value pointer to `wchar_t`, as WC1 marks a function parameter. The canonical spelling also finds it
+        //     in a type read back from precompiled metadata.
+        mapped->wideCharacterPointee = !reference && type.kind == CppTypeKind::Pointer && type.element &&
+            (type.element->wideCharacter || type.element->unqualifiedCanonicalSpelling == "wchar_t");
         parameters.push_back(std::move(*mapped));
         objectSizeModes.push_back(parameter.objectSizeMode
             ? static_cast<std::uint8_t>(1 + *parameter.objectSizeMode + (parameter.objectSizeDynamic ? 4 : 0)) : 0);
@@ -1614,6 +1623,7 @@ frontend::CppImportedStaticMethod toCppImportedStaticMethod(const CppSemanticSta
     {
         result.parameterTypeKeys.push_back(parameter.nativeSharpTypeKey);
         result.parameterPointeeReadonly.push_back(parameter.nativeSharpTypeKey.ends_with('*') && parameter.isConst);
+        result.parameterPointeeWideCharacter.push_back(parameter.wideCharacterPointee);
     }
     result.objectSizeModes = method.objectSizeModes;
     result.cppParameterSpellings = method.cppParameterSpellings;
@@ -1701,6 +1711,9 @@ CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
         if (!mapped || parameter.type.kind == CppTypeKind::Void)
             return fail("C++ lifetime method parameter type is not yet mapped");
         if (reference) mapped->isConst = false;
+        // WC2: a by-value pointer to `wchar_t`, as WC1 marks a function parameter.
+        mapped->wideCharacterPointee = !carrier && byValue.kind == CppTypeKind::Pointer && byValue.element &&
+            (byValue.element->wideCharacter || byValue.element->unqualifiedCanonicalSpelling == "wchar_t");
         passKinds.push_back(!reference ? frontend::ParameterPassKind::Value :
             referenceType.element->isConst ? frontend::ParameterPassKind::In : frontend::ParameterPassKind::Ref);
         rvalueReferences.push_back(rvalue);
@@ -1748,6 +1761,7 @@ frontend::CppImportedLifetimeMethod toCppImportedLifetimeMethod(const CppSemanti
     {
         result.parameterTypeKeys.push_back(parameter.nativeSharpTypeKey);
         result.parameterPointeeReadonly.push_back(parameter.nativeSharpTypeKey.ends_with('*') && parameter.isConst);
+        result.parameterPointeeWideCharacter.push_back(parameter.wideCharacterPointee);
     }
     result.parameterPassKinds = method.passKinds;
     result.parameterRvalueReferences = method.rvalueReferences;
@@ -1965,6 +1979,7 @@ bool provideExperimentalCppLifetimeMethods(
                 {
                     method.parameterTypeKeys.push_back(parameter.typeKey);
                     method.parameterPointeeReadonly.push_back(parameter.pointerPointeeReadonly);
+                    method.parameterPointeeWideCharacter.push_back(parameter.cppPointerPointeeWideCharacter);
                     method.parameterPassKinds.push_back(parameter.passKind);
                     method.parameterRvalueReferences.push_back(parameter.cppRvalueReference);
                 }
