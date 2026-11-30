@@ -969,8 +969,7 @@ nsc_enable_warnings(nsc_llvm)
 
 add_library(nsc_runtime STATIC
     src/Runtime/RuntimeAbiContract.cpp
-    src/Runtime/RuntimeCapabilityReport.cpp
-    src/Runtime/WindowsRuntimeBuilder.cpp)
+    src/Runtime/RuntimeCapabilityReport.cpp)
 
 target_include_directories(nsc_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(nsc_runtime PUBLIC nsc_llvm)
@@ -986,11 +985,7 @@ add_library(nsc_linker STATIC
     src/Linker/PeExecutableVerifier.cpp
     src/Linker/ExternalImportValidation.cpp
     src/Linker/PdbVerifier.cpp
-    src/Linker/WindowsExecutableBuilder.cpp
-    src/Linker/WindowsLibraryBuilder.cpp
-    src/Linker/UnicodeDllLoader.cpp
-    src/Linker/WindowsRuntimeLibrary.cpp
-    src/Linker/WindowsRuntimeImports.cpp)
+    src/Linker/UnicodeDllLoader.cpp)
 
 target_include_directories(nsc_linker PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(nsc_linker PUBLIC nsc_runtime nsc_llvm)

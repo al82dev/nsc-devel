@@ -145,8 +145,6 @@ bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compil
                                       std::vector<linker::ExternalImportModule> *inheritedImports = nullptr);
 // CR3: appends the C runtime startup libraries of the target that the referenced system include directories
 //     identify; false with `error` when they are not identified or missing.
-bool appendCrtStartupLibraries(const frontend::ProjectCompilation &compilation,
-                               std::vector<std::filesystem::path> &libraries, std::string &error);
 // Conservative early inspection; normal metadata validation still runs during linking.
 bool precompiledReferenceRequiresLld(const compilation::LibraryReference &reference,
                                      const compilation::ProjectLoadOptions &options);
@@ -200,11 +198,6 @@ bool computeCppTlsRuntimeAliases(const frontend::ProjectCompilation &compilation
                                  std::span<const std::filesystem::path> runtimeLibraries,
                                  const linker::PeExecutableInfo &image,
                                  CppTlsRuntimeAliases &aliases, std::string &error);
-bool packageRuntimeClosure(std::span<const std::filesystem::path> runtimeLibraries,
-                           std::span<const std::filesystem::path> dynamicallyLoadedRuntimes,
-                           const CppTlsRuntimeAliases &aliases,
-                           const std::filesystem::path &destination, std::vector<std::filesystem::path> &copiedFiles,
-                           std::string &error);
 // EN: T08-D05b. Identities (`name:sha256`) of the C runtimes of the compilation whose dependency closure holds a
 //     homonymous DLL with other contents in the closure of another runtime.
 // ES: T08-D05b. Identidades (`nombre:sha256`) de los runtimes C de la compilacion cuyo cierre de dependencias
@@ -227,7 +220,6 @@ bool validatePackagedCppRuntimeDestinations(const frontend::ProjectCompilation &
                                             const std::filesystem::path &destinationDirectory,
                                             bool &protectExisting,
                                             std::string &error);
-void removePackagedFiles(std::span<const std::filesystem::path> copiedFiles);
 // EN: T08-D05: path of a packaged runtime relative to the product directory (a private assembly file keeps its
 //     folder). / ES: T08-D05: ruta de un runtime empaquetado relativa al directorio del producto (un archivo de
 //     ensamblado privado conserva su carpeta).

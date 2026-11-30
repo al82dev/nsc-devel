@@ -6,8 +6,7 @@
 #include "nativesharp/Compilation/PrecompiledProductSidecarPath.h"
 #include "nativesharp/LLVM/ThinLtoLibrarySidecarCodec.h"
 #include "nativesharp/Linker/LldLinker.h"
-#include "nativesharp/Linker/WindowsRuntimeImports.h"
-#include "nativesharp/Linker/WindowsRuntimeLibrary.h"
+#include "nativesharp/Linker/ExternalImportModule.h"
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/Sha256.h"
 #if defined(NSC_ENABLE_CPP_INTEROP)
@@ -273,8 +272,6 @@ void addCompilationLinkIdentity(
     if (activeExecutionScope != nullptr && activeExecutionScope->validateSystemImports)
         manifest.addIdentityField("validate-system-imports", "true");
     // T15: a product started through the C runtime has another entry. / Un producto con otra entrada.
-    if (activeExecutionScope != nullptr && activeExecutionScope->crtStartup)
-        manifest.addIdentityField("crt-startup", "true");
     addCompilationLinkToolIdentity(manifest, linkerSelection);
 }
 

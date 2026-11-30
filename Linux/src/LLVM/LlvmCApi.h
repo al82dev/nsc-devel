@@ -41,7 +41,6 @@ struct LLVMOpaqueTargetMachine;
 struct LLVMOpaqueTargetData;
 struct LLVMOpaqueError;
 struct LLVMOpaquePassBuilderOptions;
-struct LLVMOpaqueOperandBundle;
 struct LLVMOpaqueMetadata;
 struct LLVMOpaqueDIBuilder;
 struct LLVMOpaqueDbgRecord;
@@ -60,7 +59,6 @@ using LLVMTargetMachineRef = LLVMOpaqueTargetMachine*;
 using LLVMTargetDataRef = LLVMOpaqueTargetData*;
 using LLVMErrorRef = LLVMOpaqueError*;
 using LLVMPassBuilderOptionsRef = LLVMOpaquePassBuilderOptions*;
-using LLVMOperandBundleRef = LLVMOpaqueOperandBundle*;
 using LLVMMetadataRef = LLVMOpaqueMetadata*;
 using LLVMDIBuilderRef = LLVMOpaqueDIBuilder*;
 using LLVMDbgRecordRef = LLVMOpaqueDbgRecord*;
@@ -1074,36 +1072,6 @@ LLVMValueRef LLVMBuildInvoke2(
     unsigned argumentCount,
     LLVMBasicBlockRef normalBlock,
     LLVMBasicBlockRef unwindBlock,
-    const char* name);
-// EN: Only the Windows runtime builder of the PE products uses these (to be removed with them).
-// ES: Solo el constructor del runtime de Windows de los productos PE las usa (se quitan con ellos).
-LLVMOperandBundleRef LLVMCreateOperandBundle(
-    const char* tag,
-    std::size_t tagLength,
-    LLVMValueRef* arguments,
-    unsigned argumentCount);
-void LLVMDisposeOperandBundle(LLVMOperandBundleRef bundle);
-LLVMValueRef LLVMBuildCallWithOperandBundles(
-    LLVMBuilderRef builder,
-    LLVMTypeRef functionType,
-    LLVMValueRef function,
-    LLVMValueRef* arguments,
-    unsigned argumentCount,
-    LLVMOperandBundleRef* bundles,
-    unsigned bundleCount,
-    const char* name);
-LLVMValueRef LLVMBuildCatchSwitch(
-    LLVMBuilderRef builder,
-    LLVMValueRef parentPad,
-    LLVMBasicBlockRef unwindBlock,
-    unsigned handlerCount,
-    const char* name);
-void LLVMAddHandler(LLVMValueRef catchSwitch, LLVMBasicBlockRef handlerBlock);
-LLVMValueRef LLVMBuildCatchPad(
-    LLVMBuilderRef builder,
-    LLVMValueRef catchSwitch,
-    LLVMValueRef* arguments,
-    unsigned argumentCount,
     const char* name);
 LLVMValueRef LLVMBuildPhi(LLVMBuilderRef builder, LLVMTypeRef type, const char* name);
 void LLVMAddIncoming(

@@ -32,7 +32,6 @@
 #include "nativesharp/Driver/ReleaseCandidateFreeze.h"
 #include "nativesharp/Driver/ToolchainContract.h"
 #include "nativesharp/Driver/NumericContract.h"
-#include "nativesharp/Linker/WindowsRuntimeLibrary.h"
 #include "nativesharp/Runtime/RuntimeAbiContract.h"
 #include "nativesharp/Runtime/RuntimeCapabilityReport.h"
 #include <algorithm>
@@ -101,8 +100,6 @@
 #include "nativesharp/Linker/LldLinker.h"
 #include "nativesharp/Linker/PeExecutableVerifier.h"
 #include "nativesharp/Linker/PdbVerifier.h"
-#include "nativesharp/Linker/WindowsExecutableBuilder.h"
-#include "nativesharp/Linker/WindowsLibraryBuilder.h"
 #include "nativesharp/MIR/MirDumper.h"
 #include "nativesharp/MIR/MirVerifier.h"
 #include "nativesharp/Passes/OptimizationDumper.h"

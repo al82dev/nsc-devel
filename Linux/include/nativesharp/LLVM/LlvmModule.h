@@ -4,11 +4,6 @@
 #include <string_view>
 #include <memory>
 
-namespace nativesharp::runtime
-{
-class WindowsRuntimeBuilder;
-}
-
 namespace nativesharp::llvm_backend
 {
 class LlvmLowerer;
@@ -39,7 +34,6 @@ private:
     friend class ProjectOopLlvmLowerer;
     friend class LlvmOptimizer;
     friend class LlvmTargetMachine;
-    friend class runtime::WindowsRuntimeBuilder;
     friend class ThinLtoBackend;
 
     LlvmModule(void* context, void* module) noexcept;

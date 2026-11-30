@@ -338,10 +338,6 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
         error << "nsc: error: ThinLTO library linking failed: " << codeGenerationError << '\n';
         return ExitCode::CompilationError;
     }
-    if (!rejectUnstartedCrtInitializers(objectBundle->objectFiles(), linkLibraries, true, error))
-    {
-        return ExitCode::CompilationError;
-    }
     std::ostringstream resultOutput;
     if (!publishLinuxExecutableArtifact(outputPath, selectedLinkMode, *entryFunction, *objectBundle, optimizationLevel,
                                         linkLibraries, resultOutput, error))

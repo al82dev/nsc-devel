@@ -31,9 +31,6 @@ bool prepareExecutableProject(std::string_view inputPath,
                               frontend::ProjectCompilation &compilation,
                               const frontend::ProjectOopMirFunction *&entryFunction,
                                bool &restored, std::ostream &error);
-bool rejectUnstartedCrtInitializers(std::span<const std::filesystem::path> objects,
-                                           std::span<const std::filesystem::path> linkLibraries, bool executable,
-                                           std::ostream &error);
 void explainMissingCppSymbols(const frontend::ProjectCompilation &compilation,
                                      std::span<const std::filesystem::path> objects,
                                      std::span<const std::filesystem::path> linkLibraries, std::ostream &error);

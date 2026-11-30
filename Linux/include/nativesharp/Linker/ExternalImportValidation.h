@@ -1,6 +1,6 @@
 #pragma once
 
-#include "nativesharp/Linker/WindowsRuntimeImports.h"
+#include "nativesharp/Linker/ExternalImportModule.h"
 
 #include <span>
 #include <string>
