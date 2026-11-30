@@ -1152,7 +1152,9 @@ CppSemanticFunctionResult projectFunction(
         // Top-level qualifiers on a by-value pointer describe the callee's
         // local parameter, not the pointer expression at the call site.
         // Item 2.6: with or without an object size contract (`int *const p`, `int a[const 4]`).
-        if (mappedInput.kind == CppTypeKind::Pointer && !reference)
+        // VA2: the same holds for a by-value vector (`const __m128`, a `typedef const V CV;` parameter): the caller
+        //     passes the value, and only the callee's copy is qualified.
+        if ((mappedInput.kind == CppTypeKind::Pointer || mappedInput.kind == CppTypeKind::FixedVector) && !reference)
         {
             mappedInput.isConst = false;
             mappedInput.isVolatile = false;
