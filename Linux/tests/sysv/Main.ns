@@ -14,6 +14,15 @@ public struct FD16 { public float x; public float y; public double z; }
 public struct C3 { public byte a; public byte b; public byte c; }
 public struct B24 { public double a; public double b; public double c; }
 
+public struct FA2 { public float[2] v; }
+public struct FA4 { public float[4] v; }
+public struct FA3 { public float[3] v; }
+public struct IFA3 { public int a; public float[3] v; }
+public struct DA2 { public double[2] v; }
+public struct IA3 { public int[3] v; }
+public struct FA5 { public float[5] v; }
+
+extern C delegate double Arrays(FA4 f, IFA3 m);
 extern C delegate int Transform(int value);
 extern C delegate N16 MakeN16(float x, float y, int a, int b);
 extern C delegate S24 Make24(long a, long b, long c);
@@ -50,12 +59,61 @@ class Program
         public int c_callback(Transform f, int v);
         public double c_callback_records(Combine f);
         public int c_check_exports();
+        public double c_arrays(FA2 a, FA4 b, FA3 c, IFA3 d, DA2 e, IA3 f, FA5 g);
+        public FA2 c_ret_fa2(float x, float y);
+        public FA4 c_ret_fa4(float x, float y, float z, float w);
+        public FA3 c_ret_fa3(float x, float y, float z);
+        public IFA3 c_ret_ifa3(int a, float x, float y, float z);
+        public DA2 c_ret_da2(double x, double y);
+        public IA3 c_ret_ia3(int a, int b, int c);
+        public FA5 c_ret_fa5(float x);
+        public double c_call_arrays(Arrays f);
+        public Arrays c_get_arrays();
+        public int c_check_array_exports();
         public MakeN16 c_get_make_n16();
         public Make24 c_get_make24();
         public Mixed c_get_mixed();
         public long c_mixed(MF8 m, N16 n, FD16 f, C3 c);
         public double c_doubles_then_d16(double a, double b, double c, double d, double e, double f, double g,
                                          double h, D16 s);
+    }
+
+    public static double ArraysValue(FA2 a, FA4 b, FA3 c, IFA3 d, DA2 e, IA3 f, FA5 g)
+    {
+        return (double)a.v[0] + (double)a.v[1] * 2.0 + (double)b.v[0] * 3.0 + (double)b.v[3] * 4.0 +
+               (double)c.v[2] * 5.0 + (double)d.a * 6.0 + (double)d.v[2] * 7.0 + e.v[1] * 8.0 +
+               (double)f.v[2] * 9.0 + (double)g.v[4] * 10.0;
+    }
+
+    public static export extern C double ns_arrays(FA2 a, FA4 b, FA3 c, IFA3 d, DA2 e, IA3 f, FA5 g)
+    {
+        return ArraysValue(a, b, c, d, e, f, g);
+    }
+
+    public static export extern C FA4 ns_ret_fa4(float x, float y, float z, float w)
+    {
+        FA4 r = new FA4(); r.v[0] = x; r.v[1] = y; r.v[2] = z; r.v[3] = w; return r;
+    }
+
+    public static export extern C IFA3 ns_ret_ifa3(int a, float x, float y, float z)
+    {
+        IFA3 r = new IFA3(); r.a = a; r.v[0] = x; r.v[1] = y; r.v[2] = z; return r;
+    }
+
+    public static export extern C FA3 ns_ret_fa3(float x, float y, float z)
+    {
+        FA3 r = new FA3(); r.v[0] = x; r.v[1] = y; r.v[2] = z; return r;
+    }
+
+    public static export extern C FA5 ns_ret_fa5(float x)
+    {
+        FA5 r = new FA5(); r.v[0] = x; r.v[1] = x + 1.0f; r.v[2] = x + 2.0f; r.v[3] = x + 3.0f; r.v[4] = x + 4.0f;
+        return r;
+    }
+
+    public static double ArraysCallback(FA4 f, IFA3 m)
+    {
+        return (double)f.v[0] + (double)f.v[3] * 10.0 + (double)m.a * 100.0 + (double)m.v[2] * 1000.0;
     }
 
     public static export extern C long ns_mixed(MF8 m, N16 n, FD16 f, C3 c)
@@ -167,6 +225,34 @@ class Program
         Mixed mixed = c_get_mixed();
         if (mixed(mf, nn, fd, c3) != expectedMixed) { Console.WriteLine("FAIL ptr_mixed"); failures = failures + 1; }
         if (c_doubles_then_d16(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, d16) != 50.0) { Console.WriteLine("FAIL doubles_then_d16"); failures = failures + 1; }
+        FA2 fa2 = new FA2(); fa2.v[0] = 1.0f; fa2.v[1] = 2.0f;
+        FA4 fa4 = new FA4(); fa4.v[0] = 3.0f; fa4.v[1] = 4.0f; fa4.v[2] = 5.0f; fa4.v[3] = 6.0f;
+        FA3 fa3 = new FA3(); fa3.v[0] = 7.0f; fa3.v[1] = 8.0f; fa3.v[2] = 9.0f;
+        IFA3 ifa3 = new IFA3(); ifa3.a = 10; ifa3.v[0] = 11.0f; ifa3.v[1] = 12.0f; ifa3.v[2] = 13.0f;
+        DA2 da2 = new DA2(); da2.v[0] = 14.0; da2.v[1] = 15.0;
+        IA3 ia3 = new IA3(); ia3.v[0] = 16; ia3.v[1] = 17; ia3.v[2] = 18;
+        FA5 fa5 = new FA5(); fa5.v[0] = 19.0f; fa5.v[1] = 20.0f; fa5.v[2] = 21.0f; fa5.v[3] = 22.0f; fa5.v[4] = 23.0f;
+        if (c_arrays(fa2, fa4, fa3, ifa3, da2, ia3, fa5) != ArraysValue(fa2, fa4, fa3, ifa3, da2, ia3, fa5)) { Console.WriteLine("FAIL arrays"); failures = failures + 1; }
+        FA2 rfa2 = c_ret_fa2(1.0f, 2.0f);
+        if (rfa2.v[0] != 1.0f || rfa2.v[1] != 2.0f) { Console.WriteLine("FAIL ret_fa2"); failures = failures + 1; }
+        FA4 rfa4 = c_ret_fa4(1.0f, 2.0f, 3.0f, 4.0f);
+        if (rfa4.v[0] != 1.0f || rfa4.v[1] != 2.0f || rfa4.v[2] != 3.0f || rfa4.v[3] != 4.0f) { Console.WriteLine("FAIL ret_fa4"); failures = failures + 1; }
+        FA3 rfa3 = c_ret_fa3(1.0f, 2.0f, 3.0f);
+        if (rfa3.v[0] != 1.0f || rfa3.v[1] != 2.0f || rfa3.v[2] != 3.0f) { Console.WriteLine("FAIL ret_fa3"); failures = failures + 1; }
+        IFA3 rifa3 = c_ret_ifa3(5, 6.0f, 7.0f, 8.0f);
+        if (rifa3.a != 5 || rifa3.v[0] != 6.0f || rifa3.v[1] != 7.0f || rifa3.v[2] != 8.0f) { Console.WriteLine("FAIL ret_ifa3"); failures = failures + 1; }
+        DA2 rda2 = c_ret_da2(1.5, 2.5);
+        if (rda2.v[0] != 1.5 || rda2.v[1] != 2.5) { Console.WriteLine("FAIL ret_da2"); failures = failures + 1; }
+        IA3 ria3 = c_ret_ia3(1, 2, 3);
+        if (ria3.v[0] != 1 || ria3.v[1] != 2 || ria3.v[2] != 3) { Console.WriteLine("FAIL ret_ia3"); failures = failures + 1; }
+        FA5 rfa5 = c_ret_fa5(1.0f);
+        if (rfa5.v[0] != 1.0f || rfa5.v[4] != 5.0f) { Console.WriteLine("FAIL ret_fa5"); failures = failures + 1; }
+        Arrays arraysCallback = ArraysCallback;
+        if (c_call_arrays(arraysCallback) != 1.0 + 40.0 + 500.0 + 8000.0) { Console.WriteLine("FAIL callback_arrays"); failures = failures + 1; }
+        Arrays arraysPointer = c_get_arrays();
+        if (arraysPointer(fa4, ifa3) != 3.0 + 60.0 + 1000.0 + 13000.0) { Console.WriteLine("FAIL ptr_arrays"); failures = failures + 1; }
+        int arrayExportFailures = c_check_array_exports();
+        if (arrayExportFailures != 0) { Console.WriteLine("FAIL array_exports " + arrayExportFailures.ToString()); failures = failures + 1; }
         Console.WriteLine("failures " + failures.ToString());
         return failures;
     }

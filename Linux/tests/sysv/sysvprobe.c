@@ -112,3 +112,63 @@ double c_doubles_then_d16(double a, double b, double c, double d, double e, doub
 {
     return a + b + c + d + e + f + g + h + s.x * 10 + s.y;
 }
+
+/* Records with fixed arrays: classified element by element. */
+typedef struct { float v[2]; } FA2;
+typedef struct { float v[4]; } FA4;
+typedef struct { float v[3]; } FA3;
+typedef struct { int32_t a; float v[3]; } IFA3;
+typedef struct { double v[2]; } DA2;
+typedef struct { int32_t v[3]; } IA3;
+typedef struct { float v[5]; } FA5;
+typedef double (*Arrays)(FA4 f, IFA3 m);
+
+static double arrays_value(FA2 a, FA4 b, FA3 c, IFA3 d, DA2 e, IA3 f, FA5 g)
+{
+    return a.v[0] + a.v[1] * 2 + b.v[0] * 3 + b.v[3] * 4 + c.v[2] * 5 + d.a * 6 + d.v[2] * 7 + e.v[1] * 8 +
+           f.v[2] * 9 + g.v[4] * 10;
+}
+double c_arrays(FA2 a, FA4 b, FA3 c, IFA3 d, DA2 e, IA3 f, FA5 g) { return arrays_value(a, b, c, d, e, f, g); }
+FA2 c_ret_fa2(float x, float y) { FA2 r = { { x, y } }; return r; }
+FA4 c_ret_fa4(float x, float y, float z, float w) { FA4 r = { { x, y, z, w } }; return r; }
+FA3 c_ret_fa3(float x, float y, float z) { FA3 r = { { x, y, z } }; return r; }
+IFA3 c_ret_ifa3(int32_t a, float x, float y, float z) { IFA3 r = { a, { x, y, z } }; return r; }
+DA2 c_ret_da2(double x, double y) { DA2 r = { { x, y } }; return r; }
+IA3 c_ret_ia3(int32_t a, int32_t b, int32_t c) { IA3 r = { { a, b, c } }; return r; }
+FA5 c_ret_fa5(float x) { FA5 r = { { x, x + 1, x + 2, x + 3, x + 4 } }; return r; }
+double c_call_arrays(Arrays f)
+{
+    FA4 b = { { 1, 2, 3, 4 } };
+    IFA3 d = { 5, { 6, 7, 8 } };
+    return f(b, d);
+}
+static double c_arrays_impl(FA4 f, IFA3 m) { return f.v[0] + f.v[3] * 10 + m.a * 100 + m.v[2] * 1000; }
+Arrays c_get_arrays(void) { return c_arrays_impl; }
+
+extern double ns_arrays(FA2 a, FA4 b, FA3 c, IFA3 d, DA2 e, IA3 f, FA5 g);
+extern FA4 ns_ret_fa4(float x, float y, float z, float w);
+extern IFA3 ns_ret_ifa3(int32_t a, float x, float y, float z);
+extern FA3 ns_ret_fa3(float x, float y, float z);
+extern FA5 ns_ret_fa5(float x);
+
+int32_t c_check_array_exports(void)
+{
+    int32_t failures = 0;
+    FA2 a = { { 1, 2 } };
+    FA4 b = { { 3, 4, 5, 6 } };
+    FA3 c = { { 7, 8, 9 } };
+    IFA3 d = { 10, { 11, 12, 13 } };
+    DA2 e = { { 14, 15 } };
+    IA3 f = { { 16, 17, 18 } };
+    FA5 g = { { 19, 20, 21, 22, 23 } };
+    if (ns_arrays(a, b, c, d, e, f, g) != arrays_value(a, b, c, d, e, f, g)) failures++;
+    FA4 r4 = ns_ret_fa4(1, 2, 3, 4);
+    if (r4.v[0] != 1 || r4.v[1] != 2 || r4.v[2] != 3 || r4.v[3] != 4) failures++;
+    IFA3 ri = ns_ret_ifa3(5, 6, 7, 8);
+    if (ri.a != 5 || ri.v[0] != 6 || ri.v[1] != 7 || ri.v[2] != 8) failures++;
+    FA3 r3 = ns_ret_fa3(1, 2, 3);
+    if (r3.v[0] != 1 || r3.v[1] != 2 || r3.v[2] != 3) failures++;
+    FA5 r5 = ns_ret_fa5(1);
+    if (r5.v[0] != 1 || r5.v[4] != 5) failures++;
+    return failures;
+}

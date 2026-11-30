@@ -78,8 +78,9 @@ Classification: a record over 16 bytes or with a field off its natural alignment
 otherwise each eightbyte is INTEGER or SSE and travels coerced (`iN`, `float`, `<2 x float>`, `double`); a record
 whose eightbytes do not fit in the registers left goes to memory whole. Integers narrower than 32 bits get
 `signext`/`zeroext`. Verified by `/root/nsc-linux-work/sysv` at O0-O3 against Clang 23 in both directions.
+Fixed-size arrays inside records (`float[4] v;`) are classified element by element, as System V classifies an
+array (2026-11-29): `float[2]` is one SSE eightbyte, `float[4]` two, and an eightbyte with an integer is INTEGER.
 Left out (provisional, unchanged behavior):
-- fixed-size arrays inside records are classified by their field type key, so an array of float is INTEGER;
 - the SIMD carriers of NativeSharp.Core.Numerics travel as records, not as `__m128`/`__m256`;
 - `_Float16`, `__int128`, `_BitInt` and `long double` fields inside records get no special class;
 - variadic C functions, C++ imports with a Clang plan, and `vectorcall`, `regcall`, `sysv_abi` and `preserve_*`

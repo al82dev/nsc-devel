@@ -20,11 +20,13 @@
 // as a whole.
 
 #include "../Internal/OopLlvmImplementation.h"
+#include "nativesharp/Frontend/ProjectMemberModel.h"
 #include "nativesharp/LLVM/LlvmTypeLayout.h"
 #include "OopLlvmSupport.h"
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -126,6 +128,79 @@ bool OopLlvmImplementation::sysvBoundaryNeeded(
     return false;
 }
 
+static bool sysvCollectScalars(
+    const frontend::ProjectOopMirModel& model,
+    const frontend::ProjectNameLookup& names,
+    std::string_view typeKey,
+    std::uint64_t base,
+    unsigned depth,
+    std::vector<SysVScalar>& scalars);
+
+// Collects the scalar leaves of one value of typeKey and size bytes at offset: a record field by field, a fixed
+// array element by element (System V classifies an array as its elements), float and double as SSE and anything
+// else as INTEGER. False when the value cannot be classified in registers.
+static bool sysvCollectValue(
+    const frontend::ProjectOopMirModel& model,
+    const frontend::ProjectNameLookup& names,
+    std::string_view typeKey,
+    std::uint64_t size,
+    std::uint64_t offset,
+    unsigned depth,
+    std::vector<SysVScalar>& scalars)
+{
+    if (depth > kSysVRecordDepthLimit)
+    {
+        return false;
+    }
+    const std::optional<std::string> element = frontend::ProjectMemberModel::fixedArrayElementTypeKey(typeKey);
+    if (element.has_value())
+    {
+        const std::optional<std::uint64_t> count = frontend::ProjectMemberModel::fixedArrayCount(typeKey);
+        if (!count.has_value())
+        {
+            return false;
+        }
+        if (*count == 0U)
+        {
+            return true;
+        }
+        if (size % *count != 0U)
+        {
+            return false;
+        }
+        const std::uint64_t elementSize = size / *count;
+        for (std::uint64_t index = 0; index < *count; ++index)
+        {
+            if (!sysvCollectValue(model, names, *element, elementSize, offset + index * elementSize, depth + 1U,
+                    scalars))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    const bool record = !isEnumTypeKey(names, typeKey) && findStructLayout(model, typeKey) != nullptr;
+    if (record)
+    {
+        return sysvCollectScalars(model, names, typeKey, offset, depth + 1U, scalars);
+    }
+    if (typeKey == "builtin:float")
+    {
+        scalars.push_back(SysVScalar{offset, 4U, SysVScalarKind::Float});
+        return true;
+    }
+    if (typeKey == "builtin:double")
+    {
+        scalars.push_back(SysVScalar{offset, 8U, SysVScalarKind::Double});
+        return true;
+    }
+    if (size != 0U)
+    {
+        scalars.push_back(SysVScalar{offset, size, SysVScalarKind::Integer});
+    }
+    return true;
+}
+
 // Collects the scalar leaves of a record with their offsets; false when a field is not at its natural alignment
 // (the record is then MEMORY) or the record nests too deeply.
 static bool sysvCollectScalars(
@@ -160,29 +235,9 @@ static bool sysvCollectScalars(
                 return false;
             }
         }
-        const bool nestedRecord = !isEnumTypeKey(names, field.typeKey) &&
-            findStructLayout(model, field.typeKey) != nullptr;
-        if (nestedRecord)
+        if (!sysvCollectValue(model, names, field.typeKey, field.size, offset, depth, scalars))
         {
-            if (!sysvCollectScalars(model, names, field.typeKey, offset, depth + 1U, scalars))
-            {
-                return false;
-            }
-            continue;
-        }
-        if (field.typeKey == "builtin:float")
-        {
-            scalars.push_back(SysVScalar{offset, 4U, SysVScalarKind::Float});
-            continue;
-        }
-        if (field.typeKey == "builtin:double")
-        {
-            scalars.push_back(SysVScalar{offset, 8U, SysVScalarKind::Double});
-            continue;
-        }
-        if (field.size != 0U)
-        {
-            scalars.push_back(SysVScalar{offset, field.size, SysVScalarKind::Integer});
+            return false;
         }
     }
     return true;
