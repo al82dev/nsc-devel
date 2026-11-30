@@ -3,6 +3,7 @@
 #include "../Frontend/Internal/IndexShadowCheckSwitch.h"
 #include "../Frontend/Internal/IndexShadowMismatch.h"
 
+#include <cctype>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -797,7 +798,18 @@ bool appendCrtStartupLibraries(const frontend::ProjectCompilation &compilation,
                     toolsetLibraries = include.path.parent_path() / "lib" / "x64";
                 ec.clear();
                 if (sdkLibraries.empty() && std::filesystem::is_regular_file(include.path / "corecrt.h", ec))
-                    sdkLibraries = include.path.parent_path().parent_path() / "lib";
+                {
+                    // CR5: an installed Windows SDK keeps `Include/<version>/ucrt` next to
+                    //     `Lib/<version>/ucrt/x64`; a flattened one keeps `include/ucrt` next to `lib/ucrt/x64`.
+                    const auto versioned = include.path.parent_path();
+                    const auto kit = versioned.parent_path();
+                    std::string folder = kit.filename().string();
+                    for (char& c : folder) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    sdkLibraries = folder == "include" && std::filesystem::is_directory(
+                            kit.parent_path() / "Lib" / versioned.filename() / "ucrt", ec)
+                        ? kit.parent_path() / "Lib" / versioned.filename()
+                        : kit / "lib";
+                }
             }
     if (toolsetLibraries.empty() || sdkLibraries.empty())
     {

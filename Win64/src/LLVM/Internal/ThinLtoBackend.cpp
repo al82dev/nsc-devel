@@ -461,6 +461,13 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
             }
             if ((*flags & llvm::object::SymbolRef::SF_Undefined) != 0)
             {
+                // CR4: an object compiled for the MSVC C runtime that uses what only its startup library
+                //     defines (thread-safe local statics, the /GS security cookie) needs the C runtime startup
+                //     too, as one with initializers does.
+                if (*name == "_Init_thread_header" || *name == "_Init_thread_footer" ||
+                    *name == "_Init_thread_abort" || *name == "_Init_thread_epoch" ||
+                    *name == "__security_cookie" || *name == "__security_check_cookie")
+                    initializers = true;
                 if (requested.insert(name->str()).second) pending.push_back(name->str());
             }
             else

@@ -377,6 +377,22 @@ std::optional<CppScalarTypeMapping> mapGlobalType(const CppType& type, std::size
                                             std::string(depth, '*'),
                                         type.canonicalSpelling, type.isConst, type.isVolatile};
     }
+    // GP1: behind a pointer a C++ record is only addressed, never copied, so any imported record of the project
+    //     will do (a pointer to a polymorphic interface, `((Interface*)(UINT_PTR)1)` as a macro value); the
+    //     trivial-value rule below is for a record held by value.
+    if (!cLanguage && lookup && current->kind == CppTypeKind::Record)
+    {
+        const auto identity = projectCppRecordTypeIdentity(*current, moduleName);
+        const auto ordinal = identity ? lookup->typeOrdinalForIdentity(identity->key()) : std::nullopt;
+        const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
+        const bool reconciled = identity && lookup->isReconciledCppTypeIdentity(identity->key());
+        if (identity && imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+            (reconciled || imported->projectOrdinal == projectOrdinal) && imported->deferredImportError.empty() &&
+            !(current->recordIdentity && current->recordIdentity->clangUsr && imported->clangUsr &&
+              current->recordIdentity->clangUsr != imported->clangUsr))
+            return CppScalarTypeMapping{"type:" + imported->identity.key() + std::string(depth, '*'),
+                                        type.canonicalSpelling, type.isConst, type.isVolatile};
+    }
     const auto element = mapGlobalType(*current, projectOrdinal, moduleName, lookup, cLanguage);
     if (!element) return std::nullopt;
     return CppScalarTypeMapping{element->nativeSharpTypeKey + std::string(depth, '*'),

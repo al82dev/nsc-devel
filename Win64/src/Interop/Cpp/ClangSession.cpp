@@ -3861,6 +3861,23 @@ public:
         if (context.getLangOpts().CPlusPlus)
             collectMemberOperators(*context.getTranslationUnitDecl(), context, result,
                                    ast_->hasSema() ? &ast_->getSema() : nullptr);
+        // VO1: the vector operator helpers are the global operators they stand for.
+        for (auto& value : result)
+        {
+            if (!value.name.starts_with("__nsc_vec_op_")) continue;
+            static constexpr std::pair<std::string_view, std::string_view> spellings[] = {
+                {"Addition", "+"}, {"Subtraction", "-"}, {"Multiply", "*"}, {"Division", "/"},
+                {"BitwiseAnd", "&"}, {"BitwiseOr", "|"}, {"ExclusiveOr", "^"}};
+            const std::string_view rest = std::string_view(value.name).substr(13);
+            for (const auto& [name, token] : spellings)
+                if (rest.starts_with(name) && rest.substr(name.size()).starts_with("__"))
+                {
+                    value.name = "operator" + std::string(token);
+                    value.qualifiedName = value.name;
+                    value.alternateQualifiedNames.clear();
+                    break;
+                }
+        }
         // EN: X2. In C++20 `a != b` is `!(a == b)` when no `!=` takes those operands; a free `operator==` (std's
         //     basic_string one, a deduced specialization included) also publishes a `!=` whose adapter negates it.
         // ES: X2. En C++20 `a != b` es `!(a == b)` si ningun `!=` toma esos operandos; un `operator==` libre tambien
@@ -7738,6 +7755,8 @@ public:
         macroConstantsLocked();
         // T19-039: the C operators of the `_Complex` carriers. / Los operadores C de los portadores `_Complex`.
         declareCComplexOperators();
+        // VO1: the built-in operators of the C++ vector types.
+        declareCppVectorOperators();
         // L-057: the Clang builtins the header declares without a definition. / Los builtins de Clang sin definicion.
         declareCBuiltinWrappers();
         state_ = CppSessionState::Ready;
@@ -8319,6 +8338,73 @@ private:
     //     importa `__nsc_complex_op_<Operador>__...` como el operador de extension `op_<Operador>`
     //     (CppSemanticFunction) para complejo y complejo, complejo y real T, y real T y complejo, y los unarios menos
     //     y mas. Si Clang rechaza el codigo, la sesion queda como estaba.
+    // VO1: Clang gives the vector types of a C++ unit (`__m128`, `vector_size` typedefs) built-in arithmetic:
+    //     element-wise between two vectors and with a scalar splat (`5.0f * v`). Headers rely on it; DirectXMath,
+    //     for one, declares no XMVECTOR operators under Clang. For each such type with a NativeSharp.Core.Numerics
+    //     carrier, the unit gets inline helpers whose bodies are that built-in operation. They are published as
+    //     the global `operator+`, `-`, `*`, `/` (and `&`, `|`, `^` for integer lanes), which NativeSharp imports as
+    //     extension operators on the carrier. Clang compiles the bodies, so the result is the one C++ computes.
+    void declareCppVectorOperators()
+    {
+        if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return;
+        auto& context = ast_->getASTContext();
+        std::set<const clang::Type*> seen;
+        std::string code;
+        std::size_t index = 0;
+        std::function<void(const clang::DeclContext&)> visit = [&](const clang::DeclContext& scope) {
+            for (const auto* declaration : scope.decls())
+            {
+                if (const auto* nested = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+                {
+                    if (!nested->isAnonymousNamespace()) visit(*nested);
+                    continue;
+                }
+                if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
+                {
+                    visit(*linkage);
+                    continue;
+                }
+                const auto* alias = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
+                if (!alias || alias->getName().empty() || alias->isInvalidDecl()) continue;
+                const clang::QualType canonical = alias->getUnderlyingType().getCanonicalType();
+                const auto* vector = canonical->getAs<clang::VectorType>();
+                if (!vector || canonical.hasQualifiers() || !seen.insert(canonical.getTypePtr()).second) continue;
+                const CppType described = describeType(canonical, context);
+                if (!cppVectorCarrier(described)) continue;
+                const clang::QualType element = vector->getElementType().getCanonicalType();
+                if (!element->isArithmeticType() || element->isBooleanType()) continue;
+                const std::string type = alias->getQualifiedNameAsString();
+                const std::string scalar = element.getAsString(context.getPrintingPolicy());
+                std::vector<std::pair<const char*, const char*>> operators{
+                    {"Addition", "+"}, {"Subtraction", "-"}, {"Multiply", "*"}, {"Division", "/"}};
+                if (element->isIntegerType())
+                    operators.insert(operators.end(), {{"BitwiseAnd", "&"}, {"BitwiseOr", "|"}, {"ExclusiveOr", "^"}});
+                for (const auto& [name, token] : operators)
+                {
+                    const std::string prefix = "inline " + type + " __vectorcall __nsc_vec_op_" + name + "__" +
+                        std::to_string(index) + "__";
+                    code += prefix + "vv(" + type + " a, " + type + " b) { return a " + token + " b; }\n";
+                    code += prefix + "vs(" + type + " a, " + scalar + " b) { return a " + token + " b; }\n";
+                    code += prefix + "sv(" + scalar + " a, " + type + " b) { return a " + token + " b; }\n";
+                }
+                ++index;
+            }
+        };
+        visit(*context.getTranslationUnitDecl());
+        if (code.empty()) return;
+        code = source_ + "\n" + code;
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return;
+        macroWrapperDiagnostics_.clear();
+        auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
+            utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
+        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return;
+        unit->getDiagnostics().setClient(&consumer_, false);
+        ast_ = std::move(unit);
+        source_ = code;
+        synthesizeComplexCarriers(ast_->getASTContext());
+    }
+
     void declareCComplexOperators()
     {
         // EN: Also in the macro session of a precompiled project, which reports these functions as it reports
