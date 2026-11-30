@@ -28,6 +28,27 @@ bool sameObjectSizeParameters(const CppFunctionDeclaration& left, const CppFunct
             left.parameters[i].objectSizeDynamic != right.parameters[i].objectSizeDynamic) return false;
     return true;
 }
+
+// CF1: what differs between two declarations taken as one function, for the conflict message.
+std::string describeDeclarationConflict(const CppSemanticInventoryEntry& left, const CppSemanticInventoryEntry& right)
+{
+    const auto& a = left.declaration;
+    const auto& b = right.declaration;
+    const auto pair = [](std::string_view what, const std::string& first, const std::string& second) {
+        return " (" + std::string(what) + " '" + first + "' and '" + second + "')";
+    };
+    if (left.targetTriple != right.targetTriple) return pair("target", left.targetTriple, right.targetTriple);
+    if (a.externalSymbol != b.externalSymbol)
+        return pair("external symbol", a.externalSymbol.value_or(""), b.externalSymbol.value_or(""));
+    if (a.canonicalFunctionType != b.canonicalFunctionType)
+        return pair("type", a.canonicalFunctionType, b.canonicalFunctionType);
+    if (a.callingConvention != b.callingConvention)
+        return pair("calling convention", a.callingConvention, b.callingConvention);
+    if (!sameObjectSizeParameters(a, b)) return " (object size contracts differ)";
+    if (a.languageLinkage != b.languageLinkage) return " (language linkage differs)";
+    if (a.dllImport != b.dllImport) return " (dllimport differs)";
+    return {};
+}
 }
 std::variant<std::vector<std::size_t>, CppSignatureEnumFailure> selectCppDemandedEnumCandidates(
     std::span<const CppSignatureEnumDependency> dependencies,
@@ -93,8 +114,9 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
                         !sameObjectSizeParameters(declaration, original.declaration) ||
                         declaration.languageLinkage != original.declaration.languageLinkage ||
                         declaration.dllImport != original.declaration.dllImport)
-                        return CppSemanticFunctionGroupFailure{
-                            prior->second, index, "conflicting declarations for one Clang USR"};
+                        return CppSemanticFunctionGroupFailure{prior->second, index,
+                            "conflicting declarations for one Clang USR" +
+                                describeDeclarationConflict(original, entry)};
                 }
             }
             Key key{entry.projectOrdinal, {}, *declaration.externalSymbol};
@@ -108,8 +130,9 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
                     !sameObjectSizeParameters(declaration, original.declaration) ||
                     declaration.languageLinkage != original.declaration.languageLinkage ||
                     declaration.dllImport != original.declaration.dllImport)
-                    return CppSemanticFunctionGroupFailure{
-                        first->second, index, "conflicting declarations for one external function"};
+                    return CppSemanticFunctionGroupFailure{first->second, index,
+                        "conflicting declarations for one external function" +
+                            describeDeclarationConflict(original, entry)};
             }
         }
         const auto* symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&entry.projection);

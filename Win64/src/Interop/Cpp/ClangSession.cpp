@@ -2233,6 +2233,11 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                         friendDeclaration->getFriendDecl());
                     function && function->doesThisDeclarationHaveABody() && !function->isDependentContext())
                     collect(function);
+        // OM1: a member function defined outside its class (`T T::f() const { ... }` in a header) lies in the
+        //     namespace's lexical context, but it is a member, not a free function: its record publishes it
+        //     (methods, member operator adapters). Collected here it was a second declaration with the member's
+        //     USR and its real symbol, which conflicted with the record's adapter.
+        if (llvm::isa<clang::CXXMethodDecl>(declaration)) continue;
         collect(llvm::dyn_cast<clang::FunctionDecl>(declaration));
     }
 }
