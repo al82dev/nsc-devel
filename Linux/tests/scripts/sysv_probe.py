@@ -5,7 +5,8 @@ passes callbacks to it, calls the function pointers it returns, and exports func
 checks. The program prints its failures and exits with their count.
 
 Usage: sysv_probe.py --nsc <nsc> --cc <clang> --ar <llvm-ar> --stdlib <stdlib O0 folder> --work <folder>
-                     [--levels O0 O1 O2 O3]
+                     [--levels O0 O1 O2 O3] [--probe <folder>] [--project <nsproj>] [--source <c file>]
+                     [--cflag <flag>]...
 """
 
 import argparse
@@ -23,11 +24,16 @@ def main():
     parser.add_argument("--stdlib", required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--levels", nargs="+", default=["O0", "O1", "O2", "O3"])
+    parser.add_argument("--probe", default=str(pathlib.Path(__file__).resolve().parent.parent / "sysv"))
+    parser.add_argument("--project", default="SysVProbe.nsproj")
+    parser.add_argument("--source", default="sysvprobe.c")
+    parser.add_argument("--cflag", action="append", default=[])
     arguments = parser.parse_args()
-    probe = pathlib.Path(__file__).resolve().parent.parent / "sysv"
+    probe = pathlib.Path(arguments.probe)
     work = linux_test_support.fresh_directory(arguments.work)
     code, text = linux_test_support.run(
-        [arguments.cc, "-O2", "-fno-pic", "-c", str(probe / "sysvprobe.c"), "-o", str(work / "sysvprobe.o")])
+        [arguments.cc, "-O2", "-fno-pic"] + arguments.cflag +
+        ["-c", str(probe / arguments.source), "-o", str(work / "sysvprobe.o")])
     if code != 0:
         print(text)
         return 1
@@ -39,7 +45,7 @@ def main():
     for level in arguments.levels:
         program = work / ("probe-" + level)
         code, text = linux_test_support.run(
-            [arguments.nsc, "--emit-project-oop-exe", str(probe / "SysVProbe.nsproj"), "-" + level, "-o",
+            [arguments.nsc, "--emit-project-oop-exe", str(probe / arguments.project), "-" + level, "-o",
              str(program), "--library-reference-root", arguments.stdlib, "--link-lib",
              str(work / "libsysvprobe.a"), "--artifact-cache=" + str(work / "artifact-cache"), "--no-error-log"],
             timeout=1800)

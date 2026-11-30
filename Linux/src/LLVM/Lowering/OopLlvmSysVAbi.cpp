@@ -21,7 +21,9 @@
 
 #include "../Internal/OopLlvmImplementation.h"
 #include "nativesharp/Frontend/ProjectMemberModel.h"
+#include "nativesharp/Interop/CppScalarTypeMapping.h"
 #include "nativesharp/LLVM/LlvmTypeLayout.h"
+#include "nativesharp/Target/TargetInfo.h"
 #include "OopLlvmSupport.h"
 
 #include <algorithm>
@@ -66,7 +68,11 @@ enum class OopLlvmImplementation::SysVPassing
 {
     Scalar,
     Coerced,
-    Memory
+    Memory,
+    // A 128-bit integer that the NativeSharp shape passes by the address of a copy (WideAddress) or returns as
+    // <2 x i64> (WideVector), while System V passes and returns it as i128 in two general registers.
+    WideAddress,
+    WideVector
 };
 
 struct OopLlvmImplementation::SysVBoundaryValue
@@ -77,8 +83,12 @@ struct OopLlvmImplementation::SysVBoundaryValue
     LLVMTypeRef coerced = nullptr;
     // Records: the NativeSharp carrier, its size and alignment, and whether NativeSharp passes it by address.
     LLVMTypeRef carrier = nullptr;
+    // The type of the value in the NativeSharp shape when it is not an address (the carrier, or `half`).
+    LLVMTypeRef internal = nullptr;
     std::uint64_t size = 0;
     unsigned alignment = 1U;
+    // Memory: the alignment of the copy on the stack (byval) or of the hidden result.
+    unsigned memoryAlignment = 8U;
     bool internalIndirect = false;
     // Scalar: the type both conventions share, and the NativeSharp type that decides its extension.
     LLVMTypeRef scalar = nullptr;
@@ -95,6 +105,15 @@ struct OopLlvmImplementation::SysVBoundaryPlan
     // The NativeSharp shape takes a leading hidden result pointer.
     bool internalSret = false;
 };
+
+static bool sysvWideIntegerTypeKey(std::string_view typeKey)
+{
+    if (typeKey == "builtin:i128")
+    {
+        return true;
+    }
+    return typeKey == "builtin:u128";
+}
 
 bool OopLlvmImplementation::sysvIsRecordTypeKey(std::string_view typeKey) const
 {
@@ -118,9 +137,17 @@ bool OopLlvmImplementation::sysvBoundaryNeeded(
     {
         return true;
     }
+    if (sysvWideIntegerTypeKey(returnTypeKey))
+    {
+        return true;
+    }
     for (std::size_t index = 0; index < parameterTypeKeys.size(); ++index)
     {
         if (index < recordByValue.size() && recordByValue[index])
+        {
+            return true;
+        }
+        if (sysvWideIntegerTypeKey(parameterTypeKeys[index]))
         {
             return true;
         }
@@ -177,6 +204,12 @@ static bool sysvCollectValue(
                 return false;
             }
         }
+        return true;
+    }
+    // _Float16 (the Half carrier) is an SSE value.
+    if (typeKey == interop::kCppHalfTypeKey)
+    {
+        scalars.push_back(SysVScalar{offset, 2U, SysVScalarKind::Float});
         return true;
     }
     const bool record = !isEnumTypeKey(names, typeKey) && findStructLayout(model, typeKey) != nullptr;
@@ -261,8 +294,44 @@ bool OopLlvmImplementation::sysvClassifyRecord(
     value.internalIndirect = isIndirectStructTypeKey(typeKey);
     value.parts.clear();
     value.coerced = nullptr;
+    // A _Float16 by value travels in the low half of an XMM register.
+    if (typeKey == interop::kCppHalfTypeKey)
+    {
+        value.parts.push_back(LLVMHalfTypeInContext(context_));
+        value.coerced = value.parts.front();
+        value.passing = SysVPassing::Coerced;
+        return true;
+    }
+    // A SIMD carrier of NativeSharp.Core.Numerics is the C vector of its width (__m128, __m256, __m512): one SSE
+    // value in one register when the selected CPU level has registers of that width (AVX for 256 bits, AVX-512
+    // for 512), otherwise in memory, as Clang passes it without those features.
+    LLVMTypeRef vector = simdCarrierVectorType(typeKey);
+    if (vector != nullptr)
+    {
+        const target::CpuFeatureLevel level = target::selectedWindowsX64CpuFeatureLevel();
+        bool inRegister = value.size == 16U;
+        if (value.size == 32U)
+        {
+            inRegister = level == target::CpuFeatureLevel::X86_64_V3 || level == target::CpuFeatureLevel::X86_64_V4;
+        }
+        if (value.size == 64U)
+        {
+            inRegister = level == target::CpuFeatureLevel::X86_64_V4;
+        }
+        if (!inRegister)
+        {
+            value.passing = SysVPassing::Memory;
+            value.memoryAlignment = static_cast<unsigned>(value.size);
+            return true;
+        }
+        value.parts.push_back(vector);
+        value.coerced = vector;
+        value.passing = SysVPassing::Coerced;
+        return true;
+    }
     std::vector<SysVScalar> scalars;
     const bool natural = sysvCollectScalars(mirModel_, nameLookup_, typeKey, 0U, 0U, scalars);
+    value.memoryAlignment = std::max(8U, value.alignment);
     if (!natural || value.size == 0U || value.size > 16U)
     {
         value.passing = SysVPassing::Memory;
@@ -411,6 +480,23 @@ bool OopLlvmImplementation::sysvBuildPlan(
         {
             return false;
         }
+        plan.result.internal = internalReturn;
+        if (LLVMGetTypeKind(internalReturn) == LLVMVoidTypeKind)
+        {
+            plan.result.internal = plan.result.carrier;
+        }
+        // Clang returns a SIMD vector directly at every CPU level (without AVX a 256-bit vector comes back in two
+        // XMM registers), although it passes one as an argument in memory.
+        LLVMTypeRef vectorResult = simdCarrierVectorType(returnTypeKey);
+        if (vectorResult != nullptr)
+        {
+            if (plan.result.passing == SysVPassing::Memory)
+            {
+                plan.result.parts.assign(1U, vectorResult);
+                plan.result.coerced = vectorResult;
+                plan.result.passing = SysVPassing::Coerced;
+            }
+        }
         if (plan.result.passing == SysVPassing::Memory)
         {
             externalReturn = LLVMVoidTypeInContext(context_);
@@ -429,6 +515,14 @@ bool OopLlvmImplementation::sysvBuildPlan(
         plan.result.typeKey = std::string(returnTypeKey);
         plan.resultVoid = LLVMGetTypeKind(internalReturn) == LLVMVoidTypeKind;
         externalReturn = internalReturn;
+        if (sysvWideIntegerTypeKey(returnTypeKey))
+        {
+            if (LLVMGetTypeKind(internalReturn) == LLVMVectorTypeKind)
+            {
+                plan.result.passing = SysVPassing::WideVector;
+                externalReturn = LLVMIntTypeInContext(context_, 128U);
+            }
+        }
     }
     plan.parameters.resize(parameterTypeKeys.size());
     for (std::size_t index = 0; index < parameterTypeKeys.size(); ++index)
@@ -441,14 +535,23 @@ bool OopLlvmImplementation::sysvBuildPlan(
             value.passing = SysVPassing::Scalar;
             value.scalar = internalParameter;
             value.typeKey = parameterTypeKeys[index];
-            sysvCountRegisters(internalParameter, general, vector);
-            externalParameters.push_back(internalParameter);
+            if (sysvWideIntegerTypeKey(parameterTypeKeys[index]))
+            {
+                if (LLVMGetTypeKind(internalParameter) != LLVMIntegerTypeKind)
+                {
+                    value.passing = SysVPassing::WideAddress;
+                    value.scalar = LLVMIntTypeInContext(context_, 128U);
+                }
+            }
+            sysvCountRegisters(value.scalar, general, vector);
+            externalParameters.push_back(value.scalar);
             continue;
         }
         if (!sysvClassifyRecord(parameterTypeKeys[index], value, error))
         {
             return false;
         }
+        value.internal = internalParameter;
         if (value.passing == SysVPassing::Coerced)
         {
             unsigned partGeneral = 0U;
@@ -541,7 +644,7 @@ void OopLlvmImplementation::sysvApplyExternalAttributes(
     if (plan.result.passing == SysVPassing::Memory)
     {
         sysvAddTypeAttribute(context_, target, callSite, position, "sret", plan.result.carrier,
-            std::max(8U, plan.result.alignment));
+            plan.result.memoryAlignment);
         ++position;
     }
     for (const SysVBoundaryValue& value : plan.parameters)
@@ -554,7 +657,7 @@ void OopLlvmImplementation::sysvApplyExternalAttributes(
         if (value.passing == SysVPassing::Memory)
         {
             sysvAddTypeAttribute(context_, target, callSite, position, "byval", value.carrier,
-                std::max(8U, value.alignment));
+                value.memoryAlignment);
         }
         else
         {
@@ -581,7 +684,7 @@ LLVMValueRef OopLlvmImplementation::sysvRecordSlot(
     }
     LLVMTypeRef bytes = LLVMArrayType2(LLVMInt8TypeInContext(context_), 16U + value.size);
     LLVMValueRef slot = LLVMBuildAlloca(builder_, bytes, name);
-    LLVMSetAlignment(slot, std::max(16U, value.alignment));
+    LLVMSetAlignment(slot, std::max(std::max(16U, value.alignment), value.memoryAlignment));
     LLVMPositionBuilderAtEnd(builder_, saved);
     return slot;
 }
@@ -665,6 +768,13 @@ bool OopLlvmImplementation::sysvEmitCallerBody(
             arguments.push_back(incoming);
             continue;
         }
+        if (value.passing == SysVPassing::WideAddress)
+        {
+            LLVMValueRef wide = LLVMBuildLoad2(builder_, value.scalar, incoming, "sysv.wide");
+            LLVMSetAlignment(wide, 16U);
+            arguments.push_back(wide);
+            continue;
+        }
         LLVMValueRef address = incoming;
         if (!value.internalIndirect)
         {
@@ -674,6 +784,14 @@ bool OopLlvmImplementation::sysvEmitCallerBody(
         }
         if (value.passing == SysVPassing::Memory)
         {
+            // byval promises the alignment of the System V copy for the address it receives, so the record is
+            // first copied to a slot with that alignment.
+            if (value.internalIndirect)
+            {
+                LLVMValueRef aligned = sysvRecordSlot(adapter, value, "sysv.argument.memory");
+                sysvCopyRecord(value, aligned, address);
+                address = aligned;
+            }
             arguments.push_back(address);
             continue;
         }
@@ -691,6 +809,11 @@ bool OopLlvmImplementation::sysvEmitCallerBody(
         return fail(error, "SysV boundary could not emit its call");
     }
     sysvApplyExternalAttributes(plan, call, true);
+    if (plan.result.passing == SysVPassing::WideVector)
+    {
+        LLVMBuildRet(builder_, LLVMBuildBitCast(builder_, call, plan.result.scalar, "sysv.wide.result"));
+        return true;
+    }
     if (plan.result.passing == SysVPassing::Scalar)
     {
         if (plan.resultVoid)
@@ -730,7 +853,7 @@ bool OopLlvmImplementation::sysvEmitCallerBody(
         LLVMBuildRetVoid(builder_);
         return true;
     }
-    LLVMValueRef load = LLVMBuildLoad2(builder_, plan.result.carrier, recordAddress, "sysv.result.value");
+    LLVMValueRef load = LLVMBuildLoad2(builder_, plan.result.internal, recordAddress, "sysv.result.value");
     LLVMSetAlignment(load, plan.result.alignment);
     LLVMBuildRet(builder_, load);
     return true;
@@ -768,6 +891,15 @@ bool OopLlvmImplementation::sysvEmitCalleeBody(
             ++position;
             continue;
         }
+        if (value.passing == SysVPassing::WideAddress)
+        {
+            LLVMValueRef copy = sysvRecordSlot(adapter, value, "sysv.wide.copy");
+            LLVMValueRef store = LLVMBuildStore(builder_, LLVMGetParam(adapter, position), copy);
+            LLVMSetAlignment(store, 16U);
+            arguments.push_back(copy);
+            ++position;
+            continue;
+        }
         LLVMValueRef address = nullptr;
         if (value.passing == SysVPassing::Memory)
         {
@@ -793,7 +925,7 @@ bool OopLlvmImplementation::sysvEmitCalleeBody(
             arguments.push_back(copy);
             continue;
         }
-        LLVMValueRef load = LLVMBuildLoad2(builder_, value.carrier, address, "sysv.parameter.value");
+        LLVMValueRef load = LLVMBuildLoad2(builder_, value.internal, address, "sysv.parameter.value");
         LLVMSetAlignment(load, value.alignment);
         arguments.push_back(load);
     }
@@ -805,6 +937,12 @@ bool OopLlvmImplementation::sysvEmitCalleeBody(
     if (call == nullptr)
     {
         return fail(error, "SysV boundary could not emit its internal call");
+    }
+    if (plan.result.passing == SysVPassing::WideVector)
+    {
+        LLVMTypeRef wide = LLVMIntTypeInContext(context_, 128U);
+        LLVMBuildRet(builder_, LLVMBuildBitCast(builder_, call, wide, "sysv.wide.result"));
+        return true;
     }
     if (plan.result.passing == SysVPassing::Scalar)
     {

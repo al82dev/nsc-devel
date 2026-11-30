@@ -1,0 +1,101 @@
+using NativeSharp.Core;
+using NativeSharp.Core.Numerics;
+
+extern C delegate Float32x4 VectorOperation(Float32x4 left, Float32x4 right);
+
+class Program
+{
+    extern C from "simdprobe"
+    {
+        public float c_f4_sum(Float32x4 v);
+        public Float32x4 c_f4_make(float a, float b, float c, float d);
+        public double c_d2_sum(Float64x2 v);
+        public Float64x2 c_d2_make(double a, double b);
+        public int c_i4_sum(Int32x4 v);
+        public Int32x4 c_i4_make(int a, int b, int c, int d);
+        public long c_l2_sum(Int64x2 v);
+        public float c_f8_sum(Float32x8 v);
+        public Float32x8 c_f8_make(float a);
+        public double c_mixed(double a, Float32x4 b, int c, Float32x8 d, Float64x2 e, float f);
+        public Float32x4 c_call_operation(VectorOperation operation);
+        public VectorOperation c_get_add();
+        public int c_check_simd_exports();
+    }
+
+    public static export extern C Float32x4 ns_f4_scale(Float32x4 v, float s)
+    {
+        return new Float32x4(v.X * s, v.Y * s, v.Z * s, v.W * s);
+    }
+
+    public static float Sum8(Float32x8 v)
+    {
+        return v.X + v.Y + v.Z + v.W + v.A + v.B + v.C + 100.0f * v.D;
+    }
+
+    public static export extern C float ns_f8_sum(Float32x8 v)
+    {
+        return Sum8(v);
+    }
+
+    public static Float32x8 Make8(float a)
+    {
+        Float32x8 r = default(Float32x8);
+        r.X = a; r.Y = a + 1.0f; r.Z = a + 2.0f; r.W = a + 3.0f;
+        r.A = a + 4.0f; r.B = a + 5.0f; r.C = a + 6.0f; r.D = a + 7.0f;
+        return r;
+    }
+
+    public static export extern C Float32x8 ns_f8_make(float a)
+    {
+        return Make8(a);
+    }
+
+    public static double Mixed(double a, Float32x4 b, int c, Float32x8 d, Float64x2 e, float f)
+    {
+        return a + (double)b.W * 10.0 + (double)c * 100.0 + (double)d.D * 1000.0 + e.Y * 10000.0 + (double)f * 100000.0;
+    }
+
+    public static export extern C double ns_mixed(double a, Float32x4 b, int c, Float32x8 d, Float64x2 e, float f)
+    {
+        return Mixed(a, b, c, d, e, f);
+    }
+
+    public static Float32x4 Multiply(Float32x4 left, Float32x4 right)
+    {
+        return new Float32x4(left.X * right.X, left.Y * right.Y, left.Z * right.Z, left.W * right.W);
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        Float32x4 f4 = new Float32x4(1.0f, 2.0f, 3.0f, 4.0f);
+        if (c_f4_sum(f4) != 30.0f) { Console.WriteLine("FAIL f4_sum"); failures = failures + 1; }
+        Float32x4 m4 = c_f4_make(5.0f, 6.0f, 7.0f, 8.0f);
+        if (m4.X != 5.0f || m4.Y != 6.0f || m4.Z != 7.0f || m4.W != 8.0f) { Console.WriteLine("FAIL f4_make"); failures = failures + 1; }
+        Float64x2 d2 = default(Float64x2); d2.X = 1.5; d2.Y = 2.5;
+        if (c_d2_sum(d2) != 26.5) { Console.WriteLine("FAIL d2_sum"); failures = failures + 1; }
+        Float64x2 md2 = c_d2_make(3.0, 4.0);
+        if (md2.X != 3.0 || md2.Y != 4.0) { Console.WriteLine("FAIL d2_make"); failures = failures + 1; }
+        Int32x4 i4 = default(Int32x4); i4.X = 1; i4.Y = 2; i4.Z = 3; i4.W = 4;
+        if (c_i4_sum(i4) != 30) { Console.WriteLine("FAIL i4_sum"); failures = failures + 1; }
+        Int32x4 mi4 = c_i4_make(5, 6, 7, 8);
+        if (mi4.X != 5 || mi4.W != 8) { Console.WriteLine("FAIL i4_make"); failures = failures + 1; }
+        Int64x2 l2 = default(Int64x2); l2.X = 7L; l2.Y = 9L;
+        if (c_l2_sum(l2) != 97L) { Console.WriteLine("FAIL l2_sum"); failures = failures + 1; }
+        Float32x8 f8 = Make8(1.0f);
+        if (c_f8_sum(f8) != Sum8(f8)) { Console.WriteLine("FAIL f8_sum"); failures = failures + 1; }
+        Float32x8 mf8 = c_f8_make(2.0f);
+        if (mf8.X != 2.0f || mf8.D != 9.0f) { Console.WriteLine("FAIL f8_make"); failures = failures + 1; }
+        if (c_mixed(1.0, f4, 2, f8, d2, 3.0f) != Mixed(1.0, f4, 2, f8, d2, 3.0f)) { Console.WriteLine("FAIL mixed"); failures = failures + 1; }
+        VectorOperation multiply = Multiply;
+        Float32x4 product = c_call_operation(multiply);
+        if (product.X != 10.0f || product.W != 160.0f) { Console.WriteLine("FAIL callback"); failures = failures + 1; }
+        VectorOperation add = c_get_add();
+        Float32x4 total = add(f4, m4);
+        if (total.X != 6.0f || total.W != 12.0f) { Console.WriteLine("FAIL pointer"); failures = failures + 1; }
+        int exportFailures = c_check_simd_exports();
+        if (exportFailures != 0) { Console.WriteLine("FAIL exports " + exportFailures.ToString()); failures = failures + 1; }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

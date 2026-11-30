@@ -80,8 +80,18 @@ whose eightbytes do not fit in the registers left goes to memory whole. Integers
 `signext`/`zeroext`. Verified by `/root/nsc-linux-work/sysv` at O0-O3 against Clang 23 in both directions.
 Fixed-size arrays inside records (`float[4] v;`) are classified element by element, as System V classifies an
 array (2026-11-29): `float[2]` is one SSE eightbyte, `float[4]` two, and an eightbyte with an integer is INTEGER.
+SIMD carriers of NativeSharp.Core.Numerics are the C vector of their width: a 128-bit one travels in one XMM
+register; a 256-bit one in one YMM register when the project CpuLevel has AVX (x86-64-v3, v4) and in memory
+otherwise, and a 512-bit one likewise with AVX-512; as results they always come back directly, as Clang returns them
+(without AVX a 256-bit result comes back in two XMM registers). `_Float16` (the Half carrier) travels in XMM, alone
+and as an SSE field of a record. Records with `__int128` fields are two INTEGER eightbytes (or memory). Verified by
+`Linux/tests/sysv-simd` (base and x86-64-v3) and `Linux/tests/sysv-wide` at O0-O3 against Clang 23.
 Left out (provisional, unchanged behavior):
-- the SIMD carriers of NativeSharp.Core.Numerics travel as records, not as `__m128`/`__m256`;
-- `_Float16`, `__int128`, `_BitInt` and `long double` fields inside records get no special class;
+- `__int128` alone at a C boundary: the language rejects `i128` and `u128` in `extern C` signatures (the Stage 47 C
+  ABI rule shared with the Windows tree). The adapters already pass it as System V does (`i128` in two registers,
+  callbacks and C pointers included), so allowing it is a language decision.
+- `long double`: the language rejects it (on Windows it is `double`) and has no 80-bit type; on Linux it would be
+  x87 (class X87, in memory as an argument, in st(0) as a result). Adding it is a language decision.
+- 512-bit carriers are not verified: the host has no AVX-512.
 - variadic C functions, C++ imports with a Clang plan, and `vectorcall`, `regcall`, `sysv_abi` and `preserve_*`
   conventions keep their existing lowering.

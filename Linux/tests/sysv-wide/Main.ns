@@ -1,0 +1,86 @@
+using NativeSharp.Core;
+using NativeSharp.Core.Numerics;
+
+public struct WI { public i128 v; }
+public struct TI { public long tag; public i128 v; }
+public struct HHF { public Half a; public Half b; public float c; }
+
+extern C delegate Half HalfOperation(Half h);
+
+class Program
+{
+    extern C from "wideprobe"
+    {
+        public WI c_wi_twice(WI w);
+        public long c_ti_low(TI t);
+        public Half c_h_twice(Half h);
+        public float c_h_sum(Half a, Half b);
+        public float c_hhf(HHF s);
+        public HHF c_make_hhf(float a, float b, float c);
+        public Half c_call_half(HalfOperation f);
+        public HalfOperation c_get_neg();
+        public int c_check_wide_exports();
+    }
+
+    public static Half Bits(int bits)
+    {
+        Half h = default(Half);
+        h.Bits = (ushort)bits;
+        return h;
+    }
+
+    public static export extern C WI ns_wi_add(WI a, WI b)
+    {
+        WI r = default(WI);
+        r.v = a.v + b.v;
+        return r;
+    }
+
+    public static export extern C Half ns_h_neg(Half h)
+    {
+        return Bits((int)h.Bits ^ 0x8000);
+    }
+
+    public static export extern C HHF ns_hhf_swap(HHF s)
+    {
+        HHF r = default(HHF);
+        r.a = s.b;
+        r.b = s.a;
+        r.c = s.c;
+        return r;
+    }
+
+    public static Half Twice(Half h)
+    {
+        // 3.0 is 0x4200; twice is 6.0, 0x4600.
+        if (h.Bits == (ushort)0x4200) { return Bits(0x4600); }
+        return Bits(0);
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        i128 big = ((i128)1 << 70) + (i128)5;
+        WI w = default(WI); w.v = big;
+        WI ww = c_wi_twice(w);
+        if (ww.v != big * (i128)2) { Console.WriteLine("FAIL wi_twice"); failures = failures + 1; }
+        TI t = default(TI); t.tag = 3L; t.v = (i128)4;
+        if (c_ti_low(t) != 7L) { Console.WriteLine("FAIL ti_low"); failures = failures + 1; }
+        Half one = Bits(0x3C00);
+        Half two = Bits(0x4000);
+        if (c_h_twice(one).Bits != (ushort)0x4000) { Console.WriteLine("FAIL h_twice"); failures = failures + 1; }
+        if (c_h_sum(one, two) != 21.0f) { Console.WriteLine("FAIL h_sum"); failures = failures + 1; }
+        HHF hhf = default(HHF); hhf.a = one; hhf.b = two; hhf.c = 3.0f;
+        if (c_hhf(hhf) != 321.0f) { Console.WriteLine("FAIL hhf"); failures = failures + 1; }
+        HHF made = c_make_hhf(1.0f, 2.0f, 4.0f);
+        if (made.a.Bits != (ushort)0x3C00 || made.b.Bits != (ushort)0x4000 || made.c != 4.0f) { Console.WriteLine("FAIL make_hhf"); failures = failures + 1; }
+        HalfOperation twice = Twice;
+        if (c_call_half(twice).Bits != (ushort)0x4600) { Console.WriteLine("FAIL callback_half"); failures = failures + 1; }
+        HalfOperation neg = c_get_neg();
+        if (neg(two).Bits != (ushort)0xC000) { Console.WriteLine("FAIL pointer_half"); failures = failures + 1; }
+        int exportFailures = c_check_wide_exports();
+        if (exportFailures != 0) { Console.WriteLine("FAIL exports " + exportFailures.ToString()); failures = failures + 1; }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

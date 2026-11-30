@@ -5,6 +5,8 @@
 # - linux.runtime-probe: the embedded runtime at O0-O3 (linux-runtime/).
 # - linux.stdlib.O0: the five stdlib packages at O0 (setup of the System V probe).
 # - linux.sysv-probe: records by value across `extern C` at O0-O3, against the C compiler (sysv/).
+# - linux.sysv-simd-probe[.avx], linux.sysv-wide-probe: SIMD values, _Float16 and records with __int128 (sysv-simd/,
+#   sysv-wide/).
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
 # - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
@@ -54,6 +56,26 @@ add_test(NAME linux.sysv-probe
         --work "${_nsc_tests_work}/sysv-probe")
 set_tests_properties(linux.sysv-probe PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
     LABELS "linux;compiler")
+
+# SIMD values (__m128, __m256) and _Float16 or __int128 inside records, against the C compiler. The AVX variant
+# builds the program with CpuLevel x86-64-v3 and the C side with -march=x86-64-v3, so it needs a CPU with AVX2.
+add_test(NAME linux.sysv-simd-probe
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/sysv-simd-probe" --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-simd"
+        --project SimdProbe.nsproj --source simdprobe.c)
+add_test(NAME linux.sysv-simd-probe.avx
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/sysv-simd-probe-avx" --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-simd"
+        --project SimdProbeAvx.nsproj --source simdprobe.c --cflag=-march=x86-64-v3)
+add_test(NAME linux.sysv-wide-probe
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/sysv_probe.py" --nsc $<TARGET_FILE:nsc>
+        --cc "${NSC_TEST_C_COMPILER}" --ar "${NSC_TEST_ARCHIVER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+        --work "${_nsc_tests_work}/sysv-wide-probe" --probe "${CMAKE_CURRENT_SOURCE_DIR}/sysv-wide"
+        --project WideProbe.nsproj --source wideprobe.c)
+set_tests_properties(linux.sysv-simd-probe linux.sysv-simd-probe.avx linux.sysv-wide-probe PROPERTIES
+    TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler")
 
 add_test(NAME linux.examples
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
