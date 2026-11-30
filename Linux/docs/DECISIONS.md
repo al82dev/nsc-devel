@@ -42,6 +42,8 @@ toolchain `lld-link`, the PE/COFF driver, which Linux does not use).
 
 ## L7 (2026-11-29) Libraries for Linux: copies under `nativesharp-libraries/Linux`
 
+On hold (owner decision, 2026-11-30) until the library phase, which revisits it under L12.
+
 Same model as the compiler: the files of the libraries repository are the Windows libraries and do not change.
 `Linux/` there holds a copy of the sources of each package that needs Linux code (same relative path, its own
 `.nsproj`, its Linux files in place of the Windows ones) and Linux copies of the build scripts, which read the root
@@ -52,6 +54,8 @@ platform files.
 
 ## L8 (2026-11-29, provisional) TLS and certificates are blocked on Linux
 
+On hold (owner decision, 2026-11-30) until the library phase.
+
 There is no TLS provider or certificate store on Linux without an external library, and writing TLS 1.2/1.3 and
 X.509 validation inside the libraries is out of reach for now. The Linux `Secur32`, `Crypt32` (Net) and the
 certificate functions of `TransferCrypt32` keep their members and fail (`SEC_E_UNSUPPORTED_FUNCTION`,
@@ -59,6 +63,9 @@ certificate functions of `TransferCrypt32` keep their members and fail (`SEC_E_U
 SHA-256 for SPKI pins comes from NativeSharp.Hashing.
 
 ## L9 (2026-11-29, provisional) No shared libraries at run time
+
+Revoked (owner decision, 2026-11-30): Linux products include shared libraries (`.so`), programs link against them
+and load them with `dlopen`. See L13.
 
 nsc links Linux executables statically, so `LoadLibraryExW` of NativeSharp.System fails with
 `ERROR_MOD_NOT_FOUND` and symbolization through a debugging library is unavailable (Diagnostics reports it).
@@ -114,3 +121,18 @@ boundaries. The Linux diagnostic (NS3049) says it is not supported on Linux, tha
 x87 format, and to use `double` or a pointer. The type lookahead of statements accepts `long double` too
 (2026-11-30), so a local, a cast, a pointer or an array of it reports NS3049 instead of plain syntax errors; verified
 by `Linux/tests/diagnostics/long-double` (CTest `linux.diagnostic.long-double`).
+
+## L12 (2026-11-30) Linux/ is a Linux compiler for Linux programs
+
+Owner decision, above every other one. `Linux/` shares only the language with `Win64/`: a program is written the
+same way. Everything below it (product formats, ABI, linking, shared libraries, runtime, failure handling, C and C++
+interop) is done as Linux does it. No Windows mechanism is reproduced (DLLs, import libraries, the MSVC ABI, SEH,
+PE/COFF, Win32 APIs); what came from Windows and has no meaning on Linux is replaced by its Linux equivalent or
+removed. The audit in PROGRESS ("Windows mechanisms in Linux/") lists each one with its replacement.
+
+## L13 (2026-11-30) Dynamic executables by default
+
+Owner decision. Executables produced by nsc are dynamic by default: position-independent (PIE), with the program
+interpreter and the C library of the system (`DT_NEEDED`), started by the system C runtime objects. Static
+executables stay as an option. nsc itself is always static.
+

@@ -161,21 +161,55 @@ The hooks for them stay in the Linux compiler: `NSC_NSLINK_EXECUTABLE`, `NSC_NSL
 PATH), not the Windows `nslink.exe` that PATH can reach through a mounted Windows drive. Linux products are linked
 with LLD inside nsc until a Linux NSLink is used.
 
-## Windows code still in `Linux/`
+## Windows mechanisms in `Linux/` (audit 2026-11-30, L12)
 
-Reached only by C/C++ interop with MSVC runtime DLLs, DLL products and PE/PDB inspection:
-- `src/Linker`: `WindowsExecutableBuilder`,
-  `WindowsLibraryBuilder`, `WindowsRuntimeLibrary`, `WindowsRuntimeImports`, `PeExecutableVerifier`, `PdbVerifier`,
-  `UnicodeDllLoader`, `CoffArchiveVerifier`, `ExternalImportValidation`; `src/LLVM/CoffObjectVerifier`;
-  `GenerateWindowsRuntimeImports.cpp` is no longer built.
-- `src/Runtime/WindowsRuntimeBuilder`: the frontend and the LLVM lowering still take runtime symbol names from it.
-- Driver: `--emit-project-oop-dll`, C++ runtime closure packaging (`RuntimeClosurePackaging`), PE runtimes and DLL
-  names in `LibraryReferenceValidation`, C runtime startup and TLS aliases in `DriverArtifactGeneration`, runtime
-  library PE/PDB report in `DriverLibraryCommands`, `--validate-system-imports`.
-- Directories copied with the build inputs that Linux does not use: `sdk/win64`, `selfhost` (Windows bootstrap).
+Each Windows mechanism still in `Linux/`, where it is, and what replaces it on Linux ("removed" when Linux has no
+equivalent). The phase is the one of the 2026-11-30 plan that handles it. Code that only builds or reads Windows
+products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm hooks stay (owner decision).
 
-Pending decision: C/C++ interop on Linux either rejects MSVC runtime DLLs and DLL products (and the code above is
-removed), or is ported to ELF shared objects.
+### Products and linking
+| Mechanism | Where | Linux replacement | Phase |
+|---|---|---|---|
+| PE/COFF executables and DLLs, import libraries | `src/Linker/WindowsExecutableBuilder`, `WindowsLibraryBuilder`, `WindowsRuntimeLibrary`, `WindowsRuntimeImports` | ELF: PIE executable (default, L13), static executable, `.so`, `.a` | 2, 3 |
+| PE, PDB, COFF verifiers; subsystem (GUI/CUI) | `src/Linker/PeExecutableVerifier`, `PdbVerifier`, `CoffArchiveVerifier`, `src/LLVM/CoffObjectVerifier` | ELF verifiers (exist); subsystem removed | 2 |
+| DLL loading with a private loader, `ExternalImportValidation` | `src/Linker/UnicodeDllLoader`, `ExternalImportValidation` | `DT_NEEDED` and the dynamic loader; `dlopen`/`dlsym` | 3 |
+| COFF side of LLD (`lld-link`, MSVC target, ASan DLL) | `src/Linker/LldLinker.cpp` | ELF LLD only | 2 |
+| Static executables only (L9) | `Platform/Linux/Linker/LinuxExecutableBuilder`, `LinuxStaticToolchain` | PIE with `PT_INTERP`, `Scrt1.o`, `crtbeginS.o`/`crtendS.o`, C library of the system; static as an option | 2 |
+| Companion `.lib` import library and `.pdb` of a product | `src/Driver/ArtifactPublisher.cpp` | none: a `.so` is linked directly; debug information stays in the ELF file (DWARF) | 2, 5 |
+| `--emit-project-oop-dll`, OutputType values of Windows | `src/Driver/*`, `src/Compilation/ProjectLoader.cpp` | `.nsproj` output types with Linux names: executable (PIE or static), shared library `.so`, static library `.a` | 2, 3 |
+| Product file names `.lib` (packages and `LibraryReference`) | driver, product cache, library metadata | `lib<name>.a` and `lib<name>.so`; references to `.lib` stay readable until the library phase (L7 on hold) | 2 (provisional) |
+| MSVC runtime DLLs copied next to programs, PE runtime and DLL names checked | `src/Driver/RuntimeClosurePackaging`, `LibraryReferenceValidation`, `DriverLibraryCommands`, `--validate-system-imports` | `DT_NEEDED`, `DT_RUNPATH` `$ORIGIN`; the system C++ library | 3, 4 |
+| C runtime startup and TLS aliases of the Windows CRT | `src/Driver/DriverArtifactGeneration.cpp` | the startup objects of the system C runtime | 2 |
+| PE TLS import directory rewriting of DLLs | `src/Compilation/Internal/RuntimeTlsImportDirectory` | removed (ELF TLS needs no rewriting) | 4 |
+
+### Code generation
+| Mechanism | Where | Linux replacement | Phase |
+|---|---|---|---|
+| Exceptions lowered to Windows funclets (`catchswitch`, `catchpad`, `cleanuppad`, funclet bundles, `__C_specific_handler`) and rewritten to landing pads afterwards | `src/LLVM/Lowering/*` (control flow, cleanups, thunks, static locals), `src/LLVM/Internal/WinEhCatchSwitchPhiLegalization`, `Platform/Linux/LLVM/Internal/ElfExceptionLowering` | Itanium landing pads and the DWARF unwinder (the runtime already uses them); the funclet form leaves the Linux pipeline | 5 |
+| Panics through `RaiseException` with the Win64 exception code | lowering; `LinuxRuntimeExceptions.c` | a runtime raise call of its own; the code becomes an internal constant | 5 |
+| No debug information: the `CodeView` module flag makes the ELF backend emit no DWARF (`-g` objects have no `.debug_*` section) | `src/LLVM/Lowering/Support/DebugInfoEmission.cpp` | `Dwarf Version` 5 module flag | 5 |
+| `dllimport` declarations of Win32 functions (`GetModuleHandleExA/W`, `GetModuleFileNameW`, `LoadLibraryExW`, `GetProcAddress`, `MultiByteToWideChar`, `GetFileAttributesW`, activation contexts) for C++ DLL TLS | `src/LLVM/Lowering/OopLlvmCalls.cpp` | removed with the MSVC interop; `dlopen`/`dlsym` for run-time loading | 3, 4 |
+| Reserved names of Win32 and the Windows CRT (`ExitProcess`, `GetProcessHeap`, `HeapAlloc`, `TlsAlloc`, `RaiseException`, `__chkstk`, `__C_specific_handler`, ...) | `src/Frontend/MemberModel/BuildAndDeclaration.cpp` | the symbols of the Linux runtime and of the C runtime startup | 5 |
+| Runtime symbol names taken from the Windows runtime builder | `src/Runtime/WindowsRuntimeBuilder.cpp` (still built), frontend and lowering | a Linux runtime contract (`Platform/Linux/Runtime`) | 5 |
+| Target named Windows x64 (`TargetInfo::WindowsX64`, `selectedWindowsX64CpuFeatureLevel`, `target=x86_64-pc-windows-msvc` in language manifests) | `src/Target`, `src/Language` | the `x86_64-unknown-linux-gnu` target | 5 |
+| Internal calling convention shaped like Win64 (records of 1, 2, 4, 8 bytes by value) with System V adapters at C boundaries (L10) | `src/LLVM/Lowering` | kept as NativeSharp's own convention inside an image (provisional); every boundary that leaves the image (C imports and exports, `.so` exports, callbacks, C pointers) is System V | 3 |
+
+### C and C++ interop
+| Mechanism | Where | Linux replacement | Phase |
+|---|---|---|---|
+| Clang sessions for `x86_64-pc-windows-msvc`, Microsoft C++ ABI (mangling, record layout, vtables, RTTI), MSVC header workarounds, C++ imports from DLLs | `src/Interop/Cpp/*`, `src/Interop/Internal/*`, `src/Frontend/NameLookup`, `src/Frontend/ProjectNameLookup.cpp` | Itanium C++ ABI against the system C++ library, written for Linux; the MSVC interop leaves `Linux/` once it works | 4 |
+
+### Runtime
+| Mechanism | Where | Linux replacement | Phase |
+|---|---|---|---|
+| Hardware faults: no handler (Win64 ends the process through SEH) | `Platform/Linux/Runtime/C` | signals; a fault ends the process as a Linux program does (default action), with a message for stack overflow on an alternate signal stack | 5 |
+| Exception state and unwinding | `LinuxRuntimeExceptions.c` | already Itanium/DWARF (`_Unwind_RaiseException`, personality, LSDA); the filters keep SEH-style arguments to be simplified | 5 |
+
+### Outside the compiler
+- Windows build inputs copied into `Linux/`: `sdk/win64`, `selfhost` (Windows bootstrap), `tools/*.ps1`,
+  `tools/detect_windows_sdk.py`; Windows comments in `Linux/CMakeLists.txt`: removed or rewritten (phase 5).
+- The libraries keep Win32-named Linux shims (`Kernel32`, `HeapImports`, `JobsKernel32`, `LoggingKernel32`, Win32 error
+  codes): library phase (L7 on hold); not touched in this round.
 
 ## Next
 
