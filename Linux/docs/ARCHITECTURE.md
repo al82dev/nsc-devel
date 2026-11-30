@@ -95,18 +95,23 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.diagnostic.<case>` | the diagnostics of a project of `diagnostics/` against its `expected.txt` |
 | `linux.shared.<scenario>` | shared libraries at O0-O3 (`shared/`): `c-library`, `from-c`, `nativesharp`, `dlopen` |
 | `.static` variants | `linux.sysv-probe`, `linux.sysv-wide-probe` and `linux.examples` linked statically |
-| `linux.examples` | NativeSharp.Core and the tutorial examples at O0-O3 against `baselines/examples.txt` |
+| `linux.examples` | NativeSharp.Core and the programs of `examples/` at O0-O3 against `baselines/examples.txt` |
 | `linux.libraries.O0` | every library package at O0 (setup of the regression cases) |
 | `linux.regression.<case>` | each case of `baselines/regression-O0.txt`; expected failures in `baselines` |
-| `linux.cc1-lto.O2` | the cc1 fixtures with ThinLTO against a ThinLTO stdlib |
+| `linux.cc1-lto.O2` | the cc1 fixtures of `cc1/` (list in `cc1/fixtures.txt`) with ThinLTO against a ThinLTO stdlib |
+| `linux.program.stage51` | the program of `programs/stage51` as a PIE and statically at O0-O3 |
+| `linux.shared.foreign-exception` | a C++ exception through a NativeSharp shared library (L14) |
 
 `regression-expected-failures.txt` gives the reason of each case expected to fail on Linux (registered with
-`WILL_FAIL`); `cc1-c31-cadena-c` fails because it names a path of the Windows tree; it is an open failure
-(PROGRESS).
+`WILL_FAIL`).
 
-Paths are cache settings: `NSC_TEST_WORK_ROOT` (default `<build>/linux-tests`), `NSC_TEST_COMPILER_TREE` (the tree whose
-examples and fixtures are read, default `Win64/`), `NSC_LIBRARIES_SOURCE_ROOT`, `NSC_TEST_C_COMPILER`,
-`NSC_TEST_ARCHIVER`, `NSC_TEST_OBJDUMP`. A regression case runs for at most `NSC_TEST_CASE_TIMEOUT` seconds (120), and
-the cases of `NSC_TEST_LONG_CASES` (lib-394) for `NSC_TEST_LONG_CASE_TIMEOUT` (300). The cases of
+`examples/`, `cc1/` and `programs/stage51` are Linux copies of the examples and fixtures of the Windows tree (the
+suite reads no file of `Win64/`). A copy differs from its original only where the original needs Windows: the cc1
+fixture `c31_cadena_c` measures C strings with `strlen` of the system C library and references the Linux Core.
+
+Paths are cache settings: `NSC_TEST_WORK_ROOT` (default `<build>/linux-tests`), `NSC_LIBRARIES_SOURCE_ROOT`,
+`NSC_TEST_C_COMPILER`, `NSC_TEST_CXX_COMPILER`, `NSC_TEST_ARCHIVER`, `NSC_TEST_OBJDUMP`. A regression case runs for
+at most `NSC_TEST_CASE_TIMEOUT` seconds (120), and the cases of `NSC_TEST_LONG_CASES` (lib-090, lib-394) for
+`NSC_TEST_LONG_CASE_TIMEOUT` (300). The cases of
 `baselines/regression-long.txt` (lib-362) belong to the CTest configuration `Long` (label `long`,
 `NSC_TEST_LONG_LABEL_TIMEOUT`, 1200 s): the default run leaves them out and `ctest -C Long` runs them with the rest.

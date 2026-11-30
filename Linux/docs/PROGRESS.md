@@ -144,7 +144,7 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   `.nsproj`, `-static`/`-pie`; CTest runs the runtime probe, System V probes and examples in both modes; g10 passes
   in both.
 - [V] Phase 3: shared libraries (`.so` with soname and a version script exporting only `export extern C`
-  functions, L14), `DT_RUNPATH` `$ORIGIN`, C and NativeSharp `.so` used by NativeSharp and C, run-time binding with
+  functions, L15), `DT_RUNPATH` `$ORIGIN`, C and NativeSharp `.so` used by NativeSharp and C, run-time binding with
   `dlopen`/`dlsym` in the runtime (`linux.shared.*`).
 - [ ] Phase 4, C++ interop with the Itanium ABI: stopped by its size (see "C++ interop on Linux" below); only the
   first pieces are done (the Clang driver is `<root>/bin/clang`, C and C++ references take `.a` and `.so`). The
@@ -160,6 +160,31 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   (probe 91/91 at O0-O3, Core O0-O3, tutorials equal to the baseline), ThinLTO fixtures at O2 69/70 (c31).
 - `g10.sh` compared an old output file before; it now compares the output of its own run (the round before also
   matched the baseline when checked against its fresh output).
+
+## Session 2026-11-30 (3): exceptions for Linux, L14, Linux test copies
+
+- [V] Exceptions are emitted for Itanium unwinding by the lowering itself (`OopLlvmExceptionDispatch.cpp`): a block
+  where an exception arrives starts with a phi of the {exception, selector} pair; cleanups and handlers are
+  ordinary code; `LandingPadCompletion` adds the selector tests and one landing pad per invoke when the module is
+  complete. `ElfExceptionLowering`, `WinEhCatchSwitchPhiLegalization`, the funclet operand bundles, the
+  `__C_specific_handler` and `__CxxFrameHandler3` personalities and the O0 legalization history are gone; the
+  personality of every function is `__nsrt_personality_v0`. The C++ destructor boundary ends the process through
+  the NativeSharp trap when a destructor throws during unwinding. The lowering's handler bookkeeping is
+  `HandlerRegion` (formerly the funclet stack).
+- [V] L14 registered and implemented: a call through a C function pointer inside a protected region becomes an
+  invoke, and the dispatch of a `try` passes an exception its filter does not take to the enclosing cleanups and
+  `finally` blocks. `linux.shared.foreign-exception`: a C++ exception thrown by a callback crosses a NativeSharp
+  shared library at O0-O3; its two `finally` blocks run, its `catch` clauses do not take it and the C++ caller
+  catches it. Before this change the `finally` blocks did not run (found by the new test).
+- [V] The Linux suite reads its own copies of the cc1 fixtures (`tests/cc1`, list in `cc1/fixtures.txt`), the
+  examples of the matrix (`tests/examples`) and stage51 (`tests/programs/stage51`). The copy of c31 uses `strlen`
+  of the system C library instead of a Windows call and the Linux Core.
+- [V] lib-090 (gigabytes of real data at O0) has the long case limit (300 s), like lib-394.
+- The PE/COFF product chain still builds inside `Linux/` and is the only user of the funclet builders kept in
+  `LlvmCApi.h`; it is a Next item.
+- Commits: `d53521a2b` (landing pads), `d2da770ea` (L14), `5eeaff33d` (Linux test copies), `ea7e50fff`
+  (lib-090 limit). ctest complete before each commit, dynamic and static (runtime probes, System V probes,
+  examples, stage51, faults, shared libraries) at O0-O3.
 
 ## C++ interop on Linux (phase 4, not done)
 
@@ -253,32 +278,35 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 
 ## Review 2026-11-30: open items
 
-- Exceptions are a provisional arrangement, not a minor item: the frontend emits Windows funclets (`catchswitch`,
-  `catchpad`, `cleanuppad`, personalities `__C_specific_handler` and `__CxxFrameHandler3`) in about 35 files and
-  `ElfExceptionLowering` rewrites them for ELF. This goes before phase 4, so the C++ interop is built on Itanium
-  landing pads only.
-- Unwinder of the produced programs (checked on the built test programs): `_Unwind_Backtrace`,
+- [V] Exceptions (done, session 2026-11-30 (3)): the lowering emits Itanium landing pads itself; there are no
+  funclets at any stage and no MSVC or SEH personality in the lowering.
+- [V] Unwinder of the produced programs (checked on the built test programs): `_Unwind_Backtrace`,
   `_Unwind_RaiseException` and `_Unwind_Resume` come from the shared support library of the system C compiler
   (`libgcc_s.so.1`, in `DT_NEEDED`) in a dynamic program and from the configured Clang's `libunwind.a` in a static
   one. The static support library linked in dynamic mode (`libgcc.a`) does not define them. The extra
-  `libunwind.a` of dynamic mode only serves the `unw_*` calls of the Linux Diagnostics copy.
+  `libunwind.a` of dynamic mode only serves the `unw_*` calls of the Linux Diagnostics copy (L14).
 - The Linux Diagnostics copy implements Windows APIs (`DiagnosticsKernel32.ns`, `RtlCaptureStackBackTrace`) over
   Linux calls. The library phase replaces it with a Linux implementation under Linux names (stack walk with
   `_Unwind_Backtrace`), not only a change of the calls inside it; then the extra `libunwind.a` leaves dynamic mode.
-- cc1 c31 is an open failure, not an expected one: its project in the Win64 tree reaches the libraries through
-  a Win64 path that does not exist here. More generally, the cc1 fixtures (70), the examples matrix and the
-  stage51 program are read from `Win64/`. Linux tests must not depend on files of `Win64/`: the Linux suite gets
-  its own copies of these fixtures under `Linux/tests`, pointing at the Linux libraries.
+- [V] cc1 c31 (done, session 2026-11-30 (3)): the Linux suite reads its own copies of the cc1 fixtures, the
+  examples and stage51 (`Linux/tests`), and the copy of c31 passes.
+- [I] `Win64/tests/cc1/*/obj` hold artifact caches written on 2026-11-29 by Linux runs of the cc1 scripts before
+  they were moved out of the repository (round 5). They are ignored by git; they were left in place because
+  `Win64/` is never changed from this work. The owner can delete them.
 
 ## Next
 
-1. Exceptions: lower them to Itanium landing pads directly; remove `ElfExceptionLowering`,
-   `WinEhCatchSwitchPhiLegalization`, the Windows runtime builder and every MSVC personality or SEH name
-   (`__C_specific_handler`, `__CxxFrameHandler*`) from `Linux/`.
-2. Linux copies of the cc1 fixtures, the examples used by the matrix and stage51 under `Linux/tests`; c31 counts
-   as a failure until its copy passes.
-3. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`.
-4. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-5. Library phase: Diagnostics with Linux names and its own stack walk; then drop `libunwind.a` from dynamic mode.
-6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512.
-7. The run time of lib-090 is close to its limit (see Session 2026-11-30).
+1. Remove the PE/COFF product chain from `Linux/` (audit, phases 2-3; the ELF products replace it):
+   `WindowsExecutableBuilder`, `WindowsLibraryBuilder`, `WindowsRuntimeBuilder` (the only user left of the
+   funclet builders of `LlvmCApi.h`), `WindowsRuntimeImports`, `WindowsRuntimeLibrary`,
+   `GenerateWindowsRuntimeImports`, the PE, PDB and COFF verifiers, `UnicodeDllLoader`, the unused runtime
+   closure packaging and the MSVC C runtime startup selection of the driver. It goes before phase 4 because the
+   C++ interop for Linux should not be built next to dead Windows product code.
+2. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`
+   (with it the C++ DLL helpers of the lowering: module loading, activation contexts and TLS exports through
+   Win32 calls in `OopLlvmCalls.cpp`). Part of it: the Linux target triple in the lowering
+   (`OopLlvmImplementation.cpp`, `Implementation.cpp` set `x86_64-pc-windows-msvc` before the target machine
+   replaces it) and in the library metadata (`LibraryMetadataCodecSupport.h`).
+3. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+4. Library phase: Diagnostics with Linux names and its own stack walk; then drop `libunwind.a` from dynamic mode.
+5. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
