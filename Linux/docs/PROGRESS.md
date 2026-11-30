@@ -118,6 +118,12 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
 - [V] Revalidation: `ctest` 215/215, `ctest -C Long` 2/2, probe 91/91 at O0-O3, Core O0-O3, examples equal to the
   baseline, ThinLTO fixtures at O2 69/70 (c31).
 
+## Session 2026-11-30
+
+- [V] The cc1 scripts write only below `/root/nsc-linux-work/comp-cc1`: a full `cc1.py O0` run (69/70, c31) left
+  `/root/nsc-devel/tests` with the same files and dates (39727 files, last change 2026-11-29). That folder is
+  output of earlier runs and is kept.
+
 ## TLS (blocked, L8): what a static TLS library inside `Linux/` needs
 
 - A TLS 1.2/1.3 client with X.509 chain and name checks, linked statically into the programs nsc produces. The host
