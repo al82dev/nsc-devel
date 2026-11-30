@@ -13,6 +13,7 @@
 #   assembly with the C compiler, without running (sysv-zmm/).
 # - linux.shared.<scenario>: shared libraries made and used by NativeSharp and C, and dlopen (shared/).
 # - linux.debug-info: DWARF 5 of a -g program at O0-O3.
+# - linux.program.stage51: the largest platform-independent example, PIE and static, O0-O3.
 # - linux.faults: stack overflow and invalid access end the program with SIGSEGV (faults/).
 # - linux.diagnostic.<case>: the diagnostics nsc reports for a project of diagnostics/, against its expected.txt.
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
@@ -142,6 +143,15 @@ add_test(NAME linux.faults
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/faults.py" --nsc $<TARGET_FILE:nsc>
         --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/faults")
 set_tests_properties(linux.faults PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
+    LABELS "linux;compiler")
+
+# The largest example of the compiler tree that needs no platform library, built from start to end as a PIE and
+# statically at O0-O3.
+add_test(NAME linux.program.stage51
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/real_program.py" --nsc $<TARGET_FILE:nsc>
+        --project "${NSC_TEST_COMPILER_TREE}/examples/project_stage51/Stage51String.nsproj"
+        --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/program-stage51")
+set_tests_properties(linux.program.stage51 PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRED linux-stdlib-O0
     LABELS "linux;compiler")
 
 # long double is rejected with NS3049 wherever it is written as a type: locals, casts, pointers, arrays, members
