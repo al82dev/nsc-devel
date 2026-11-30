@@ -186,6 +186,17 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   (lib-090 limit). ctest complete before each commit, dynamic and static (runtime probes, System V probes,
   examples, stage51, faults, shared libraries) at O0-O3.
 
+## Session 2026-11-30 (3), continued: PE/COFF product chain
+
+- [V] Removed from `Linux/`: the PE executable, DLL and runtime library builders, the Windows runtime builder,
+  the Windows import libraries, the MSVC C runtime startup option (`--crt-startup`) and its COFF initializer
+  inspection, the unused runtime closure packaging, the Unicode DLL loader, the COFF object reader, the COFF link
+  methods of the external linker (now discovery only, with `nslink`/`ld.lld`), the Windows AddressSanitizer
+  option and the check of imports against Windows system DLLs (L16). Commits `e3f373fb9`, `59710b53d`,
+  `783d66f78`; ctest 245/245 before each.
+- The PE, PDB and COFF archive readers stay only for the library-reference runtime checks (library phase) and the
+  MSVC C++ import runtimes (phase 4); Next says where each leaves.
+
 ## C++ interop on Linux (phase 4, not done)
 
 To be written for Linux, not taken from the MSVC interop (L12):
@@ -296,17 +307,15 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 
 ## Next
 
-1. Remove the PE/COFF product chain from `Linux/` (audit, phases 2-3; the ELF products replace it):
-   `WindowsExecutableBuilder`, `WindowsLibraryBuilder`, `WindowsRuntimeBuilder` (the only user left of the
-   funclet builders of `LlvmCApi.h`), `WindowsRuntimeImports`, `WindowsRuntimeLibrary`,
-   `GenerateWindowsRuntimeImports`, the PE, PDB and COFF verifiers, `UnicodeDllLoader`, the unused runtime
-   closure packaging and the MSVC C runtime startup selection of the driver. It goes before phase 4 because the
-   C++ interop for Linux should not be built next to dead Windows product code.
-2. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`
+1. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`
    (with it the C++ DLL helpers of the lowering: module loading, activation contexts and TLS exports through
-   Win32 calls in `OopLlvmCalls.cpp`). Part of it: the Linux target triple in the lowering
-   (`OopLlvmImplementation.cpp`, `Implementation.cpp` set `x86_64-pc-windows-msvc` before the target machine
-   replaces it) and in the library metadata (`LibraryMetadataCodecSupport.h`).
-3. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-4. Library phase: Diagnostics with Linux names and its own stack walk; then drop `libunwind.a` from dynamic mode.
-5. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+   Win32 calls in `OopLlvmCalls.cpp`; the C++ runtime alias and staging code of `RuntimeClosurePackaging.cpp`;
+   the PE checks of C++ import runtimes in `LibraryReferenceValidation.cpp`). Part of it: the Linux target triple
+   in the lowering (`OopLlvmImplementation.cpp`, `Implementation.cpp` set `x86_64-pc-windows-msvc` before the
+   target machine replaces it) and in the library metadata (`LibraryMetadataCodecSupport.h`).
+2. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+3. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
+   dynamic mode; the runtime of a `LibraryReference` and the library commands (`--verify-library` and the like)
+   checked as ELF shared libraries instead of PE DLLs and PDBs, after which `PeExecutableVerifier`,
+   `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`.
+4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
