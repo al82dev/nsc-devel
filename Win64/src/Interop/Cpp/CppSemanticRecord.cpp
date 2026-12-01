@@ -5496,6 +5496,17 @@ bool selectExperimentalCppRecordTypesForCompilation(
             if (!definition || *definition >= observation.inventory.size()) continue;
             const auto& record = observation.inventory[*definition].declaration;
             if (record.isCxx) continue;
+            // DR1: the selected type of this group, which a field dependency that cannot be imported defers. An
+            //     index, because the dependencies found below are appended to the same vector.
+            std::optional<std::size_t> dependent;
+            for (std::size_t item = 0; item < output.size(); ++item)
+                if (output[item].projectOrdinal == group.projectOrdinal &&
+                    output[item].identity.key() == group.identity.key())
+                {
+                    dependent = item;
+                    break;
+                }
+            if (dependent && !output[*dependent].deferredImportError.empty()) continue;
             for (const auto& field : record.fields)
             {
                 const CppType* element = &field.type;
@@ -5518,7 +5529,21 @@ bool selectExperimentalCppRecordTypesForCompilation(
                 const auto target = std::find_if(candidates.types.begin(), candidates.types.end(), [&](const auto& item) {
                     return item.projectOrdinal == group.projectOrdinal && item.identity.key() == identity->key();
                 });
-                if (target == candidates.types.end()) { error = "C field record dependency is unavailable: " + identity->key(); return false; }
+                // EN: DR1. A field whose record type is not imported (a record hidden by the access of an enclosing
+                //     record, as a private record nested in a private record of a C++ class, reached through the
+                //     anonymous union of that class) defers the record that declares the field: the record keeps
+                //     its name and fails only where a program uses it, as any record whose import is deferred. It
+                //     no longer fails the whole compilation.
+                if (target == candidates.types.end())
+                {
+                    if (!dependent)
+                    {
+                        error = "C field record dependency is unavailable: " + identity->key();
+                        return false;
+                    }
+                    output[*dependent].deferredImportError = "C field record dependency is unavailable: " + identity->key();
+                    break;
+                }
                 if (element->recordIdentity && element->recordIdentity->clangUsr && target->clangUsr &&
                     element->recordIdentity->clangUsr != target->clangUsr)
                 { error = "C field record dependency has a different Clang USR: " + identity->key(); return false; }
