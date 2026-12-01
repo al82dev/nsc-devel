@@ -19,3 +19,20 @@ approved by the owner on 2026-12-01.
 - Reason: the cast compiled, but gave the address of the string object, not of its bytes, so C code read the
   object header as text.
 - Where: `src/Frontend/Bodies/ExpressionCore/ConversionExpressions.cpp`; test `linux.diagnostic.string-literal-cast`.
+
+# Pending the owner's decision
+
+## 3. A view over `stackalloc` returned through a local (found 2026-12-01, pending; not changed)
+
+- Defect: `Span<int> s = stackalloc int[4]; return s;` compiles, and the caller receives a view of a stack frame that
+  no longer exists. Returning `stackalloc` directly is rejected; the local hides it because a view held in a local is
+  judged by its slot, and the view root does not see `stackalloc`.
+- Owner decision of 2026-12-02: it is an error of the language; it is recorded here and is not corrected until the
+  owner decides the rule (both compilers share it).
+- Where the rule would live: the escape analysis of views (`src/Frontend/Bodies/EscapeAnalyzer.cpp`).
+
+## Other language rules kept for the owner (not changed)
+
+- `win64` (`ms_abi`) stays a calling convention of the language.
+- `extern C from "<lib>"` library names and module identities compare case-insensitively (`upperAsciiText`,
+  `canonicalModuleIdentity`).

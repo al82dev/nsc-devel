@@ -569,6 +569,14 @@ Choices taken as the most common Linux behavior are in DECISIONS.md L20.
 
 ## Next
 
+Owner decisions of 2026-12-02: new priority before the rest of Next, functional parity with the complete compiler
+suite (copies of the Windows tree's test executables and suites in `Linux/tests`, registered in CTest; the 69
+platform-independent examples; `docs/PARITY.md` updated every session); then AddressSanitizer, a debugger test,
+self-hosting and packaging. lib-169 stays; the view over `stackalloc` returned through a local is recorded in
+`LANGUAGE-CHANGES.md` as pending; `win64`/`ms_abi` and case-insensitive `extern C` names stay pending.
+
+0. Parity with the compiler suite (in progress, see `PARITY.md`).
+
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
@@ -593,6 +601,8 @@ libraries `08842ce`), 28 ported regression cases in the baseline.
      object destroyed earlier in the same method was exposed to unmodelled library code); lib-043 keeps each token
      view in its own block; lib-169 passes the literal views at each call instead of through locals (TryExchange
      publishes Unknown for its view parameters).
+     Owner decision 2026-12-02: lib-169 stays as it is; it relies on the check being syntactic (a view passed
+     inline at the call is never judged by a slot).
    - ctest -j8 322/322, `ctest -L regression` 224/224.
    - Open: views (`Span`) held in locals are judged by their slot too; the view root does not see `stackalloc`
      (a span over `stackalloc` returned through a local compiles), so it cannot be used to accept them.
@@ -602,5 +612,8 @@ libraries `08842ce`), 28 ported regression cases in the baseline.
    the stdlib `Process.Run` Windows command line rules and priority classes, ConsoleUtils `DrawCells` ignoring failed
    writes and a resize before the first `ReadInput`.
 3. Owner decisions pending: the `win64` (`ms_abi`) calling convention keyword, case-insensitive `extern C from`
-   library names and module identities (language rules).
+   library names and module identities (language rules), the view over `stackalloc` returned through a local
+   (`LANGUAGE-CHANGES.md` 3).
+5. After parity, in this order: AddressSanitizer for Linux (compiler-rt), a debugger test (gdb or lldb over the
+   DWARF), self-hosting on Linux, packaging and installation for Linux.
 4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
