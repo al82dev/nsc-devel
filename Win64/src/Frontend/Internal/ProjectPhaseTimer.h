@@ -14,6 +14,7 @@ public:
     ProjectPhaseTimer(
         const std::function<void(std::string_view, std::chrono::nanoseconds)>& timingSink,
         const std::function<void(const basic::CompilationEvent&)>& progressSink,
+        std::string_view& startedPhase,
         std::string_view phase);
 
     ~ProjectPhaseTimer();

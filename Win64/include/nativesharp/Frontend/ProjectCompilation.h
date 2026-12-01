@@ -228,6 +228,9 @@ public:
     bool compileProjectObjectLayouts(const std::filesystem::path& projectFile, std::string& loadError);
     bool compileProjectOopHir(const std::filesystem::path& projectFile, std::string& loadError);
     bool compileProjectOopMir(const std::filesystem::path& projectFile, std::string& loadError);
+    // SF1: a phase that fails without an error message and without an error diagnostic is described in loadError,
+    //     naming the phase in progress, so the failure never ends the compilation silently.
+    void describeUnreportedFailure(std::string& loadError) const;
     bool completeCodeGeneration(std::string& error);
     std::span<const CompilationStage> completedStages() const noexcept;
 
@@ -509,6 +512,8 @@ private:
     SourceBufferProvider sourceBufferProvider_;
     std::function<void(std::string_view, std::chrono::nanoseconds)> phaseTimingSink_;
     std::function<void(const basic::CompilationEvent&)> progressSink_;
+    // SF1: the last compilation phase that started.
+    std::string_view startedPhase_;
     std::function<void(std::string_view)> reportSink_;
     CppRuntimeIsolationResolver cppRuntimeIsolationResolver_;
 #if 0 // INSTRUMENTATION CODE

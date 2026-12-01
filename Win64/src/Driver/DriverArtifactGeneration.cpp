@@ -723,6 +723,7 @@ bool prepareExecutableProject(std::string_view inputPath,
     if (restored) return true;
     if (!compilation.compileProjectOopMir(pathFromUtf8(inputPath), loadError))
     {
+        compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
             error << "nsc: error: " << loadError << '\n';
         if (compilation.diagnostics().hasErrors())
@@ -1419,6 +1420,7 @@ bool prepareStaticLibraryProject(std::string_view inputPath,
     if (restored) return true;
     if (!compilation.compileProjectOopMir(pathFromUtf8(inputPath), loadError))
     {
+        compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
             error << "nsc: error: " << loadError << '\n';
         if (compilation.diagnostics().hasErrors())
@@ -1851,6 +1853,7 @@ bool prepareDynamicLibraryProject(std::string_view inputPath,
     if (restored) return true;
     if (!compilation.compileProjectOopMir(pathFromUtf8(inputPath), loadError))
     {
+        compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
             error << "nsc: error: " << loadError << '\n';
         if (compilation.diagnostics().hasErrors())

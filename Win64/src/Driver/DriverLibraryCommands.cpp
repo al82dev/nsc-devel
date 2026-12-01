@@ -42,6 +42,7 @@ ExitCode Driver::runProjectHostHeaderGeneration(std::string_view inputPath, std:
     }
     if (!compilation.compileProjectObjectLayouts(pathFromUtf8(inputPath), loadError))
     {
+        compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
             error << "nsc: error: " << loadError << '\n';
         if (compilation.diagnostics().hasErrors())
@@ -123,6 +124,7 @@ ExitCode Driver::runProjectLibraryMetadataGeneration(std::string_view inputPath,
     }
     if (!compilation.compileProjectOopMir(pathFromUtf8(inputPath), loadError))
     {
+        compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
             error << "nsc: error: " << loadError << '\n';
         if (compilation.diagnostics().hasErrors())

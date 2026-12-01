@@ -194,7 +194,7 @@ std::size_t ProjectCompilation::compilationJobs() const noexcept
 //     cuentas de cargados y de respaldos y la razón de cada respaldo.
 void ProjectCompilation::loadPrecompiledSnapshots()
 {
-    const internal::ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "precompiled-snapshot");
+    const internal::ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "precompiled-snapshot");
     precompiledSnapshots_.clear();
     precompiledSnapshotCapture_.reset();
     std::vector<compilation::PrecompiledSnapshotDependency> loadedDependencies;

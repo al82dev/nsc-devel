@@ -286,7 +286,13 @@ bool validateProjectCompilationResult(bool success, bool oopHirAction, frontend:
         renderer.renderAll(projectCompilation.diagnostics(), error);
     }
     if (!success)
+    {
+        // SF1: a failure without a message or an error diagnostic still says where it happened.
+        std::string unreported;
+        projectCompilation.describeUnreportedFailure(unreported);
+        if (!unreported.empty()) error << "nsc: error: " << unreported << '\n';
         return false;
+    }
 
     // HIR is the first consumer-facing checkpoint at which every referenced
     // precompiled public contract has been materialized.  Validate the same
@@ -524,6 +530,7 @@ bool prepareOopCodeCompilation(std::string_view inputPath,
     if (restored) return true;
     if (!compilation.compileProjectOopMir(pathFromUtf8(inputPath), loadError))
     {
+        compilation.describeUnreportedFailure(loadError);
         if (!loadError.empty())
         {
             error << "nsc: error: " << loadError << '\n';
