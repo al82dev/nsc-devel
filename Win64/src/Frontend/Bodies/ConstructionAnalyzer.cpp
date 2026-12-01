@@ -715,11 +715,22 @@ bool ProjectMethodBodyModel::bindAggregateValueEntry(
     bool& valid,
     diagnostics::DiagnosticEngine& diagnostics)
 {
+    // EN: LT1. A field's own pointee qualifier applies to its elements; an element of a fixed array keeps the array's.
+    // ES: LT1. El calificador del apuntado de un campo se aplica a sus elementos; el de un arreglo fijo se conserva.
+    const bool fieldElement = target < elementMemberOrdinals.size() && elementMemberOrdinals[target].has_value() &&
+        memberModel_ != nullptr && *elementMemberOrdinals[target] < memberModel_->members().size();
+    const bool arrayElement = !fieldElement && !ProjectTypeConversion::tupleElementTypeKeys(targetTypeKey).has_value();
+    const bool pointeeReadonly = fieldElement
+        ? memberModel_->members()[*elementMemberOrdinals[target]].declaredPointerPointeeReadonly
+        : arrayElement && aggregateArrayPointeeReadonly_;
     if (element->kind() == ast::AstNodeKind::AggregateInitializerExpression)
     {
+        const bool previousPointeeReadonly = aggregateArrayPointeeReadonly_;
+        aggregateArrayPointeeReadonly_ = pointeeReadonly;
         const ExpressionResult nested = bindAggregateInitializer(
             element, std::string(elementTypeKey),
             methodMemberOrdinal, scopeOrdinal, diagnostics, false);
+        aggregateArrayPointeeReadonly_ = previousPointeeReadonly;
         valid = valid && nested.valid;
         return true;
     }
@@ -767,8 +778,18 @@ bool ProjectMethodBodyModel::bindAggregateValueEntry(
             return true;
         }
     }
-    const ProjectImplicitConversion conversion = classifyImplicit(
-        value.typeKey, elementTypeKey, value.integerConstant);
+    // EN: LT1. A string literal initializes a pointer element to read-only 8-bit characters (`T const*[N]`, or a
+    //     `T const*` field) with its static NUL-terminated bytes, as it initializes such a local (L-078). An element
+    //     that may write through the pointer does not receive it.
+    // ES: LT1. Un literal inicializa un elemento puntero a caracteres de 8 bits de solo lectura con sus bytes
+    //     estaticos con NUL, como inicializa un local asi. Un elemento que puede escribir por el puntero no lo recibe.
+    const bool readonlyStringLiteral = value.typeKey == "string-literal" && pointeeReadonly &&
+        (elementTypeKey == "builtin:sbyte*" || elementTypeKey == "builtin:byte*" ||
+         elementTypeKey == "builtin:char*");
+    const ProjectImplicitConversion conversion = readonlyStringLiteral
+        ? ProjectImplicitConversion{ProjectConversionKind::StringLiteralToCharPointer, 5, value.typeKey,
+                                    std::string(elementTypeKey), std::nullopt}
+        : classifyImplicit(value.typeKey, elementTypeKey, value.integerConstant);
     if (!conversion.exists())
     {
         diagnostics.report(

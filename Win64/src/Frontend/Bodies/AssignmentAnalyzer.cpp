@@ -940,8 +940,12 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeAssignme
              expression->auxiliaryText() == "namespace-state-initializer" &&
              expression->second()->kind() == ast::AstNodeKind::AggregateInitializerExpression)
     {
+        // LT1: with the state's declared pointee qualifier. / Con el calificador declarado del estado.
+        const bool previousPointeeReadonly = aggregateArrayPointeeReadonly_;
+        aggregateArrayPointeeReadonly_ = left.pointerPointeeReadonly;
         right = bindAggregateInitializer(
             expression->second(), left.typeKey, methodMemberOrdinal, scopeOrdinal, diagnostics);
+        aggregateArrayPointeeReadonly_ = previousPointeeReadonly;
     }
     else
     {

@@ -4217,9 +4217,15 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::evaluateVariabl
     {
         // C7: a braced initializer has no type of its own -- it is filled AGAINST the
         // declared type, exactly like a lambda is bound against a delegate type just below.
-        return bindAggregateInitializer(
+        // LT1: with the declared pointee qualifier of its pointer elements. / Con el calificador declarado.
+        const bool previousPointeeReadonly = aggregateArrayPointeeReadonly_;
+        aggregateArrayPointeeReadonly_ = variable->typeSyntax() != nullptr &&
+            variable->typeSyntax()->isPointeeConst();
+        ExpressionResult aggregate = bindAggregateInitializer(
             variable->first(), std::string(typeKey), methodMemberOrdinal, scopeOrdinal,
             diagnostics, true);
+        aggregateArrayPointeeReadonly_ = previousPointeeReadonly;
+        return aggregate;
     }
     if (variable->first()->kind() == ast::AstNodeKind::LambdaExpression &&
         isDelegateTypeKey(typeKey))
@@ -8478,7 +8484,17 @@ void ProjectMethodBodyModel::analyzeReturn(
     if (rejectRefFieldReturn(statement, value, diagnostics)) return;
     if (rejectBoundMethodReturn(statement, value, diagnostics)) return;
     if (rejectMoveOnlyPlaceReturn(statement, value, directOwnerReturnWithoutMove, diagnostics)) return;
-    const ProjectImplicitConversion conversion = classifyImportedFlexibleConversion(value, declaredReturnTypeKey);
+    ProjectImplicitConversion conversion = classifyImportedFlexibleConversion(value, declaredReturnTypeKey);
+    // EN: LT1. A string literal returned as a pointer to read-only 8-bit characters (`sbyte const* F()`) points at
+    //     its static NUL-terminated bytes, as when it initializes such a local (L-078): the bytes live as long as the
+    //     program and the declared pointee keeps callers from writing through the result.
+    // ES: LT1. Un literal devuelto como puntero a caracteres de 8 bits de solo lectura apunta a sus bytes estaticos
+    //     con NUL, como al inicializar un local asi: viven lo que el programa y el apuntado declarado impide escribir.
+    if (!conversion.exists() && value.typeKey == "string-literal" && method->declaredPointerPointeeReadonly &&
+        (declaredReturnTypeKey == "builtin:sbyte*" || declaredReturnTypeKey == "builtin:byte*" ||
+         declaredReturnTypeKey == "builtin:char*"))
+        conversion = ProjectImplicitConversion{ProjectConversionKind::StringLiteralToCharPointer, 5, value.typeKey,
+                                               declaredReturnTypeKey, std::nullopt};
     if (!conversion.exists())
     {
         if (!reportTupleConversionFailure(
