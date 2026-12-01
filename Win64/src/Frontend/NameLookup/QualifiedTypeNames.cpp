@@ -890,18 +890,44 @@ bool ProjectNameLookup::expandCppTypeAlias(
             mutableSyntax->prependModifiers(modifiers);
             return true;
         }
-        const auto function = cppAliasFunctionType(selected->declaration.underlyingType);
+        // FA1: an alias of a function type (`typedef float F(int, void*);`) names the function itself, not a pointer
+        //     to it: its uses write the pointer (`F* p`, `F*[4] table`). The pointer written next to the alias name
+        //     and the alias together are the function pointer an alias of a pointer to that function type names, with
+        //     the same signature, parameter and result types and calling convention; the remaining use-site
+        //     modifiers apply to that pointer. A use without that pointer names a function, which is not an object.
+        const auto& declaredUnderlying = selected->declaration.underlyingType;
+        const bool functionTypeAlias = declaredUnderlying.kind == interop::CppTypeKind::Function &&
+            declaredUnderlying.function != nullptr;
+        if (functionTypeAlias && (syntax->modifiers().empty() ||
+                                  syntax->modifiers().front().kind != ast::TypeModifierSyntaxKind::Pointer))
+            return report(diagnostics::DiagnosticId::InvalidUsingTarget,
+                          "C function type alias '" + syntax->baseName() +
+                          "' names a function, not an object; write '" + syntax->baseName() + "*' for a pointer to it");
+        interop::CppType functionPointer;
+        if (functionTypeAlias)
+        {
+            functionPointer.kind = interop::CppTypeKind::Pointer;
+            functionPointer.sizeBits = 64;
+            functionPointer.alignmentBits = 64;
+            functionPointer.element = std::make_shared<interop::CppType>(declaredUnderlying);
+        }
+        const interop::CppType& callbackAliasType = functionTypeAlias ? functionPointer : declaredUnderlying;
+        // FA1: a callback alias takes pointers and fixed arrays at its use (`Callback*`, `Callback[4]`).
+        const bool callbackModifiersSupported = std::all_of(
+            syntax->modifiers().begin() + (functionTypeAlias ? 1 : 0), syntax->modifiers().end(),
+            [](const auto& modifier) {
+                return modifier.kind == ast::TypeModifierSyntaxKind::Pointer ||
+                    (modifier.kind == ast::TypeModifierSyntaxKind::Array && modifier.arrayCount != nullptr);
+            });
+        const auto function = cppAliasFunctionType(callbackAliasType);
         if (function && selected->targetTriple == "x86_64-pc-windows-msvc")
         {
-            if (syntax->isPointeeConst() ||
-                !std::all_of(syntax->modifiers().begin(), syntax->modifiers().end(), [](const auto& modifier) {
-                    return modifier.kind == ast::TypeModifierSyntaxKind::Pointer;
-                }))
+            if (syntax->isPointeeConst() || !callbackModifiersSupported)
                 return report(diagnostics::DiagnosticId::InvalidUsingTarget,
                               "C function pointer alias has unsupported use-site modifiers: '" +
                               syntax->baseName() + "'");
             auto& arena = const_cast<ProjectSyntaxUnit&>(unit).arena();
-            const auto& original = *selected->declaration.underlyingType.element->function;
+            const auto& original = *callbackAliasType.element->function;
             const auto makeType = [&](const CppAliasBuiltinType& type, const interop::CppType& source) {
                 auto* result = arena.make<ast::TypeSyntax>(syntax->range(), type.token, std::string(type.name));
                 result->prependModifiers(cppPointerModifiers(source));
@@ -913,6 +939,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
                 return result;
             };
             auto* mutableSyntax = const_cast<ast::TypeSyntax*>(syntax);
+            if (functionTypeAlias) mutableSyntax->removeFirstModifier(); // FA1
             mutableSyntax->setBaseTokenKind(lexer::TokenKind::Invalid);
             mutableSyntax->setBaseName("$function");
             mutableSyntax->setFunction();
@@ -924,15 +951,13 @@ bool ProjectNameLookup::expandCppTypeAlias(
                 mutableSyntax->addTypeArgument(makeType(function->parameters[i], original.parameterTypes[i]));
             return true;
         }
-        const auto& underlying = selected->declaration.underlyingType;
+        const auto& underlying = callbackAliasType;
         if (selected->targetTriple == "x86_64-pc-windows-msvc" &&
             underlying.kind == interop::CppTypeKind::Pointer && underlying.sizeBits == 64 &&
             !underlying.isConst && !underlying.isVolatile && underlying.element &&
             underlying.element->kind == interop::CppTypeKind::Function && underlying.element->function &&
             interop::cppFunctionTypeCallable(*underlying.element->function) && !syntax->isPointeeConst() &&
-            std::all_of(syntax->modifiers().begin(), syntax->modifiers().end(), [](const auto& modifier) {
-                return modifier.kind == ast::TypeModifierSyntaxKind::Pointer;
-            }))
+            callbackModifiersSupported)
         {
             const auto& signature = *underlying.element->function;
             auto convention = ast::FunctionCallingConventionSyntaxKind::NativeSharp;
@@ -1109,6 +1134,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             if (!result || std::find(parameters.begin(), parameters.end(), nullptr) != parameters.end())
                 return report(diagnostics::DiagnosticId::InvalidUsingTarget, "C callback signature contains an unavailable type");
             auto* mutableSyntax = const_cast<ast::TypeSyntax*>(syntax);
+            if (functionTypeAlias) mutableSyntax->removeFirstModifier(); // FA1
             mutableSyntax->setBaseTokenKind(lexer::TokenKind::Invalid);
             mutableSyntax->setBaseName("$function");
             mutableSyntax->setFunction();
