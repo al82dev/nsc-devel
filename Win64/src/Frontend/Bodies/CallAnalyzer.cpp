@@ -1245,12 +1245,15 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     const bool inTemporary = !(hasForwardedReceiver && argumentOrdinal == 0) &&
         inTemporaryArgumentAllowed(arguments[argumentOrdinal], candidate, parameter);
     if (inTemporary) evaluated.inTemporaryArgumentOrdinals.push_back(argumentOrdinal);
+    // PR1: a place of a C++ record NativeSharp may not copy bitwise binds a `const T&` by its address.
+    const bool placeReference = !(hasForwardedReceiver && argumentOrdinal == 0) && !inTemporary &&
+        cppConstReferencePlace(arguments[argumentOrdinal], parameter);
     const bool rvalueArgument = ((parameter.cppRvalueReference ||
         (parameter.cppConstReference && (!cppRecordTypeKey(parameter.pointeeTypeKey) ||
                                          !arguments[argumentOrdinal].addressable ||
                                          transportableCppRecord(parameter.pointeeTypeKey))) ||
         (parameter.cppByValueRecord && !arguments[argumentOrdinal].addressable)) &&
-        arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value) || inTemporary;
+        arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value) || inTemporary || placeReference;
     std::string conversionTarget = (hasForwardedReceiver && argumentOrdinal == 0 &&
             parameter.passKind != ParameterPassKind::Value) || rvalueArgument
         ? parameter.pointeeTypeKey
@@ -1416,10 +1419,13 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     // X2-05: as in C++, a record prvalue binds a `T&&` better than a `const T&`. / Como en C++, un prvalue
     //     record enlaza mejor un `T&&` que un `const T&`.
     // X2: any prvalue (an `int` too) binds a `T&&` better than a `const T&`, as in C++. / Cualquier prvalue.
-    if (rvalueArgument && parameter.cppConstReference && conversion.exists() &&
+    if (rvalueArgument && !placeReference && parameter.cppConstReference && conversion.exists() &&
         (cppRecordTypeKey(parameter.pointeeTypeKey) ||
          (conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable)))
         ++conversion.rank;
+    // PR1: only the object itself is bound by address; another type is converted and materialized.
+    if (placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity)
+        evaluated.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     return conversion;
 }
 
@@ -2734,6 +2740,9 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::completeNamespa
     for (const std::size_t ordinal : selected.inTemporaryArgumentOrdinals)
         if (ordinal < argumentSyntaxes.size() && argumentSyntaxes[ordinal] != nullptr)
             call.inTemporaryArgumentSyntaxes.push_back(argumentSyntaxes[ordinal]);
+    for (const std::size_t ordinal : selected.placeReferenceArgumentOrdinals)
+        if (ordinal < argumentSyntaxes.size() && argumentSyntaxes[ordinal] != nullptr)
+            call.placeReferenceArgumentSyntaxes.push_back(argumentSyntaxes[ordinal]);
     call.selectedParameterPackElements = selected.parameterPackElements;
     call.selectedParameterPackOrdinal = selected.parameterPackOrdinal;
     call.selectedUsesExpandedParameterPack = selected.usesExpandedParameterPack;
@@ -7199,6 +7208,10 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     const bool inTemporary = !packElement &&
         inTemporaryArgumentAllowed(argument, candidate, candidate.parameters[parameterOrdinal]);
     if (inTemporary) candidateBinding.inTemporaryArgumentOrdinals.push_back(argumentOrdinal);
+    // PR1: as for a namespace function, a place of a C++ record NativeSharp may not copy bitwise binds a method's
+    //     `const T&` by its address (`body->setTransform(transform)`).
+    const bool placeReference = !packElement && !inTemporary &&
+        cppConstReferencePlace(argument, candidate.parameters[parameterOrdinal]);
     // EN: MR1. L-020 as for a namespace function: a place of a C++ record NativeSharp may copy bitwise binds a method's
     //     `const T&` without `in` too (`body->setVelocity(velocity)` with a `Vec3` local).
     // ES: MR1. L-020 como en una funcion de namespace: un lugar de un record C++ que NativeSharp puede copiar por bytes
@@ -7213,7 +7226,7 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
         (candidate.parameters[parameterOrdinal].cppConstReference &&
          (!cppRecordTypeKey(referentTypeKey) || !argument.addressable || transportableReferent))) &&
         argument.argumentPassKind == ParameterPassKind::Value) || // X2-05: a C++ record prvalue too.
-        inTemporary;
+        inTemporary || placeReference;
     std::string conversionTarget = rvalueArgument ? candidate.parameters[parameterOrdinal].pointeeTypeKey
                                                   : candidate.parameters[parameterOrdinal].typeKey;
     if (packElement)
@@ -7348,10 +7361,13 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     }
     // X2-05: a record prvalue binds a `T&&` better than a `const T&`. / Mejor un `T&&` que un `const T&`.
     // X2: any prvalue (an `int` too) binds a `T&&` better than a `const T&`, as in C++. / Cualquier prvalue.
-    if (rvalueArgument && parameter.cppConstReference && conversion.exists() &&
+    if (rvalueArgument && !placeReference && parameter.cppConstReference && conversion.exists() &&
         (cppRecordTypeKey(parameter.pointeeTypeKey) ||
          (conversion.kind == ProjectConversionKind::Identity && !argument.addressable)))
         ++conversion.rank;
+    // PR1: only the object itself is bound by address; another type is converted and materialized.
+    if (placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity)
+        candidateBinding.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     candidateBinding.conversions.push_back(std::move(conversion));
 }
 
@@ -8893,6 +8909,9 @@ void ProjectMethodBodyModel::configureSelectedCallBinding(
     for (const std::size_t ordinal : selected.inTemporaryArgumentOrdinals)
         if (ordinal < call.selectedArgumentSyntaxes.size() && call.selectedArgumentSyntaxes[ordinal] != nullptr)
             call.inTemporaryArgumentSyntaxes.push_back(call.selectedArgumentSyntaxes[ordinal]);
+    for (const std::size_t ordinal : selected.placeReferenceArgumentOrdinals)
+        if (ordinal < call.selectedArgumentSyntaxes.size() && call.selectedArgumentSyntaxes[ordinal] != nullptr)
+            call.placeReferenceArgumentSyntaxes.push_back(call.selectedArgumentSyntaxes[ordinal]);
     call.selectedParameterPackElements = selected.parameterPackElements;
     call.selectedParameterPackOrdinal = selected.parameterPackOrdinal;
     call.selectedUsesExpandedParameterPack = selected.usesExpandedParameterPack;

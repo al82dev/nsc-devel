@@ -159,6 +159,13 @@ bool ProjectOopHirModel::nextBoundCallChild(
         addressContext = false;
         return true;
     }
+    // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
+    if (call.binding != nullptr && lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax) &&
+        isNaturallyAddressable(syntax))
+    {
+        addressContext = true;
+        return true;
+    }
     // T19-007: a temporary operand is lowered as a value and materialized. / Se materializa como valor.
     addressContext = target != nullptr && target->isUserOperator &&
         boundCallArgumentNeedsAddress(call.target.memberOrdinal, call.nextArgument) &&
@@ -219,7 +226,18 @@ void ProjectOopHirModel::acceptBoundCallChild(
     // L1: a temporary lent to an `in` parameter is materialized the same way.
     const bool inTemporary = parameter != nullptr &&
         lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, call.argumentSyntaxes[index]);
-    if (temporaryOperand || rvalueValue || inTemporary)
+    // PR1: such a place is passed by its address, as a written `in` passes it; no copy is made.
+    const bool placeReference = parameter != nullptr &&
+        lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, call.argumentSyntaxes[index]) &&
+        isNaturallyAddressable(call.argumentSyntaxes[index]);
+    if (placeReference)
+    {
+        auto address = makeNode(ProjectOopHirNodeKind::AddressValue, call.argumentSyntaxes[index],
+                                std::string(parameter->typeKey));
+        address->children.push_back(std::move(argument));
+        argument = std::move(address);
+    }
+    else if (temporaryOperand || rvalueValue || inTemporary)
     {
         auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, call.argumentSyntaxes[index],
                                   std::string(parameter->pointeeTypeKey));
@@ -407,6 +425,10 @@ bool ProjectOopHirModel::nextOrdinaryCallChild(
     addressContext = false;
     if (lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, syntax))
         syntax = inTemporaryValueSyntax(syntax);
+    // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
+    else if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax) &&
+             isNaturallyAddressable(syntax))
+        addressContext = true;
     return true;
 }
 
@@ -523,8 +545,17 @@ bool ProjectOopHirModel::acceptOrdinaryCallArgumentChild(
                 ownedValueParameter(selectedMember.parameters[parameterIndex]), call.hasOwnedTemporary);
             // T19-007: a value for a C++ `T&&` is materialized. / Un valor para un `T&&` C++ se materializa.
             const MethodParameterSymbol& parameter = selectedMember.parameters[parameterIndex];
+            // PR1: a place bound by address to a C++ `const T&` is passed by its address; no copy is made.
+            if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax) &&
+                isNaturallyAddressable(argumentSyntax))
+            {
+                auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
+                                        std::string(parameter.typeKey));
+                address->children.push_back(std::move(child));
+                child = std::move(address);
+            }
             // L1: a temporary lent to an `in` parameter is materialized the same way.
-            if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
+            else if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
                  !argumentSyntax->auxiliaryText().starts_with("pass:")) ||
                 lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, argumentSyntax))
             {
@@ -721,6 +752,12 @@ bool ProjectOopHirModel::nextNamespaceCallChild(
         syntax = inTemporaryValueSyntax(syntax);
         return true;
     }
+    // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
+    if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax))
+    {
+        addressContext = true;
+        return true;
+    }
     // EN: L-034. An argument the analysis bound by its address to a C++ `T&` / `const T&` parameter without a written
     //     `ref` (`dist(engine)`, conversion `T*`) is lowered as its place, so the callee sees the caller's object.
     // ES: L-034. Un argumento que el analisis enlazo por su direccion a un parametro C++ `T&` / `const T&` sin `ref`
@@ -886,8 +923,16 @@ bool ProjectOopHirModel::acceptNamespaceCallArgumentChild(
             call.hasOwnedTemporary);
         // T19-007: a value for a C++ `T&&` is materialized. / Un valor para un `T&&` C++ se materializa.
         const MethodParameterSymbol& parameter = call.target->parameters[parameterOrdinal];
+        // PR1: a place bound by address to a C++ `const T&` is passed by its address; no copy is made.
+        if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax))
+        {
+            auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
+                                    std::string(parameter.typeKey));
+            address->children.push_back(std::move(child));
+            child = std::move(address);
+        }
         // L1: a temporary lent to an `in` parameter is materialized the same way.
-        if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
+        else if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
              !argumentSyntax->auxiliaryText().starts_with("pass:")) ||
             lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, argumentSyntax))
         {
