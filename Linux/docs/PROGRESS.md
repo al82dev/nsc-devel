@@ -232,6 +232,8 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   there now.
 
 ### 3. C++ with the Itanium ABI - working, MSVC interop still to remove
+- [V] Close of the session: ctest -j8 259/259 three times in a row, `ctest -C Long` 260/260 (lib-362 in 807 s),
+  g10 dynamic and static NO_REGRESSION, ThinLTO cc1 O2 70/70.
 - [V] An own C++ library (classes, inheritance, virtual functions, a base class reference, std::string,
   std::vector) used by its header at O0-O3, PIE and static (`linux.cppheaders.cpplib`); a C++ exception that no
   frame catches ends the process with SIGABRT and the C++ runtime message; a NativeSharp exception thrown by a
