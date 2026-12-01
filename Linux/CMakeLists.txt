@@ -1040,7 +1040,6 @@ add_library(nsc_driver STATIC
     src/Driver/ProjectCommands.cpp
     src/Driver/PromotionAct.cpp
     src/Driver/ReleaseCandidateFreeze.cpp
-    src/Driver/RuntimeClosurePackaging.cpp
     src/Driver/DriverPathSupport.cpp
     src/Driver/ThinLtoLibraryLinking.cpp
     src/Driver/ToolchainContract.cpp

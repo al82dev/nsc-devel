@@ -1003,12 +1003,10 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
         return projected;
     }
     // EN: T19-036. A thread_local static field is projected as Windows TLS, as a C++ global (T10-004); without
-    //     constant initialization, its accesses carry Clang's on-demand TLS guard. A dllimport one is not allowed by
-    //     the ABI.
+    //     constant initialization, its accesses carry Clang's on-demand TLS guard.
     // ES: T19-036. Un campo estatico thread_local se proyecta como TLS de Windows, como una global C++ (T10-004);
-    //     sin inicializacion constante, sus accesos llevan la guarda TLS bajo demanda de Clang. Uno dllimport no lo
-    //     permite el ABI.
-    if (!identity || field.name.empty() || (field.threadLocal && field.dllImport) ||
+    //     sin inicializacion constante, sus accesos llevan la guarda TLS bajo demanda de Clang.
+    if (!identity || field.name.empty() ||
         (field.cppTlsOnDemand && !field.threadLocal) ||
         (field.access != CppAccess::Public && field.access != CppAccess::Protected &&
          field.access != CppAccess::Private) ||
@@ -1087,7 +1085,7 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
     }
     if (!mapped || field.type.kind == CppTypeKind::Void) return std::nullopt;
     CppSemanticStaticField projected{projectOrdinal, identity->key(), field.name, *field.externalSymbol,
-                                     std::move(*mapped), field.dllImport, pointeeReadonly, field.access};
+                                     std::move(*mapped), pointeeReadonly, field.access};
     projected.threadLocal = field.threadLocal;
     projected.tlsOnDemand = field.threadLocal && field.cppTlsOnDemand;
     return projected;
@@ -1100,7 +1098,7 @@ frontend::CppImportedStaticField toCppImportedStaticField(const CppSemanticStati
         field.access == CppAccess::Protected ? frontend::ClassMemberAccessibility::Protected :
         frontend::ClassMemberAccessibility::Public;
     frontend::CppImportedStaticField imported{field.projectOrdinal, field.ownerIdentityKey, field.name,
-        field.externalSymbol, field.type.nativeSharpTypeKey, field.type.isConst, field.type.isVolatile, field.dllImport,
+        field.externalSymbol, field.type.nativeSharpTypeKey, field.type.isConst, field.type.isVolatile,
         field.pointeeReadonly, accessibility};
     imported.threadLocal = field.threadLocal;
     imported.tlsOnDemand = field.tlsOnDemand;
@@ -1608,7 +1606,6 @@ bool sameCapturedMembers(const CppRecordDeclaration& a, const CppRecordDeclarati
         if (a.staticFields[i].name != b.staticFields[i].name || a.staticFields[i].access != b.staticFields[i].access ||
             a.staticFields[i].threadLocal != b.staticFields[i].threadLocal ||
             a.staticFields[i].cppTlsOnDemand != b.staticFields[i].cppTlsOnDemand ||
-            a.staticFields[i].dllImport != b.staticFields[i].dllImport ||
             a.staticFields[i].externalSymbol != b.staticFields[i].externalSymbol ||
             !sameMemberType(a.staticFields[i].type, b.staticFields[i].type)) return false;
     for (std::size_t i = 0; i < a.methods.size(); ++i)
@@ -1618,7 +1615,7 @@ bool sameCapturedMembers(const CppRecordDeclaration& a, const CppRecordDeclarati
             x.canonicalFunctionType != y.canonicalFunctionType || x.callingConvention != y.callingConvention ||
             x.refQualifier != y.refQualifier || x.access != y.access || x.isStatic != y.isStatic ||
             x.isConst != y.isConst || x.isVolatile != y.isVolatile || x.isNonThrowing != y.isNonThrowing ||
-            x.dllImport != y.dllImport || x.isVirtual != y.isVirtual || x.isPureVirtual != y.isPureVirtual ||
+            x.isVirtual != y.isVirtual || x.isPureVirtual != y.isPureVirtual ||
             x.isDeleted != y.isDeleted || x.variadic != y.variadic || x.externalSymbol != y.externalSymbol ||
             x.parameters.size() != y.parameters.size() || !sameMemberType(x.returnType, y.returnType)) return false;
         // EN: L-018. A C++ parameter name is not part of the function: GLM declares `vec(T x, T y)` in type_vec2.hpp
@@ -2984,16 +2981,6 @@ bool provideCppCRecordMetadataCatalog(const frontend::ProjectCompilation& compil
             if (!basic::sha256File(library, digest, size, error)) return false;
             reference += "#lib:" + basic::sha256Hex(digest);
         }
-        const auto& runtime = project.cppLibraryReferences()[entry.referenceIndex].runtimePath;
-        if (!runtime.empty())
-        {
-            basic::Sha256Digest digest{};
-            std::uintmax_t size = 0;
-            if (!basic::sha256File(runtime, digest, size, error)) return false;
-            const auto name = runtime.filename().generic_u8string();
-            reference += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) +
-                ":" + basic::sha256Hex(digest);
-        }
         const auto ordinal = lookup->typeOrdinalForIdentity(ownerKey);
         const auto* members = compilation.memberModel();
         if (seedKind == 2)
@@ -3075,7 +3062,6 @@ bool provideCppCRecordMetadataCatalog(const frontend::ProjectCompilation& compil
             declaration.parameters = method.parameters;
             declaration.externalLinkage = true;
             declaration.isNonThrowing = method.isNonThrowing;
-            declaration.dllImport = method.dllImport;
             declaration.externalSymbol = linkSymbol;
             declaration.clangUsr = method.clangUsr;
             const auto seedType = [&](const auto& self, const CppType& type, unsigned depth) -> bool {
@@ -3895,7 +3881,7 @@ bool provideCppStaticFieldsWithPrecompiledCatalogs(const compilation::ProjectGra
             if (existing != live.end())
             {
                 if (existing->externalSymbol != field.externalSymbol || existing->typeKey != field.typeKey ||
-                    existing->dllImport != field.dllImport || existing->threadLocal != field.threadLocal)
+                    existing->threadLocal != field.threadLocal)
                 { error = "conflicting precompiled C++ static field: " + field.name; return false; }
                 continue;
             }
@@ -4031,7 +4017,6 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
             state.cppStorageSizeBits = value.storageSizeBits;
             state.cppDeclarationAlignmentBits = value.declarationAlignmentBits;
             state.cppClangUsr = value.clangUsr;
-            state.cppDllImport = value.dllImport;
             state.cppThreadLocal = value.threadLocal;
             state.cppTlsOnDemand = value.tlsOnDemand;
             state.cppReferenceStorage = value.referenceStorage;
@@ -4041,9 +4026,6 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
             state.cppMacroValue = value.macroValue;
             state.cppCInternalLinkage = !global.declaration.externalLinkage;
             state.cppCanonicalCType = value.canonicalCppType;
-            const auto tlsDllMarker = global.referenceIdentity.rfind("#tls-dll:");
-            if (tlsDllMarker != std::string::npos)
-                state.cppTlsRuntimeIdentity = global.referenceIdentity.substr(tlsDllMarker + 9);
             const Key key{state.projectOrdinal, state.namespaceName, state.name};
             const auto existing = names.find(key);
             if (existing != names.end())
@@ -4054,7 +4036,7 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
                     other.isVolatile != state.isVolatile || other.cppThreadLocal != state.cppThreadLocal ||
                     other.cppTlsOnDemand != state.cppTlsOnDemand ||
                     other.cppReferenceStorage != state.cppReferenceStorage ||
-                    other.cppAtomicStorage != state.cppAtomicStorage || other.cppDllImport != state.cppDllImport ||
+                    other.cppAtomicStorage != state.cppAtomicStorage ||
                     other.cppPointerPointeeAtomic != state.cppPointerPointeeAtomic)
                 { error = "conflicting precompiled C global: " + state.name; return false; }
                 continue;

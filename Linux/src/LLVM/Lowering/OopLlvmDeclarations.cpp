@@ -646,7 +646,6 @@ bool OopLlvmImplementation::declareFunction(
                 error = "Stage 34 failed to declare LLVM function " + function.mangledName;
                 return false;
             }
-            if (function.cppDllImport) LLVMSetDLLStorageClass(llvmFunction, LLVMDLLImportStorageClass);
             if (function.cppSysVCall) LLVMSetFunctionCallConv(llvmFunction, LLVMX8664SysVCallConv);
             if (function.cppRegCall) LLVMSetFunctionCallConv(llvmFunction, LLVMX86RegCallCallConv);
             if (function.cppPreserveMost) LLVMSetFunctionCallConv(llvmFunction, LLVMPreserveMostCallConv);

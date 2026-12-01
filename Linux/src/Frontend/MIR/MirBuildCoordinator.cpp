@@ -657,7 +657,6 @@ bool ProjectOopMirModel::appendStaticField(
     staticField.isConst = field.isConst;
     staticField.isImported = field.isPrecompiled;
     staticField.isCppExternal = field.isCppExternal;
-    staticField.cppDllImport = field.cppDllImport;
     staticField.cppThreadLocal = field.cppThreadLocal;
     staticField.cppTlsOnDemand = field.cppTlsOnDemand;
     staticField.cppReferenceStorage = field.cppReferenceStorage;
@@ -784,13 +783,11 @@ void ProjectOopMirModel::buildNamespaceStateFields(
         staticField.isVolatile = state.isVolatile;
         staticField.isImported = state.isPrecompiled;
         staticField.isCppExternal = state.isCppExternal;
-        staticField.cppDllImport = state.cppDllImport;
         staticField.cppThreadLocal = state.cppThreadLocal;
         staticField.cppTlsOnDemand = state.cppTlsOnDemand;
         staticField.cppReferenceStorage = state.cppReferenceStorage;
         staticField.cppMacroAccessor = state.cppMacroAccessor;
         staticField.cppMacroValue = state.cppMacroAccessor && state.cppMacroValue;
-        staticField.cppTlsRuntimeIdentity = state.cppTlsRuntimeIdentity;
         staticField.cppCBoolStorage = state.isCppExternal && state.cppCGlobal &&
             !state.cppAtomicStorage && (state.declaredTypeKey == "builtin:bool" ||
             state.declaredTypeKey.starts_with("builtin:bool["));

@@ -20,7 +20,6 @@ struct CppImportedInstanceMethod
     std::string returnTypeKey;
     std::vector<std::string> parameterTypeKeys;
     bool receiverConst;
-    bool dllImport = false;
     bool returnPointeeReadonly = false;
     std::vector<bool> parameterPointeeReadonly;
     std::vector<std::uint8_t> objectSizeModes;
@@ -59,7 +58,6 @@ struct CppImportedLifetimeMethod
     CppImportedLifetimeKind kind;
     std::string externalSymbol;
     std::vector<std::string> parameterTypeKeys;
-    bool dllImport = false;
     bool isNonThrowing = false;
     bool isImplicit = false;
     bool isTrivial = false;

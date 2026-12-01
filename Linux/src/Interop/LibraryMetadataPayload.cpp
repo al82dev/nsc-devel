@@ -568,9 +568,6 @@ void encodeCppInteropBlock(ByteWriter& writer, const LibraryMetadata& metadata)
         writer.text(dependency.libraryFileName);
         writer.u64(dependency.librarySize);
         writer.raw(dependency.libraryDigest);
-        writer.text(dependency.runtimeFileName);
-        writer.u64(dependency.runtimeSize);
-        writer.raw(dependency.runtimeDigest);
     }
     writer.u64(static_cast<std::uint64_t>(metadata.cppCRecordCatalog.size()));
     writer.raw(metadata.cppCRecordCatalog);
@@ -2357,8 +2354,7 @@ bool decodeCppInteropBlock(ByteReader& reader, LibraryMetadata& metadata, std::s
     {
         LibraryMetadataCppBinaryDependency dependency;
         if (!reader.text(dependency.libraryFileName) || !reader.u64(dependency.librarySize) ||
-            !reader.raw(dependency.libraryDigest) || !reader.text(dependency.runtimeFileName) ||
-            !reader.u64(dependency.runtimeSize) || !reader.raw(dependency.runtimeDigest))
+            !reader.raw(dependency.libraryDigest))
         { error = "truncated C/C++ binary-dependency metadata"; return false; }
         metadata.cppBinaryDependencies.push_back(std::move(dependency));
     }

@@ -19,7 +19,6 @@ struct CppImportedStaticMethod final
     std::string externalSymbol;
     std::string returnTypeKey;
     std::vector<std::string> parameterTypeKeys;
-    bool dllImport = false;
     bool returnPointeeReadonly = false;
     std::vector<bool> parameterPointeeReadonly;
     std::vector<std::uint8_t> objectSizeModes;

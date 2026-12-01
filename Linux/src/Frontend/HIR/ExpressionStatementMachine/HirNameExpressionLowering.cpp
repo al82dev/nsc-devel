@@ -320,43 +320,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerNamespaceStateNameBi
         state.cppDeclarationAlignmentBits && *state.cppDeclarationAlignmentBits >= 64)
         node->cppAtomicAlignmentBytes = 8;
     if (state.isCppExternal && state.isVolatile)
-    {
         node->cppMicrosoftVolatileSemantics = state.cppMicrosoftVolatileSemantics;
-        std::uint64_t bits = 0;
-        if ((state.cppCGlobal && !state.cppAtomicStorage && state.declaredTypeKey == "builtin:bool") ||
-            state.declaredTypeKey == "builtin:sbyte" || state.declaredTypeKey == "builtin:byte") bits = 8;
-        else if (state.declaredTypeKey == "builtin:short" || state.declaredTypeKey == "builtin:ushort") bits = 16;
-        else if (state.declaredTypeKey == "builtin:int" || state.declaredTypeKey == "builtin:uint" ||
-                 state.declaredTypeKey == "builtin:float") bits = 32;
-        else if (state.declaredTypeKey == "builtin:long" || state.declaredTypeKey == "builtin:ulong" ||
-                 state.declaredTypeKey == "builtin:double") bits = 64;
-        else if (state.declaredTypeKey.ends_with('*') ||
-                 language::isFunctionTypeIdentity(state.declaredTypeKey)) bits = 64;
-        if (bits != 0 && state.cppMicrosoftVolatileSemantics == std::optional<bool>{true} &&
-            state.cppStorageSizeBits == std::optional<std::uint64_t>{bits} &&
-            state.cppDeclarationAlignmentBits && *state.cppDeclarationAlignmentBits >= bits)
-            node->cppAtomicAlignmentBytes = static_cast<std::size_t>(bits / 8);
-        // Preserve the alignment proven for the supported imported C scalar arrays.
-        // The individual element's address is checked again against every stride.
-        std::uint64_t arrayBits = 0;
-        if (state.declaredTypeKey.starts_with("builtin:bool[") ||
-            state.declaredTypeKey.starts_with("builtin:sbyte[") ||
-            state.declaredTypeKey.starts_with("builtin:byte[")) arrayBits = 8;
-        else if (state.declaredTypeKey.starts_with("builtin:short[") ||
-                 state.declaredTypeKey.starts_with("builtin:ushort[")) arrayBits = 16;
-        else if (state.declaredTypeKey.starts_with("builtin:int[") ||
-                 state.declaredTypeKey.starts_with("builtin:uint[") ||
-                 state.declaredTypeKey.starts_with("builtin:float[")) arrayBits = 32;
-        else if (state.declaredTypeKey.starts_with("builtin:long[") ||
-                 state.declaredTypeKey.starts_with("builtin:ulong[") ||
-                 state.declaredTypeKey.starts_with("builtin:double[")) arrayBits = 64;
-        if (state.cppCGlobal && arrayBits != 0 &&
-            state.cppMicrosoftVolatileSemantics == std::optional<bool>{true} &&
-            state.cppStorageSizeBits && *state.cppStorageSizeBits >= arrayBits &&
-            state.cppDeclarationAlignmentBits && *state.cppDeclarationAlignmentBits >= arrayBits &&
-            *state.cppDeclarationAlignmentBits % arrayBits == 0)
-            node->cppAtomicAlignmentBytes = static_cast<std::size_t>(arrayBits / 8);
-    }
     node->memberOrdinal =
         (memberModel_ != nullptr ? memberModel_->members().size() : 0) + stateOrdinal;
     node->stringValue = state.storageName;

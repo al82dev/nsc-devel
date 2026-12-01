@@ -92,8 +92,7 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
                         declaration.canonicalFunctionType != original.declaration.canonicalFunctionType ||
                         declaration.callingConvention != original.declaration.callingConvention ||
                         !sameObjectSizeParameters(declaration, original.declaration) ||
-                        declaration.languageLinkage != original.declaration.languageLinkage ||
-                        declaration.dllImport != original.declaration.dllImport)
+                        declaration.languageLinkage != original.declaration.languageLinkage)
                         return CppSemanticFunctionGroupFailure{
                             prior->second, index, "conflicting declarations for one Clang USR"};
                 }
@@ -107,8 +106,7 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
                     declaration.canonicalFunctionType != original.declaration.canonicalFunctionType ||
                     declaration.callingConvention != original.declaration.callingConvention ||
                     !sameObjectSizeParameters(declaration, original.declaration) ||
-                    declaration.languageLinkage != original.declaration.languageLinkage ||
-                    declaration.dllImport != original.declaration.dllImport)
+                    declaration.languageLinkage != original.declaration.languageLinkage)
                     return CppSemanticFunctionGroupFailure{
                         first->second, index, "conflicting declarations for one external function"};
             }
@@ -204,7 +202,6 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
             declaration.callingConvention != original.declaration.callingConvention ||
             !sameObjectSizeParameters(declaration, original.declaration) ||
             declaration.languageLinkage != original.declaration.languageLinkage ||
-            declaration.dllImport != original.declaration.dllImport ||
             symbol->moduleName != group.symbol.moduleName ||
             symbol->cppCanonicalIdentity != group.symbol.cppCanonicalIdentity)
             return CppSemanticFunctionGroupFailure{first, index, "conflicting declarations for one external function"};
@@ -494,17 +491,7 @@ bool captureCppTemplateFunctionCandidates(const compilation::ProjectGraph& graph
                 const auto key = std::make_tuple(entry.projectOrdinal, entry.referenceIndex, group.symbol.mangledName);
                 if (!seen.insert(key).second) continue;
                 metadata_detail::CDependencyFunctionSnapshot snapshot;
-                auto reference = "cpp-reference:" + std::to_string(entry.referenceIndex);
-                const auto &runtime = project.cppLibraryReferences()[entry.referenceIndex].runtimePath;
-                if (!runtime.empty())
-                {
-                    basic::Sha256Digest digest{};
-                    std::uintmax_t size = 0;
-                    if (!basic::sha256File(runtime, digest, size, error)) return false;
-                    const auto name = runtime.filename().generic_u8string();
-                    reference += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) +
-                        ":" + basic::sha256Hex(digest);
-                }
+                const auto reference = "cpp-reference:" + std::to_string(entry.referenceIndex);
                 if (!metadata_detail::captureCDependencyFunction(inventory, group.symbol, entry.referenceIndex,
                                                                    reference, snapshot, error)) return false;
                 result.push_back(std::move(snapshot));
@@ -699,7 +686,6 @@ static bool provideCppSemanticFunctionsImpl(
                 direct->name = "__nsc_cpp_byvalue_direct_" + symbol.name;
                 direct->signatureKey = "__nsc_cpp_byvalue_direct_" + symbol.signatureKey;
                 direct->mangledName = symbol.cppByValueDirectSymbol;
-                direct->cppDllImport = symbol.cppByValueDirectDllImport;
                 direct->cppCanonicalIdentity = symbol.cppByValueDirectSymbol + "|" + symbol.cppCanonicalIdentity;
                 if (direct->cppClangUsr) *direct->cppClangUsr += "-direct";
                 direct->cppAlternateNamespaces.clear();
@@ -807,9 +793,6 @@ bool provideCppFunctionsWithPrecompiledCatalogs(
             if (failure) { error = "precompiled C function cannot be projected: " + failure->message; return false; }
             auto value = std::move(std::get<frontend::NamespaceFunctionSymbol>(restored));
             value.cppMicrosoftVolatileSemantics = function.microsoftVolatileSemantics;
-            const auto dllMarker = function.referenceIdentity.rfind("#dll:");
-            if (dllMarker != std::string::npos)
-                value.cppDllRuntimeIdentity = function.referenceIdentity.substr(dllMarker + 5);
             if (function.declaration.externalLinkage && function.declaration.languageLinkage == CppLanguageLinkage::C &&
                 value.cppClangUsr && !value.cppClangUsr->empty())
             {

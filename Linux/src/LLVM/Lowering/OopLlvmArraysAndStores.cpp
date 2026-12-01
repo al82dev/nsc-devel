@@ -5,7 +5,6 @@
 #include "OopLlvmSupport.h"
 #include "PackedArrayAlignment.h"
 #include "CRecordBoolStorage.h"
-#include "CVolatileRecordField.h"
 
 namespace nativesharp::llvm_backend
 {
@@ -153,86 +152,6 @@ LLVMValueRef OopLlvmImplementation::compoundStoreFromParts(
         LLVMValueRef value,
         std::string& error)
 {
-        const bool boolOperand = node->children[1]->typeKey == "builtin:bool";
-        const auto& integerOperandType = node->children[1]->typeKey;
-        const bool intOperand = boolOperand || integerOperandType == "builtin:sbyte" || integerOperandType == "builtin:byte" ||
-            integerOperandType == "builtin:short" || integerOperandType == "builtin:ushort" ||
-            integerOperandType == "builtin:int" || integerOperandType == "builtin:uint" ||
-            integerOperandType == "builtin:long" || integerOperandType == "builtin:ulong";
-        const bool floatOperand = integerOperandType == "builtin:float" || integerOperandType == "builtin:double";
-        const bool boolBitwise = node->operation == lexer::TokenKind::Amp ||
-            node->operation == lexer::TokenKind::Pipe || node->operation == lexer::TokenKind::Caret;
-        const bool boolIntArithmetic = node->operation == lexer::TokenKind::Plus ||
-            node->operation == lexer::TokenKind::Minus || node->operation == lexer::TokenKind::Star ||
-            node->operation == lexer::TokenKind::Slash || node->operation == lexer::TokenKind::Percent ||
-            node->operation == lexer::TokenKind::LessLess || node->operation == lexer::TokenKind::GreaterGreater;
-        const bool boolFloatArithmetic = node->operation == lexer::TokenKind::Plus ||
-            node->operation == lexer::TokenKind::Minus || node->operation == lexer::TokenKind::Star ||
-            node->operation == lexer::TokenKind::Slash;
-        const auto* compoundBoolTarget = node->children[0].get();
-        const bool cVolatileBoolScalar = !compoundBoolTarget->cppAtomicAccess &&
-            compoundBoolTarget->kind == frontend::ProjectOopMirNodeKind::NamespaceStateAddress &&
-            compoundBoolTarget->typeKey == "builtin:bool" && compoundBoolTarget->volatileAccess &&
-            compoundBoolTarget->cppMicrosoftVolatileSemantics == std::optional<bool>{true} &&
-            compoundBoolTarget->cppAtomicAlignmentBytes == std::optional<std::size_t>{1};
-        if ((clangMsVolatileGlobalBoolArray(compoundBoolTarget) || cVolatileBoolScalar) &&
-            ((boolOperand && boolBitwise) || (intOperand && (boolBitwise || boolIntArithmetic)) ||
-             (floatOperand && boolFloatArithmetic)))
-        {
-            LLVMTypeRef byteType = LLVMInt8TypeInContext(context_);
-            LLVMValueRef raw = LLVMBuildLoad2(builder_, byteType, address, "c.bool.compound.load");
-            LLVMSetVolatile(raw, 1);
-            LLVMSetOrdering(raw, LLVMAtomicOrderingAcquire);
-            LLVMSetAlignment(raw, 1);
-            LLVMValueRef previous = LLVMBuildICmp(builder_, LLVMIntNE, raw,
-                LLVMConstInt(byteType, 0, 0), "c.bool.compound.previous");
-            LLVMValueRef updated = nullptr;
-            if (floatOperand)
-            {
-                LLVMTypeRef floatingType = llvmType(integerOperandType, error);
-                if (!floatingType) return nullptr;
-                LLVMValueRef promoted = LLVMBuildUIToFP(builder_, previous, floatingType, "c.bool.compound.fp.promoted");
-                LLVMValueRef calculated = applyBinaryOperation(node->operation, promoted, value,
-                    integerOperandType, error, false);
-                if (!calculated) return nullptr;
-                updated = LLVMBuildFCmp(builder_, LLVMRealUNE, calculated,
-                    LLVMConstReal(floatingType, 0.0), "c.bool.compound.fp.normalized");
-            }
-            else if (!boolOperand || !boolBitwise)
-            {
-                const bool shift = node->operation == lexer::TokenKind::LessLess ||
-                    node->operation == lexer::TokenKind::GreaterGreater;
-                const std::string calculationType = shift ? "builtin:int" :
-                    integerOperandType == "builtin:ulong" ? "builtin:ulong" :
-                    integerOperandType == "builtin:long" ? "builtin:long" :
-                    integerOperandType == "builtin:uint" ? "builtin:uint" : "builtin:int";
-                LLVMTypeRef intType = llvmType(calculationType, error);
-                if (!intType) return nullptr;
-                LLVMValueRef promoted = LLVMBuildZExt(builder_, previous, intType, "c.bool.compound.promoted");
-                LLVMValueRef operand = boolOperand
-                    ? LLVMBuildZExt(builder_, value, intType, "c.bool.compound.rhs")
-                    : shift ? normalizeShiftCount(value, integerOperandType, calculationType, error)
-                            : convert(value, integerOperandType, calculationType, error);
-                if (!operand) return nullptr;
-                LLVMValueRef calculated = applyBinaryOperation(node->operation, promoted, operand,
-                    calculationType, error, false);
-                if (!calculated) return nullptr;
-                updated = LLVMBuildICmp(builder_, LLVMIntNE, calculated,
-                    LLVMConstInt(intType, 0, 0), "c.bool.compound.normalized");
-            }
-            else
-                updated = node->operation == lexer::TokenKind::Amp
-                    ? LLVMBuildAnd(builder_, previous, value, "c.bool.compound.and")
-                    : node->operation == lexer::TokenKind::Pipe
-                        ? LLVMBuildOr(builder_, previous, value, "c.bool.compound.or")
-                        : LLVMBuildXor(builder_, previous, value, "c.bool.compound.xor");
-            LLVMValueRef bits = LLVMBuildZExt(builder_, updated, byteType, "c.bool.compound.bits");
-            LLVMValueRef store = LLVMBuildStore(builder_, bits, address);
-            LLVMSetVolatile(store, 1);
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, 1);
-            return node->booleanValue ? previous : updated;
-        }
         if (node->children[0]->cppAtomicAccess)
         {
             const auto* target = node->children[0].get();
@@ -576,36 +495,9 @@ LLVMValueRef OopLlvmImplementation::compoundStoreFromParts(
                     LLVMSetAlignment(previous, static_cast<unsigned>(*alignment));
             if (LLVMGetTypeKind(targetType) == LLVMVectorTypeKind) LLVMSetAlignment(previous, 1U);
             if (node->children[0]->volatileAccess) LLVMSetVolatile(previous, 1);
-            if (const auto width = clangMsVolatileRecordFieldWidth(memberModel_, nameLookup_, node->children[0].get()))
-            {
-                LLVMSetOrdering(previous, LLVMAtomicOrderingAcquire);
-                LLVMSetAlignment(previous, static_cast<unsigned>(*width));
-            }
-            if (const auto alignment = clangMsVolatileFunctionFieldAlignment(memberModel_, node->children[0].get()))
-            {
-                LLVMSetOrdering(previous, LLVMAtomicOrderingAcquire);
-                LLVMSetAlignment(previous, static_cast<unsigned>(*alignment));
-            }
-            if (const auto alignment = clangMsVolatileEnumElementAlignment(node->children[0].get()))
-            {
-                LLVMSetOrdering(previous, LLVMAtomicOrderingAcquire);
-                LLVMSetAlignment(previous, static_cast<unsigned>(*alignment));
-            }
-            if (const auto alignment = clangMsVolatileGlobalScalarArrayAlignment(node->children[0].get()))
-            {
-                LLVMSetOrdering(previous, LLVMAtomicOrderingAcquire);
-                LLVMSetAlignment(previous, static_cast<unsigned>(*alignment));
-            }
             if (const auto alignment = clangVolatileDirectCPointeeAlignment(node->children[0].get()))
             {
                 LLVMSetAlignment(previous, static_cast<unsigned>(*alignment));
-                if (node->children[0]->cppMicrosoftVolatileSemantics == std::optional<bool>{true})
-                    LLVMSetOrdering(previous, LLVMAtomicOrderingAcquire);
-            }
-            if (isClangMsVolatileScalarGlobal(node->children[0].get()))
-            {
-                LLVMSetOrdering(previous, LLVMAtomicOrderingAcquire);
-                LLVMSetAlignment(previous, static_cast<unsigned>(*node->children[0]->cppAtomicAlignmentBytes));
             }
             clampAccessAlignment(previous, node->children[0].get());
         }
@@ -645,36 +537,9 @@ LLVMValueRef OopLlvmImplementation::compoundStoreFromParts(
                     LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
             if (LLVMGetTypeKind(LLVMTypeOf(updated)) == LLVMVectorTypeKind) LLVMSetAlignment(store, 1U);
             if (node->children[0]->volatileAccess) LLVMSetVolatile(store, 1);
-            if (const auto width = clangMsVolatileRecordFieldWidth(memberModel_, nameLookup_, node->children[0].get()))
-            {
-                LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-                LLVMSetAlignment(store, static_cast<unsigned>(*width));
-            }
-            if (const auto alignment = clangMsVolatileFunctionFieldAlignment(memberModel_, node->children[0].get()))
-            {
-                LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-                LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-            }
-            if (const auto alignment = clangMsVolatileEnumElementAlignment(node->children[0].get()))
-            {
-                LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-                LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-            }
-            if (const auto alignment = clangMsVolatileGlobalScalarArrayAlignment(node->children[0].get()))
-            {
-                LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-                LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-            }
             if (const auto alignment = clangVolatileDirectCPointeeAlignment(node->children[0].get()))
             {
                 LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-                if (node->children[0]->cppMicrosoftVolatileSemantics == std::optional<bool>{true})
-                    LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            }
-            if (isClangMsVolatileScalarGlobal(node->children[0].get()))
-            {
-                LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-                LLVMSetAlignment(store, static_cast<unsigned>(*node->children[0]->cppAtomicAlignmentBytes));
             }
             clampAccessAlignment(store, node->children[0].get());
         }
@@ -1043,11 +908,6 @@ LLVMValueRef OopLlvmImplementation::storeFromParts(
             enterBlock(readyBlock);
         }
         const auto* boolTarget = node->children[0].get();
-        const bool cVolatileBool = clangMsVolatileGlobalBoolArray(boolTarget) ||
-            (!boolTarget->cppAtomicAccess && boolTarget->kind == frontend::ProjectOopMirNodeKind::NamespaceStateAddress &&
-             boolTarget->typeKey == "builtin:bool" && boolTarget->volatileAccess &&
-             boolTarget->cppMicrosoftVolatileSemantics == std::optional<bool>{true} &&
-             boolTarget->cppAtomicAlignmentBytes == std::optional<std::size_t>{1});
         const bool boolPointer = node->typeKey == "builtin:bool" &&
             (boolTarget->kind == frontend::ProjectOopMirNodeKind::RawElementAddress ||
              boolTarget->kind == frontend::ProjectOopMirNodeKind::AddressValue ||
@@ -1055,7 +915,7 @@ LLVMValueRef OopLlvmImplementation::storeFromParts(
         const bool cBool = boolPointer || cBoolGlobalArrayElement(boolTarget) ||
             (boolTarget->kind == frontend::ProjectOopMirNodeKind::NamespaceStateAddress &&
              boolTarget->cppCBoolStorage && boolTarget->typeKey == "builtin:bool");
-        LLVMValueRef storedValue = (cBool || cVolatileBool || cRecordBoolStorage(nameLookup_, boolTarget))
+        LLVMValueRef storedValue = (cBool || cRecordBoolStorage(nameLookup_, boolTarget))
             ? LLVMBuildZExt(builder_, value, LLVMInt8TypeInContext(context_), "c.bool.storage")
             : value;
         const auto& storageTypeKey = node->children[0]->typeKey;
@@ -1096,12 +956,6 @@ LLVMValueRef OopLlvmImplementation::storeFromParts(
             if (node->children[0]->volatileAccess) LLVMSetVolatile(store, 1);
             return value;
         }
-        if (cVolatileBool)
-        {
-            LLVMSetVolatile(store, 1);
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, 1);
-        }
         if (const auto alignment = fieldArrayElementAlignment(node->children[0].get()))
             LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
         if (node->children[0]->kind == frontend::ProjectOopMirNodeKind::FieldAddress &&
@@ -1112,36 +966,9 @@ LLVMValueRef OopLlvmImplementation::storeFromParts(
             LLVMGetTypeKind(LLVMTypeOf(value)) == LLVMVectorTypeKind)
             LLVMSetAlignment(store, 1U);
         if (node->children[0]->volatileAccess) LLVMSetVolatile(store, 1);
-        if (const auto width = clangMsVolatileRecordFieldWidth(memberModel_, nameLookup_, node->children[0].get()))
-        {
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, static_cast<unsigned>(*width));
-        }
-        if (const auto alignment = clangMsVolatileFunctionFieldAlignment(memberModel_, node->children[0].get()))
-        {
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-        }
-        if (const auto alignment = clangMsVolatileEnumElementAlignment(node->children[0].get()))
-        {
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-        }
-        if (const auto alignment = clangMsVolatileGlobalScalarArrayAlignment(node->children[0].get()))
-        {
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-        }
         if (const auto alignment = clangVolatileDirectCPointeeAlignment(node->children[0].get()))
         {
             LLVMSetAlignment(store, static_cast<unsigned>(*alignment));
-            if (node->children[0]->cppMicrosoftVolatileSemantics == std::optional<bool>{true})
-                LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-        }
-        if (isClangMsVolatileScalarGlobal(node->children[0].get()))
-        {
-            LLVMSetOrdering(store, LLVMAtomicOrderingRelease);
-            LLVMSetAlignment(store, static_cast<unsigned>(*node->children[0]->cppAtomicAlignmentBytes));
         }
         // LKF-436: a packed field is written with its real alignment. / LKF-436: un campo empaquetado
         // se escribe con su alineación real.

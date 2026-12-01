@@ -550,7 +550,7 @@ bool encodeCDependencyFunction(const CDependencyFunctionSnapshot& value,
             (f.languageLinkage != CppLanguageLinkage::C && f.languageLinkage != CppLanguageLinkage::Cpp)) || f.parameters.size() > maxItems)
     { error = "invalid C dependency function identity"; return false; }
     ByteWriter writer;
-    writer.u8(1);
+    writer.u8(2);
     if (!putText(writer, value.moduleName) || !putText(writer, value.referenceIdentity) ||
         !putText(writer, value.linkSymbol) || !putText(writer, f.name) || !putText(writer, f.qualifiedName) ||
         !putText(writer, f.canonicalFunctionType) || !putText(writer, f.callingConvention) ||
@@ -558,7 +558,7 @@ bool encodeCDependencyFunction(const CDependencyFunctionSnapshot& value,
         !putOptionalText(writer, f.externalSymbol) || !putOptionalText(writer, f.clangUsr))
     { error = "invalid C dependency function text"; return false; }
     writer.u8(f.variadic); writer.u8(f.externalLinkage); writer.u8(f.isNonThrowing);
-    writer.u8(f.dllImport); writer.u8(f.hasPrototype);
+    writer.u8(f.hasPrototype);
     writer.u8(f.isCStaticInlineDefinition ? 1 : f.languageLinkage == CppLanguageLinkage::Cpp ? 2 : 0);
     std::optional<std::string> variadicBase;
     if (value.variadicBasePlan)
@@ -1062,14 +1062,14 @@ bool decodeCDependencyFunction(std::span<const std::uint8_t> bytes,
     CDependencyFunctionSnapshot value;
     auto& f = value.declaration;
     std::uint8_t version = 0;
-    if (!reader.u8(version) || version != 1 || !reader.text(value.moduleName) ||
+    if (!reader.u8(version) || version != 2 || !reader.text(value.moduleName) ||
         !reader.text(value.referenceIdentity) || !reader.text(value.linkSymbol) || !reader.text(f.name) ||
         !reader.text(f.qualifiedName) || !reader.text(f.canonicalFunctionType) ||
         !reader.text(f.callingConvention) || !reader.text(f.returnTypeSpelling) ||
         !reader.text(f.canonicalReturnTypeSpelling) || !getOptionalText(reader, f.externalSymbol) ||
         !getOptionalText(reader, f.clangUsr) || !getFlag(reader, f.variadic) ||
         !getFlag(reader, f.externalLinkage) || !getFlag(reader, f.isNonThrowing) ||
-        !getFlag(reader, f.dllImport) || !getFlag(reader, f.hasPrototype))
+        !getFlag(reader, f.hasPrototype))
     { error = "invalid C dependency function"; return false; }
     std::uint8_t linkageKind = 0;
     if (!reader.u8(linkageKind) || linkageKind > 2)
@@ -1574,8 +1574,6 @@ bool captureCDependencyGlobal(std::span<const CppSemanticGlobalEntry> inventory,
             entry.referenceIndex != referenceIndex || entry.targetTriple != kCppTargetTriple ||
             declaration.name != selected.name || declaration.clangUsr != selected.cppClangUsr ||
             declaration.threadLocal != selected.cppThreadLocal ||
-            (declaration.dllImport && !selected.cppDllImport) ||
-            (!declaration.externalLinkage && selected.cppDllImport) ||
             entry.microsoftVolatileSemantics != selected.cppMicrosoftVolatileSemantics) continue;
         const auto symbol = declaration.externalLinkage ? declaration.externalSymbol :
             std::optional<std::string>{cppCInlineLinkSymbol(entry.projectFile, entry.referenceIndex,
@@ -1596,7 +1594,6 @@ bool captureCDependencyGlobal(std::span<const CppSemanticGlobalEntry> inventory,
     value.referenceIdentity = std::string(referenceIdentity);
     value.linkSymbol = selected.storageName;
     value.microsoftVolatileSemantics = selected.cppMicrosoftVolatileSemantics;
-    value.effectiveDllImport = selected.cppDllImport;
     value.declaration = match->declaration;
     value.declaration.location.reset();
     value.cppLanguage = !cLanguage;
@@ -1610,19 +1607,16 @@ bool encodeCDependencyGlobal(const CDependencyGlobalSnapshot& value,
 {
     const auto& global = value.declaration;
     if (value.moduleName.empty() || value.referenceIdentity.empty() || value.linkSymbol.empty() ||
-        global.name.empty() || global.qualifiedName.empty() ||
-        (global.dllImport && !value.effectiveDllImport) ||
-        (!global.externalLinkage && value.effectiveDllImport))
+        global.name.empty() || global.qualifiedName.empty())
     { error = "invalid C dependency global identity"; return false; }
     ByteWriter writer;
-    writer.u8(2);
+    writer.u8(3);
     if (!putText(writer, value.moduleName) || !putText(writer, value.referenceIdentity) ||
         !putText(writer, value.linkSymbol) || !putText(writer, global.name) ||
         !putText(writer, global.qualifiedName) || !putOptionalText(writer, global.externalSymbol) ||
         !putOptionalText(writer, global.clangUsr))
     { error = "invalid C dependency global text"; return false; }
-    writer.u8(global.externalLinkage); writer.u8(global.threadLocal); writer.u8(global.dllImport);
-    writer.u8(value.effectiveDllImport);
+    writer.u8(global.externalLinkage); writer.u8(global.threadLocal);
     putOptionalNumber(writer, global.declarationAlignmentBits);
     writer.u8(value.microsoftVolatileSemantics.has_value());
     if (value.microsoftVolatileSemantics) writer.u8(*value.microsoftVolatileSemantics);
@@ -1635,7 +1629,7 @@ bool encodeCDependencyGlobal(const CDependencyGlobalSnapshot& value,
     //     initialization. A C global ends with the type, as before, and never has on-demand TLS.
     // ES: T19-036: la marca de una global C++, tras su tipo: 1, o 2 para un thread_local con inicializacion TLS bajo
     //     demanda. Una global C termina con el tipo, como antes, y nunca tiene TLS bajo demanda.
-    if (global.cppTlsOnDemand && (!value.cppLanguage || !global.threadLocal || global.dllImport))
+    if (global.cppTlsOnDemand && (!value.cppLanguage || !global.threadLocal))
     { error = "invalid on-demand TLS dependency global"; return false; }
     if (value.cppLanguage)
     {
@@ -1665,12 +1659,11 @@ bool decodeCDependencyGlobal(std::span<const std::uint8_t> bytes,
     auto& global = value.declaration;
     std::uint8_t version = 0;
     bool present = false;
-    if (!reader.u8(version) || version != 2 || !reader.text(value.moduleName) ||
+    if (!reader.u8(version) || version != 3 || !reader.text(value.moduleName) ||
         !reader.text(value.referenceIdentity) || !reader.text(value.linkSymbol) ||
         !reader.text(global.name) || !reader.text(global.qualifiedName) ||
         !getOptionalText(reader, global.externalSymbol) || !getOptionalText(reader, global.clangUsr) ||
         !getFlag(reader, global.externalLinkage) || !getFlag(reader, global.threadLocal) ||
-        !getFlag(reader, global.dllImport) || !getFlag(reader, value.effectiveDllImport) ||
         !getOptionalNumber(reader, global.declarationAlignmentBits) ||
         !getFlag(reader, present))
     { error = "invalid C dependency global"; return false; }
@@ -2064,7 +2057,6 @@ static bool encodeCDependencyStaticField(const CDependencyCatalog::StaticField& 
     if (value.moduleName.empty() || value.referenceIdentity.empty() || value.ownerIdentityKey.empty() ||
         value.ownerClangUsr.empty() || value.ownerName.empty() || field.name.empty() || !field.externalSymbol ||
         field.externalSymbol->empty() || (field.cppTlsOnDemand && !field.threadLocal) ||
-        (field.threadLocal && field.dllImport) ||
         (field.access != CppAccess::Public && field.access != CppAccess::Protected &&
          field.access != CppAccess::Private))
     { error = "invalid C++ static field dependency"; return false; }
@@ -2079,7 +2071,6 @@ static bool encodeCDependencyStaticField(const CDependencyCatalog::StaticField& 
     // EN: T19-036. 0 without TLS, 1 for thread_local, 2 for thread_local with on-demand TLS initialization.
     // ES: T19-036. 0 sin TLS, 1 para thread_local, 2 para thread_local con inicializacion TLS bajo demanda.
     writer.u8(field.cppTlsOnDemand ? 2 : field.threadLocal ? 1 : 0);
-    writer.u8(field.dllImport);
     std::vector<std::uint8_t> encoded;
     if (!encodeCDependencyType(field.type, encoded, error) ||
         encoded.size() > std::numeric_limits<std::uint32_t>::max()) return false;
@@ -2103,7 +2094,7 @@ static bool decodeCDependencyStaticField(std::span<const std::uint8_t> bytes,
         !reader.text(field.name) || !getOptionalText(reader, field.externalSymbol) ||
         !getOptionalText(reader, field.clangUsr) || !reader.u8(access) ||
         access > static_cast<std::uint8_t>(CppAccess::Private) || !reader.u8(tls) || tls > 2 ||
-        !getFlag(reader, field.dllImport) || !reader.u32(size) || size > reader.remaining())
+        !reader.u32(size) || size > reader.remaining())
     { error = "invalid C++ static field dependency"; return false; }
     field.threadLocal = tls != 0;
     field.cppTlsOnDemand = tls == 2;
@@ -2125,13 +2116,13 @@ static bool encodeCDependencyMacroSource(const CDependencyCatalog::MacroSource& 
     std::vector<std::uint8_t>& output, std::string& error)
 {
     if (value.moduleName.empty() || value.referenceIdentity.empty() || value.languageStandard.empty() ||
-        value.macros.empty() || value.macros.size() > maxItems || value.source.empty() || value.volatileMode > 2 ||
+        value.macros.empty() || value.macros.size() > maxItems || value.source.empty() || value.volatileMode > 1 ||
         !std::is_sorted(value.macros.begin(), value.macros.end()) ||
         std::adjacent_find(value.macros.begin(), value.macros.end()) != value.macros.end() ||
         std::any_of(value.macros.begin(), value.macros.end(), [](const auto& name) { return name.empty(); }))
     { error = "invalid C dependency macro source"; return false; }
     ByteWriter writer;
-    writer.u8(1);
+    writer.u8(2);
     if (!putText(writer, value.moduleName) || !putText(writer, value.referenceIdentity) ||
         !putText(writer, value.languageStandard))
     { error = "invalid C dependency macro source text"; return false; }
@@ -2150,7 +2141,7 @@ static bool decodeCDependencyMacroSource(std::span<const std::uint8_t> bytes,
     CDependencyCatalog::MacroSource value;
     std::uint8_t version = 0;
     std::uint32_t count = 0;
-    if (!reader.u8(version) || version != 1 || !reader.text(value.moduleName) ||
+    if (!reader.u8(version) || version != 2 || !reader.text(value.moduleName) ||
         !reader.text(value.referenceIdentity) || !reader.text(value.languageStandard) ||
         !reader.u8(value.volatileMode) || !reader.u32(count) || count > maxItems || count > reader.remaining() / 4)
     { error = "invalid C dependency macro source"; return false; }

@@ -172,7 +172,7 @@ bool ProjectMemberModel::setExperimentalCppInstanceMethods(
              symbol->second->receiverConst != method.receiverConst ||
              symbol->second->returnPointeeReadonly != method.returnPointeeReadonly ||
              symbol->second->parameterPointeeReadonly != method.parameterPointeeReadonly ||
-             symbol->second->objectSizeModes != method.objectSizeModes || symbol->second->dllImport != method.dllImport)))
+             symbol->second->objectSizeModes != method.objectSizeModes)))
         { error = "duplicate C++ instance method signature or symbol: " + method.name + " (" + method.externalSymbol + ")"; return false; }
     }
     experimentalCppInstanceMethods_ = std::move(methods);
@@ -253,7 +253,6 @@ bool ProjectMemberModel::addCppLifetimeMember(
     member.declaringTypeIsStruct = true;
     member.isCppExternal = true;
     member.cppExternalSymbol = imported.externalSymbol;
-    member.cppDllImport = imported.dllImport;
     member.cppLifetimeNonThrowing = imported.isNonThrowing;
     member.cppLifetimeImplicit = imported.isImplicit;
     member.cppLifetimeTrivial = imported.isTrivial;
@@ -478,7 +477,7 @@ bool ProjectMemberModel::setExperimentalCppStaticMethods(
              sharedCppTypeKeyShapes(symbol->second->parameterTypeKeys) != sharedCppTypeKeyShapes(method.parameterTypeKeys) ||
              symbol->second->returnPointeeReadonly != method.returnPointeeReadonly ||
              symbol->second->parameterPointeeReadonly != method.parameterPointeeReadonly ||
-             symbol->second->objectSizeModes != method.objectSizeModes || symbol->second->dllImport != method.dllImport)))
+             symbol->second->objectSizeModes != method.objectSizeModes)))
         { error = "duplicate C++ static method signature or symbol"; return false; }
     }
     experimentalCppStaticMethods_ = std::move(methods);
@@ -561,7 +560,7 @@ bool ProjectMemberModel::setExperimentalCppStaticFields(
              symbol->second->ownerIdentityKey == field.ownerIdentityKey || symbol->second->name != field.name ||
              sharedCppTypeKeyShape(symbol->second->typeKey) != sharedCppTypeKeyShape(field.typeKey) ||
              symbol->second->isConst != field.isConst || symbol->second->isVolatile != field.isVolatile ||
-             symbol->second->dllImport != field.dllImport || symbol->second->threadLocal != field.threadLocal ||
+             symbol->second->threadLocal != field.threadLocal ||
              symbol->second->tlsOnDemand != field.tlsOnDemand ||
              symbol->second->referenceStorage != field.referenceStorage)))
         { error = "duplicate C++ static field name or symbol"; return false; }
@@ -637,7 +636,6 @@ bool ProjectMemberModel::build(
         member.isReadonly = imported.receiverConst;
         member.isCppExternal = true;
         member.cppExternalSymbol = imported.externalSymbol;
-        member.cppDllImport = imported.dllImport;
         member.cppObjectSizeModes = imported.objectSizeModes;
         // EN: Item 11.1. A C++ `operator[]` arrives as `get_Item`: it is the indexer getter of the record.
         // ES: Item 11.1. Un `operator[]` de C++ llega como `get_Item`: es el getter de indexador del record.
@@ -743,7 +741,6 @@ bool ProjectMemberModel::build(
         member.isStatic = true;
         member.isCppExternal = true;
         member.cppExternalSymbol = imported.externalSymbol;
-        member.cppDllImport = imported.dllImport;
         member.cppObjectSizeModes = imported.objectSizeModes;
         // EN: T19-007. A reference result is a ref return, bound to the only ref or in parameter or else to static
         //     storage, as for a C++ free function (T10-003).
@@ -903,7 +900,6 @@ bool ProjectMemberModel::build(
         member.isVolatile = imported.isVolatile;
         member.isCppExternal = true;
         member.cppExternalSymbol = imported.externalSymbol;
-        member.cppDllImport = imported.dllImport;
         member.cppThreadLocal = imported.threadLocal;
         member.cppTlsOnDemand = imported.tlsOnDemand;
         member.cppReferenceStorage = imported.referenceStorage;

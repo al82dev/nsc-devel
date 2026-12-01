@@ -23,10 +23,6 @@ struct CppLibraryReference final
     //     que la referencia solo tiene headerPath.
     std::vector<std::filesystem::path> headerPaths;
     std::filesystem::path libraryPath{};
-    std::filesystem::path runtimePath;
-    // EN: T08-D04b. With RuntimeTls="ImportDirectory", the DLL as declared; runtimePath is then NSC's adapted copy.
-    // ES: T08-D04b. Con RuntimeTls="ImportDirectory", la DLL declarada; runtimePath es entonces la copia adaptada.
-    std::filesystem::path originalRuntimePath;
     interop::CppLanguageMode language = interop::CppLanguageMode::Cpp;
     std::string languageStandard;
     std::vector<interop::CppIncludePath> includePaths;

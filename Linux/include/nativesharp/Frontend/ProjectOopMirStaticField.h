@@ -36,7 +36,6 @@ struct ProjectOopMirStaticField final
     bool isConst = false;
     bool isImported = false;
     bool isCppExternal = false;
-    bool cppDllImport = false;
     std::string genericSpecializationKey;
     // Mutable static storage remains owned by the producer. Consumers call the stable accessor
     // carried in NSMETA instead of defining a second global with a compilation-local ordinal.
@@ -73,7 +72,6 @@ struct ProjectOopMirStaticField final
     bool cppReferenceStorage = false;
     // T19-041: the address comes from calling `storageSymbol`. / La direccion sale de llamar a `storageSymbol`.
     bool cppMacroAccessor = false;
-    std::string cppTlsRuntimeIdentity;
     bool cppCBoolStorage = false;
     // EN: C2-07. The accessor of a value macro writes the value to the caller's storage, its only argument.
     // ES: C2-07. La accesora de una macro de valor escribe el valor en el almacenamiento de quien llama, su unico

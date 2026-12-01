@@ -71,7 +71,6 @@ struct CppSemanticInstanceMethod
     bool receiverConst;
     CppScalarTypeMapping result;
     std::vector<CppScalarTypeMapping> parameters;
-    bool dllImport = false;
     std::vector<std::uint8_t> objectSizeModes;
     std::vector<frontend::ParameterPassKind> passKinds = {};
     bool referenceReturn = false;
@@ -106,7 +105,6 @@ struct CppSemanticStaticMethod
     std::string canonicalFunctionType;
     CppScalarTypeMapping result;
     std::vector<CppScalarTypeMapping> parameters;
-    bool dllImport = false;
     std::vector<std::uint8_t> objectSizeModes;
     CppAccess access = CppAccess::Public;
     // EN: T19-007. `T&` parameters are ref and `const T&` in parameters; a `T&` or `const T&` result is a
@@ -159,7 +157,6 @@ struct CppSemanticLifetimeMethod
     std::string canonicalFunctionType;
     std::vector<CppScalarTypeMapping> parameters;
     CppLifetimeReturnAbi returnAbi;
-    bool dllImport;
     bool isNonThrowing;
     bool isTrivial = false;
     std::vector<frontend::ParameterPassKind> passKinds = {};

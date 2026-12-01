@@ -222,7 +222,6 @@ void copyFunctionMetadata(
     function.inliningPolicy = source.inliningPolicy;
     function.isExportedC = source.isExportedC;
     function.isImportedC = source.isImportedC;
-    function.cppDllImport = source.cppDllImport;
     function.isVariadic = source.isVariadic;
     function.isImportedNative = source.isImportedNative;
     function.isCppExternal = source.isCppExternal;

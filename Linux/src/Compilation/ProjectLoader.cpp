@@ -4,7 +4,6 @@
 #include "Internal/ProjectDescriptor.h"
 #include "Internal/ProjectLoaderCache.h"
 #include "Internal/SourceIncludeRule.h"
-#include "Internal/RuntimeTlsImportDirectory.h"
 #include "Internal/StandardPackageLookup.h"
 
 #include "nativesharp/Basic/HostSystem.h"
@@ -244,28 +243,6 @@ std::optional<bool> parseIdentityProperty(
         descriptor.packageName = value;
         return true;
     }
-    if (property.name == "VcToolsIncludeRoot")
-    {
-        if (descriptor.vcToolsIncludeRoot.has_value())
-        {
-            error = "project property 'VcToolsIncludeRoot' is declared more than once";
-            return false;
-        }
-        if (value.empty()) { error = "VcToolsIncludeRoot requires a directory"; return false; }
-        descriptor.vcToolsIncludeRoot = value;
-        return true;
-    }
-    if (property.name == "WindowsSdkIncludeRoot")
-    {
-        if (descriptor.windowsSdkIncludeRoot.has_value())
-        {
-            error = "project property 'WindowsSdkIncludeRoot' is declared more than once";
-            return false;
-        }
-        if (value.empty()) { error = "WindowsSdkIncludeRoot requires a directory"; return false; }
-        descriptor.windowsSdkIncludeRoot = value;
-        return true;
-    }
     // EN: Version of a shared library (major.minor.patch): the soname carries the major number.
     // ES: Version de una biblioteca compartida (mayor.menor.parche): el soname lleva el numero mayor.
     if (property.name == "Version")
@@ -347,11 +324,10 @@ std::optional<bool> parseExecutionProperty(
             error = "project property 'CppConsumerVolatileMode' is declared more than once";
             return false;
         }
-        if (value == "Microsoft") descriptor.cppConsumerVolatileMode = CppConsumerVolatileMode::Microsoft;
-        else if (value == "ISO") descriptor.cppConsumerVolatileMode = CppConsumerVolatileMode::Iso;
+        if (value == "ISO") descriptor.cppConsumerVolatileMode = CppConsumerVolatileMode::Iso;
         else
         {
-            error = "CppConsumerVolatileMode must be 'Microsoft' or 'ISO'";
+            error = "CppConsumerVolatileMode must be 'ISO'";
             return false;
         }
         return true;
@@ -730,80 +706,10 @@ bool parseLibraryReferenceItem(
     return true;
 }
 
-// EN: T08-D04b. Replaces a Runtime declared with RuntimeTls="ImportDirectory" by NSC's adapted copy, written in
-//     `.nsc/runtime-tls/<contents hash>/` next to the project file; the original is only read. The copy is
-//     rewritten only when missing or different, through a temporary file and a rename.
-// ES: T08-D04b. Sustituye un Runtime declarado con RuntimeTls="ImportDirectory" por la copia adaptada de NSC,
-//     escrita en `.nsc/runtime-tls/<hash del contenido>/` junto al archivo de proyecto; el original solo se lee.
-//     La copia solo se reescribe si falta o difiere, mediante un archivo temporal y un renombrado.
-bool adaptRuntimeTlsImportDirectory(const std::filesystem::path& projectDirectory,
-    std::filesystem::path& runtimePath, std::filesystem::path& originalRuntimePath, std::string& error)
-{
-    const auto display = displayPathUtf8(runtimePath);
-    std::ifstream input(runtimePath, std::ios::binary);
-    std::vector<std::uint8_t> original((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    if (!input.good() && !input.eof())
-    {
-        error = "cannot read CppLibraryReference Runtime '" + display + "'";
-        return false;
-    }
-    std::vector<std::uint8_t> adapted;
-    detail::RuntimeTlsAdaptation adaptation;
-    std::string why;
-    if (!detail::deriveRuntimeWithEmptyImportDirectory(original, adapted, adaptation, why))
-    {
-        error = "CppLibraryReference RuntimeTls=\"ImportDirectory\": runtime DLL '" + display + "' " + why;
-        return false;
-    }
-    std::uint64_t hash = 14695981039346656037ull;
-    for (const std::uint8_t value : original)
-    {
-        hash ^= value;
-        hash *= 1099511628211ull;
-    }
-    std::string folder;
-    for (int shift = 60; shift >= 0; shift -= 4) folder.push_back("0123456789abcdef"[(hash >> shift) & 0xFu]);
-    std::error_code ec;
-    const auto directory = projectDirectory / ".nsc" / "runtime-tls" / folder;
-    if ((std::filesystem::create_directories(directory, ec), ec))
-    {
-        error = "cannot create the directory of the adapted runtime DLL for '" + display + "'";
-        return false;
-    }
-    const auto target = directory / runtimePath.filename();
-    std::ifstream existing(target, std::ios::binary);
-    const std::vector<std::uint8_t> current((std::istreambuf_iterator<char>(existing)),
-                                            std::istreambuf_iterator<char>());
-    existing.close();
-    if (current != adapted)
-    {
-        auto staging = target;
-        staging += ".nsc-tmp";
-        {
-            std::ofstream output(staging, std::ios::binary | std::ios::trunc);
-            output.write(reinterpret_cast<const char*>(adapted.data()), static_cast<std::streamsize>(adapted.size()));
-            if (!output)
-            {
-                error = "cannot write the adapted runtime DLL for '" + display + "'";
-                return false;
-            }
-        }
-        std::filesystem::rename(staging, target, ec);
-        if (ec)
-        {
-            error = "cannot publish the adapted runtime DLL for '" + display + "': " + ec.message();
-            return false;
-        }
-    }
-    originalRuntimePath = runtimePath;
-    runtimePath = target;
-    return true;
-}
-
 bool parseCppLibraryReferenceItem(
     const SimpleXmlElement& item, ProjectDescriptor& descriptor, std::string& error)
 {
-    if (!hasOnlyAttributes(item, {"Header", "Language", "Standard", "Library", "Runtime", "VolatileMode", "Rtti", "Exceptions", "RuntimeTls",
+    if (!hasOnlyAttributes(item, {"Header", "Language", "Standard", "Library", "VolatileMode", "Rtti", "Exceptions",
                                   "PublicTypes", "Implementation"}, error))
         return false;
     if (!trim(item.text).empty())
@@ -825,9 +731,8 @@ bool parseCppLibraryReferenceItem(
     if (const auto* mode = attribute(item, "VolatileMode"))
     {
         if (trim(*mode) == "Default") reference.volatileMode = interop::CppVolatileMode::Default;
-        else if (trim(*mode) == "Microsoft") reference.volatileMode = interop::CppVolatileMode::Microsoft;
         else if (trim(*mode) == "ISO") reference.volatileMode = interop::CppVolatileMode::Iso;
-        else { error = "CppLibraryReference VolatileMode must be Default, Microsoft or ISO"; return false; }
+        else { error = "CppLibraryReference VolatileMode must be Default or ISO"; return false; }
     }
     if (const auto* rtti = attribute(item, "Rtti"))
     {
@@ -854,29 +759,6 @@ bool parseCppLibraryReferenceItem(
     {
         if (trim(*library).empty()) { error = "CppLibraryReference Library cannot be empty"; return false; }
         reference.library = trim(*library);
-    }
-    if (const auto* runtime = attribute(item, "Runtime"))
-    {
-        if (trim(*runtime).empty() || !reference.library)
-        {
-            error = "CppLibraryReference Runtime requires a non-empty Library and Runtime";
-            return false;
-        }
-        reference.runtime = trim(*runtime);
-    }
-    if (const auto* runtimeTls = attribute(item, "RuntimeTls"))
-    {
-        if (trim(*runtimeTls) != "ImportDirectory")
-        {
-            error = "CppLibraryReference RuntimeTls must be ImportDirectory";
-            return false;
-        }
-        if (!reference.runtime)
-        {
-            error = "CppLibraryReference RuntimeTls requires a Runtime";
-            return false;
-        }
-        reference.runtimeTlsImportDirectory = true;
     }
     if (const auto* publicTypes = attribute(item, "PublicTypes"))
     {
@@ -1883,24 +1765,6 @@ std::optional<std::vector<CppLibraryReference>> loadCppLibraryReferences(
             if (!loadNativeLibraryArtifact(library, loaded, error)) return std::nullopt;
             reference.additionalLibraryPaths.push_back(std::move(loaded));
         }
-        if (input.runtime)
-        {
-            const auto runtime = resolveLibraryReferencePath(projectDirectory, descriptor, options, *input.runtime,
-                                                             error);
-            if (!error.empty()) return std::nullopt;
-            ec.clear();
-            reference.runtimePath = std::filesystem::weakly_canonical(runtime, ec);
-            if (ec || !std::filesystem::is_regular_file(reference.runtimePath, ec) || ec ||
-                !equalsFolded(reference.runtimePath.extension().string(), ".dll"))
-            {
-                error = "CppLibraryReference Runtime must refer to an existing .dll file: '" + *input.runtime + "'";
-                return std::nullopt;
-            }
-        }
-        if (input.runtimeTlsImportDirectory &&
-            !adaptRuntimeTlsImportDirectory(projectDirectory, reference.runtimePath, reference.originalRuntimePath,
-                                            error))
-            return std::nullopt;
         // EN: T08-D25. Only a library publishes NSMeta, and the public C type catalog only carries C declarations.
         // ES: T08-D25. Solo una biblioteca publica NSMeta, y el catalogo publico de tipos C solo lleva declaraciones C.
         if (input.publicTypes &&
@@ -1938,40 +1802,6 @@ std::optional<std::vector<CppLibraryReference>> loadCppLibraryReferences(
                 return std::nullopt;
             }
             reference.includePaths.push_back({path, include.kind});
-        }
-        // EN: Items 18.14 and 18.15 (D12). The installed Windows SDK the project names: its ucrt, um and shared
-        //     include directories follow the reference's own, as system directories. A missing SDK, or one without
-        //     the UCRT headers, is a clear error instead of a later "file not found" from Clang.
-        // ES: Items 18.14 y 18.15 (D12). El Windows SDK instalado que nombra el proyecto: sus directorios ucrt, um y
-        //     shared siguen a los de la referencia, como de sistema. Un SDK ausente, o sin los encabezados del UCRT,
-        //     es un error claro en lugar de un "file not found" posterior de Clang.
-        if (descriptor.windowsSdkIncludeRoot)
-        {
-            ec.clear();
-            const auto root = std::filesystem::weakly_canonical(
-                projectDirectory / pathFromUtf8(*descriptor.windowsSdkIncludeRoot), ec);
-            if (ec || !std::filesystem::is_regular_file(root / "ucrt" / "stdio.h", ec) || ec ||
-                !std::filesystem::is_directory(root / "um", ec) || !std::filesystem::is_directory(root / "shared", ec))
-            {
-                error = "WindowsSdkIncludeRoot must be the Include\\<version> directory of an installed Windows SDK "
-                        "with ucrt, um and shared headers: '" + *descriptor.windowsSdkIncludeRoot + "'";
-                return std::nullopt;
-            }
-            for (const char* part : {"ucrt", "um", "shared"})
-                reference.includePaths.push_back({root / part, interop::CppIncludeKind::System});
-        }
-        if (descriptor.vcToolsIncludeRoot)
-        {
-            ec.clear();
-            const auto root = std::filesystem::weakly_canonical(
-                projectDirectory / pathFromUtf8(*descriptor.vcToolsIncludeRoot), ec);
-            if (ec || !std::filesystem::is_regular_file(root / "vcruntime.h", ec) || ec)
-            {
-                error = "VcToolsIncludeRoot must be the include directory of Visual C++ with vcruntime.h: '" +
-                        *descriptor.vcToolsIncludeRoot + "'";
-                return std::nullopt;
-            }
-            reference.includePaths.push_back({root, interop::CppIncludeKind::System});
         }
         result.push_back(std::move(reference));
     }

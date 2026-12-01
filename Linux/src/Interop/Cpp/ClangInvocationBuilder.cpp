@@ -26,11 +26,9 @@ std::vector<std::string> buildClangInvocationArguments(const CppSessionOptions& 
     //     (los encabezados de Clang, /usr/local/include, la carpeta multiarquitectura y /usr/include; en C++ la
     //     biblioteca estandar de C++ del sistema), y la referencia agrega las suyas despues.
     if (!options.targetCpu.empty()) args.push_back("-march=" + options.targetCpu);
-    if (options.volatileMode == CppVolatileMode::Microsoft) args.push_back("-fms-volatile");
-    else if (options.volatileMode == CppVolatileMode::Iso) args.push_back("-fno-ms-volatile");
+    if (options.volatileMode == CppVolatileMode::Iso) args.push_back("-fno-ms-volatile");
     if (!options.rtti && options.language == CppLanguageMode::Cpp) args.push_back("-fno-rtti");
     if (!options.exceptions && options.language == CppLanguageMode::Cpp) args.push_back("-fno-exceptions");
-    if (cppSessionUsesMsvcDllRuntime(options)) args.push_back("-fms-runtime-lib=dll"); // MR1
     for (const auto& path : options.includePaths)
     {
         args.push_back(path.kind == CppIncludeKind::System ? "-isystem" : "-I");

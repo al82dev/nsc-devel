@@ -1500,8 +1500,7 @@ bool verifyBinaryClosureMetadata(
             }
             for (const auto& global : dependencies.globals)
                 if (!global.declaration.clangUsr || global.declaration.clangUsr->empty() ||
-                    (global.declaration.externalLinkage && global.declaration.externalSymbol != global.linkSymbol) ||
-                    (!global.declaration.externalLinkage && global.effectiveDllImport))
+                    (global.declaration.externalLinkage && global.declaration.externalSymbol != global.linkSymbol))
                 { error = "C dependency global has incomplete or unsupported identity"; return false; }
             for (const auto& value : dependencies.enumerators)
                 if (value.moduleName.empty() || value.referenceIdentity.empty() || value.name.empty() || value.clangUsr.empty() ||
@@ -1541,13 +1540,7 @@ bool verifyBinaryClosureMetadata(
     {
         if (dependency.libraryFileName.find('\0') != std::string::npos ||
             !isLeafMetadataFileName(dependency.libraryFileName) ||
-            isEmptyMetadataFingerprint(dependency.libraryDigest) ||
-            (dependency.runtimeFileName.empty() &&
-             (dependency.runtimeSize != 0 || !isEmptyMetadataFingerprint(dependency.runtimeDigest))) ||
-            (!dependency.runtimeFileName.empty() &&
-             (dependency.runtimeFileName.find('\0') != std::string::npos ||
-              !isLeafMetadataFileName(dependency.runtimeFileName) ||
-              isEmptyMetadataFingerprint(dependency.runtimeDigest))))
+            isEmptyMetadataFingerprint(dependency.libraryDigest))
         {
             error = "metadata contains an incomplete or invalid C/C++ binary dependency";
             return false;

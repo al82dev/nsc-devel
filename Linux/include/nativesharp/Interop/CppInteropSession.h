@@ -53,7 +53,6 @@ struct CppImplicitLifetimeDeclaration
     CppExceptionSpecification exceptionSpecification;
     // ABI name only: declaration does not imply an emitted or linkable definition.
     std::optional<std::string> abiSymbol;
-    bool dllImport = false;
 };
 
 enum class CppSpecialMemberSelectionStatus { Selected, MissingOrDeleted, Ambiguous };

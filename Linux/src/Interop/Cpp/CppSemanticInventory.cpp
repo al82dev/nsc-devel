@@ -558,8 +558,9 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
     //     Una declaracion C nunca la necesita.
     if (global.cppTlsOnDemand && (!global.threadLocal || cLanguage))
         return failure("C/C++ global has an inconsistent on-demand TLS initialization");
-    if (global.threadLocal && (global.dllImport ||
-        (!scalarTls && !aggregateTls && !supportedPointerTls && !supportedArrayTls && !supportedAtomicTls) || !supportedVolatileTls))
+    if (global.threadLocal &&
+        ((!scalarTls && !aggregateTls && !supportedPointerTls && !supportedArrayTls && !supportedAtomicTls) ||
+         !supportedVolatileTls))
         return failure("thread-local C/C++ global is not yet projected");
     // EN: T19-038. A C global `_Atomic T*` is mapped as its carrier, a pointer to T with the atomic mark.
     // ES: T19-038. Una global C `_Atomic T*` se mapea como su portador, un puntero a T con la marca atomica.
@@ -608,7 +609,7 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
                              global.name, type->nativeSharpTypeKey, type->canonicalCppType,
                              *global.externalSymbol, type->isVolatile, type->isConst,
                              // C1-02: the const base of the chain. / El const base de la cadena.
-                             cppPointeeReadonlyForNativeSharp(*pointerStorage), global.dllImport,
+                             cppPointeeReadonlyForNativeSharp(*pointerStorage),
                              // C1-03: the volatile base of the chain. / El volatile base de la cadena.
                              cppPointeeVolatileForNativeSharp(*pointerStorage), std::nullopt, global.type.sizeBits,
                              global.declarationAlignmentBits};
@@ -651,7 +652,6 @@ CppSemanticGlobalResult projectCppPrecompiledCGlobal(
     {
         value->clangUsr = declaration.clangUsr;
         value->microsoftVolatileSemantics = global.microsoftVolatileSemantics;
-        value->dllImport = global.effectiveDllImport;
     }
     return projected;
 }
@@ -753,7 +753,7 @@ CppSemanticGlobalSelection selectCppSemanticGlobal(
         const auto& a = first.declaration;
         const auto& b = entry.declaration;
         return first.targetTriple == entry.targetTriple && a.externalSymbol == b.externalSymbol &&
-            a.threadLocal == b.threadLocal && a.dllImport == b.dllImport && a.type.kind == b.type.kind &&
+            a.threadLocal == b.threadLocal && a.type.kind == b.type.kind &&
             a.type.canonicalSpelling == b.type.canonicalSpelling &&
             a.type.unqualifiedCanonicalSpelling == b.type.unqualifiedCanonicalSpelling &&
             a.type.ieeeBinary64 == b.type.ieeeBinary64 &&
@@ -874,7 +874,6 @@ bool captureCppTemplateGlobalCandidates(const frontend::ProjectCompilation& comp
                 snapshot.referenceIdentity = "cpp-reference:" + std::to_string(entry.referenceIndex);
                 snapshot.linkSymbol = *declaration.externalSymbol;
                 snapshot.microsoftVolatileSemantics = entry.microsoftVolatileSemantics;
-                snapshot.effectiveDllImport = declaration.dllImport;
                 snapshot.declaration = declaration;
                 snapshot.declaration.location.reset();
                 snapshot.cppLanguage = !entry.cLanguage;
@@ -894,9 +893,7 @@ bool captureCppTemplateGlobalCandidates(const frontend::ProjectCompilation& comp
             if (entry.cLanguage != selected->cppCGlobal) continue;
             if (!seen.emplace(entry.projectOrdinal, entry.referenceIndex, selected->storageName).second) continue;
             metadata_detail::CDependencyGlobalSnapshot snapshot;
-            auto reference = "cpp-reference:" + std::to_string(entry.referenceIndex);
-            if (!selected->cppTlsRuntimeIdentity.empty())
-                reference += "#tls-dll:" + selected->cppTlsRuntimeIdentity;
+            const auto reference = "cpp-reference:" + std::to_string(entry.referenceIndex);
             if (!metadata_detail::captureCDependencyGlobal(inventory, *selected, entry.referenceIndex,
                                                              reference, snapshot, error)) return false;
             result.push_back(std::move(snapshot));
@@ -1061,40 +1058,7 @@ static bool provideGlobalsWithLookup(
                 state.name = demand.lookupName;
                 state.isCppExternal = true;
                 state.accessibility = frontend::NamespaceFunctionAccessibility::Public;
-                const auto references = graph.projects()[owner].cppLibraryReferences();
-                std::optional<std::filesystem::path> tlsRuntime;
-                bool tlsStatic = false;
-                bool tlsOriginConflict = false;
-                const auto inspectTlsOrigin = [&](std::size_t index) {
-                    const auto referenceIndex = entries[index].referenceIndex;
-                    if (referenceIndex >= references.size()) { tlsOriginConflict = true; return; }
-                    const auto& path = references[referenceIndex].runtimePath;
-                    if (path.empty()) { tlsStatic = true; return; }
-                    auto normalized = path.lexically_normal();
-                    if (tlsRuntime && *tlsRuntime != normalized) tlsOriginConflict = true;
-                    else tlsRuntime = std::move(normalized);
-                };
-                if (selected.candidate && selected.candidate->threadLocal && internalC.empty())
-                {
-                    for (const auto index : selected.declarationIndices) inspectTlsOrigin(index);
-                    for (const auto index : selected.aliasIndices) inspectTlsOrigin(index);
-                    if (tlsRuntime)
-                    {
-                        const auto supportedTarget = [&](std::size_t index) {
-                            const auto& triple = entries[index].targetTriple;
-                            return triple == kCppTargetTriple;
-                        };
-                        if (!std::all_of(selected.declarationIndices.begin(), selected.declarationIndices.end(), supportedTarget) ||
-                            !std::all_of(selected.aliasIndices.begin(), selected.aliasIndices.end(), supportedTarget))
-                            tlsOriginConflict = true;
-                    }
-                }
-                if (tlsOriginConflict || (tlsRuntime && tlsStatic))
-                {
-                    state.declaredTypeKey = "builtin:int"; // Body analysis reports the unsupported import.
-                    state.cppImportError = "thread-local C/C++ global has ambiguous library origins";
-                }
-                else if (selected.candidate)
+                if (selected.candidate)
                 {
                     state.declaredTypeKey = selected.candidate->typeKey;
                     state.storageName = selected.candidate->externalSymbol;
@@ -1107,7 +1071,6 @@ static bool provideGlobalsWithLookup(
                     state.cppStorageSizeBits = selected.candidate->storageSizeBits;
                     state.cppDeclarationAlignmentBits = selected.candidate->declarationAlignmentBits;
                     state.cppClangUsr = selected.candidate->clangUsr;
-                    state.cppDllImport = selected.candidate->dllImport || tlsRuntime.has_value();
                     state.cppThreadLocal = selected.candidate->threadLocal;
                     state.cppTlsOnDemand = selected.candidate->tlsOnDemand;
                     state.cppReferenceStorage = selected.candidate->referenceStorage;
@@ -1117,16 +1080,6 @@ static bool provideGlobalsWithLookup(
                     state.cppMacroValue = selected.candidate->macroValue;
                     state.cppCInternalLinkage = !internalC.empty();
                     state.cppCanonicalCType = selected.candidate->canonicalCppType;
-                    if (tlsRuntime)
-                    {
-                        basic::Sha256Digest digest{};
-                        std::uintmax_t size = 0;
-                        if (!basic::sha256File(*tlsRuntime, digest, size, error)) return false;
-                        const auto encodedName = tlsRuntime->filename().generic_u8string();
-                        state.cppTlsRuntimeIdentity =
-                            std::string(reinterpret_cast<const char*>(encodedName.data()), encodedName.size()) +
-                            ":" + basic::sha256Hex(digest);
-                    }
                     const auto fromC = [&](std::size_t index) { return entries[index].cLanguage; };
                     state.cppCGlobal = !selected.declarationIndices.empty() &&
                         std::all_of(selected.declarationIndices.begin(), selected.declarationIndices.end(), fromC) &&

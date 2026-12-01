@@ -17,10 +17,6 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     bool captureThinLtoUnits = false, std::vector<llvm_backend::ThinLtoLibraryUnits> thinLtoLibraries = {},
     std::optional<std::vector<std::string>> thinLtoPreservedSymbols = std::nullopt,
     bool referencedCppInlineOnly = false);
-bool appendCppTlsAliasedFunctionImports(
-    const frontend::ProjectCompilation &compilation,
-    const std::vector<std::filesystem::path> &runtimeLibraries,
-    std::vector<linker::ExternalImportModule> &imports, std::string &error);
 std::string selectDirectLinkedProductLinker(
     const compilation::CompilationInputManifest& manifest, std::string_view requested,
     const std::vector<std::filesystem::path>& extraLinkLibraries);

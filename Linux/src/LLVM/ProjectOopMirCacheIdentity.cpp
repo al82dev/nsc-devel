@@ -194,7 +194,6 @@ void writeFunctionIdentity(
     output.scalar(function.inliningPolicy);
     output.scalar(function.isExportedC);
     output.scalar(function.isImportedC);
-    output.scalar(function.cppDllImport);
     output.scalar(function.isVariadic);
     output.scalar(function.isImportedNative);
     output.scalar(function.isCppExternal);
@@ -369,12 +368,10 @@ void writeStaticFields(IdentityWriter& output, const frontend::ProjectOopMirMode
         output.text(field.name); output.text(field.typeKey); output.scalar(field.isReadonly);
         output.scalar(field.isVolatile); output.scalar(field.isConst); output.scalar(field.isImported);
         output.scalar(field.isCppExternal);
-        output.scalar(field.cppDllImport);
         output.scalar(field.cppThreadLocal);
         output.scalar(field.cppTlsOnDemand);
         output.scalar(field.cppReferenceStorage);
         output.scalar(field.cppMacroAccessor);
-        output.text(field.cppTlsRuntimeIdentity);
         output.scalar(field.cppCBoolStorage);
         output.scalar(field.cppMacroValue);
         output.text(field.genericSpecializationKey); output.text(field.storageSymbol);

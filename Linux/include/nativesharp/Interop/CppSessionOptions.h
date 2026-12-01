@@ -10,7 +10,7 @@ namespace nativesharp::interop
 enum class CppLanguageMode { C, Cpp };
 enum class CppIncludeKind { User, System };
 enum class CppMacroAction { Define, Undefine };
-enum class CppVolatileMode { Default, Microsoft, Iso };
+enum class CppVolatileMode { Default, Iso };
 
 struct CppIncludePath
 {
@@ -70,17 +70,4 @@ struct CppSessionOptions
 // Stable identity of these option values. It is not a complete cache key: file
 // contents, toolchain binaries and transitive include state are not captured.
 std::string cppSessionConfigurationIdentity(const CppSessionOptions& options);
-
-// EN: MR1. A C or C++ session for an MSVC target is compiled for the DLL runtime (`-fms-runtime-lib=dll`: `_MT`
-//     and `_DLL`, as clang-cl `/MD`), the runtime whose import libraries the references are linked with (RT1). C and
-//     C++ sessions get the same selection, so a runtime function seen by both has one declaration, and the
-//     standard library's data comes from its DLL instead of the static runtime's definitions. Other targets are
-//     unchanged. A reference's own `<Define>`/`<Undefine>` options follow it in the invocation and still apply.
-// ES: MR1. Una sesion C o C++ para un destino MSVC se compila para el runtime DLL (`_MT` y `_DLL`, como clang-cl
-//     `/MD`), el runtime con cuyas bibliotecas de importacion se enlazan las referencias (RT1). Las sesiones C y C++
-//     reciben la misma seleccion, asi una funcion del runtime vista por ambas tiene una sola declaracion.
-inline bool cppSessionUsesMsvcDllRuntime(const CppSessionOptions& options) noexcept
-{
-    return options.targetTriple.find("-windows-msvc") != std::string::npos;
-}
 }

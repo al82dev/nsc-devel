@@ -190,7 +190,7 @@ void appendFunctionFlags(std::string& out, const ProjectOopHirFunction& function
     const bool values[] = {
         function.constructor, function.destructor, function.isStatic,
         function.referenceReturn, function.isNoHeap, function.isAsyncPoll,
-        function.isExportedC, function.isImportedC, function.cppDllImport, function.isVariadic,
+        function.isExportedC, function.isImportedC, function.isVariadic,
         function.isImportedNative, function.isCppExternal, function.isTransportedInlineBody,
         function.isSyntheticImplicitConstructor, function.importRequiresRuntimeBinding,
         function.isLambda, function.hasClosureEnvironment, function.isGeneratorConstructor,
@@ -227,7 +227,7 @@ void appendFunctionVectors(std::string& out, const ProjectOopHirFunction& functi
 std::string serializeHirCacheIdentity(const ProjectOopHirFunction& function)
 {
     std::string out;
-    CachePayloadWriter::string(out, "nsc-hir-cache-identity-v3");
+    CachePayloadWriter::string(out, "nsc-hir-cache-identity-v4");
     CachePayloadWriter::u64(out, function.memberOrdinal);
     appendOptionalSize(out, function.namespaceFunctionOrdinal);
     CachePayloadWriter::u64(out, function.declaringTypeOrdinal);

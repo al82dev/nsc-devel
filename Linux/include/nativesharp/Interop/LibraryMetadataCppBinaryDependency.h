@@ -12,9 +12,6 @@ struct LibraryMetadataCppBinaryDependency final
     std::string libraryFileName;
     std::uint64_t librarySize = 0;
     std::array<std::uint8_t, 32> libraryDigest{};
-    std::string runtimeFileName;
-    std::uint64_t runtimeSize = 0;
-    std::array<std::uint8_t, 32> runtimeDigest{};
     bool operator==(const LibraryMetadataCppBinaryDependency&) const = default;
 };
 }

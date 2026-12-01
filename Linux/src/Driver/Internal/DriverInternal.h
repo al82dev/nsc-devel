@@ -188,42 +188,6 @@ bool lowerSourceFileModule(std::string_view sourcePath, bool executable,
                            std::unique_ptr<llvm_backend::LlvmModule> &llvmModule, std::ostream &error,
                            llvm_backend::LlvmOptimizationLevel optimizationLevel =
                                llvm_backend::LlvmOptimizationLevel::O0);
-using CppTlsRuntimeAliases = std::unordered_map<std::string, std::string>;
-// The selection itself is independent of the linked image and can be reused before linking.
-bool selectCppTlsRuntimeAliases(const frontend::ProjectCompilation &compilation,
-                                std::span<const std::filesystem::path> dynamicallyLoadedRuntimes,
-                                CppTlsRuntimeAliases &aliases, std::string &error);
-bool computeCppTlsRuntimeAliases(const frontend::ProjectCompilation &compilation,
-                                 std::span<const std::filesystem::path> dynamicallyLoadedRuntimes,
-                                 std::span<const std::filesystem::path> runtimeLibraries,
-                                 const linker::PeExecutableInfo &image,
-                                 CppTlsRuntimeAliases &aliases, std::string &error);
-// EN: T08-D05b. Identities (`name:sha256`) of the C runtimes of the compilation whose dependency closure holds a
-//     homonymous DLL with other contents in the closure of another runtime.
-// ES: T08-D05b. Identidades (`nombre:sha256`) de los runtimes C de la compilacion cuyo cierre de dependencias
-//     tiene una DLL homonima con otro contenido en el cierre de otro runtime.
-bool collectCppRuntimesRequiringIsolation(const frontend::ProjectCompilation &compilation,
-                                          std::unordered_set<std::string> &identities, std::string &error);
-bool appendReferencedCppRuntimes(const frontend::ProjectCompilation &compilation,
-                                 const linker::PeExecutableInfo &image,
-                                 std::vector<std::filesystem::path> &runtimeLibraries,
-                                 std::vector<std::filesystem::path> &dynamicallyLoadedRuntimes,
-                                 std::string &error);
-bool validateCppRuntimeDestinations(const frontend::ProjectCompilation &compilation,
-                                    std::span<const std::filesystem::path> runtimeLibraries,
-                                    const CppTlsRuntimeAliases &aliases,
-                                    const std::filesystem::path &destinationDirectory,
-                                    std::string &error);
-bool validatePackagedCppRuntimeDestinations(const frontend::ProjectCompilation &compilation,
-                                            std::span<const std::filesystem::path> runtimeLibraries,
-                                            std::span<const std::filesystem::path> stagedRuntimes,
-                                            const std::filesystem::path &destinationDirectory,
-                                            bool &protectExisting,
-                                            std::string &error);
-// EN: T08-D05: path of a packaged runtime relative to the product directory (a private assembly file keeps its
-//     folder). / ES: T08-D05: ruta de un runtime empaquetado relativa al directorio del producto (un archivo de
-//     ensamblado privado conserva su carpeta).
-std::filesystem::path runtimePackageRelativePath(const std::filesystem::path &stagedRuntime);
 
 ExitCode runCompilerSession(const Driver &driver, std::span<const std::string_view> arguments, std::ostream &output,
                             std::ostream &error,

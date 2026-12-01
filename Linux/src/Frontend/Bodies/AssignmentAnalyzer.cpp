@@ -2673,40 +2673,6 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishNumericCo
         left.typeKey != "builtin:bool" && right.typeKey != "builtin:bool";
     bool narrowCppAtomic = false;
     bool cAtomicEnum = false;
-    bool cVolatileBoolArrayBitwise = false;
-    const auto* target = expression->first();
-    const bool boolBitwise = right.typeKey == "builtin:bool" &&
-        (compoundBase == TokenKind::Amp || compoundBase == TokenKind::Pipe || compoundBase == TokenKind::Caret);
-    const bool cBoolIntegerOperand = right.typeKey == "builtin:bool" || right.typeKey == "builtin:sbyte" ||
-        right.typeKey == "builtin:byte" || right.typeKey == "builtin:short" || right.typeKey == "builtin:ushort" ||
-        right.typeKey == "builtin:int" || right.typeKey == "builtin:uint" || right.typeKey == "builtin:long" ||
-        right.typeKey == "builtin:ulong";
-    const bool cBoolIntOperation = cBoolIntegerOperand &&
-        (compoundBase == TokenKind::Amp || compoundBase == TokenKind::Pipe || compoundBase == TokenKind::Caret ||
-         compoundBase == TokenKind::Plus || compoundBase == TokenKind::Minus || compoundBase == TokenKind::Star ||
-         compoundBase == TokenKind::Slash || compoundBase == TokenKind::Percent ||
-         compoundBase == TokenKind::LessLess || compoundBase == TokenKind::GreaterGreater);
-    const bool cBoolFloatOperation = (right.typeKey == "builtin:float" || right.typeKey == "builtin:double") &&
-        (compoundBase == TokenKind::Plus || compoundBase == TokenKind::Minus ||
-         compoundBase == TokenKind::Star || compoundBase == TokenKind::Slash);
-    const bool cBoolIndexedTarget = target && target->kind() == ast::AstNodeKind::IndexExpression && target->first();
-    const bool cBoolScalarTarget = target && target->kind() == ast::AstNodeKind::IdentifierExpression;
-    if (namespaceFunctionModel_ && left.typeKey == "builtin:bool" && (boolBitwise || cBoolIntOperation || cBoolFloatOperation) &&
-        (cBoolIndexedTarget || cBoolScalarTarget))
-    {
-        const auto* binding = recordedNameBinding(cBoolIndexedTarget ? target->first() : target, methodMemberOrdinal);
-        if (binding && binding->kind == MethodNameBindingKind::NamespaceState &&
-            binding->candidateMemberOrdinals.size() == 1)
-        {
-            const auto ordinal = binding->candidateMemberOrdinals.front();
-            const auto states = namespaceFunctionModel_->states();
-            cVolatileBoolArrayBitwise = ordinal < states.size() && states[ordinal].isCppExternal &&
-                states[ordinal].cppCGlobal && states[ordinal].isVolatile && !states[ordinal].cppAtomicStorage &&
-                states[ordinal].cppMicrosoftVolatileSemantics == std::optional<bool>{true} &&
-                (cBoolIndexedTarget ? states[ordinal].declaredTypeKey.starts_with("builtin:bool[") :
-                                      states[ordinal].declaredTypeKey == "builtin:bool");
-        }
-    }
     if (namespaceFunctionModel_ && (ProjectTypeConversion::isIntegral(left.typeKey) ||
         cppImportedCEnumUnderlying(nameLookup_, left.typeKey)) && left.typeKey != "builtin:bool")
     {
@@ -2739,10 +2705,10 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishNumericCo
               *leftCEnum, rightCEnum.value_or(right.typeKey), left.integerConstant, right.integerConstant)
         : ProjectTypeConversion::commonNumericType(
               left.typeKey, right.typeKey, left.integerConstant, right.integerConstant);
-    if (!common.has_value() && !narrowCppAtomic && !cAtomicEnum && !cVolatileBoolArrayBitwise)
+    if (!common.has_value() && !narrowCppAtomic && !cAtomicEnum)
         if (ExpressionResult cppCompound; tryCppCompoundAssignment(
                 expression, left, right, methodMemberOrdinal, scopeOrdinal, cppCompound)) return cppCompound;
-    if (!common.has_value() && !narrowCppAtomic && !cAtomicEnum && !cVolatileBoolArrayBitwise)
+    if (!common.has_value() && !narrowCppAtomic && !cAtomicEnum)
     {
         // EN: LKF-376: string += is lowered only into a raii string local; other destinations reached
         //     the numeric message, which did not say what string += needs.
@@ -2759,7 +2725,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishNumericCo
     }
     const ProjectImplicitConversion narrowing =
         classifyImplicit(right.typeKey, left.typeKey, right.integerConstant);
-    if (!shiftAssignment && !narrowing.exists() && !narrowCppAtomic && !cAtomicEnum && !cVolatileBoolArrayBitwise &&
+    if (!shiftAssignment && !narrowing.exists() && !narrowCppAtomic && !cAtomicEnum &&
         !cEnumCompound)
     {
         diagnostics.report(

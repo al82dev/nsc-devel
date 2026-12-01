@@ -71,7 +71,6 @@ struct CppSemanticStaticField
     std::string name;
     std::string externalSymbol;
     CppScalarTypeMapping type;
-    bool dllImport;
     bool pointeeReadonly = false;
     CppAccess access = CppAccess::Public;
     // EN: T19-036. A C++ thread_local static field, accessed as Windows TLS; when it is not constant-initialized,

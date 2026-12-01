@@ -59,7 +59,6 @@ struct NamespaceStateSymbol final
     bool isCppExternal = false;
     // A C enumerator is a value, not an externally linked variable.
     bool isCppEnumConstant = false;
-    bool cppDllImport = false;
     bool isVolatile = false;
     bool isCppReadonly = false;
     bool cppPointerPointeeReadonly = false;
@@ -78,8 +77,6 @@ struct NamespaceStateSymbol final
     // declaration imported by independent projects without merging C statics.
     bool cppCInternalLinkage = false;
     std::string cppCanonicalCType;
-    // Authenticated DLL identity for a TLS global when its runtime is known.
-    std::string cppTlsRuntimeIdentity;
     // Counterpart established through a reconciled enum, not by the value name alone.
     std::optional<std::string> cppReconciledStateKey;
     bool cppThreadLocal = false;

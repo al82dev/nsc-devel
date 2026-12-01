@@ -17,7 +17,6 @@ struct CppImportedStaticField final
     std::string typeKey;
     bool isConst;
     bool isVolatile;
-    bool dllImport = false;
     bool pointeeReadonly = false;
     // C++ access of the field; NativeSharp checks it at each use.
     ClassMemberAccessibility accessibility = ClassMemberAccessibility::Public;

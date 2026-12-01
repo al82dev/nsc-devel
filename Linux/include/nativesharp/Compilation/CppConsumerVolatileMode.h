@@ -6,7 +6,6 @@ namespace nativesharp::compilation
 // options used to parse any one C/C++ header. An absent policy remains unset.
 enum class CppConsumerVolatileMode
 {
-    Microsoft,
     Iso
 };
 }

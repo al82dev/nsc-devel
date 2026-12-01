@@ -1537,13 +1537,12 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
         //     definicion externa en ninguna biblioteca; NativeSharp emite su propia copia con un simbolo privado,
         //     como para `static inline`.
         if (!astContext.getLangOpts().CPlusPlus && value.externalLinkage && definition && definition->hasBody() &&
-            definition->isInlineSpecified() && !function->hasAttr<clang::DLLImportAttr>())
+            definition->isInlineSpecified())
         {
             value.isCStaticInlineDefinition = true;
             value.externalLinkage = false;
             value.languageLinkage = CppLanguageLinkage::None;
         }
-        value.dllImport = function->hasAttr<clang::DLLImportAttr>();
         value.returnsTwice = function->hasAttr<clang::ReturnsTwiceAttr>();
         if (const auto* prototype = function->getType()->getAs<clang::FunctionProtoType>())
             if (!clang::isUnresolvedExceptionSpec(prototype->getExceptionSpecType()))
@@ -1684,7 +1683,6 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                 thunk.clangUsr = cppDefaultArgumentThunkUsr(*value.clangUsr, arity);
                 thunk.canonicalFunctionType = truncatedCanonicalFunctionType(*function, arity, astContext);
                 thunk.languageLinkage = CppLanguageLinkage::Cpp;
-                thunk.dllImport = false;
                 thunk.isCStaticInlineDefinition = false;
                 thunk.abiPlan.reset();
                 result.push_back(std::move(thunk));
@@ -1728,11 +1726,7 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                 }
                 parameterTypes.push_back(type);
             }
-            if (direct)
-            {
-                value.cppByValueDirectSymbol = *value.externalSymbol;
-                value.cppByValueDirectDllImport = value.dllImport;
-            }
+            if (direct) value.cppByValueDirectSymbol = *value.externalSymbol;
             else
                 for (auto& parameter : value.parameters) parameter.cppByValueRecord = false;
             clang::FunctionProtoType::ExtProtoInfo info;
@@ -1743,7 +1737,6 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             value.externalSymbol = cppByValueThunkSymbol(*value.clangUsr);
             value.clangUsr = *value.clangUsr + "@nsc-byvalue";
             value.languageLinkage = CppLanguageLinkage::Cpp;
-            value.dllImport = false;
             value.abiPlan.reset();
         }
         // EN: X2-05. A non-trivial record returned by value is constructed by the callee in storage the caller gives:
@@ -1779,7 +1772,6 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             value.externalSymbol = cppReturnThunkSymbol(*value.clangUsr);
             value.clangUsr = *value.clangUsr + "@nsc-return";
             value.languageLinkage = CppLanguageLinkage::Cpp;
-            value.dllImport = false;
             value.abiPlan.reset();
             value.cppFactoryResult = true;
         }
@@ -2091,7 +2083,6 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
             value.variadic = false;
             value.hasPrototype = true;
             value.externalLinkage = true;
-            value.dllImport = false;
             if (prototype && !clang::isUnresolvedExceptionSpec(prototype->getExceptionSpecType()))
                 value.isNonThrowing = prototype->isNothrow();
             value.parameters.push_back(CppFunctionParameter{"self", self.getAsString(),
@@ -2319,7 +2310,6 @@ void collectGlobals(const clang::DeclContext& context, clang::ASTContext& astCon
                 constant |= definition->hasInit() && definition->hasConstantInitialization();
             value.cppTlsOnDemand = !constant;
         }
-        value.dllImport = variable->hasAttr<clang::DLLImportAttr>();
         // EN: T13-021, T13-022. A C++ variable with internal linkage (a namespace-scope constexpr or const one)
         //     has no symbol in any library. When it is const, not volatile, of scalar type and constant-
         //     initialized, it is exposed with the value that Clang's constant evaluator gives it.
@@ -2814,7 +2804,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             constant |= definition->hasInit() && definition->hasConstantInitialization();
                         projected.cppTlsOnDemand = !constant;
                     }
-                    projected.dllImport = field->hasAttr<clang::DLLImportAttr>();
                     if (field->isExternallyVisible())
                     {
                         if (mangler.shouldMangleDeclName(field))
@@ -2901,7 +2890,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     projected.isStatic = method->isStatic();
                     projected.isConst = method->isConst();
                     projected.isVolatile = method->isVolatile();
-                    projected.dllImport = method->hasAttr<clang::DLLImportAttr>();
                     // EN: T11-007. A destructor or a defaulted special member declared without an exception
                     //     specification is implicitly noexcept or not; Sema evaluates that specification.
                     // ES: T11-007. Un destructor o un miembro especial por defecto declarado sin especificacion
@@ -3023,7 +3011,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             thunk.canonicalFunctionType = truncatedCanonicalFunctionType(*method, arity, astContext);
                             thunk.isVirtual = false;
                             thunk.isPureVirtual = false;
-                            thunk.dllImport = false;
                             value.methods.push_back(std::move(thunk));
                         }
                         for (auto& parameter : projected.parameters) clearDefaultArgument(parameter);
@@ -3230,7 +3217,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 const auto usr = declarationUsr(method);
                                 if (!usr) continue;
                                 inherited.inherited = true;
-                                inherited.dllImport = false;
                                 inherited.dispatchSymbol = cppMemberThunkSymbol(*recordUsr, *usr);
                                 value.methods.push_back(std::move(inherited));
                             }
@@ -4152,8 +4138,7 @@ public:
                                                            : CppExceptionSpecification::PotentiallyThrowing;
             }
             CppImplicitLifetimeDeclaration item{*kind, method->getType().getCanonicalType().getAsString(), {},
-                describeAccess(method->getAccess()), method->isDeleted(), method->isTrivial(), specification, std::nullopt,
-                method->hasAttr<clang::DLLImportAttr>()};
+                describeAccess(method->getAccess()), method->isDeleted(), method->isTrivial(), specification, std::nullopt};
             if (method->isExternallyVisible() && !method->isDeleted())
             {
                 llvm::SmallString<128> symbol;
@@ -4887,7 +4872,6 @@ public:
                     const auto* definition = function ? function->getDefinition() : nullptr;
                     if (!definition || !definition->doesThisDeclarationHaveABody() || definition->isDependentContext() ||
                         definition->isDeleted() || definition->isInvalidDecl() ||
-                        definition->hasAttr<clang::DLLImportAttr>() ||
                         definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplate) return;
                     if ((definition->isInlined() || definition->isTemplateInstantiation()) &&
                         offered.insert(definition).second)
@@ -4899,7 +4883,7 @@ public:
                 const auto offerVariable = [&](const clang::VarDecl* variable) {
                     if (!variable->isThisDeclarationADefinition() || variable->isTemplated() ||
                         variable->getType()->isDependentType() || variable->isInvalidDecl() ||
-                        variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
+                        variable->isLocalVarDeclOrParm()) return;
                     if ((variable->isInline() ||
                          variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation) &&
                         offered.insert(variable).second)
@@ -6318,7 +6302,6 @@ public:
                 const auto* definition = function->getDefinition();
                 if (definition != function || !definition->doesThisDeclarationHaveABody() ||
                     definition->isDependentContext() || definition->isDeleted() || definition->isInvalidDecl() ||
-                    definition->hasAttr<clang::DLLImportAttr>() ||
                     definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplate) return;
                 if (definition->isInlined() || !definition->isExternallyVisible() ||
                     definition->isTemplateInstantiation())
@@ -6328,7 +6311,7 @@ public:
             {
                 if (!variable->isThisDeclarationADefinition() || variable->isTemplated() ||
                     variable->getType()->isDependentType() || variable->isInvalidDecl() ||
-                    variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
+                    variable->isLocalVarDeclOrParm()) return;
                 if (variable->isInline() || !variable->isExternallyVisible() ||
                     variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation)
                     closure.push_back(const_cast<clang::VarDecl*>(variable));
@@ -6369,7 +6352,6 @@ public:
                     else if (definition == function && definition->isInlined() &&
                         (definition->hasBody() || ((ctor || dtor) && definition->isExplicitlyDefaulted())) &&
                         !definition->isDependentContext() && !definition->isDeleted() &&
-                        !definition->hasAttr<clang::DLLImportAttr>() &&
                         definition->getTemplatedKind() == clang::FunctionDecl::TK_NonTemplate &&
                         definition->isExternallyVisible())
                     {
@@ -6389,7 +6371,7 @@ public:
                     else if ((function->getTemplatedKind() == clang::FunctionDecl::TK_MemberSpecialization ||
                               function->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplateSpecialization) &&
                              !function->isDependentContext() && !function->isDeleted() &&
-                             !function->hasAttr<clang::DLLImportAttr>() && function->isExternallyVisible() &&
+                             function->isExternallyVisible() &&
                              function->getTemplateSpecializationKind() != clang::TSK_ExplicitInstantiationDeclaration &&
                              (function->getDefinition() || function->isImplicitlyInstantiable() ||
                               function->isDefaulted()))
@@ -6407,7 +6389,7 @@ public:
                 {
                     if (variable->isInline() && variable->isThisDeclarationADefinition() &&
                         !variable->getType()->isDependentType() && variable->isExternallyVisible() &&
-                        !variable->hasAttr<clang::DLLImportAttr>() && variable->hasInit())
+                        variable->hasInit())
                         consider(clang::GlobalDecl(variable));
                     // EN: Item 9.7. A `static const` integral member initialized in its class
                     //     (`static const int kSize = 40;`) has no definition unless some translation unit writes
@@ -6418,7 +6400,7 @@ public:
                              !variable->getType()->isDependentType() &&
                              variable->getType().isConstQualified() &&
                              variable->getType()->isIntegralOrEnumerationType() && variable->getInit() &&
-                             variable->isExternallyVisible() && !variable->hasAttr<clang::DLLImportAttr>() &&
+                             variable->isExternallyVisible() &&
                              !variable->getDefinition())
                     {
                         if (const auto* evaluated = variable->evaluateValue(); evaluated && evaluated->isInt())
@@ -6435,8 +6417,7 @@ public:
                     //     instancia su definicion abajo.
                     else if (variable->isStaticDataMember() &&
                              variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation &&
-                             !variable->getType()->isDependentType() && variable->isExternallyVisible() &&
-                             !variable->hasAttr<clang::DLLImportAttr>())
+                             !variable->getType()->isDependentType() && variable->isExternallyVisible())
                         consider(clang::GlobalDecl(variable));
                 }
                 if (const auto* nested = llvm::dyn_cast<clang::DeclContext>(declaration))
@@ -7140,7 +7121,6 @@ public:
             !options_.resourceDirectory.is_absolute())
             return failure("options", "language standard, target, driver reference and absolute directories are required");
         if (options_.volatileMode != CppVolatileMode::Default &&
-            options_.volatileMode != CppVolatileMode::Microsoft &&
             options_.volatileMode != CppVolatileMode::Iso)
             return failure("options", "invalid C/C++ volatile mode");
         if (!std::filesystem::is_directory(options_.workingDirectory, ec) || ec)

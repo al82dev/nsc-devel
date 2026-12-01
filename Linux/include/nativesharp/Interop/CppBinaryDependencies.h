@@ -23,13 +23,11 @@ struct CppBinaryArtifact final
 struct CppBinaryDependency final
 {
     CppBinaryArtifact library;
-    CppBinaryArtifact runtime;
 };
 
 struct ResolvedCppBinaryDependency final
 {
     std::filesystem::path libraryPath{};
-    std::filesystem::path runtimePath;
 };
 
 // Preserves link order. On failure, output remains unchanged.

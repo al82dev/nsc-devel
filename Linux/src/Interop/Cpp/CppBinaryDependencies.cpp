@@ -89,15 +89,9 @@ bool collectCppBinaryDependencies(std::span<const compilation::CppLibraryReferen
     };
     for (const auto& reference : references)
     {
-        if (reference.libraryPath.empty())
-        {
-            if (reference.runtimePath.empty()) continue;
-            error = "C/C++ runtime dependency has no link library";
-            return false;
-        }
+        if (reference.libraryPath.empty()) continue;
         CppBinaryDependency dependency;
         if (!registerArtifact(reference.libraryPath, dependency.library)) return false;
-        if (!reference.runtimePath.empty() && !registerArtifact(reference.runtimePath, dependency.runtime)) return false;
         result.push_back(std::move(dependency));
     }
     output = std::move(result);
@@ -121,15 +115,6 @@ bool resolveCppBinaryDependencies(std::span<const CppBinaryDependency> dependenc
     {
         ResolvedCppBinaryDependency resolved;
         if (!resolveArtifact(dependency.library, directory, resolved.libraryPath, error)) return false;
-        if (!dependency.runtime.fileName.empty())
-        {
-            if (!resolveArtifact(dependency.runtime, directory, resolved.runtimePath, error)) return false;
-        }
-        else if (dependency.runtime.size != 0 || dependency.runtime.digest != basic::Sha256Digest{})
-        {
-            error = "C/C++ binary dependency has an incomplete runtime identity";
-            return false;
-        }
         result.push_back(std::move(resolved));
     }
     output = std::move(result);
@@ -146,15 +131,13 @@ bool collectCppBinaryMetadataDependencies(std::span<const compilation::CppLibrar
     result.reserve(dependencies.size());
     for (const auto& dependency : dependencies)
     {
-        if (dependency.library.size > std::numeric_limits<std::uint64_t>::max() ||
-            dependency.runtime.size > std::numeric_limits<std::uint64_t>::max())
+        if (dependency.library.size > std::numeric_limits<std::uint64_t>::max())
         {
             error = "C/C++ binary dependency exceeds NSMETA size limit";
             return false;
         }
         result.push_back({dependency.library.fileName, static_cast<std::uint64_t>(dependency.library.size),
-                          dependency.library.digest, dependency.runtime.fileName,
-                          static_cast<std::uint64_t>(dependency.runtime.size), dependency.runtime.digest});
+                          dependency.library.digest});
     }
     output = std::move(result);
     error.clear();
@@ -169,16 +152,13 @@ bool resolveCppBinaryMetadataDependencies(std::span<const LibraryMetadataCppBina
     records.reserve(dependencies.size());
     for (const auto& dependency : dependencies)
     {
-        if (dependency.librarySize > std::numeric_limits<std::uintmax_t>::max() ||
-            dependency.runtimeSize > std::numeric_limits<std::uintmax_t>::max())
+        if (dependency.librarySize > std::numeric_limits<std::uintmax_t>::max())
         {
             error = "C/C++ binary dependency exceeds host size limit";
             return false;
         }
         records.push_back({{dependency.libraryFileName, static_cast<std::uintmax_t>(dependency.librarySize),
-                            dependency.libraryDigest},
-                           {dependency.runtimeFileName, static_cast<std::uintmax_t>(dependency.runtimeSize),
-                            dependency.runtimeDigest}});
+                            dependency.libraryDigest}});
     }
     return resolveCppBinaryDependencies(records, directory, output, error);
 }

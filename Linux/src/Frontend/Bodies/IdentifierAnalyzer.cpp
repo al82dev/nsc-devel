@@ -1010,23 +1010,6 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
             [&](const auto other) { return other < states.size() && other != ordinal &&
                 states[other].identityKey == *states[ordinal].cppReconciledStateKey; });
     });
-    // Imported TLS declarations with the same C name can belong to different
-    // DLLs. A transported template resolves names in its producer's scope.
-    if (candidates.size() > 1 &&
-        std::all_of(candidates.begin(), candidates.end(), [&](const auto ordinal) {
-            return ordinal < states.size() && states[ordinal].cppCGlobal &&
-                states[ordinal].cppThreadLocal && states[ordinal].cppDllImport &&
-                !states[ordinal].cppTlsRuntimeIdentity.empty();
-        }))
-    {
-        const bool hasLocal = std::any_of(candidates.begin(), candidates.end(), [&](const auto ordinal) {
-            return states[ordinal].projectOrdinal == reference.projectOrdinal;
-        });
-        if (hasLocal)
-            std::erase_if(candidates, [&](const auto ordinal) {
-                return states[ordinal].projectOrdinal != reference.projectOrdinal;
-            });
-    }
     // Each transported template retains the C enum constants of its producer.
     // A consumer without such an owner must still diagnose ambiguous constants, and so must the consumer's
     // own code even when its headers declare one of them: only a producer's catalogue identifies the owner.
@@ -1093,10 +1076,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
                 (anyVolatileMode || first.cppMicrosoftVolatileSemantics == other.cppMicrosoftVolatileSemantics) &&
                 (first.cppDeclarationAlignmentBits == other.cppDeclarationAlignmentBits ||
                  (allowUnknownBound && unboundedWithoutAlignment(first, other))) &&
-                first.cppDllImport == other.cppDllImport && first.cppThreadLocal == other.cppThreadLocal &&
-                (!(first.cppDllImport && first.cppThreadLocal) ||
-                    (!first.cppTlsRuntimeIdentity.empty() &&
-                     first.cppTlsRuntimeIdentity == other.cppTlsRuntimeIdentity)) &&
+                first.cppThreadLocal == other.cppThreadLocal &&
                 first.cppAtomicStorage == other.cppAtomicStorage;
         };
         // EN: T08-D13. The same C object declared by the referencing project and by a referenced one with another

@@ -16,10 +16,6 @@ struct CppLibraryReferenceDescriptor final
     //     declarado: el atributo `Header`, o uno o mas hijos `<Header>` que Clang analiza como una sola unidad.
     std::vector<std::string> headers;
     std::optional<std::string> library;
-    std::optional<std::string> runtime;
-    // EN: T08-D04b. RuntimeTls="ImportDirectory": distribute an adapted copy with an empty import directory.
-    // ES: T08-D04b. RuntimeTls="ImportDirectory": distribuir una copia adaptada con directorio de importacion vacio.
-    bool runtimeTlsImportDirectory = false;
     // EN: T08-D25. PublicTypes="Header": publish the header's own C types with the library.
     // ES: T08-D25. PublicTypes="Header": publicar con la biblioteca los tipos C propios del encabezado.
     bool publicTypes = false;

@@ -21,13 +21,11 @@ std::string cppSessionConfigurationIdentity(const CppSessionOptions& options)
         const auto encoded = value.generic_u8string();
         text(std::string_view(reinterpret_cast<const char*>(encoded.data()), encoded.size()));
     };
-    text("NativeSharp.CppSessionConfiguration.v2");
+    text("NativeSharp.CppSessionConfiguration.v3");
     number(static_cast<std::uint64_t>(options.language));
     number(static_cast<std::uint64_t>(options.volatileMode));
     if (!options.rtti) number(0x52545449U); // Rtti="false" changes the identity only when used.
     if (!options.exceptions) number(0x45584350U); // Exceptions="false", likewise.
-    // MR1: compiled for the MSVC DLL runtime. / Compilada para el runtime DLL de MSVC.
-    if (cppSessionUsesMsvcDllRuntime(options)) text("ms-runtime-lib=dll");
     text(options.languageStandard);
     text(options.targetTriple);
     path(options.driverReferencePath);

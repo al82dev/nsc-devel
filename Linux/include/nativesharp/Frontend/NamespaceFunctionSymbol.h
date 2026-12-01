@@ -62,7 +62,6 @@ struct NamespaceFunctionSymbol final
     // 0 means no hidden argument; 1..4 are pass_object_size modes 0..3,
     // 5..8 are the corresponding dynamic modes.
     std::vector<std::uint8_t> cppObjectSizeModes;
-    bool cppDllImport = false;
     // EN: T17-003. For a C/C++ function: its C++ declaration as text (`int A::f(double)`) and where the header
     //     declares it, for diagnostics only. A function restored from a precompiled catalog has neither.
     // ES: T17-003. En una funcion C/C++: su declaracion C++ como texto (`int A::f(double)`) y donde la declara
@@ -103,8 +102,6 @@ struct NamespaceFunctionSymbol final
     // NS304-T08-F04: for an extension operator, the operation token (Plus/Minus/...). Invalid for
     // non-operator extension functions.
     lexer::TokenKind operatorToken = lexer::TokenKind::Invalid;
-    // The DLL identity of a restored C declaration, when its producer recorded one.
-    std::string cppDllRuntimeIdentity;
     // EN: T08-D13b. Volatile mode (VolatileMode) of the C reference that declares the function; absent when its
     //     references disagree or the session does not report one. A returned `volatile T*` starts the C alias
     //     contract with this mode.
@@ -126,7 +123,6 @@ struct NamespaceFunctionSymbol final
     // ES: X2-05. El simbolo original de un adaptador por valor, llamado directamente cuando cada argumento record por
     //     valor es un prvalue construido en el temporal del llamador; cppByValueDirect marca esa variante oculta.
     std::string cppByValueDirectSymbol;
-    bool cppByValueDirectDllImport = false;
     bool cppByValueDirect = false;
 };
 }

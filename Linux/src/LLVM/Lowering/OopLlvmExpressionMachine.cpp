@@ -6,7 +6,6 @@
 #include "OopLlvmSupport.h"
 #include "PackedArrayAlignment.h"
 #include "CRecordBoolStorage.h"
-#include "CVolatileRecordField.h"
 #include "nativesharp/Language/AbiSemantics.h"
 
 namespace nativesharp::llvm_backend
@@ -498,16 +497,6 @@ bool OopLlvmImplementation::lowerExpressionFrame004FieldLoad(
         LLVMSetAlignment(load, static_cast<unsigned>(*alignment));
     if (LLVMGetTypeKind(type) == LLVMVectorTypeKind) LLVMSetAlignment(load, 1U);
     if (current->volatileAccess) LLVMSetVolatile(load, 1);
-    if (const auto alignment = clangMsVolatileFunctionFieldAlignment(memberModel_, current))
-    {
-        LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
-        LLVMSetAlignment(load, static_cast<unsigned>(*alignment));
-    }
-    if (const auto width = clangMsVolatileRecordFieldWidth(memberModel_, nameLookup_, current))
-    {
-        LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
-        LLVMSetAlignment(load, static_cast<unsigned>(*width));
-    }
     // LKF-436: a packed field is read with its real alignment. / LKF-436: un campo empaquetado se lee
     // con su alineación real.
     clampAccessAlignment(load, current);
@@ -1686,15 +1675,11 @@ bool OopLlvmImplementation::lowerExpressionFrame030PointerLoad(
     LLVMValueRef pointer = values.back();
     values.pop_back();
     if (pointer == nullptr) { values.push_back(nullptr); return true; }
-    if (cBoolGlobalArrayElement(current->children.front().get()) ||
-        clangMsVolatileGlobalBoolArray(current->children.front().get()))
+    if (cBoolGlobalArrayElement(current->children.front().get()))
     {
         LLVMTypeRef storageType = LLVMInt8TypeInContext(context_);
         LLVMValueRef load = LLVMBuildLoad2(builder_, storageType, pointer, "c.bool.storage.load");
-        if (current->volatileAccess || clangMsVolatileGlobalBoolArray(current->children.front().get()))
-            LLVMSetVolatile(load, 1);
-        if (clangMsVolatileGlobalBoolArray(current->children.front().get()))
-            LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
+        if (current->volatileAccess) LLVMSetVolatile(load, 1);
         LLVMSetAlignment(load, 1);
         values.push_back(LLVMBuildICmp(builder_, LLVMIntNE, load, LLVMConstInt(storageType, 0, 0), "c.bool.value"));
         return true;
@@ -1758,26 +1743,9 @@ bool OopLlvmImplementation::lowerExpressionFrame030PointerLoad(
     if (const auto alignment = fieldArrayElementAlignment(current->children.front().get()))
         LLVMSetAlignment(load, static_cast<unsigned>(*alignment));
     if (current->volatileAccess) LLVMSetVolatile(load, 1);
-    if (const auto width = clangMsVolatileRecordFieldWidth(memberModel_, nameLookup_, current->children.front().get()))
-    {
-        LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
-        LLVMSetAlignment(load, static_cast<unsigned>(*width));
-    }
-    if (const auto alignment = clangMsVolatileEnumElementAlignment(current->children.front().get()))
-    {
-        LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
-        LLVMSetAlignment(load, static_cast<unsigned>(*alignment));
-    }
-    if (const auto alignment = clangMsVolatileGlobalScalarArrayAlignment(current->children.front().get()))
-    {
-        LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
-        LLVMSetAlignment(load, static_cast<unsigned>(*alignment));
-    }
     if (const auto alignment = clangVolatileDirectCPointeeAlignment(current))
     {
         LLVMSetAlignment(load, static_cast<unsigned>(*alignment));
-        if (current->cppMicrosoftVolatileSemantics == std::optional<bool>{true})
-            LLVMSetOrdering(load, LLVMAtomicOrderingAcquire);
     }
     if (LLVMGetTypeKind(pointee) == LLVMVectorTypeKind) LLVMSetAlignment(load, 1U);
     if (byteBool) load = LLVMBuildTrunc(builder_, load, LLVMInt1TypeInContext(context_), "pointer.bool");

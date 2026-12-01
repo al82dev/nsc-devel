@@ -60,7 +60,6 @@ struct CppMethodDeclaration
     bool isVolatile = false;
     // True only when Clang has resolved a non-throwing exception specification.
     bool isNonThrowing = false;
-    bool dllImport = false;
     bool isVirtual = false;
     bool isPureVirtual = false;
     bool isDeleted = false;
@@ -96,7 +95,6 @@ struct CppStaticField
     // ES: T19-036. Un thread_local C++ cuyo acceso Clang protege con la inicializacion TLS bajo demanda del CRT
     //     (sin constinit ni definicion visible de inicializacion constante), como en una global (T10-004).
     bool cppTlsOnDemand = false;
-    bool dllImport = false;
     std::optional<std::string> externalSymbol;
     std::optional<std::string> clangUsr{};
 };

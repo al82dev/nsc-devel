@@ -10,7 +10,6 @@
 #include "../Internal/TypeIndexShadowCheck.h"
 #include "Internal/RegularFunctionResult.h"
 #include "Internal/StackClassLocalUseFrame.h"
-#include "../../LLVM/Internal/CppTlsDllAlias.h"
 
 #include "nativesharp/Sema/EffectContext.h"
 
@@ -1004,7 +1003,6 @@ bool ProjectOopHirModel::makePrecompiledRegularFunction(
     imported.inliningPolicy = member.inliningPolicy;
     imported.isImportedNative = true;
     imported.isCppExternal = member.isCppExternal;
-    imported.cppDllImport = member.isCppExternal && member.cppDllImport;
     imported.cppObjectSizeModes = member.cppObjectSizeModes;
     if (member.precompiledMangledName.empty())
     {
@@ -2655,57 +2653,11 @@ bool ProjectOopHirModel::buildNamespaceFunction(
             // The existing external-declaration representation carries a raw linker symbol.
             // It does not assert that all C++ types or calling conventions share the C ABI.
             function.isImportedC = true;
-            function.cppDllImport = symbol.cppDllImport;
             if (symbol.cppByValueDirect) // X2-05
                 for (std::size_t index = 0; index < symbol.parameters.size(); ++index)
                     if (symbol.parameters[index].cppByValueRecord) function.cppCalleeDestroyedParameters.push_back(index);
             function.cAbiName = symbol.mangledName;
             function.mangledName = symbol.mangledName;
-            const auto functions = namespaceFunctionModel_->functions();
-            const bool distinctDlls = !symbol.cppDllRuntimeIdentity.empty() &&
-                std::any_of(functions.begin(), functions.end(), [&](const auto& other) {
-                    return other.mangledName == symbol.mangledName && !other.cppDllRuntimeIdentity.empty() &&
-                        other.cppDllRuntimeIdentity != symbol.cppDllRuntimeIdentity &&
-                        interop::cppTlsSameDllName(other.cppDllRuntimeIdentity, symbol.cppDllRuntimeIdentity);
-                });
-            // EN: T08-D05b. A function of a TLS-aliased DLL whose dependencies must be isolated is bound at run time
-            //     too, even when only that DLL exports it: the import table would load the alias before any
-            //     activation context exists. Without that need, an exclusive function keeps its direct import.
-            // ES: T08-D05b. Una funcion de una DLL con alias TLS cuyas dependencias deben aislarse tambien se enlaza
-            //     en ejecucion, aunque solo esa DLL la exporte: la tabla de importacion cargaria el alias antes de
-            //     que exista un contexto de activacion. Sin esa necesidad, una funcion exclusiva conserva su
-            //     importacion directa.
-            const bool isolatedDll = cppDllRequiresIsolation(symbol.cppDllRuntimeIdentity);
-            const auto states = namespaceFunctionModel_->states();
-            const bool requiresTlsAliases = (distinctDlls || isolatedDll) &&
-                std::any_of(states.begin(), states.end(), [&](const auto& state) {
-                if (!state.cppThreadLocal || !state.cppDllImport ||
-                    state.cppTlsRuntimeIdentity != symbol.cppDllRuntimeIdentity) return false;
-                return std::any_of(states.begin(), states.end(), [&](const auto& other) {
-                    return other.cppThreadLocal && other.cppDllImport && other.storageName == state.storageName &&
-                        !other.cppTlsRuntimeIdentity.empty() && other.cppTlsRuntimeIdentity != state.cppTlsRuntimeIdentity &&
-                        interop::cppTlsSameDllName(other.cppTlsRuntimeIdentity, state.cppTlsRuntimeIdentity);
-                });
-            });
-            if (requiresTlsAliases)
-            {
-                if (function.cppSysVCall || function.cppRegCall || function.cppPreserveMost || function.cppPreserveAll ||
-                    function.cppPreserveNone || plannedScalarConvention)
-                {
-                    error = symbol.cppCallingConvention + " with isolated TLS DLL binding is not yet supported for " + symbol.mangledName;
-                    return false;
-                }
-                function.importDllName = interop::cppTlsDllAlias(symbol.cppDllRuntimeIdentity);
-                if (function.importDllName.empty())
-                {
-                    error = "C/C++ function has an invalid DLL identity";
-                    return false;
-                }
-                function.importRequiresRuntimeBinding = true;
-                function.cppDllImport = false;
-                function.mangledName = "__nsc_cpp_tls_import_" + function.importDllName.substr(10, 64) +
-                    "__" + compilation::symbolFragmentForIdentityKey(symbol.mangledName);
-            }
             functionByNamespaceFunction_[functionOrdinal] = functions_.size();
             functions_.push_back(std::move(function));
             return true;

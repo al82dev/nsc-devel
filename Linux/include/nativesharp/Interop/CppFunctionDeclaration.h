@@ -62,7 +62,6 @@ struct CppFunctionDeclaration
     bool externalLinkage = false;
     // True only if Clang resolved a non-throwing exception specification.
     bool isNonThrowing = false;
-    bool dllImport = false;
     // EN: Item 8.7. `returns_twice` (setjmp and similar): the call may return again through longjmp.
     // ES: Item 8.7. `returns_twice` (setjmp y similares): la llamada puede volver otra vez por longjmp.
     bool returnsTwice = false;
@@ -112,6 +111,5 @@ struct CppFunctionDeclaration
     // ES: X2-05. Para una funcion publicada como su adaptador por valor: el simbolo original, llamado directamente con
     //     la direccion de un prvalue construido en el temporal del llamador (Microsoft x64: lo destruye el llamado).
     std::optional<std::string> cppByValueDirectSymbol;
-    bool cppByValueDirectDllImport = false;
 };
 }

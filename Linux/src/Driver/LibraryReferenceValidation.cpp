@@ -42,7 +42,6 @@ bool precompiledReferenceRequiresLld(const compilation::LibraryReference &refere
                 metadata.cppBinaryDependencies, current.metadataPath.parent_path(), dependencies, error)) return true;
         for (const auto &dependency : dependencies)
         {
-            if (!dependency.runtimePath.empty()) continue;
             bool required = false;
             if (!llvm_backend::ProjectOopObjectGenerator::requiresLldForStaticInput(
                     dependency.libraryPath, required, error) || required) return true;
@@ -88,90 +87,19 @@ bool precompiledReferenceRequiresLld(const compilation::LibraryReference &refere
 // EN: T08-D04. The Windows loader initializes the static TLS of a DLL (assigns _tls_index and copies the
 //     template) only when the image has an import directory; the descriptor table may hold only its null
 //     terminator. Without one, the DLL's own code reads index 0, the TLS block of the executable. NSC cannot
-//     repair a third-party image without changing it, so such a Runtime is rejected with the cause, unless the
-//     reference opts into an adapted copy with RuntimeTls="ImportDirectory" (T08-D04b, ProjectLoader).
+//     repair a third-party image without changing it, so such a Runtime is rejected with the cause.
 // ES: T08-D04. El cargador de Windows inicializa el TLS estatico de una DLL (asigna _tls_index y copia la
 //     plantilla) solo si la imagen tiene directorio de importacion; basta la tabla con su terminador nulo. Sin
 //     el, el codigo de la DLL lee el indice 0, el bloque TLS del ejecutable. NSC no puede reparar una imagen de
-//     terceros sin modificarla, asi que ese Runtime se rechaza con la causa, salvo que la referencia pida una copia
-//     adaptada con RuntimeTls="ImportDirectory" (T08-D04b, ProjectLoader).
+//     terceros sin modificarla, asi que ese Runtime se rechaza con la causa.
 static bool verifyRuntimeTlsInitialization(
     const std::filesystem::path &runtime, const linker::PeExecutableInfo &info, std::string &error)
 {
     if (info.tlsDirectoryRva == 0 || info.importDirectoryRva != 0) return true;
     error = "runtime DLL '" + pathToUtf8(runtime) + "' has static thread-local storage but no import directory: "
             "the Windows loader does not initialize the static TLS of such a DLL, so its thread-local variables "
-            "would use another module's storage; rebuild the DLL with an import directory, or set "
-            "RuntimeTls=\"ImportDirectory\" on the CppLibraryReference to use an adapted copy (NSC does not "
-            "modify the original DLL)";
+            "would use another module's storage; rebuild the DLL with an import directory";
     return false;
-}
-
-bool validateCppImportRuntimes(
-    std::span<const std::pair<std::filesystem::path, std::filesystem::path>> references, std::string &error)
-{
-    using Reference = std::pair<std::filesystem::path, std::filesystem::path>;
-    std::unordered_map<std::string, std::vector<Reference>> groups;
-    std::unordered_set<std::string> inspectedRuntimes;
-    for (const auto &[library, runtime] : references)
-    {
-        if (runtime.empty()) continue;
-        groups[foldedPathKey(library)].emplace_back(library, runtime);
-        // EN: an unreadable or missing Runtime keeps its existing diagnostics; only a valid DLL is inspected.
-        // ES: un Runtime ilegible o ausente conserva sus diagnosticos; solo se inspecciona una DLL valida.
-        if (!inspectedRuntimes.insert(foldedPathKey(runtime)).second) continue;
-        std::error_code status;
-        if (!std::filesystem::is_regular_file(runtime, status)) continue;
-        linker::PeExecutableVerifier verifier;
-        if (verifier.verifyDynamicLibrary(runtime) &&
-            !verifyRuntimeTlsInitialization(runtime, verifier.info(), error)) return false;
-    }
-    for (const auto &[key, group] : groups)
-    {
-        (void)key;
-        const auto &library = group.front().first;
-        linker::CoffArchiveVerifier verifier;
-        std::vector<std::string> names;
-        if (!verifier.readImportDllNames(library, names))
-        {
-            error = "cannot inspect C/C++ import library '" + library.string() + "': " + verifier.error();
-            return false;
-        }
-        if (names.empty())
-        {
-            error = "cannot establish Runtime identity from C/C++ import library '" + library.string() +
-                    "': no supported import entries";
-            return false;
-        }
-        std::unordered_set<std::string> expected;
-        std::unordered_set<std::string> imported;
-        for (const auto &[unused, runtime] : group)
-        {
-            (void)unused;
-            expected.insert(foldedPathKey(runtime.filename()));
-        }
-        for (const auto &name : names)
-        {
-            const auto folded = foldedName(name);
-            imported.insert(folded);
-            if (expected.contains(folded)) continue;
-            if (expected.size() == 1)
-                error = "C/C++ import library '" + library.string() + "' names DLL '" + name +
-                        "' but Runtime is '" + pathToUtf8(group.front().second.filename()) + "'";
-            else
-                error = "C/C++ import library '" + library.string() + "' requires undeclared DLL '" + name + "'";
-            return false;
-        }
-        for (const auto &[unused, runtime] : group)
-        {
-            (void)unused;
-            if (imported.contains(foldedPathKey(runtime.filename()))) continue;
-            error = "C/C++ import library '" + library.string() + "' does not name declared Runtime '" +
-                    pathToUtf8(runtime.filename()) + "'";
-            return false;
-        }
-    }
-    return true;
 }
 
 void appendExternalImport(std::vector<linker::ExternalImportModule> &modules, const std::string &dllName,
@@ -492,10 +420,6 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
         !interop::resolveCppBinaryMetadataDependencies(metadata->cppBinaryDependencies,
             reference.metadataPath.parent_path(), cppDependencies, error))
         return false;
-    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> cppRuntimeReferences;
-    for (const auto &dependency : cppDependencies)
-        cppRuntimeReferences.emplace_back(dependency.libraryPath, dependency.runtimePath);
-    if (!validateCppImportRuntimes(cppRuntimeReferences, error)) return false;
     validatedReferences.emplace(libraryKey, companionKey);
     if (!linkedLibraries.contains(libraryKey))
     {
@@ -552,11 +476,9 @@ bool validateProjectLibraryReferences(
                                           runtimeByModule, moduleOwners, publishedExports, publishedNativeMethods,
                                           libraries, inheritedImportBuilder, error))
                 return false;
-    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> cppRuntimeReferences;
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
         {
-            cppRuntimeReferences.emplace_back(reference.libraryPath, reference.runtimePath);
             if (!reference.libraryPath.empty() && linkedLibraries.insert(foldedPathKey(reference.libraryPath)).second &&
                 !hasEquivalentCppLibrary(linkedCppLibraries, reference.libraryPath))
             {
@@ -567,69 +489,6 @@ bool validateProjectLibraryReferences(
             for (const auto& additional : reference.additionalLibraryPaths)
                 if (linkedLibraries.insert(foldedPathKey(additional)).second) libraries.push_back(additional);
         }
-    // System include directories also identify the matching Windows SDK and MSVC
-    // toolset. Link their dynamic runtime import libraries for code instantiated
-    // from C/C++ headers, rather than guessing individual runtime symbols.
-    // RT2: the Windows SDK user-mode library directory of the first system include directory that identifies it, and
-    //     whether an MSVC runtime library was linked.
-    std::filesystem::path sdkUserLibraries;
-    bool msvcRuntimeLinked = false;
-    for (const compilation::Project &project : compilation.projectGraph()->projects())
-        for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
-            for (const auto &include : reference.includePaths)
-            {
-                if (include.kind != interop::CppIncludeKind::System) continue;
-                const auto addRuntime = [&](const std::filesystem::path &path)
-                {
-                    std::error_code ec;
-                    if (std::filesystem::is_regular_file(path, ec) &&
-                        linkedLibraries.insert(foldedPathKey(path)).second)
-                        libraries.push_back(path);
-                };
-                std::error_code ec;
-                if (std::filesystem::is_regular_file(include.path / "corecrt.h", ec))
-                {
-                    addRuntime(include.path.parent_path().parent_path() / "lib" / "ucrt" / "x64" / "ucrt.lib");
-                    if (sdkUserLibraries.empty())
-                        sdkUserLibraries = include.path.parent_path().parent_path() / "lib" / "um" / "x64";
-                }
-                ec.clear();
-                // RT1: a static C or C++ library (a Library with no Runtime DLL: its code is linked into the image)
-                //     compiled against the dynamic MSVC runtime (/MD, the default of MSVC and clang-cl) references the
-                //     vcruntime exports (memcmp, memcpy) and, from the static part of msvcrt.lib, the /GS stack
-                //     cookie (__security_cookie, __security_check_cookie) and the TLS support (_tls_index). They come
-                //     from the toolset of the include directory. An import library of a DLL brings no such code, so
-                //     its link is unchanged. The executable link places NativeSharp's runtime before these archives
-                //     (WindowsExecutableBuilder), so a symbol both define (_fltused) stays NativeSharp's.
-                //     C++ references keep msvcprt.lib and vcruntime.lib as before.
-                const bool staticLibrary = !reference.libraryPath.empty() && reference.runtimePath.empty();
-                if (std::filesystem::is_regular_file(include.path / "vcruntime.h", ec))
-                {
-                    const auto runtime = include.path.parent_path() / "lib" / "x64";
-                    if (reference.language == interop::CppLanguageMode::Cpp)
-                        addRuntime(runtime / "msvcprt.lib");
-                    if (reference.language == interop::CppLanguageMode::Cpp || staticLibrary)
-                        addRuntime(runtime / "vcruntime.lib");
-                    if (staticLibrary)
-                        addRuntime(runtime / "msvcrt.lib");
-                    msvcRuntimeLinked = msvcRuntimeLinked || reference.language == interop::CppLanguageMode::Cpp ||
-                        staticLibrary;
-                }
-            }
-    // EN: RT2. The static members of the MSVC runtime libraries (the startup and processor-feature support of
-    //     msvcrt.lib, among others) import Windows functions such as IsProcessorFeaturePresent from KERNEL32.dll,
-    //     which the MSVC linker resolves through kernel32.lib of its default libraries. The import library NativeSharp
-    //     generates for its own runtime covers only the functions that runtime calls, so the SDK's kernel32.lib is
-    //     linked with any MSVC runtime library. It comes after NativeSharp's runtime, so a function both import keeps
-    //     NativeSharp's import.
-    if (msvcRuntimeLinked && !sdkUserLibraries.empty())
-    {
-        const auto kernel32 = sdkUserLibraries / "kernel32.lib";
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(kernel32, ec) && linkedLibraries.insert(foldedPathKey(kernel32)).second)
-            libraries.push_back(kernel32);
-    }
-    if (!validateCppImportRuntimes(cppRuntimeReferences, error)) return false;
     return true;
 }
 

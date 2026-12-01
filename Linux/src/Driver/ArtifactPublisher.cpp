@@ -193,7 +193,7 @@ bool ArtifactPublisher::addRuntimeArtifacts(
 {
     for (const std::filesystem::path& stagedRuntime : stagedRuntimes)
     {
-        const auto destination = destinationDirectory / runtimePackageRelativePath(stagedRuntime);
+        const auto destination = destinationDirectory / stagedRuntime.filename();
         if (protectExisting)
         {
             std::error_code ec;

@@ -991,32 +991,7 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledCompoundAssignmentFrame(
                 compound->operation == lexer::TokenKind::GreaterGreater;
             const bool narrowAtomic = frame.first->cppAtomicAccess &&
                 ProjectTypeConversion::isIntegral(lowered->typeKey) && lowered->typeKey != "builtin:bool";
-            const auto* cBoolRoot = frame.first.get();
-            unsigned cBoolDepth = 0;
-            while (cBoolRoot && cBoolRoot->kind == ProjectOopHirNodeKind::RawElementAddress &&
-                   cBoolRoot->children.size() == 2 && ++cBoolDepth <= 64)
-                cBoolRoot = cBoolRoot->children.front().get();
-            const bool cBoolIntegerOperand = lowered->typeKey == "builtin:bool" || lowered->typeKey == "builtin:sbyte" ||
-                lowered->typeKey == "builtin:byte" || lowered->typeKey == "builtin:short" || lowered->typeKey == "builtin:ushort" ||
-                lowered->typeKey == "builtin:int" || lowered->typeKey == "builtin:uint" || lowered->typeKey == "builtin:long" ||
-                lowered->typeKey == "builtin:ulong";
-            const bool cBoolFloatOperand = (lowered->typeKey == "builtin:float" || lowered->typeKey == "builtin:double") &&
-                (compound->operation == lexer::TokenKind::Plus || compound->operation == lexer::TokenKind::Minus ||
-                 compound->operation == lexer::TokenKind::Star || compound->operation == lexer::TokenKind::Slash);
-            const bool cBoolIntOperation = frame.first->typeKey == "builtin:bool" &&
-                frame.first->volatileAccess && (cBoolIntegerOperand || cBoolFloatOperand) &&
-                cBoolDepth <= 1 && cBoolRoot && !frame.first->cppAtomicAccess &&
-                cBoolRoot->kind == ProjectOopHirNodeKind::NamespaceStateAddress && cBoolRoot->volatileAccess &&
-                cBoolRoot->cppMicrosoftVolatileSemantics == std::optional<bool>{true} &&
-                cBoolRoot->cppAtomicAlignmentBytes == std::optional<std::size_t>{1} &&
-                (cBoolDepth == 1 ? cBoolRoot->typeKey.starts_with("builtin:bool[") :
-                                   cBoolRoot->typeKey == "builtin:bool") &&
-                (compound->operation == lexer::TokenKind::Amp || compound->operation == lexer::TokenKind::Pipe ||
-                 compound->operation == lexer::TokenKind::Caret || compound->operation == lexer::TokenKind::Plus ||
-                 compound->operation == lexer::TokenKind::Minus || compound->operation == lexer::TokenKind::Star ||
-                 compound->operation == lexer::TokenKind::Slash || compound->operation == lexer::TokenKind::Percent ||
-                 compound->operation == lexer::TokenKind::LessLess || compound->operation == lexer::TokenKind::GreaterGreater);
-            if (!shift && !conversion.exists() && !narrowAtomic && !cBoolIntOperation)
+            if (!shift && !conversion.exists() && !narrowAtomic)
             {
                 error = "compound assignment cannot convert its right-hand side from '" +
                     lowered->typeKey + "' to '" + frame.operandType->typeKey + "'";
@@ -1024,7 +999,7 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledCompoundAssignmentFrame(
                 frames.clear();
                 break;
             }
-            if (!shift && !narrowAtomic && !cBoolIntOperation && conversion.kind != ProjectConversionKind::Identity)
+            if (!shift && !narrowAtomic && conversion.kind != ProjectConversionKind::Identity)
                 lowered = wrapImplicitConversion(std::move(lowered), conversion, frame.syntax->second());
         }
         compound->children.push_back(std::move(frame.first));

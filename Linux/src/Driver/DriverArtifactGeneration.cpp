@@ -2,7 +2,6 @@
 #include "Internal/ProjectCommandSupport.h"
 #include "Internal/ProductGeneration.h"
 #include "ThinLtoLibraryLinking.h"
-#include "../LLVM/Internal/CppTlsDllAlias.h"
 
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/ArtifactTransaction.h"
@@ -53,7 +52,7 @@ std::string selectDirectLinkedProductLinker(
     for (const auto& project : manifest.projectGraph().projects())
     {
         for (const auto& reference : project.cppLibraryReferences())
-            if (reference.runtimePath.empty() && requiresLld(reference.libraryPath)) return "LLD";
+            if (requiresLld(reference.libraryPath)) return "LLD";
         for (const auto& reference : project.libraryReferences())
             if ((reference.runtimePath.empty() && requiresLld(reference.libraryPath)) ||
                 precompiledReferenceRequiresLld(reference, manifest.loadOptions())) return "LLD";
@@ -286,8 +285,7 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     const auto* namespaceFunctions = compilation.namespaceFunctionModel();
     for (const auto& function : mir.functions())
     {
-        if ((!function.isImportedC && !function.isCppExternal) || function.cppDllImport ||
-            !function.importDllName.empty()) continue;
+        if ((!function.isImportedC && !function.isCppExternal) || !function.importDllName.empty()) continue;
         if (namespaceFunctions && function.namespaceFunctionOrdinal &&
             *function.namespaceFunctionOrdinal < namespaceFunctions->functions().size())
         {
@@ -558,89 +556,6 @@ std::vector<linker::ExternalImportModule> collectExternalImports(const frontend:
     return modules;
 }
 
-// An import library for the packaged name must precede the original import archive.
-// Only declarations with an unambiguous Clang origin are added here; other cases
-// retain the existing post-link diagnostic instead of selecting an arbitrary DLL.
-bool appendCppTlsAliasedFunctionImports(
-    const frontend::ProjectCompilation &compilation,
-    const std::vector<std::filesystem::path> &runtimeLibraries,
-    std::vector<linker::ExternalImportModule> &imports, std::string &error)
-{
-#ifdef NSC_ENABLE_CPP_INTEROP
-    if (!compilation.projectGraph() || !compilation.oopMirModel())
-        return true;
-    auto runtimeCandidates = runtimeLibraries;
-    std::vector<std::filesystem::path> dynamicRuntimes;
-    linker::PeExecutableInfo beforeLink;
-    if (!appendReferencedCppRuntimes(compilation, beforeLink, runtimeCandidates, dynamicRuntimes, error))
-        return false;
-    CppTlsRuntimeAliases aliases;
-    if (!selectCppTlsRuntimeAliases(compilation, dynamicRuntimes, aliases, error)) return false;
-    if (aliases.empty()) return true;
-    auto inventory = interop::collectCppSemanticFunctions(*compilation.projectGraph(), compilation.cppProjectSessions());
-    if (const auto *failure = std::get_if<interop::CppSemanticInventoryFailure>(&inventory))
-    { error = "C/C++ import inventory failed: " + failure->message; return false; }
-    std::unordered_set<std::string> required;
-    for (const auto &function : compilation.oopMirModel()->functions())
-        if (function.isImportedC && function.cppDllImport)
-            required.insert(function.mangledName);
-    std::unordered_map<std::string, std::string> origins;
-    const auto addOrigin = [&](const std::string &name, const std::string &identity) {
-        const auto [it, inserted] = origins.emplace(name, identity);
-        if (!inserted && it->second != identity) it->second.clear();
-    };
-    for (const auto &entry : std::get<std::vector<interop::CppSemanticInventoryEntry>>(inventory))
-    {
-        const auto *symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&entry.projection);
-        const std::string name = symbol ? symbol->mangledName : entry.declaration.externalSymbol.value_or("");
-        if (!required.contains(name)) continue;
-        const auto &references = compilation.projectGraph()->projects()[entry.projectOrdinal].cppLibraryReferences();
-        std::string identity;
-        if (symbol && entry.referenceIndex < references.size() && !references[entry.referenceIndex].runtimePath.empty())
-        {
-            const auto &path = references[entry.referenceIndex].runtimePath;
-            basic::Sha256Digest digest{};
-            std::uintmax_t size = 0;
-            if (!basic::sha256File(path, digest, size, error)) return false;
-            identity = pathToUtf8(path.filename()) + ":" + basic::sha256Hex(digest);
-        }
-        addOrigin(name, identity);
-    }
-    for (const auto &module : compilation.precompiledModules())
-    {
-        if (module.cppCTypeCatalog.empty()) continue;
-        std::vector<interop::CppCRecordSnapshot> records;
-        std::vector<interop::CppCEnumSnapshot> enums;
-        interop::metadata_detail::CDependencyCatalog dependencies;
-        if (!interop::metadata_detail::decodeCTypeCatalogAndDependencies(
-                module.cppCTypeCatalog, records, enums, dependencies, error)) return false;
-        for (const auto &function : dependencies.functions)
-        {
-            if (!required.contains(function.linkSymbol)) continue;
-            const auto marker = function.referenceIdentity.rfind("#dll:");
-            addOrigin(function.linkSymbol, marker == std::string::npos ? std::string{} :
-                function.referenceIdentity.substr(marker + 5));
-        }
-    }
-    ExternalImportListBuilder builder(imports);
-    for (const auto &[symbol, identity] : origins)
-    {
-        if (identity.empty()) continue;
-        const std::string alias = interop::cppTlsDllAlias(identity);
-        if (alias.empty() || std::none_of(aliases.begin(), aliases.end(),
-                [&](const auto &item) { return item.second == alias; })) continue;
-        const bool claimed = std::any_of(imports.begin(), imports.end(), [&](const auto &module) {
-            return foldedName(module.dllName) != foldedName(alias) &&
-                std::find(module.symbols.begin(), module.symbols.end(), symbol) != module.symbols.end();
-        });
-        if (!claimed) builder.append(alias, symbol);
-    }
-#else
-    (void)compilation; (void)runtimeLibraries; (void)imports; (void)error;
-#endif
-    return true;
-}
-
 std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     frontend::ProjectCompilation &compilation, llvm_backend::DebugInformationKind debugInformation,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
@@ -780,7 +695,7 @@ void explainMissingCppSymbols(const frontend::ProjectCompilation &compilation,
     std::map<std::string, std::string> globals;
     for (const auto &field : compilation.oopMirModel()->staticFields())
     {
-        if (!field.isCppExternal || field.cppDllImport || field.cppMacroAccessor || field.hasConstantInitializer ||
+        if (!field.isCppExternal || field.cppMacroAccessor || field.hasConstantInitializer ||
             field.storageSymbol.empty()) continue;
         symbols.push_back(field.storageSymbol);
         globals.emplace(field.storageSymbol, field.debugDisplayName.empty() ? field.name : field.debugDisplayName);
@@ -924,49 +839,6 @@ bool stageCppStaticDependencies(const frontend::ProjectCompilation &compilation,
         error = "C/C++ binary dependencies changed after metadata generation";
         return false;
     }
-    std::unordered_map<std::string, const interop::LibraryMetadataCppBinaryDependency *> declaredRuntimes;
-    for (const auto &record : current)
-        if (!record.runtimeFileName.empty()) declaredRuntimes.emplace(foldedName(record.runtimeFileName), &record);
-    for (const auto &project : compilation.projectGraph()->projects())
-        for (const auto &reference : project.cppLibraryReferences())
-        {
-            if (reference.runtimePath.empty()) continue;
-            linker::PeExecutableVerifier verifier;
-            if (!verifier.verifyDynamicLibrary(reference.runtimePath))
-            {
-                error = "invalid C/C++ runtime '" + reference.runtimePath.string() + "': " + verifier.error();
-                return false;
-            }
-            for (const auto &imported : verifier.info().importedLibraries)
-            {
-                const auto leaf = pathFromUtf8(imported);
-                if (leaf.empty() || leaf != leaf.filename() || leaf.has_root_name())
-                {
-                    error = "invalid DLL import name in C/C++ runtime: " + imported;
-                    return false;
-                }
-                const auto sibling = reference.runtimePath.parent_path() / leaf;
-                std::error_code siblingError;
-                const bool present = std::filesystem::is_regular_file(sibling, siblingError);
-                if (siblingError && siblingError != std::errc::no_such_file_or_directory)
-                { error = "cannot inspect C/C++ runtime dependency: " + siblingError.message(); return false; }
-                if (!present) continue;
-                const auto found = declaredRuntimes.find(foldedName(imported));
-                if (found == declaredRuntimes.end())
-                {
-                    error = "C/C++ runtime dependency must be declared for publication: " + imported;
-                    return false;
-                }
-                basic::Sha256Digest digest{};
-                std::uintmax_t size = 0;
-                if (!basic::sha256File(sibling, digest, size, error)) return false;
-                if (size != found->second->runtimeSize || digest != found->second->runtimeDigest)
-                {
-                    error = "C/C++ runtime dependency differs from declared runtime: " + imported;
-                    return false;
-                }
-            }
-        }
     std::error_code ec;
     const auto outputDirectory = std::filesystem::absolute(publication.destination, ec).parent_path();
     if (ec) { error = "cannot resolve static-library output directory: " + ec.message(); return false; }
@@ -1006,8 +878,6 @@ bool stageCppStaticDependencies(const frontend::ProjectCompilation &compilation,
             if (reference.libraryPath.empty()) continue;
             const auto &record = current[index++];
             if (!stageArtifact(reference.libraryPath, record.librarySize, record.libraryDigest)) return false;
-            if (!reference.runtimePath.empty() &&
-                !stageArtifact(reference.runtimePath, record.runtimeSize, record.runtimeDigest)) return false;
         }
     return publisher.addRuntimeArtifacts(outputDirectory, staged, error, true);
 }

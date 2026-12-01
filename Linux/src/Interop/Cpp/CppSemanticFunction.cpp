@@ -1119,16 +1119,12 @@ CppSemanticFunctionResult projectFunction(
     symbol.cppCallingConvention = function.callingConvention;
     symbol.cppAbiPlan = function.abiPlan;
     symbol.cppReturnType = function.returnType;
-    symbol.cppDllImport = function.dllImport;
     symbol.cppTemplateSpecialization = function.templateSpecialization;
     symbol.isVariadic = function.variadic || cUnprototyped;
     symbol.cppDeleted = function.isDeleted; // X1-03
     symbol.cppFactoryConstruction = function.cppFactoryResult; // X2-05
     if (function.cppByValueDirectSymbol) // X2-05
-    {
         symbol.cppByValueDirectSymbol = *function.cppByValueDirectSymbol;
-        symbol.cppByValueDirectDllImport = function.cppByValueDirectDllImport;
-    }
     symbol.cppCanonicalIdentity = *function.externalSymbol + "|" +
         (referenceReturn ? function.returnType.canonicalSpelling : resultType->canonicalCppType) + "(";
     symbol.signatureKey = symbol.name + "(";
@@ -1486,7 +1482,7 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
         subscript ? record.qualifiedName + "::get_Item"
                   : method.inherited ? record.qualifiedName + "::" + method.name : method.qualifiedName,
         dispatched ? *method.dispatchSymbol : *method.externalSymbol, method.canonicalFunctionType, method.isConst,
-        std::move(*result), std::move(parameters), dispatched ? false : method.dllImport, std::move(objectSizeModes),
+        std::move(*result), std::move(parameters), std::move(objectSizeModes),
         std::move(passKinds), referenceReturn};
     projected.rvalueReferences = std::move(rvalueReferences);
     projected.access = method.access;
@@ -1503,7 +1499,7 @@ frontend::CppImportedInstanceMethod toCppImportedInstanceMethod(const CppSemanti
     const auto separator = method.qualifiedName.rfind("::");
     frontend::CppImportedInstanceMethod result{method.projectOrdinal, method.ownerIdentityKey,
         separator == std::string::npos ? std::string{} : method.qualifiedName.substr(separator + 2),
-        method.externalSymbol, method.result.nativeSharpTypeKey, {}, method.receiverConst, method.dllImport, false, {}, {}, false};
+        method.externalSymbol, method.result.nativeSharpTypeKey, {}, method.receiverConst, false, {}, {}, false};
     result.returnPointeeReadonly = method.result.nativeSharpTypeKey.ends_with('*') && method.result.isConst;
     for (const auto& parameter : method.parameters)
     {
@@ -1624,7 +1620,7 @@ CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
     }
     if (referenceReturn) result->isConst = false;
     CppSemanticStaticMethod projected{projectOrdinal, identity->key(), method.qualifiedName,
-        *method.externalSymbol, method.canonicalFunctionType, std::move(*result), std::move(parameters), method.dllImport,
+        *method.externalSymbol, method.canonicalFunctionType, std::move(*result), std::move(parameters),
         std::move(objectSizeModes), method.access};
     projected.passKinds = std::move(passKinds);
     projected.rvalueReferences = std::move(rvalueReferences);
@@ -1642,7 +1638,7 @@ frontend::CppImportedStaticMethod toCppImportedStaticMethod(const CppSemanticSta
     const auto separator = method.qualifiedName.rfind("::");
     frontend::CppImportedStaticMethod result{method.projectOrdinal, method.ownerIdentityKey,
         separator == std::string::npos ? method.qualifiedName : method.qualifiedName.substr(separator + 2),
-        method.externalSymbol, method.result.nativeSharpTypeKey, {}, method.dllImport, false, {}, {}};
+        method.externalSymbol, method.result.nativeSharpTypeKey, {}, false, {}, {}};
     result.returnPointeeReadonly = method.result.nativeSharpTypeKey.ends_with('*') && method.result.isConst;
     for (const auto& parameter : method.parameters)
     {
@@ -1744,7 +1740,7 @@ CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
                                     method.canonicalFunctionType, std::move(parameters),
                                     method.kind == CppMethodKind::Constructor
                                         ? CppLifetimeReturnAbi::ThisPointer : CppLifetimeReturnAbi::Void,
-                                    method.dllImport, method.isNonThrowing, method.isTrivial,
+                                    method.isNonThrowing, method.isTrivial,
                                     std::move(passKinds), method.access};
     projected.rvalueReferences = std::move(rvalueReferences);
     // T19-006: `S(int)` and `S(long)` stay two constructors. / Siguen siendo dos constructores.
@@ -1777,7 +1773,7 @@ frontend::CppImportedLifetimeMethod toCppImportedLifetimeMethod(const CppSemanti
     frontend::CppImportedLifetimeMethod result{method.projectOrdinal, method.ownerIdentityKey,
         method.kind == CppMethodKind::Constructor ? frontend::CppImportedLifetimeKind::Constructor
                                                   : frontend::CppImportedLifetimeKind::Destructor,
-        method.externalSymbol, {}, method.dllImport, method.isNonThrowing, false, method.isTrivial, {}};
+        method.externalSymbol, {}, method.isNonThrowing, false, method.isTrivial, {}};
     for (const auto& parameter : method.parameters)
     {
         result.parameterTypeKeys.push_back(parameter.nativeSharpTypeKey);
@@ -1895,7 +1891,6 @@ bool collectCppSemanticLifetimeFamilies(
                 if (family.virtualBaseRecordUsr && declared.clangUsr)
                 {
                     method->externalSymbol = cppVirtualBaseLifetimeSymbol(*family.virtualBaseRecordUsr, *declared.clangUsr);
-                    method->dllImport = false;
                 }
                 std::vector<std::string> parameters = cppLifetimeSignature(*method);
                 if (!signatures.emplace(kind, std::move(parameters)).second)
@@ -1993,7 +1988,7 @@ bool provideExperimentalCppLifetimeMethods(
                 const auto* function = std::get_if<frontend::NamespaceFunctionSymbol>(&projected);
                 if (!function || !function->declaredTypeKey.starts_with("type:")) continue;
                 frontend::CppImportedLifetimeMethod method{*owner, function->declaredTypeKey.substr(5),
-                    frontend::CppImportedLifetimeKind::Constructor, *declaration.externalSymbol, {}, false,
+                    frontend::CppImportedLifetimeKind::Constructor, *declaration.externalSymbol, {},
                     declaration.isNonThrowing, false, false, {}};
                 for (const auto& parameter : function->parameters)
                 {
@@ -2031,7 +2026,7 @@ bool provideExperimentalCppLifetimeMethods(
                 virtualBases ? cppVirtualBaseLifetimeSymbol(*family.virtualBaseRecordUsr,
                                    method.kind == CppImplicitLifetimeKind::Destructor ? "#implicit-dtor" : "#implicit-ctor")
                              : *method.abiSymbol,
-                {}, virtualBases ? false : method.dllImport,
+                {},
                 method.exceptionSpecification == CppExceptionSpecification::NonThrowing, !virtualBases, method.isTrivial,
                 {}});
         }
@@ -2465,7 +2460,6 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(
             method.access = CppAccess::Public;
             method.isStatic = true;
             method.isNonThrowing = function.declaration.isNonThrowing;
-            method.dllImport = function.declaration.dllImport;
             method.externalSymbol = function.declaration.externalSymbol;
             method.clangUsr = function.declaration.clangUsr;
             declaration.methods.push_back(std::move(method));
@@ -2528,7 +2522,7 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(
                         value.parameterTypeKeys.begin(), [&](const auto& a, const auto& b) {
                             return sameSharedCppTypeKey(a, b, lookup);
                         }) || candidate.objectSizeModes != value.objectSizeModes ||
-                    candidate.dllImport != value.dllImport || candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
+                    candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
                     candidate.parameterPointeeReadonly != value.parameterPointeeReadonly)
                 { error = "shared C++ static method declaration differs"; return false; }
                 if (sourceSession)
@@ -2542,14 +2536,7 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(
                 basic::Sha256Digest digest{};
                 std::uintmax_t size = 0;
                 if (!basic::sha256File(reference.libraryPath, digest, size, error)) return false;
-                std::string artifacts = "#lib:" + basic::sha256Hex(digest);
-                if (!reference.runtimePath.empty())
-                {
-                    if (!basic::sha256File(reference.runtimePath, digest, size, error)) return false;
-                    const auto name = reference.runtimePath.filename().generic_u8string();
-                    artifacts += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) +
-                        ":" + basic::sha256Hex(digest);
-                }
+                const std::string artifacts = "#lib:" + basic::sha256Hex(digest);
                 const auto marker = function.referenceIdentity.find("#lib:");
                 if (marker == std::string::npos || function.referenceIdentity.substr(marker) != artifacts)
                 { error = "shared C++ static method library differs"; return false; }
@@ -2623,7 +2610,6 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(
             method.isStatic = false;
             method.isConst = savedInstance.receiverConst;
             method.isNonThrowing = function.declaration.isNonThrowing;
-            method.dllImport = function.declaration.dllImport;
             method.externalSymbol = function.declaration.externalSymbol;
             method.clangUsr = function.declaration.clangUsr;
             // EN: T19-006. A method saved with a Clang adapter's symbol is called through that adapter.
@@ -2695,7 +2681,7 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(
                     candidate.receiverConst != value.receiverConst || method->isConst != savedInstance.receiverConst ||
                     candidate.name != value.name || candidate.returnTypeKey != value.returnTypeKey ||
                     candidate.parameterTypeKeys != value.parameterTypeKeys || candidate.objectSizeModes != value.objectSizeModes ||
-                    candidate.dllImport != value.dllImport || candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
+                    candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
                     candidate.parameterPointeeReadonly != value.parameterPointeeReadonly)
                 { error = "shared C++ instance method declaration differs"; return false; }
                 if (sourceSession)
@@ -2709,14 +2695,7 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(
                 basic::Sha256Digest digest{};
                 std::uintmax_t size = 0;
                 if (!basic::sha256File(reference.libraryPath, digest, size, error)) return false;
-                std::string artifacts = "#lib:" + basic::sha256Hex(digest);
-                if (!reference.runtimePath.empty())
-                {
-                    if (!basic::sha256File(reference.runtimePath, digest, size, error)) return false;
-                    const auto name = reference.runtimePath.filename().generic_u8string();
-                    artifacts += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) +
-                        ":" + basic::sha256Hex(digest);
-                }
+                const std::string artifacts = "#lib:" + basic::sha256Hex(digest);
                 const auto marker = function.referenceIdentity.find("#lib:");
                 if (marker == std::string::npos || function.referenceIdentity.substr(marker) != artifacts)
                 { error = "shared C++ instance method library differs"; return false; }

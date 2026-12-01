@@ -53,9 +53,6 @@ struct CDependencyGlobalSnapshot
     std::string referenceIdentity;
     std::string linkSymbol;
     std::optional<bool> microsoftVolatileSemantics{};
-    // Includes a DLL TLS origin supplied by the project reference, even when
-    // the C declaration itself has no dllimport attribute.
-    bool effectiveDllImport = false;
     CppGlobalDeclaration declaration;
     // EN: T19-036. A C++ global (namespace, record and enum types of C++); absent from the encoding of a C one.
     // ES: T19-036. Una global C++ (namespace, tipos record y enum de C++); no aparece en la codificacion de una C.

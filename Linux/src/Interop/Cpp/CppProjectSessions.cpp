@@ -68,7 +68,6 @@ CppProjectSessionsResult openCppProjectSessions(
             reference.languageStandard.empty())
             return CppProjectSessionFailure{index, {"options", "invalid C/C++ language or empty standard", {}}};
         if (reference.volatileMode != CppVolatileMode::Default &&
-            reference.volatileMode != CppVolatileMode::Microsoft &&
             reference.volatileMode != CppVolatileMode::Iso)
             return CppProjectSessionFailure{index, {"options", "invalid C/C++ volatile mode", {}}};
         const auto* standard = clang::LangStandard::getLangStandardForName(reference.languageStandard);

@@ -176,7 +176,7 @@ std::string preLowerMirCacheKey(
     std::size_t functionOrdinal)
 {
     std::string material;
-    internal::CachePayloadWriter::string(material, "nsc-mir-prelower-key-v7");
+    internal::CachePayloadWriter::string(material, "nsc-mir-prelower-key-v8");
     internal::CachePayloadWriter::string(material, compilationIdentity);
     internal::CachePayloadWriter::u64(material, functionOrdinal);
     internal::CachePayloadWriter::string(material, serializeHirCacheIdentity(function));
@@ -890,7 +890,6 @@ void appendMirFunctionFlags(std::string& out, const ProjectOopMirFunction& funct
     setFlag(13, function.capturesThisCell);
     setFlag(14, function.isGeneratorConstructor);
     setFlag(15, function.isTransportedInlineBody);
-    setFlag(16, function.cppDllImport);
     setFlag(17, function.isCppExternal);
     setFlag(18, function.cppVectorCall);
     setFlag(19, function.cppRegCall);
@@ -1120,7 +1119,6 @@ bool readMirFunctionFlags(
     function.capturesThisCell = flag(13);
     function.isGeneratorConstructor = flag(14);
     function.isTransportedInlineBody = flag(15);
-    function.cppDllImport = flag(16);
     function.isCppExternal = flag(17);
     function.cppVectorCall = flag(18);
     function.cppRegCall = flag(19);
@@ -1475,7 +1473,6 @@ bool matchesHirFunctionFlags(
         function.isNoHeap == source.isNoHeap &&
         function.isExportedC == source.isExportedC &&
         function.isImportedC == source.isImportedC &&
-        function.cppDllImport == source.cppDllImport &&
         function.isVariadic == source.isVariadic &&
         function.isImportedNative == source.isImportedNative &&
         function.isCppExternal == source.isCppExternal &&

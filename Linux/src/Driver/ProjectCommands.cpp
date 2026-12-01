@@ -1842,7 +1842,7 @@ ExitCode executeBuild(const BuildOptions& options, bool json, const PreparedDriv
         for (const auto& item : projects)
         {
             for (const auto& reference : item.cppLibraryReferences())
-                if (reference.runtimePath.empty() && requiresLld(reference.libraryPath)) { found = true; break; }
+                if (requiresLld(reference.libraryPath)) { found = true; break; }
             if (!found)
                 for (const auto& reference : item.libraryReferences())
                     if ((reference.runtimePath.empty() && requiresLld(reference.libraryPath)) ||
