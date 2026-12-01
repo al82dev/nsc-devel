@@ -25,6 +25,7 @@
 #include <clang/Basic/DiagnosticSema.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Basic/TargetInfo.h>
+#include <clang/Basic/TargetOptions.h>
 #include <clang/CodeGen/CodeGenABITypes.h>
 #include <clang/CodeGen/ModuleBuilder.h>
 #include <clang/Frontend/ASTUnit.h>
@@ -37,6 +38,7 @@
 #include <clang/Tooling/Tooling.h>
 #include <clang/UnifiedSymbolResolution/USRGeneration.h>
 #include <llvm/ADT/SmallString.h>
+#include <llvm/Support/Path.h>
 #include <llvm/ADT/APFloat.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
@@ -8532,8 +8534,8 @@ private:
         auto& context = ast_->getASTContext();
         clang::PrintingPolicy policy(context.getLangOpts());
         policy.SuppressTagKeyword = false;
-        std::string declaredCode, implicitCode;
         std::set<std::string> declared, implicit;
+        std::vector<std::pair<std::string, std::string>> declaredWrappers, implicitWrappers;
         // One wrapper: `static inline R __nsc_builtin__<name>(P0 __nsc_a0, ...) { return <name>(__nsc_a0, ...); }`.
         const auto wrapper = [&](const std::string& name, const clang::FunctionProtoType& type) {
             std::string parameters, arguments;
@@ -8542,14 +8544,16 @@ private:
                 const std::string parameter = "__nsc_a" + std::to_string(index);
                 std::string spelled;
                 llvm::raw_string_ostream stream(spelled);
-                type.getParamType(index).print(stream, policy, parameter);
+                // BI1: the canonical type, which needs no declaration of the unit (`__size_t`). / El tipo canonico.
+                type.getParamType(index).getCanonicalType().print(stream, policy, parameter);
                 parameters += (index ? ", " : "") + spelled;
                 arguments += (index ? ", " : "") + parameter;
             }
             if (parameters.empty()) parameters = "void";
             std::string head;
             llvm::raw_string_ostream headStream(head);
-            type.getReturnType().print(headStream, policy, "__nsc_builtin__" + name + "(" + parameters + ")");
+            type.getReturnType().getCanonicalType().print(headStream, policy,
+                "__nsc_builtin__" + name + "(" + parameters + ")");
             return "static inline " + head + " { " + (type.getReturnType()->isVoidType() ? "" : "return ") + name +
                 "(" + arguments + "); }\n";
         };
@@ -8557,29 +8561,113 @@ private:
             return builtin != 0 && !context.BuiltinInfo.isLibFunction(builtin) &&
                 !context.BuiltinInfo.isPredefinedLibFunction(builtin) && !name.starts_with("__builtin");
         };
+        std::set<std::string> functionNames;
         for (const auto* declaration : context.getTranslationUnitDecl()->decls())
         {
             const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
             if (!function || !function->getIdentifier()) continue;
             const std::string name = function->getName().str();
+            functionNames.insert(name);
             const auto* type = function->getType()->getAs<clang::FunctionProtoType>();
             if (!type || type->isVariadic() || function->isDefined() || !plainBuiltin(function->getBuiltinID(), name) ||
                 !declared.insert(name).second) continue;
-            declaredCode += wrapper(name, *type);
+            declaredWrappers.emplace_back(name, wrapper(name, *type));
         }
-        if (declaredCode.empty()) return;
-        const std::string code = source_ + "\n" + declaredCode;
+        // EN: BI1. A builtin C code may call with no declaration: Clang knows `__rdtsc` and the Microsoft intrinsics
+        //     as builtins of the target and the language, and its MSVC `intrin.h` declares many of them nowhere.
+        //     Every such builtin the unit does not declare, that is not a library function nor spelled
+        //     `__builtin...`, whose header (when it names one) the unit includes, whose required target features the
+        //     target has and whose prototype is fixed gets the same wrapper, from the builtin's own prototype.
+        std::set<std::string> includedHeaders;
+        const clang::SourceManager& sources = ast_->getSourceManager();
+        for (auto file = sources.fileinfo_begin(); file != sources.fileinfo_end(); ++file)
+            includedHeaders.insert(llvm::sys::path::filename(file->first.getName()).lower());
+        const llvm::StringMap<bool>& features = context.getTargetInfo().getTargetOpts().FeatureMap;
+        for (const auto& entry : context.Idents)
+        {
+            const clang::IdentifierInfo* identifier = entry.getValue();
+            const unsigned builtin = identifier != nullptr ? identifier->getBuiltinID() : 0;
+            const std::string name = entry.getKey().str();
+            if (!plainBuiltin(builtin, name) || context.BuiltinInfo.hasCustomTypechecking(builtin) ||
+                functionNames.contains(name))
+                continue;
+            const char* header = context.BuiltinInfo.getHeaderName(builtin);
+            if (header != nullptr && *header != '\0' && !includedHeaders.contains(llvm::StringRef(header).lower()))
+                continue;
+            const char* required = context.BuiltinInfo.getRequiredFeatures(builtin);
+            if (required != nullptr && *required != '\0' &&
+                !clang::Builtin::evaluateRequiredTargetFeatures(required, features))
+                continue;
+            clang::ASTContext::GetBuiltinTypeError error = clang::ASTContext::GE_None;
+            const clang::QualType type = context.GetBuiltinType(builtin, error);
+            const auto* prototype = type.isNull() ? nullptr : type->getAs<clang::FunctionProtoType>();
+            if (error != clang::ASTContext::GE_None || prototype == nullptr || prototype->isVariadic() ||
+                !implicit.insert(name).second)
+                continue;
+            implicitWrappers.emplace_back(name, wrapper(name, *prototype));
+        }
+        // EN: BI1. All the wrappers are tried together. Each one is one line after the unit's source, so a wrapper
+        //     Clang rejects (a builtin this target or mode does not offer, a builtin usable only inside `__except`, a
+        //     parameter type the unit does not declare) is found by the line of its error and dropped, and the rest
+        //     are tried again, a few times at most. A set that is still rejected keeps the session as it was.
+        std::vector<std::pair<std::string, std::string>> wrappers = std::move(declaredWrappers);
+        wrappers.insert(wrappers.end(), implicitWrappers.begin(), implicitWrappers.end());
+        const std::size_t firstWrapperLine =
+            static_cast<std::size_t>(std::count(source_.begin(), source_.end(), '\n')) + 2U;
+        // The name Clang gives the unit's main buffer, where the wrappers are. / El nombre del buffer principal.
+        std::filesystem::path mainFile = std::filesystem::path(inputPath_).filename();
+        if (const auto entry = sources.getFileEntryRefForID(sources.getMainFileID()))
+            mainFile = std::filesystem::path(entry->getName().str()).filename();
+        for (int round = 0; round < 6 && !wrappers.empty(); ++round)
+        {
+            std::string code;
+            std::set<std::string> names;
+            for (const auto& [name, line] : wrappers)
+            {
+                code += line;
+                names.insert(name);
+            }
+            if (adoptBuiltinWrappers(code, std::move(names))) return;
+            std::set<std::size_t> rejected;
+            for (const auto& diagnostic : macroWrapperDiagnostics_)
+            {
+                if (diagnostic.severity != CppSessionDiagnosticSeverity::Error &&
+                    diagnostic.severity != CppSessionDiagnosticSeverity::Fatal)
+                    continue;
+                if (diagnostic.location && diagnostic.location->file.filename() == mainFile &&
+                    diagnostic.location->line >= firstWrapperLine &&
+                    diagnostic.location->line - firstWrapperLine < wrappers.size())
+                    rejected.insert(diagnostic.location->line - firstWrapperLine);
+            }
+            if (rejected.empty()) return;
+            std::vector<std::pair<std::string, std::string>> kept;
+            for (std::size_t index = 0; index < wrappers.size(); ++index)
+                if (!rejected.contains(index)) kept.push_back(wrappers[index]);
+            wrappers = std::move(kept);
+        }
+    }
+
+    // EN: L-057, BI1. Reparses the unit with these builtin wrappers appended; when Clang accepts it, the session adopts
+    //     the new unit and imports the wrappers under the builtins' names. The diagnostics of a rejected attempt stay
+    //     in macroWrapperDiagnostics_.
+    bool adoptBuiltinWrappers(const std::string& wrappers, std::set<std::string> names)
+    {
+        const std::string code = source_ + "\n" + wrappers;
         llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return;
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
         macroWrapperDiagnostics_.clear();
-        auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
-            utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
-        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return;
+        // Every error is reported, so that each rejected wrapper is found in one attempt. / Se informa todo error.
+        auto arguments = detail::buildClangInvocationArguments(options_);
+        arguments.push_back("-ferror-limit=0");
+        auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
+            &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
+        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return false;
         unit->getDiagnostics().setClient(&consumer_, false);
         ast_ = std::move(unit);
         source_ = code;
         synthesizeComplexCarriers(ast_->getASTContext());
-        builtinWrapped_ = std::move(declared);
+        builtinWrapped_ = std::move(names);
+        return true;
     }
 
     // L-057: the builtins that have a wrapper. / Los builtins que tienen envoltorio.
