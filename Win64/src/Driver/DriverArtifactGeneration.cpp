@@ -9,6 +9,8 @@
 #include "nativesharp/Basic/Sha256.h"
 #include <map>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <set>
 #ifdef NSC_ENABLE_CPP_INTEROP
@@ -486,8 +488,26 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     return bundle.appendGeneratedObjects(modules.size(),
         [&](std::span<const std::filesystem::path> paths, std::string& emitError)
         {
+            // TR1: with NSC_TRACE_CPP_EMIT set, each Clang module is named before LLVM compiles it.
+#ifdef _WIN32
+            char* trace = nullptr;
+            std::size_t traceLength = 0;
+            const bool traced = _dupenv_s(&trace, &traceLength, "NSC_TRACE_CPP_EMIT") == 0 && trace != nullptr &&
+                trace[0] != '\0' && trace[0] != '0';
+            std::free(trace);
+#else
+            const char* trace = std::getenv("NSC_TRACE_CPP_EMIT");
+            const bool traced = trace != nullptr && trace[0] != '\0' && trace[0] != '0';
+#endif
             for (std::size_t i = 0; i < modules.size(); ++i)
+            {
+                if (traced)
+                {
+                    std::fprintf(stderr, "-- NSC cpp-emit: object %zu of %zu\n", i + 1, modules.size());
+                    std::fflush(stderr);
+                }
                 if (!llvm_backend::emitCppInlineObject(modules[i], level, paths[i], emitError)) return false;
+            }
             return true;
         }, error);
 #else
@@ -682,17 +702,26 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
                            });
     if (objectBundle == nullptr)
         return nullptr;
-    if (!appendCppImplicitLifetimeObjects(compilation, *compilation.oopMirModel(),
-                                          *objectBundle, optimizationLevel, error))
+    // Each step that emits Clang objects is a measured phase, so --verbose and --time name the one that fails.
+    if (!measureDriverPhase("cpp-implicit-lifetime-objects", [&] {
+            return appendCppImplicitLifetimeObjects(compilation, *compilation.oopMirModel(),
+                                                    *objectBundle, optimizationLevel, error);
+        }))
         return nullptr;
-    if (!appendCStaticInlineObjects(compilation, *objectBundle, optimizationLevel, error))
+    if (!measureDriverPhase("c-static-inline-objects", [&] {
+            return appendCStaticInlineObjects(compilation, *objectBundle, optimizationLevel, error);
+        }))
         return nullptr;
-    if (!appendCImplementationObjects(compilation, *objectBundle, optimizationLevel, error))
+    if (!measureDriverPhase("c-implementation-objects", [&] {
+            return appendCImplementationObjects(compilation, *objectBundle, optimizationLevel, error);
+        }))
         return nullptr;
-    if (!appendCppInlineObjects(compilation, *compilation.oopMirModel(), *objectBundle, optimizationLevel,
-                                debugInformation, error, referencedCppInlineOnly))
+    if (!measureDriverPhase("cpp-inline-objects", [&] {
+            return appendCppInlineObjects(compilation, *compilation.oopMirModel(), *objectBundle,
+                                          optimizationLevel, debugInformation, error, referencedCppInlineOnly);
+        }))
         return nullptr;
-    if (!compilation.completeCodeGeneration(error))
+    if (!measureDriverPhase("complete-code-generation", [&] { return compilation.completeCodeGeneration(error); }))
         return nullptr;
     return objectBundle;
 }
