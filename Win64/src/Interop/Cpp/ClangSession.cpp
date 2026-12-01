@@ -1866,6 +1866,65 @@ void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFuncti
     }
 }
 
+// EN: X2-05, EK1. The vague-linkage definitions a generated adapter may reach (a function template specialization,
+//     the members of a class template specialization, inline functions, also an inline function defined outside
+//     its class) are offered to the code generator after the adapter's own functions: Clang defers them and
+//     emits only those the adapter reaches, which Sema instantiated without this generator attached.
+bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context)
+{
+    std::vector<clang::Decl*> closure;
+    std::set<const clang::Decl*> offered;
+    const auto offer = [&](const clang::FunctionDecl* function) {
+        const auto* definition = function ? function->getDefinition() : nullptr;
+        if (!definition || !definition->doesThisDeclarationHaveABody() || definition->isDependentContext() ||
+            definition->isDeleted() || definition->isInvalidDecl() ||
+            definition->hasAttr<clang::DLLImportAttr>() ||
+            definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplate) return;
+        if ((definition->isInlined() || definition->isTemplateInstantiation()) &&
+            offered.insert(definition).second)
+            closure.push_back(const_cast<clang::FunctionDecl*>(definition));
+    };
+    // TV1: A static data member of a class template specialization (an implicit instantiation) or
+    //     an inline variable that an adapter reaches is offered too; Clang defers it and emits the
+    //     definition only when a body uses it, as T15-014 does for the inline definitions.
+    const auto offerVariable = [&](const clang::VarDecl* variable) {
+        if (!variable->isThisDeclarationADefinition() || variable->isTemplated() ||
+            variable->getType()->isDependentType() || variable->isInvalidDecl() ||
+            variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
+        if ((variable->isInline() ||
+             variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation) &&
+            offered.insert(variable).second)
+            closure.push_back(const_cast<clang::VarDecl*>(variable));
+    };
+    std::function<void(const clang::DeclContext&, std::size_t)> walk =
+        [&](const clang::DeclContext& scope, std::size_t depth) {
+        if (depth > 64) return;
+        for (const auto* declaration : scope.decls())
+        {
+            if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration)) offer(function);
+            else if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration))
+                offerVariable(variable);
+            else if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
+                for (const auto* specialization : functionTemplate->specializations()) offer(specialization);
+            else if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
+            {
+                for (const auto* specialization : classTemplate->specializations())
+                    if (specialization->hasDefinition()) walk(*specialization, depth + 1);
+            }
+            else if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration);
+                     record && record->hasDefinition() && !record->isDependentContext())
+                walk(*record, depth + 1);
+            else if (llvm::isa<clang::NamespaceDecl>(declaration) ||
+                     llvm::isa<clang::LinkageSpecDecl>(declaration))
+                walk(*llvm::cast<clang::DeclContext>(declaration), depth + 1);
+        }
+    };
+    walk(*context.getTranslationUnitDecl(), 0);
+    for (auto* declaration : closure)
+        if (!generator.HandleTopLevelDecl(clang::DeclGroupRef(declaration))) return false;
+    return true;
+}
+
 // EN: T13-005. The NativeSharp name of a function template specialization requested from NativeSharp, by its
 //     canonical declaration. Only those specializations are imported, under that name.
 // ES: T13-005. El nombre NativeSharp de una especializacion de plantilla de funcion pedida desde NativeSharp,
@@ -5359,58 +5418,7 @@ public:
             //     only those the adapters reach, which Sema instantiated without this generator attached.
             // ES: X2-05. Como T15-014 con las definiciones inline, se ofrecen tras los adaptadores las definiciones
             //     de enlace vago que un adaptador puede alcanzar; Clang las difiere y emite solo las alcanzadas.
-            {
-                std::vector<clang::Decl*> closure;
-                std::set<const clang::Decl*> offered;
-                const auto offer = [&](const clang::FunctionDecl* function) {
-                    const auto* definition = function ? function->getDefinition() : nullptr;
-                    if (!definition || !definition->doesThisDeclarationHaveABody() || definition->isDependentContext() ||
-                        definition->isDeleted() || definition->isInvalidDecl() ||
-                        definition->hasAttr<clang::DLLImportAttr>() ||
-                        definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplate) return;
-                    if ((definition->isInlined() || definition->isTemplateInstantiation()) &&
-                        offered.insert(definition).second)
-                        closure.push_back(const_cast<clang::FunctionDecl*>(definition));
-                };
-                // TV1: A static data member of a class template specialization (an implicit instantiation) or
-                //     an inline variable that an adapter reaches is offered too; Clang defers it and emits the
-                //     definition only when a body uses it, as T15-014 does for the inline definitions.
-                const auto offerVariable = [&](const clang::VarDecl* variable) {
-                    if (!variable->isThisDeclarationADefinition() || variable->isTemplated() ||
-                        variable->getType()->isDependentType() || variable->isInvalidDecl() ||
-                        variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
-                    if ((variable->isInline() ||
-                         variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation) &&
-                        offered.insert(variable).second)
-                        closure.push_back(const_cast<clang::VarDecl*>(variable));
-                };
-                std::function<void(const clang::DeclContext&, std::size_t)> walk =
-                    [&](const clang::DeclContext& scope, std::size_t depth) {
-                    if (depth > 64) return;
-                    for (const auto* declaration : scope.decls())
-                    {
-                        if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration)) offer(function);
-                        else if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration))
-                            offerVariable(variable);
-                        else if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
-                            for (const auto* specialization : functionTemplate->specializations()) offer(specialization);
-                        else if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
-                        {
-                            for (const auto* specialization : classTemplate->specializations())
-                                if (specialization->hasDefinition()) walk(*specialization, depth + 1);
-                        }
-                        else if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration);
-                                 record && record->hasDefinition() && !record->isDependentContext())
-                            walk(*record, depth + 1);
-                        else if (llvm::isa<clang::NamespaceDecl>(declaration) ||
-                                 llvm::isa<clang::LinkageSpecDecl>(declaration))
-                            walk(*llvm::cast<clang::DeclContext>(declaration), depth + 1);
-                    }
-                };
-                walk(*thunkContext.getTranslationUnitDecl(), 0);
-                for (auto* declaration : closure)
-                    if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(declaration))) return false;
-            }
+            if (!offerVagueLinkageDefinitions(*generator, thunkContext)) return false;
             generator->HandleTranslationUnit(thunkContext);
             auto module = generator->ReleaseModule();
             if (!module) return false;
@@ -5665,6 +5673,13 @@ public:
                     generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function)));
                     generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
                 }
+        }
+        // EN: EK1. The inline definitions the adapter reaches, as for a member adapter (X2-05): the destructor of a
+        //     base defined `inline` outside its class is emitted with the adapter whose destructor calls it.
+        if (!offerVagueLinkageDefinitions(*generator, adapterContext))
+        {
+            error = "Clang rejects an inline definition the adapter reaches";
+            return std::nullopt;
         }
         generator->HandleTranslationUnit(adapterContext);
         auto module = generator->ReleaseModule();
