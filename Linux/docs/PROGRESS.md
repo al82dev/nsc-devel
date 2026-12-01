@@ -564,6 +564,9 @@ Choices taken as the most common Linux behavior are in DECISIONS.md L20.
   header notes in the C/C++ sessions) and the bilingual history notes; `selfhost/`, `tools/*.ps1`, `sdk/win64` and
   `lib/NativeSharp.Win32.Compiler` (Windows self-host inputs outside the swept folders).
 
+- [V] Close of the session 2026-12-01 (2): ctest 322/322, `ctest -C Long` 323/323, g10 dynamic and static
+  NO_REGRESSION, ThinLTO cc1 O2 70/70 (the work scripts now read only the Linux copies of the stdlib and examples).
+
 ## Next
 
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
