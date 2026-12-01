@@ -541,6 +541,14 @@ void ProjectCompilation::setDetailedProgressSink(
 }
 #endif // INSTRUMENTATION CODE
 
+void ProjectCompilation::describeUnreportedFailure(std::string& loadError) const
+{
+    if (!loadError.empty() || diagnostics_.hasErrors()) return;
+    loadError = "internal error: the compilation failed";
+    if (!startedPhase_.empty()) loadError += " during phase '" + std::string(startedPhase_) + "'";
+    loadError += " without reporting a diagnostic";
+}
+
 bool ProjectCompilation::cancellationRequested(std::string& loadError, std::string_view nextPhase) const
 {
     if (!cancellationCheck_ || !cancellationCheck_()) return false;
@@ -1297,7 +1305,7 @@ bool ProjectCompilation::compileProjectNames(
     }
     if (cancellationRequested(loadError, "names")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "names");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "names");
     if (cppRecordObserver_) cppRecordObserver_(*this);
     nameLookup_ = std::make_unique<ProjectNameLookup>(lifetime_->indexes());
     std::vector<std::pair<std::size_t, std::string>> importedNamespaces;
@@ -1371,7 +1379,7 @@ bool ProjectCompilation::compileProjectGenerics(
     }
     if (cancellationRequested(loadError, "generics")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "generics");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "generics");
     genericModel_ = std::make_unique<ProjectGenericModel>(
         lifetime_->indexes(),
         projectLoadOptions_.genericInstantiationDepth.value_or(
@@ -1452,7 +1460,7 @@ bool ProjectCompilation::compileProjectMembers(
     }
     if (cancellationRequested(loadError, "members")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "members");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "members");
     if (!buildMemberModel(loadError)) return false;
     if (!memberModel_->buildModuleInitializationPlan(*projectGraph_, loadError)) return false;
 
@@ -1648,7 +1656,7 @@ bool ProjectCompilation::compileProjectInheritance(
     }
     if (cancellationRequested(loadError, "inheritance")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "inheritance");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "inheritance");
     return buildInheritanceModel();
 }
 
@@ -1664,7 +1672,7 @@ bool ProjectCompilation::compileProjectInheritance(
 // proyecto y devolvia rojo por errores ajenos al ID.
 bool ProjectCompilation::buildGenericConstraintModel()
 {
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "generic-constraints");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "generic-constraints");
     genericConstraintModel_ = std::make_unique<ProjectGenericConstraintModel>();
     return genericConstraintModel_->build(
         *genericModel_, *nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_,
@@ -2072,7 +2080,7 @@ bool ProjectCompilation::compileProjectMethodBodies(
     if (cancellationRequested(loadError, "method-bodies")) return false;
     buildGenericConstraintModel();
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "method-bodies");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "method-bodies");
     const auto bodiesDiagnosticsBegin = diagnostics_.diagnostics().size();
     const auto analyzeBodies = [&]() -> bool {
         methodBodyModel_ = std::make_unique<ProjectMethodBodyModel>();
@@ -2131,9 +2139,14 @@ bool ProjectCompilation::compileProjectMethodBodies(
             const auto namespaceBegin = std::min(namespaceDiagnosticsBegin_, previous.size());
             const auto namespaceEnd = std::min(std::max(namespaceDiagnosticsEnd_, namespaceBegin), previous.size());
             const auto bodiesBegin = std::min(std::max(roundBodiesBegin, namespaceEnd), previous.size());
+            // SF1: The diagnostics of the bodies analyzed before the deduction are dropped before deducing. Left
+            //     in place they could reach the error limit, which then suppressed the rejection of the deduction, and
+            //     the failure was left without any diagnostic.
+            diagnostics_.clear();
+            for (std::size_t index = 0; index < bodiesBegin; ++index) diagnostics_.append(previous[index]);
             const bool deduced = deduceCppTemplateCalls(requests);
             const std::vector<diagnostics::Diagnostic> rejections(
-                diagnostics_.diagnostics().begin() + static_cast<std::ptrdiff_t>(previous.size()),
+                diagnostics_.diagnostics().begin() + static_cast<std::ptrdiff_t>(bodiesBegin),
                 diagnostics_.diagnostics().end());
             diagnostics_.clear();
             if (!deduced)
@@ -2168,7 +2181,7 @@ bool ProjectCompilation::compileProjectInterfaces(
     }
     if (cancellationRequested(loadError, "interfaces")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "interfaces");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "interfaces");
     return buildInterfaceModel();
 }
 
@@ -2182,7 +2195,7 @@ bool ProjectCompilation::compileProjectVirtualDispatch(
     }
     if (cancellationRequested(loadError, "virtual-dispatch")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "virtual-dispatch");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "virtual-dispatch");
     return buildVirtualDispatchModel();
 }
 
@@ -2196,7 +2209,7 @@ bool ProjectCompilation::compileProjectDestruction(
     }
     if (cancellationRequested(loadError, "destruction")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "destruction");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "destruction");
     return buildDestructionModel();
 }
 
@@ -2210,7 +2223,7 @@ bool ProjectCompilation::compileProjectConstructions(
     }
     if (cancellationRequested(loadError, "construction")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "construction");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "construction");
     return buildConstructionModel();
 }
 
@@ -2230,7 +2243,7 @@ bool ProjectCompilation::compileProjectObjectLayouts(
     }
     if (cancellationRequested(loadError, "layout")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "layout");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "layout");
     if (!buildObjectLayoutModel()) return false;
     metaprogrammingModel_ = std::make_unique<ProjectMetaprogrammingModel>();
     if (!metaprogrammingModel_->build(
@@ -2341,7 +2354,7 @@ bool ProjectCompilation::compileProjectOopHir(
         }
     }
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "oop-hir");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "oop-hir");
     oopHirModel_ = std::make_unique<ProjectOopHirModel>(lifetime_->indexes());
     oopHirModel_->setCppVariadicCallPlanProvider(cppVariadicCallPlanProvider_);
     oopHirModel_->setCppFunctionPointerPlanProvider(cppFunctionPointerPlanProvider_);
@@ -2681,7 +2694,7 @@ bool ProjectCompilation::compileProjectOopMir(
     }
     if (cancellationRequested(loadError, "oop-mir")) return false;
 
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "oop-mir");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "oop-mir");
     oopMirModel_ = std::make_unique<ProjectOopMirModel>(lifetime_->indexes());
     // EN: The MIR cache stays disconnected. Its compilation identity embeds the
     //     complete textual HIR dump plus six semantic-model dumps, so every edit invalidates every
@@ -2734,7 +2747,7 @@ bool ProjectCompilation::ensureProjectGraph(
     compilation::ProjectGraphLoader loader(compilationJobs_, {}, projectLoadOptions_);
     std::optional<compilation::ProjectGraph> graph;
     {
-        const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "project-graph");
+        const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "project-graph");
         graph = loader.load(projectFile, loadError);
     }
     if (!graph.has_value())
@@ -2822,7 +2835,7 @@ bool ProjectCompilation::readSyntaxSources(
     driver::CompilationWorkerPool& syntaxWorkers,
     std::string& loadError)
 {
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "syntax-read");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "syntax-read");
     std::atomic_size_t completed = 0;
     for (std::size_t index = 0; index < sourceReads.size(); ++index)
     {
@@ -2949,7 +2962,7 @@ bool ProjectCompilation::executeSyntaxComptime(
     driver::CompilationWorkerPool& syntaxWorkers,
     std::string& loadError)
 {
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "syntax-comptime");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "syntax-comptime");
     std::shared_ptr<ComptimeCache> comptimeCache;
     for (const ProjectSyntaxSourceRead& read : sourceReads)
     {
@@ -3192,7 +3205,7 @@ bool ProjectCompilation::materializePrecompiledModule(
 
 bool ProjectCompilation::materializePrecompiledSyntax(std::string& loadError)
 {
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "precompiled-syntax");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "precompiled-syntax");
     std::set<std::string> materializedMetadata;
     // Each project file is canonicalized once here instead of once per precompiled module. The
     // map compares paths like path::operator== and keeps the first ordinal of equal paths, which
@@ -5360,7 +5373,7 @@ bool ProjectCompilation::lexSyntaxUnits(
     bool& lexicalOk,
     std::string& loadError)
 {
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "syntax-lex");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "syntax-lex");
     const std::size_t progressTotal = visibleSourceCount(units_, sourceManager_);
     std::atomic_size_t completed = 0;
     std::vector<diagnostics::DiagnosticEngine> localDiagnostics;
@@ -5406,7 +5419,7 @@ bool ProjectCompilation::parseSyntaxUnits(
     bool lexicalOk,
     std::string& loadError)
 {
-    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, "syntax-parse");
+    const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "syntax-parse");
     if (!applyCppTemplateUses(loadError)) return false;
     const auto knownTypesByProject = parserTypeIndexesByProject(*projectGraph_, units_, {});
     std::vector<std::pair<std::size_t, std::string>> cppNamespaces;

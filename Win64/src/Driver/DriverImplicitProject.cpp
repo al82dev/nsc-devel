@@ -193,6 +193,13 @@ ExitCode dumpSourceFileSyntax(std::string_view action, std::string_view path, st
         diagnostics::DiagnosticRenderer renderer(compilation.sourceManager());
         renderer.renderAll(compilation.diagnostics(), error);
     }
+    if (!success)
+    {
+        // SF1: a failure without a message or an error diagnostic still says where it happened.
+        std::string unreported;
+        compilation.describeUnreportedFailure(unreported);
+        if (!unreported.empty()) error << "nsc: error: " << unreported << '\n';
+    }
     return success && unit != nullptr ? ExitCode::Success : ExitCode::CompilationError;
 }
 
@@ -290,6 +297,7 @@ bool lowerSourceFileModule(
         return false;
     }
     const bool success = compilation.compileProjectOopMir(*project, loadError);
+    if (!success) compilation.describeUnreportedFailure(loadError);
     if (!loadError.empty()) error << "nsc: error: " << loadError << '\n';
     if (!compilation.diagnostics().diagnostics().empty())
     {
