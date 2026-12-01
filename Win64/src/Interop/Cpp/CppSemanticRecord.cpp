@@ -5319,6 +5319,17 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
                 return CppRecordObservationFailure{"C enum function signature conflicts with another type: " + type.identity.name()};
             if (enumIdentities.insert(type.identity.key()).second) result.referencedEnumTypes.push_back(type);
         }
+        // PF1: The globals a demand can name are indexed once by qualified name, in inventory order: only those
+        //     with external or C linkage whose type is a named enum. Scanning every global of every session for each
+        //     demand, visible project and namespace made this step quadratic in the size of the headers.
+        std::unordered_map<std::string, std::vector<const CppSemanticGlobalEntry*>> enumGlobalsByName;
+        for (const auto& entry : globals)
+        {
+            const auto* enumType = globalEnum(entry.declaration.type);
+            if ((!entry.declaration.externalLinkage && !entry.cLanguage) || !enumType || !enumType->enumIdentity ||
+                enumType->enumIdentity->anonymousContext || enumType->enumIdentity->name.empty()) continue;
+            enumGlobalsByName[entry.declaration.qualifiedName].push_back(&entry);
+        }
         for (const auto& demand : demands.cppFunctionDemands())
             for (const auto owner : demand.visibleProjects)
                 for (const auto& ns : demand.lookupNamespaces)
@@ -5328,8 +5339,11 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
                     for (const char c : ns) qualified += c == '.' ? "::" : std::string(1, c);
                     if (!qualified.empty()) qualified += "::";
                     qualified += demand.lookupName;
-                    for (const auto& entry : globals)
+                    const auto named = enumGlobalsByName.find(qualified);
+                    if (named == enumGlobalsByName.end()) continue;
+                    for (const auto* namedEntry : named->second)
                     {
+                        const auto& entry = *namedEntry;
                         const auto& global = entry.declaration;
                         const auto* enumType = globalEnum(global.type);
                         if (entry.projectOrdinal != owner || (!global.externalLinkage && !entry.cLanguage) ||
