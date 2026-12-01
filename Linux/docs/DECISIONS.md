@@ -163,15 +163,23 @@ Provisional (library phase): in dynamic mode, a program that calls the `unw_*` s
 NativeSharp.Diagnostics also links the `unw_*` part of the configured Clang's unwinder (L13); exceptions never use
 it. It leaves when Diagnostics walks the stack with `_Unwind_Backtrace`.
 
-## L15 (2026-11-30, provisional) What a NativeSharp shared library exports
+## L15 (2026-11-30, corrected by the owner) NativeSharp libraries on Linux
 
-Numbered L14 until 2026-11-30, when the owner's exception decision took that number.
-
-A NativeSharp `.so` exports its `export extern C` functions and nothing else (version script); its runtime and its
-NativeSharp types and methods stay local. Programs, NativeSharp or C, use it through that C interface. A NativeSharp
-interface between images (types, generics, exceptions across a `.so` boundary, one runtime per process) is not
-provided; it would need its own decision. Most common choice on Linux for a library with a C interface; taken
-under "if a phase needs a decision, take the most common Linux option".
+Owner decision; it replaces the provisional L15 of the same day (a `.so` with only its C interface and a runtime
+of its own). A NativeSharp library project produces a static archive (`lib<name>.a`) or a shared library
+(`lib<name>.so`), each with its metadata (`lib<name>.nsmeta`). Another NativeSharp project references either one
+and uses its types, methods, generics and exceptions as its own; a C program uses only its `export extern C`
+functions. There is one runtime per process: in dynamic mode it is the shared library `libnativesharp.so.1`, needed
+by every dynamic executable and every NativeSharp shared library of the process; in a static executable it is
+inside the executable. A NativeSharp shared library exports, through a version script, only the public NativeSharp
+surface of its root project and its `export extern C` functions; its soname carries the major number of the
+project `Version` (major.minor.patch, 1.0.0 by default).
+Implementation (2026-11-30): `LinuxRuntimeLibrary` builds the runtime library from the runtime support module at O2
+and writes it next to each dynamic product (replaced only when its bytes change), found through `$ORIGIN`. A dynamic
+executable links only its entry module and the runtime library. For `-o lib<name>.so` the file is
+`lib<name>.so.M.m.p`, its soname `lib<name>.so.M`, and `lib<name>.so.M`, `lib<name>.so` are symbolic links. A
+library reference to a `.so` is validated against the symbols the shared library exports, as a `.a` against its
+archive index. Checked by `linux.nslibrary.shared` and `linux.nslibrary.static`.
 
 ## L16 (2026-11-30, provisional) No separate check of C imports against system libraries
 

@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Name>Shapes</Name>
+    <OutputType>SharedLibrary</OutputType>
+    <Version>2.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Shapes.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

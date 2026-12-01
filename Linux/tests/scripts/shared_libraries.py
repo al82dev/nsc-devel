@@ -1,8 +1,8 @@
 """Shared libraries on linux-x64, one scenario per run, at O0, O1, O2 and O3 (shared/).
 
 - c-library: a NativeSharp program linked against a C shared library (values, a record both ways, a callback).
-- from-c: a C program linked against a NativeSharp shared library; the library exports only its `export extern C`
-  functions.
+- from-c: a C program linked against a NativeSharp shared library; the library exports its `export extern C`
+  functions and its public NativeSharp surface, never the runtime (L15).
 - nativesharp: a NativeSharp program linked against a NativeSharp shared library through its C interface.
 - dlopen: a C program loads a NativeSharp shared library with dlopen, and a NativeSharp program binds one symbol
   defined by two C shared libraries at run time (dlopen and dlsym in the runtime).
@@ -88,8 +88,13 @@ class Context:
         if code != 0:
             self.failures.append("%s nm failed: %s" % (self.level, text))
             return
-        if names != NATIVESHARP_EXPORTS:
-            self.failures.append("%s exported symbols %s, expected %s" % (self.level, names, NATIVESHARP_EXPORTS))
+        # L15: the C interface and the public NativeSharp surface of the library; never the runtime.
+        for name in NATIVESHARP_EXPORTS:
+            if name not in names:
+                self.failures.append("%s %s is not exported" % (self.level, name))
+        for name in names:
+            if name.startswith("__nsrt_") or name.startswith("__nativesharp_"):
+                self.failures.append("%s the library exports the runtime symbol %s" % (self.level, name))
 
 
 def scenario_c_library(context):

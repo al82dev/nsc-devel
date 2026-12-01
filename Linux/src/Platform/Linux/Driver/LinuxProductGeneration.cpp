@@ -97,6 +97,7 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
     linker::LinuxExecutableBuilder builder;
     builder.setMainArguments(!entryFunction.parameterTypeKeys.empty());
     builder.setLinkMode(linkMode);
+    builder.setRuntimeLibraryDirectory(std::filesystem::absolute(destination).parent_path());
     builder.setLinkLibraries(linkLibraries);
     if (!measureDriverPhase("executable-build",
                             [&]
@@ -462,7 +463,22 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
         error << "nsc: error: precompiled library reference validation failed: " << referenceError << '\n';
         return ExitCode::CompilationError;
     }
-    const std::vector<std::string> exports = collectSharedLibraryExports(compilation);
+    // EN: The public NativeSharp surface of the root project and its `export extern C` functions (L15).
+    // ES: La superficie publica NativeSharp del proyecto raiz y sus funciones `export extern C` (L15).
+    std::vector<std::string> exports = collectSharedLibraryExports(compilation);
+    std::ostringstream exportError;
+    std::vector<std::string> surface;
+    if (!collectDynamicLibraryExports(compilation, surface, exportError))
+    {
+        if (exports.empty())
+        {
+            error << exportError.str();
+            return ExitCode::CompilationError;
+        }
+    }
+    exports.insert(exports.end(), surface.begin(), surface.end());
+    std::sort(exports.begin(), exports.end());
+    exports.erase(std::unique(exports.begin(), exports.end()), exports.end());
     std::string codeGenerationError;
     std::unique_ptr<llvm_backend::ProjectOopObjectBundle> objectBundle = generateProjectObjects(
         compilation, debugInformation, optimizationLevel, debugPrefixMaps, linkTimeOptimization, codeGenerationError,
@@ -481,19 +497,35 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
     linker::LinuxSharedLibraryBuilder builder;
     builder.setLinkLibraries(linkLibraries);
     builder.setExports(exports);
+    builder.setVersion(compilation.projectGraph()->projects().back().version());
     std::string buildError;
     if (!builder.buildObjects(objectBundle->objectFiles(), destination, optimizationLevel, buildError))
     {
         error << "nsc: error: OOP linux-x64 shared library generation failed: " << buildError << '\n';
         return ExitCode::CompilationError;
     }
+    // EN: The metadata of the library, next to it (lib<name>.nsmeta), so NativeSharp projects can reference it.
+    // ES: La metadata de la biblioteca, junto a ella (lib<nombre>.nsmeta), para que la referencien proyectos
+    //     NativeSharp.
+    std::filesystem::path metadataPath = destination;
+    metadataPath.replace_extension(".nsmeta");
+    std::string metadataError;
+    if (!writeVerifiedLibraryMetadata(compilation, metadataPath, metadataError))
+    {
+        error << "nsc: error: shared library metadata generation failed: " << metadataError << '\n';
+        return ExitCode::CompilationError;
+    }
+    publishPrecompiledSnapshot(compilation, metadataPath);
     std::ostringstream resultOutput;
     resultOutput << "linux-x64 shared library: ok\n"
                  << "soname: " << builder.info().soname << '\n'
+                 << "version: " << compilation.projectGraph()->projects().back().version() << '\n'
                  << "exports: " << exports.size() << '\n'
                  << "objects: " << objectBundle->objectFiles().size() << '\n';
-    manifest->setBundleResultOutput(resultOutput.str());
-    publishCompilationBundle(*manifest);
+    // EN: A shared library is not stored as a compilation bundle: its versioned file and links depend on the
+    //     project version, which the bundle outputs do not name.
+    // ES: Una biblioteca compartida no se guarda como bundle de compilacion: su archivo versionado y sus enlaces
+    //     dependen de la version del proyecto, que las salidas del bundle no nombran.
     output << resultOutput.str();
     return ExitCode::Success;
 }

@@ -122,6 +122,19 @@ set_tests_properties(linux.sysv-zmm-asm PROPERTIES TIMEOUT 3600 FIXTURES_REQUIRE
 # Shared libraries (shared/): a NativeSharp program with a C .so, a C program with a NativeSharp .so, NativeSharp
 # with NativeSharp, libraries loaded at run time with dlopen, and a C++ exception crossing NativeSharp frames, at
 # O0-O3.
+# NativeSharp libraries used by NativeSharp programs through their types and by C programs through their C
+# interface, as shared libraries with one runtime per process and as static archives (nslibrary/, L15).
+set(NSC_TEST_READELF "${_nsc_tests_c_compiler_folder}/llvm-readelf" CACHE FILEPATH
+    "ELF reader of the NativeSharp library tests")
+foreach(_nsc_tests_mode IN ITEMS shared static)
+    add_test(NAME linux.nslibrary.${_nsc_tests_mode}
+        COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/nslibrary.py" --nsc $<TARGET_FILE:nsc>
+            --cc "${NSC_TEST_C_COMPILER}" --readelf "${NSC_TEST_READELF}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+            --work "${_nsc_tests_work}/nslibrary-${_nsc_tests_mode}" --mode ${_nsc_tests_mode})
+    set_tests_properties(linux.nslibrary.${_nsc_tests_mode} PROPERTIES TIMEOUT 3600
+        FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;shared")
+endforeach()
+
 foreach(_nsc_tests_scenario IN ITEMS c-library from-c nativesharp dlopen foreign-exception)
     add_test(NAME linux.shared.${_nsc_tests_scenario}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/shared_libraries.py" --nsc $<TARGET_FILE:nsc>

@@ -133,6 +133,7 @@ add_library(nsc_linux_backend STATIC
     src/Platform/Linux/Linker/LinuxExecutableBuilder.cpp
     src/Platform/Linux/Linker/LinuxLibraryBuilder.cpp
     src/Platform/Linux/Linker/LinuxSharedLibraryBuilder.cpp
+    src/Platform/Linux/Linker/LinuxRuntimeLibrary.cpp
     src/Platform/Linux/Linker/LinuxToolchain.cpp
     src/Platform/Linux/Linker/TargetArchiveWriter.cpp)
 target_include_directories(nsc_linux_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include

@@ -206,6 +206,7 @@ bool normalizeTransitiveSourceOwnership(
             std::vector<CppLibraryReference>(
                 project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
             project.cppConsumerVolatileMode());
+        normalized.back().copySettingsFrom(project);
     }
 
     projects = std::move(normalized);
@@ -297,6 +298,7 @@ void preferExactSourceModuleArtifacts(
                 std::vector<CppLibraryReference>(
                     project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
                 project.cppConsumerVolatileMode()));
+        rewired.at(key).copySettingsFrom(project);
     }
     projects = std::move(rewired);
 }

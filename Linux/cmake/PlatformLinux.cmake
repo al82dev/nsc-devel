@@ -18,6 +18,7 @@ set_source_files_properties(
     PROPERTIES COMPILE_OPTIONS "-fno-rtti")
 set(NSC_PLATFORM_LINKER_SOURCES
     src/Platform/Linux/Linker/ElfArchiveVerifier.cpp
+    src/Platform/Linux/Linker/ElfDynamicSymbols.cpp
     src/Platform/Linux/Linker/TargetArchiveVerifier.cpp)
 set(NSC_PLATFORM_DRIVER_SOURCES
     src/Platform/Linux/Driver/LinuxProductGeneration.cpp)

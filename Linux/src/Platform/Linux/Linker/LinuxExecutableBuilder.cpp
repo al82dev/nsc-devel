@@ -5,6 +5,7 @@
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableLinker.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxRuntimeLibrary.h"
 #include "nativesharp/Platform/Linux/Linker/LinuxToolchain.h"
 #include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
@@ -46,6 +47,11 @@ void LinuxExecutableBuilder::setLinkMode(LinuxLinkMode mode) noexcept
     linkMode_ = mode;
 }
 
+void LinuxExecutableBuilder::setRuntimeLibraryDirectory(std::filesystem::path directory)
+{
+    runtimeLibraryDirectory_ = std::move(directory);
+}
+
 const ElfExecutableInfo& LinuxExecutableBuilder::info() const noexcept
 {
     return info_;
@@ -65,7 +71,16 @@ bool LinuxExecutableBuilder::emitRuntimeObject(
     runtime::LinuxRuntimeBuilder runtimeBuilder;
     runtimeBuilder.setMainArguments(mainArguments_);
     std::string runtimeError;
-    std::unique_ptr<llvm_backend::LlvmModule> runtimeModule = runtimeBuilder.build(mainSymbol, runtimeError);
+    // A static executable holds the whole runtime; a dynamic one holds only its entry and uses the runtime library.
+    std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
+    if (linkMode_ == LinuxLinkMode::Static)
+    {
+        runtimeModule = runtimeBuilder.build(mainSymbol, runtimeError);
+    }
+    else
+    {
+        runtimeModule = runtimeBuilder.buildEntry(mainSymbol, runtimeError);
+    }
     if (runtimeModule == nullptr)
     {
         error = runtimeError;
@@ -121,7 +136,22 @@ bool LinuxExecutableBuilder::buildObjects(
     }
     std::vector<std::filesystem::path> objects(programObjects.begin(), programObjects.end());
     objects.push_back(runtimeObject);
-    const std::vector<std::string> arguments = toolchain.linkArguments(linkMode_, outputPath, objects, linkLibraries_);
+    std::vector<std::filesystem::path> libraries = linkLibraries_;
+    if (linkMode_ == LinuxLinkMode::Dynamic)
+    {
+        std::filesystem::path directory = runtimeLibraryDirectory_;
+        if (directory.empty())
+        {
+            directory = outputPath.parent_path();
+        }
+        std::filesystem::path runtimeLibrary;
+        if (!LinuxRuntimeLibrary::publish(directory, runtimeLibrary, error))
+        {
+            return false;
+        }
+        libraries.push_back(runtimeLibrary);
+    }
+    const std::vector<std::string> arguments = toolchain.linkArguments(linkMode_, outputPath, objects, libraries);
     ElfExecutableLinker linker;
     if (!linker.link(arguments, error))
     {

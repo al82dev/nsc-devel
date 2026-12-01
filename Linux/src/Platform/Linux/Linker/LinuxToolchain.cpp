@@ -236,7 +236,13 @@ std::vector<std::string> LinuxToolchain::sharedLibraryArguments(
 {
     std::vector<std::string> arguments = {
         "-m", "elf_x86_64", "--eh-frame-hdr", "-z", "noexecstack", "-o", output.string(), "-shared", "-soname",
-        soname, "--version-script", versionScript.string(), "-z", "defs"};
+        soname, "-z", "defs"};
+    // Without a version script every global symbol is exported (the runtime library).
+    if (!versionScript.empty())
+    {
+        arguments.push_back("--version-script");
+        arguments.push_back(versionScript.string());
+    }
     appendDynamicOptions(arguments);
     arguments.push_back((libcDirectory_ / "crti.o").string());
     arguments.push_back((gccDirectory_ / "crtbeginS.o").string());

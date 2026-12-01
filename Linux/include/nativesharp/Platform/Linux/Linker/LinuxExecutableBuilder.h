@@ -24,6 +24,8 @@ public:
     // Static libraries (ELF archives) linked after the program objects.
     void setLinkLibraries(std::vector<std::filesystem::path> libraries);
     void setLinkMode(LinuxLinkMode mode) noexcept;
+    // The folder of the published executable, where a dynamic executable finds the runtime library ($ORIGIN).
+    void setRuntimeLibraryDirectory(std::filesystem::path directory);
 
     bool buildObjects(
         std::span<const std::filesystem::path> programObjects,
@@ -48,5 +50,6 @@ private:
     std::string linkerMessages_;
     bool mainArguments_ = false;
     LinuxLinkMode linkMode_ = LinuxLinkMode::Dynamic;
+    std::filesystem::path runtimeLibraryDirectory_;
 };
 }

@@ -1,12 +1,9 @@
 #include "nativesharp/Platform/Linux/Linker/LinuxSharedLibraryBuilder.h"
 
-#include "nativesharp/LLVM/LlvmCodeGenFileType.h"
-#include "nativesharp/LLVM/LlvmModule.h"
-#include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableLinker.h"
 #include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxRuntimeLibrary.h"
 #include "nativesharp/Platform/Linux/Linker/LinuxToolchain.h"
-#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
 #include "../../../Linker/Internal/ScopedTemporaryDirectory.h"
 
@@ -41,39 +38,14 @@ void LinuxSharedLibraryBuilder::setExports(std::vector<std::string> symbols)
     exports_ = std::move(symbols);
 }
 
+void LinuxSharedLibraryBuilder::setVersion(std::string version)
+{
+    version_ = std::move(version);
+}
+
 const ElfExecutableInfo& LinuxSharedLibraryBuilder::info() const noexcept
 {
     return info_;
-}
-
-bool LinuxSharedLibraryBuilder::emitRuntimeObject(
-    const std::filesystem::path& objectPath,
-    llvm_backend::LlvmOptimizationLevel optimizationLevel,
-    std::string& error) const
-{
-    runtime::LinuxRuntimeBuilder runtimeBuilder;
-    std::string runtimeError;
-    std::unique_ptr<llvm_backend::LlvmModule> runtimeModule = runtimeBuilder.buildSupport(runtimeError);
-    if (runtimeModule == nullptr)
-    {
-        error = runtimeError;
-        return false;
-    }
-    std::string targetError;
-    std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine =
-        llvm_backend::LlvmTargetMachine::createDefaultX64(optimizationLevel, targetError);
-    if (targetMachine == nullptr)
-    {
-        error = "target machine creation failed for the linux-x64 runtime: " + targetError;
-        return false;
-    }
-    std::string emitError;
-    if (!targetMachine->emit(*runtimeModule, objectPath, llvm_backend::LlvmCodeGenFileType::Object, emitError))
-    {
-        error = "linux-x64 runtime object emission failed: " + emitError;
-        return false;
-    }
-    return true;
 }
 
 bool LinuxSharedLibraryBuilder::writeVersionScript(const std::filesystem::path& path, std::string& error) const
@@ -105,6 +77,7 @@ bool LinuxSharedLibraryBuilder::buildObjects(
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
     std::string& error)
 {
+    (void)optimizationLevel;
     error.clear();
     info_ = {};
     if (outputPath.empty())
@@ -114,7 +87,7 @@ bool LinuxSharedLibraryBuilder::buildObjects(
     }
     if (exports_.empty())
     {
-        error = "a shared library needs at least one `export extern C` function in its root project";
+        error = "a shared library needs a public type, method or `export extern C` function in its root project";
         return false;
     }
     LinuxToolchain toolchain;
@@ -128,8 +101,9 @@ bool LinuxSharedLibraryBuilder::buildObjects(
     {
         return false;
     }
-    const std::filesystem::path runtimeObject = temporary->path() / "nativesharp-runtime.o";
-    if (!emitRuntimeObject(runtimeObject, optimizationLevel, error))
+    const std::filesystem::path directory = std::filesystem::absolute(outputPath).parent_path();
+    std::filesystem::path runtimeLibrary;
+    if (!LinuxRuntimeLibrary::publish(directory, runtimeLibrary, error))
     {
         return false;
     }
@@ -138,27 +112,55 @@ bool LinuxSharedLibraryBuilder::buildObjects(
     {
         return false;
     }
+    // lib<name>.so -> soname lib<name>.so.M and file lib<name>.so.M.m.p; any other name is its own soname.
+    const std::string name = outputPath.filename().string();
+    std::string soname = name;
+    std::filesystem::path file = directory / name;
+    const bool linkName = name.size() > 3 && name.ends_with(".so");
+    if (linkName)
+    {
+        const std::string major = version_.substr(0, version_.find('.'));
+        soname = name + "." + major;
+        file = directory / (name + "." + version_);
+    }
     std::vector<std::filesystem::path> objects(programObjects.begin(), programObjects.end());
-    objects.push_back(runtimeObject);
-    const std::string soname = outputPath.filename().string();
+    std::vector<std::filesystem::path> libraries = linkLibraries_;
+    libraries.push_back(runtimeLibrary);
     const std::vector<std::string> arguments =
-        toolchain.sharedLibraryArguments(outputPath, soname, versionScript, objects, linkLibraries_);
+        toolchain.sharedLibraryArguments(file, soname, versionScript, objects, libraries);
     ElfExecutableLinker linker;
     if (!linker.link(arguments, error))
     {
         std::error_code removeError;
-        std::filesystem::remove(outputPath, removeError);
+        std::filesystem::remove(file, removeError);
         return false;
     }
     ElfExecutableVerifier verifier;
-    if (!verifier.verify(outputPath, ElfImageKind::SharedLibrary))
+    if (!verifier.verify(file, ElfImageKind::SharedLibrary))
     {
         error = "linux-x64 shared library verification failed: " + verifier.error();
         std::error_code removeError;
-        std::filesystem::remove(outputPath, removeError);
+        std::filesystem::remove(file, removeError);
         return false;
     }
     info_ = verifier.info();
+    if (linkName)
+    {
+        const std::filesystem::path links[] = {directory / soname, directory / name};
+        const std::filesystem::path targets[] = {file.filename(), std::filesystem::path(soname)};
+        for (std::size_t index = 0; index < 2; ++index)
+        {
+            std::error_code linkError;
+            std::filesystem::remove(links[index], linkError);
+            linkError.clear();
+            std::filesystem::create_symlink(targets[index], links[index], linkError);
+            if (linkError)
+            {
+                error = "cannot create the link '" + links[index].string() + "': " + linkError.message();
+                return false;
+            }
+        }
+    }
     return true;
 }
 }

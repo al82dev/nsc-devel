@@ -1,0 +1,17 @@
+using NativeSharp.Core;
+using Shapes;
+
+// A second NativeSharp library that uses the first one: as shared libraries, it needs libshapes through its run
+// path, and both use the one runtime of the process.
+namespace Labels
+{
+    public class Label
+    {
+        public static int Total(int side)
+        {
+            raii Square square = new Square(side);
+            Registry.Note();
+            return square.Area() + 1;
+        }
+    }
+}

@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Name>UsesLibraries</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <LibraryReference Include="libshapes.a" Metadata="libshapes.nsmeta" />
+    <LibraryReference Include="liblabels.a" Metadata="liblabels.nsmeta" />
+  </ItemGroup>
+</Project>

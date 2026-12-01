@@ -151,6 +151,7 @@ std::vector<Project> rewireSourcePreferredProjects(
             std::vector<CppLibraryReference>(
                 project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
             project.cppConsumerVolatileMode());
+        rewired.back().copySettingsFrom(project);
     }
     return rewired;
 }
@@ -371,6 +372,7 @@ void appendProjectsWithPrecompiledReferences(
             std::vector<CppLibraryReference>(
                 project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
             project.cppConsumerVolatileMode());
+        expanded.back().copySettingsFrom(project);
     }
 }
 
@@ -444,6 +446,7 @@ bool ProjectGraph::addLibraryReferences(
             std::vector<CppLibraryReference>(
                 project.cppLibraryReferences().begin(), project.cppLibraryReferences().end()),
             project.cppConsumerVolatileMode());
+        expanded.back().copySettingsFrom(project);
     }
     if (!foundOwner)
     {

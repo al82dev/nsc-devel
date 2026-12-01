@@ -81,6 +81,11 @@ void addCompilationProductIdentity(
     const std::filesystem::path& outputPath)
 {
     manifest.addIdentityField("product", std::string(productKind));
+    // EN: Products of this layout need the runtime library of the process (L15); bundles of the earlier layout,
+    //     with the runtime inside every image, do not match.
+    // ES: Los productos de esta disposicion necesitan la biblioteca del runtime del proceso (L15); los bundles de
+    //     la disposicion anterior, con el runtime dentro de cada imagen, no coinciden.
+    manifest.addIdentityField("runtime-library", "libnativesharp.so.1");
     manifest.setBundleProductKind(std::string(productKind));
     if (!outputPath.empty())
     {
@@ -106,12 +111,10 @@ void addCompilationProductIdentity(
             manifest.addRequiredBundleOutput(
                 compilation::precompiledProductSidecarPath(outputPath));
         }
-        if (productKind == "dynamic-library")
+        // A dynamic executable is restored together with the runtime library next to it.
+        if (productKind == "executable")
         {
-            std::filesystem::path importLibrary = outputPath;
-            importLibrary.replace_extension(".lib");
-            if (importLibrary == outputPath) importLibrary += ".import.lib";
-            manifest.addRequiredBundleOutput(std::move(importLibrary));
+            manifest.addRequiredBundleOutput(outputPath.parent_path() / "libnativesharp.so.1");
         }
     }
 }

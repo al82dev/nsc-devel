@@ -51,6 +51,11 @@ public:
     // True when the project asks for a static executable (OutputType StaticExecutable) instead of a PIE.
     bool staticExecutable() const noexcept;
     void setStaticExecutable(bool value) noexcept;
+    // The Version property (major.minor.patch); 1.0.0 when the project does not declare one.
+    const std::string& version() const noexcept;
+    void setVersion(std::string value);
+    // Copies the settings that the constructor does not take (static executable, version) from `other`.
+    void copySettingsFrom(const Project& other);
 
 private:
     std::filesystem::path projectFile_;
@@ -67,5 +72,6 @@ private:
     std::string packageName_;
     std::vector<std::string> friendModules_;
     bool staticExecutable_ = false;
+    std::string version_ = "1.0.0";
 };
 }

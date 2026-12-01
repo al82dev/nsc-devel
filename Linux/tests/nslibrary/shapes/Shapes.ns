@@ -1,0 +1,86 @@
+using NativeSharp.Core;
+
+// A NativeSharp library used by other NativeSharp projects through its types: an interface, a class, an
+// exception, static state, a generic class and an `export extern C` function.
+namespace Shapes
+{
+    public interface IShape
+    {
+        int Area();
+    }
+
+    public class Square : IShape
+    {
+        private int side;
+
+        public Square(int length)
+        {
+            side = length;
+        }
+
+        public int Area()
+        {
+            return side * side;
+        }
+    }
+
+    public class ShapeException : Exception
+    {
+        public int Code;
+    }
+
+    public class Registry
+    {
+        private static int created = 0;
+
+        public static int Created()
+        {
+            return created;
+        }
+
+        public static void Note()
+        {
+            created = created + 1;
+        }
+
+        public static int Check(int value) throws ShapeException
+        {
+            if (value < 0)
+            {
+                raii ShapeException problem = new ShapeException();
+                problem.Code = value;
+                throw move(problem);
+            }
+            return value * 2;
+        }
+
+        public static string Name()
+        {
+            return "shapes";
+        }
+    }
+
+    public class Holder<T>
+    {
+        public T Value;
+
+        public Holder(T initialValue)
+        {
+            Value = initialValue;
+        }
+
+        public T Get()
+        {
+            return Value;
+        }
+    }
+
+    public static class Exports
+    {
+        public static export extern C int shapes_area(int side)
+        {
+            raii Square square = new Square(side);
+            return square.Area();
+        }
+    }
+}

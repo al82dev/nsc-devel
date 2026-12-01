@@ -60,12 +60,15 @@ Products (L13). nsc generates position-independent code for every product. `src/
 - `.nsproj` `OutputType`: `Executable` (PIE, default; `Exe` is an older name), `StaticExecutable`, `SharedLibrary`
   (`.so`), `StaticLibrary` (`.a`; `Library` is an older name). `-static` and `-pie` on the command line choose the
   executable mode over the project. `nsc build` names its products `<name>`, `lib<name>.a` and `lib<name>.so`.
+- Runtime (L15): one per process. `LinuxRuntimeLibrary` writes the runtime library `libnativesharp.so.1` (the runtime
+  support module, exporting every runtime symbol) next to each dynamic product; a dynamic executable links only its
+  entry module and that library; a static executable keeps the whole runtime inside.
 - Shared libraries (`--emit-project-oop-so`, OutputType `SharedLibrary`): `LinuxSharedLibraryBuilder` links the
-  program objects with the runtime support module (no program entry; the runtime reads the command line from its
-  `.init_array` function) using `-shared`, the file name as `DT_SONAME`, `-z defs` and a version script that exports
-  only the `export extern C` functions of the root project; every other symbol, the runtime included, is local, so
-  each image keeps its own runtime. Visibility is decided there, at link time, because one precompiled library is
-  linked into executables and shared libraries alike.
+  program objects with the runtime library using `-shared`, `-z defs` and a version script that exports the public
+  NativeSharp surface of the root project and its `export extern C` functions. For `-o lib<name>.so` and project
+  `Version` M.m.p the file is `lib<name>.so.M.m.p`, the soname `lib<name>.so.M`, with the links `lib<name>.so.M` and
+  `lib<name>.so`; the metadata `lib<name>.nsmeta` is written next to it, so NativeSharp projects reference the
+  library as they reference a static archive (`LibraryReference Include="lib<name>.so"`).
 - Dynamic executables and shared libraries carry `DT_RUNPATH` `$ORIGIN`: libraries next to them are found first.
   A C or NativeSharp shared library is linked by naming it (`--link-lib <path>/lib<name>.so`), which adds its
   `DT_NEEDED`; a NativeSharp shared library is used through its C interface (`extern C from "lib<name>.so"`).
@@ -101,6 +104,7 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.cc1-lto.O2` | the cc1 fixtures of `cc1/` (list in `cc1/fixtures.txt`) with ThinLTO against a ThinLTO stdlib |
 | `linux.program.stage51` | the program of `programs/stage51` as a PIE and statically at O0-O3 |
 | `linux.shared.foreign-exception` | a C++ exception through a NativeSharp shared library (L14) |
+| `linux.nslibrary.<shared\|static>` | NativeSharp libraries used by NativeSharp (types) and C (C interface), O0-O3 |
 
 `regression-expected-failures.txt` gives the reason of each case expected to fail on Linux (registered with
 `WILL_FAIL`).

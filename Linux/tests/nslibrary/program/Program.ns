@@ -1,0 +1,57 @@
+using NativeSharp.Core;
+using Shapes;
+using Labels;
+
+// Uses two NativeSharp libraries through their types. Static state, exceptions and type checks cross the images,
+// so the program fails when they do not share one runtime and one copy of each library.
+public static class Program
+{
+    public static int Main()
+    {
+        int failures = 0;
+        raii IShape shape = new Square(4);
+        if (shape.Area() != 16)
+        {
+            Console.WriteLine("FAIL interface");
+            failures = failures + 1;
+        }
+        Registry.Note();
+        if (Label.Total(3) != 10)
+        {
+            Console.WriteLine("FAIL label");
+            failures = failures + 1;
+        }
+        if (Registry.Created() != 2)
+        {
+            Console.WriteLine("FAIL shared static state");
+            failures = failures + 1;
+        }
+        int code = 0;
+        try
+        {
+            Registry.Check(-5);
+        }
+        catch (ShapeException problem)
+        {
+            code = problem.Code;
+        }
+        if (code != -5)
+        {
+            Console.WriteLine("FAIL exception from the library");
+            failures = failures + 1;
+        }
+        raii Holder<int> holder = new Holder<int>(41);
+        if (holder.Get() != 41)
+        {
+            Console.WriteLine("FAIL generic");
+            failures = failures + 1;
+        }
+        if (Registry.Name() != "shapes")
+        {
+            Console.WriteLine("FAIL string");
+            failures = failures + 1;
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

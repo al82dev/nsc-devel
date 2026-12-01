@@ -44,6 +44,22 @@ const std::string& Project::moduleName() const noexcept
     return moduleName_;
 }
 
+const std::string& Project::version() const noexcept
+{
+    return version_;
+}
+
+void Project::setVersion(std::string value)
+{
+    version_ = std::move(value);
+}
+
+void Project::copySettingsFrom(const Project& other)
+{
+    staticExecutable_ = other.staticExecutable_;
+    version_ = other.version_;
+}
+
 bool Project::staticExecutable() const noexcept
 {
     return staticExecutable_;

@@ -266,6 +266,38 @@ std::optional<bool> parseIdentityProperty(
         descriptor.windowsSdkIncludeRoot = value;
         return true;
     }
+    // EN: Version of a shared library (major.minor.patch): the soname carries the major number.
+    // ES: Version de una biblioteca compartida (mayor.menor.parche): el soname lleva el numero mayor.
+    if (property.name == "Version")
+    {
+        if (descriptor.version.has_value())
+        {
+            error = "project property 'Version' is declared more than once";
+            return false;
+        }
+        int dots = 0;
+        bool digits = !value.empty();
+        for (const char character : value)
+        {
+            if (character == '.')
+            {
+                ++dots;
+                continue;
+            }
+            if (character < '0' || character > '9')
+            {
+                digits = false;
+            }
+        }
+        if (!digits || dots != 2 || value.front() == '.' || value.back() == '.' ||
+            value.find("..") != std::string::npos)
+        {
+            error = "Version must be major.minor.patch with decimal numbers";
+            return false;
+        }
+        descriptor.version = value;
+        return true;
+    }
     if (property.name == "OutputType")
     {
         if (descriptor.outputKind.has_value())
@@ -1643,8 +1675,30 @@ bool loadLibraryArtifact(
         error = "referenced library does not exist: '" + displayPathUtf8(unresolvedLibrary) + "'";
         return false;
     }
-    if (equalsFolded(library.extension().string(), ".lib")) return true;
-    error = "LibraryReference Include must refer to a .lib file: '" + displayPathUtf8(library) + "'";
+    // EN: A NativeSharp library on Linux is a static archive (lib<name>.a) or a shared library (lib<name>.so,
+    //     lib<name>.so.<version>). References to .lib archives stay readable until the library phase (L7).
+    // ES: Una biblioteca NativeSharp en Linux es un archivo estatico (lib<nombre>.a) o una biblioteca compartida
+    //     (lib<nombre>.so, lib<nombre>.so.<version>). Las referencias a archivos .lib siguen legibles hasta la
+    //     fase de bibliotecas (L7).
+    const std::string name = library.filename().string();
+    if (library.extension() == ".a")
+    {
+        return true;
+    }
+    if (library.extension() == ".so")
+    {
+        return true;
+    }
+    if (name.find(".so.") != std::string::npos)
+    {
+        return true;
+    }
+    if (equalsFolded(library.extension().string(), ".lib"))
+    {
+        return true;
+    }
+    error = "LibraryReference Include must refer to a static archive (.a) or a shared library (.so): '" +
+        displayPathUtf8(library) + "'";
     return false;
 }
 
@@ -2077,6 +2131,10 @@ std::optional<Project> ProjectLoader::load(
         std::move(*cppLibraryReferences),
         descriptor.cppConsumerVolatileMode);
     project.setStaticExecutable(descriptor.staticExecutable);
+    if (descriptor.version.has_value())
+    {
+        project.setVersion(*descriptor.version);
+    }
     return project;
 }
 
