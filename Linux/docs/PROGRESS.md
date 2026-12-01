@@ -386,16 +386,22 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 
 ## Next
 
-1. Owner specification, point 3 (rest): remove what is left of the MSVC interop from `Linux/`: the DLL runtime
-   identities and aliases of C/C++ imports (`cppDllRuntimeIdentity`, `cppTlsRuntimeIdentity`, `CppTlsDllAlias.h`,
-   `HirBuildCoordinator.cpp`), the C++ runtime staging of `RuntimeClosurePackaging.cpp` and
-   `DriverArtifactGeneration.cpp`, the PE checks of C++ import runtimes (`LibraryReferenceValidation.cpp`), the
-   `dllImport` fields of the C/C++ declarations and metadata, `VolatileMode="Microsoft"` and
-   `cppSessionUsesMsvcDllRuntime`.
-2. Build time of programs that include `<string>`/`<vector>` (about 35 s at every level).
-3. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-4. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
-   dynamic mode; the runtime of a `LibraryReference` and the library commands checked as ELF shared libraries,
-   after which `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`; the terminal test
-   driver of ConsoleUtils reads the terminal mode before starting the program.
+Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
+mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
+only by the owner (`LANGUAGE-CHANGES.md`).
+
+1. Remove what is left of the MSVC interop from `Linux/`: the DLL runtime identities and aliases of C/C++ imports
+   (`cppDllRuntimeIdentity`, `cppTlsRuntimeIdentity`, `CppTlsDllAlias.h`, `HirBuildCoordinator.cpp`), the C++
+   runtime staging of `RuntimeClosurePackaging.cpp` and `DriverArtifactGeneration.cpp`, the PE checks of C++ import
+   runtimes (`LibraryReferenceValidation.cpp`), the `dllImport` fields of the C/C++ declarations and metadata,
+   `VolatileMode="Microsoft"` and `cppSessionUsesMsvcDllRuntime`.
+2. Build time with C++ headers: cache the header analysis (precompiled; key: headers, flags, compiler version).
+   Goal: the second build of a program with `<string>`/`<vector>` under 3 s. Measure before and after.
+3. NativeSharp exceptions across C++ frames (L18 changed), tested at O0-O3, dynamic and static; `extern C`
+   boundaries keep the termination.
+4. Library phase in `nativesharp-libraries/Linux/` (L7): platform layer of each package over POSIX with Linux
+   names; Diagnostics with its own stack walk (then drop `libunwind.a` from dynamic mode); TLS in Net and Transfer
+   (L8); the ConsoleUtils terminal driver reads the terminal mode before starting the program; the
+   `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/` (library-reference runtimes
+   checked as ELF). Tests in ctest at O0-O3, dynamic and static.
 5. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

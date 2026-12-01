@@ -42,7 +42,8 @@ toolchain `lld-link`, the PE/COFF driver, which Linux does not use).
 
 ## L7 (2026-11-29) Libraries for Linux: copies under `nativesharp-libraries/Linux`
 
-On hold (owner decision, 2026-11-30) until the library phase, which revisits it under L12.
+Decided by the owner (2026-12-01): every Linux package is a complete copy in `nativesharp-libraries/Linux/`; it
+reuses no file from outside `Linux/`, to avoid collisions with the Windows tree.
 
 Same model as the compiler: the files of the libraries repository are the Windows libraries and do not change.
 `Linux/` there holds a copy of the sources of each package that needs Linux code (same relative path, its own
@@ -52,9 +53,11 @@ shared tree and link the Linux build through their library references.
 Provisional: the copy duplicates the shared sources of each package; a later decision may reduce it to the
 platform files.
 
-## L8 (2026-11-29, provisional) TLS and certificates are blocked on Linux
+## L8 (2026-11-29) TLS and certificates on Linux
 
-On hold (owner decision, 2026-11-30) until the library phase.
+Decided by the owner (2026-12-01): in dynamic mode TLS uses the TLS provider of the system as a shared library; in
+static mode TLS returns a clear error while the static archives it needs are not installed. The text below is the
+earlier provisional state, replaced by this decision in the library phase.
 
 There is no TLS provider or certificate store on Linux without an external library, and writing TLS 1.2/1.3 and
 X.509 validation inside the libraries is out of reach for now. The Linux `Secur32`, `Crypt32` (Net) and the
@@ -212,6 +215,8 @@ library: Clang gives the mangled names, record layouts and virtual tables, `cons
 arguments, and every program links the system C++ standard library as needed (its archive in a static executable).
 A C++ exception that reaches NativeSharp frames runs their cleanups and `finally` blocks only when a C++ handler
 waits above them, is never caught by NativeSharp (L14), and otherwise ends the process as an uncaught C++ exception
-does. A NativeSharp exception never unwinds C or C++ frames: thrown by a callback that C or C++ code called, it ends
-the process at the callback boundary (exit code 128 + 13). Members of internal types of the C++ standard library
+does. A NativeSharp exception thrown by a callback that C code called (`extern C` boundary) ends the process at the
+callback boundary (exit code 128 + 13). Changed by the owner (2026-12-01): a NativeSharp exception thrown by a
+callback that C++ code called unwinds the C++ frames, running their destructors (a C++ `catch(...)` can see it), and
+reaches the NativeSharp `catch` that waits for it. Members of internal types of the C++ standard library
 that NativeSharp cannot represent (128-bit integers) are left out of the member model instead of failing the build.
