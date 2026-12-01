@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>ArrayEscape</Name>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+  </ItemGroup>
+</Project>

@@ -48,7 +48,7 @@ set(NSC_TEST_CXX_COMPILER "${_nsc_tests_c_compiler_folder}/clang++" CACHE FILEPA
     "C++ compiler of the foreign exception test (system C++ standard library)")
 set(NSC_TEST_CASE_TIMEOUT "120" CACHE STRING "Run time limit, in seconds, of a regression case")
 set(NSC_TEST_LONG_CASE_TIMEOUT "300" CACHE STRING "Run time limit, in seconds, of the long regression cases")
-set(NSC_TEST_LONG_CASES "lib-090;lib-394" CACHE STRING
+set(NSC_TEST_LONG_CASES "lib-090;lib-097-large;lib-394" CACHE STRING
     "Regression cases that get the long time limit (gigabytes of real data at O0)")
 set(NSC_TEST_LONG_LABEL_TIMEOUT "1200" CACHE STRING "Time limit, in seconds, of the tests labelled long")
 
@@ -204,6 +204,16 @@ add_test(NAME linux.diagnostic.out-loop
         --case "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics/out-loop" --project OutLoop.nsproj
         "--message=is not assigned on every path that leaves 'Broken'")
 set_tests_properties(linux.diagnostic.out-loop PROPERTIES TIMEOUT 600 LABELS "linux;compiler;diagnostic")
+
+# A dynamic array local passed by value to a precompiled method with an unknown escape contract is accepted (it
+# hands over its heap block, not the frame slot of the local); the address of a local still is not.
+add_test(NAME linux.diagnostic.array-argument-escape
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/diagnostic_case.py" --nsc $<TARGET_FILE:nsc>
+        --case "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics/array-argument-escape" --project ArrayEscape.nsproj
+        --library-reference-root "${_nsc_tests_work}/stdlib-O0"
+        "--message=refers to current-frame storage, but parameter 1 has an unknown escape contract")
+set_tests_properties(linux.diagnostic.array-argument-escape PROPERTIES TIMEOUT 600
+    FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;diagnostic")
 
 # C headers (cheaders/<case>): NativeSharp projects that use C libraries through their headers by the C names, at
 # O0-O3, as a PIE and statically (a case with a `dynamic-only` file only as a PIE).

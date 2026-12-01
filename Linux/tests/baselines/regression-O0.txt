@@ -1,5 +1,6 @@
 # Regression cases (projects under tests/regression of the libraries checkout) that exit 0 on Linux at O0.
-# Measured with the run of 2026-11-29; lib-394 runs with the long time limit.
+# Measured with the run of 2026-11-29 (the 13 cases from lib-043 to lib-382 on 2026-12-01); lib-090, lib-097-large
+# and lib-394 run with the long time limit.
 intersect-output-contract/Intersect.Tests.nsproj
 lib-001-collision/Case.nsproj
 lib-001-key-ownership/Case.nsproj
@@ -21,6 +22,7 @@ lib-029/Case.nsproj
 lib-030/Case.nsproj
 lib-035/Case.nsproj
 lib-039/Case.nsproj
+lib-043/Case.nsproj
 lib-044/Case.nsproj
 lib-045/Case.nsproj
 lib-046/Case.nsproj
@@ -43,6 +45,7 @@ lib-073/Case.nsproj
 lib-075/Case.nsproj
 lib-076/Case.nsproj
 lib-077/Case.nsproj
+lib-078/Case.nsproj
 lib-080/Case.nsproj
 lib-081/Case.nsproj
 lib-083/Case.nsproj
@@ -53,9 +56,13 @@ lib-088/Case.nsproj
 lib-090/Case.nsproj
 lib-091/Case.nsproj
 lib-092/Case.nsproj
+lib-095/Case.nsproj
 lib-096/Case.nsproj
+lib-097-large/Case.nsproj
 lib-098/Case.nsproj
+lib-100/Case.nsproj
 lib-101/Case.nsproj
+lib-102/Case.nsproj
 lib-115/Case.nsproj
 lib-116/Case.nsproj
 lib-126/Case.nsproj
@@ -66,6 +73,7 @@ lib-131/Case.nsproj
 lib-138/Case.nsproj
 lib-139/Case.nsproj
 lib-140/Case.nsproj
+lib-142/Case.nsproj
 lib-143/Case.nsproj
 lib-144/Case.nsproj
 lib-145/Case.nsproj
@@ -82,6 +90,7 @@ lib-165/Case.nsproj
 lib-166/Case.nsproj
 lib-167/Case.nsproj
 lib-168/Case.nsproj
+lib-169/Case.nsproj
 lib-170/Case.nsproj
 lib-171/Case.nsproj
 lib-172-source/Case.nsproj
@@ -96,6 +105,9 @@ lib-185/Case.nsproj
 lib-186/Case.nsproj
 lib-187/Case.nsproj
 lib-188/Case.nsproj
+lib-189/Case.nsproj
+lib-190/Case.nsproj
+lib-191/Case.nsproj
 lib-193/Case.nsproj
 lib-197/Case.nsproj
 lib-202/Case.nsproj
@@ -171,6 +183,7 @@ lib-308/Case.nsproj
 lib-310/Case.nsproj
 lib-344/Case.nsproj
 lib-345/Case.nsproj
+lib-348/Case.nsproj
 lib-351/Case.nsproj
 lib-360/Case.nsproj
 lib-363/Case.nsproj
@@ -183,6 +196,7 @@ lib-375/Case.nsproj
 lib-379/Case.nsproj
 lib-380/Case.nsproj
 lib-381/Case.nsproj
+lib-382/Case.nsproj
 lib-383/Case.nsproj
 lib-384/Case.nsproj
 lib-385/Case.nsproj

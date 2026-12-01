@@ -161,6 +161,38 @@ MethodEscapeOrigin ProjectMethodBodyModel::pointerValueEscapeOriginOfExpression(
     return referenceEscapeOriginOfExpression(expression, scopeOrdinal);
 }
 
+// The reference evaluator names the slot of an identifier's local. For a dynamic array local passed to a
+// by-value array parameter the copied value is the address of the array's heap block (arrays are never
+// promoted to the frame; a variable-length array is reported with its own origin kind), so the slot is
+// not handed over. Lifetime and ownership of the heap block are checked elsewhere.
+bool ProjectMethodBodyModel::heapArrayValueArgument(
+    const ClassMemberSymbol* callee,
+    std::size_t parameterOrdinal,
+    const MethodEscapeOrigin& origin) const
+{
+    if (callee == nullptr || parameterOrdinal >= callee->parameters.size())
+        return false;
+    const MethodParameterSymbol& parameter = callee->parameters[parameterOrdinal];
+    if (parameter.passKind != ParameterPassKind::Value)
+        return false;
+    if (!ProjectTypeConversion::isNativeArray(parameter.typeKey))
+        return false;
+    if (origin.kind != MethodEscapeOriginKind::CurrentFrameLocal)
+        return false;
+    if (!origin.ordinal.has_value())
+        return false;
+    if (*origin.ordinal >= locals_.size())
+        return false;
+    const MethodLocalSymbol& local = locals_[*origin.ordinal];
+    if (local.isReference)
+        return false;
+    if (local.isVariableLengthArray)
+        return false;
+    if (local.variableLengthArrayRootLocalOrdinal.has_value())
+        return false;
+    return ProjectTypeConversion::isNativeArray(local.typeKey);
+}
+
 bool ProjectMethodBodyModel::valueTypeCarriesNoAddress(std::string_view typeKey) const
 {
     std::vector<std::string> pending{std::string(typeKey)};
@@ -2903,6 +2935,7 @@ void ProjectMethodBodyModel::validateEscapeCall(
             : referenceEscapeOriginOfExpression(argumentSyntaxes[argumentOrdinal], scopeOrdinal);
         if (origin.kind != MethodEscapeOriginKind::CurrentFrameLocal &&
             origin.kind != MethodEscapeOriginKind::VariableLengthArray) continue;
+        if (heapArrayValueArgument(calleeSymbol, targetParameter, origin)) continue;
         diagnostics.report(
             diagnostics::DiagnosticId::NS3020InvalidValueCategory,
             diagnostics::DiagnosticSeverity::Error,

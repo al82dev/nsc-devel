@@ -2,6 +2,7 @@
 expected.txt in the case folder. Every expected diagnostic must carry the expected message text.
 
 Usage: diagnostic_case.py --nsc <nsc> --case <folder> --project <name.nsproj> [--message <text>]
+                          [--library-reference-root <folder with the built libraries the project references>]
 """
 
 import argparse
@@ -33,11 +34,14 @@ def main():
     parser.add_argument("--case", required=True)
     parser.add_argument("--project", required=True)
     parser.add_argument("--message", default="")
+    parser.add_argument("--library-reference-root", default="")
     arguments = parser.parse_args()
     case = pathlib.Path(arguments.case).resolve()
     expected = read_expected(case / "expected.txt")
-    code, output = linux_test_support.run([arguments.nsc, "--check-project-method-bodies",
-                                           str(case / arguments.project)], cwd=case, timeout=600)
+    command = [arguments.nsc, "--check-project-method-bodies", str(case / arguments.project)]
+    if arguments.library_reference_root:
+        command += ["--library-reference-root", arguments.library_reference_root]
+    code, output = linux_test_support.run(command, cwd=case, timeout=600)
     if code is None:
         print("timed out")
         return 1

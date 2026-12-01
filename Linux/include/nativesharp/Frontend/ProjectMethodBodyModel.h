@@ -5497,6 +5497,13 @@ private:
     // ES: Un argumento por valor de este tipo es una copia sin direcciones (escalares, enums y
     //     structs o uniones formados solo por ellos); ningún contrato puede retener el marco.
     bool valueTypeCarriesNoAddress(std::string_view typeKey) const;
+    // A dynamic array passed by value to a by-value array parameter hands over the address of its heap block,
+    // not the frame slot of the local that names it. True when origin is only that slot: the local is a dynamic
+    // array that is not a reference alias (a variable-length array has its own origin kind and stays rejected).
+    bool heapArrayValueArgument(
+        const ClassMemberSymbol* callee,
+        std::size_t parameterOrdinal,
+        const MethodEscapeOrigin& origin) const;
     MethodEscapeOrigin pointerValueEscapeOriginOfExpression(
         const ast::AstNode* expression,
         std::size_t scopeOrdinal) const;

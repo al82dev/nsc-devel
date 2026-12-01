@@ -1,0 +1,3 @@
+# Diagnostics the array argument escape case must report, as <file>:<line>:<column>:<id>. Nothing else may be
+# reported. Only the address of the local in Frame reaches an unknown escape contract.
+Main.ns:22:61:NS3020

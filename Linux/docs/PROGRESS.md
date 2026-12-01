@@ -577,10 +577,22 @@ Done 2026-12-01 (2): L19 System over POSIX (libraries `b7f976c`), callback bound
 lib-188 (`597ebf6`, `f0c349fd9`), cpp-pch pruning (`2e1b485cd`), Windows leftovers swept in both trees (`5c056ce28`,
 libraries `08842ce`), 28 ported regression cases in the baseline.
 
-1. Thirteen regression cases ported to Linux do not build: lib-043, 078, 095, 097-large, 100, 102, 142, 169, 189,
-   190, 191, 348, 382 (`NS3020 ... OfRange ... unknown escape contract`, "cannot prove that the referenced object is
-   still alive", "borrowed field view"); many unported Windows cases hit the same NS3020. Find whether these are
-   compiler bugs (the same cases built on Windows) and fix them, then add the cases to the baseline.
+1. [V] Done 2026-12-01 (4): the thirteen ported cases that did not build (lib-043, 078, 095, 097-large, 100, 102,
+   142, 169, 189, 190, 191, 348, 382) are in the baseline; lib-097-large runs with the long time limit. Causes:
+   - NS3020 on `Spans.OfRange<byte>(array, ...)`: a closed generic specialization published by Core keeps the
+     Unknown escape summary of every generic specialization, and the frame check named the slot of the array local
+     instead of its value. A dynamic array passed by value hands over its heap block: `heapArrayValueArgument`
+     (EscapeAnalyzer.cpp) skips that case; a variable-length array and the address of a local stay rejected
+     (`linux.diagnostic.array-argument-escape`). Fixed lib-095, 097-large, 100, 102, 189, 190, 191, 348.
+   - The other diagnostics follow the compiler's current conservative rules (docs 04/07 of the Windows tree's
+     `docs/3.0/main-fixes`, the borrowed field view rule, the unknown contract rule); the cases' Linux copies were
+     adapted without changing what they test: lib-078, 142, 382 keep each library object in its own method (an
+     object destroyed earlier in the same method was exposed to unmodelled library code); lib-043 keeps each token
+     view in its own block; lib-169 passes the literal views at each call instead of through locals (TryExchange
+     publishes Unknown for its view parameters).
+   - ctest -j8 322/322, `ctest -L regression` 224/224.
+   - Open: views (`Span`) held in locals are judged by their slot too; the view root does not see `stackalloc`
+     (a span over `stackalloc` returned through a local compiles), so it cannot be used to accept them.
 2. Left by the sweep (see the session section): `.lib` names of NativeSharp static archives (libraries build script
    and every project), runtime operation names shared with Core (`__nativesharp_wait_for_handle_timeout`,
    `...filetime`), the cross-process cache lock (`CacheEntryLock` is in-process only), `isRegCallWin64` naming,

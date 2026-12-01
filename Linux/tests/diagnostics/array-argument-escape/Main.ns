@@ -1,0 +1,30 @@
+using NativeSharp.Core;
+
+// A dynamic array held in a local and passed by value to a precompiled method whose escape contract is unknown
+// (the closed generic specializations Spans.Of<byte> and Spans.OfRange<byte> published by Core) hands over the
+// address of its heap block, not the frame slot of the local: it is accepted. The address of a local passed to
+// the same kind of contract (Spans.ReadOnlyOfRaw<byte>) is still rejected.
+public static class Probe
+{
+    public static int Heap()
+    {
+        byte[] digest = new byte[64];
+        Span<byte> whole = Spans.Of<byte>(digest);
+        Span<byte> part = Spans.OfRange<byte>(digest, 0, 16);
+        int length = whole.Length() + part.Length();
+        delete[] digest;
+        return length;
+    }
+
+    public static int Frame()
+    {
+        byte value = (byte)1;
+        ReadOnlySpan<byte> view = Spans.ReadOnlyOfRaw<byte>(&value, 1);
+        return view.Length();
+    }
+}
+
+int Main()
+{
+    return Probe.Heap() + Probe.Frame() - 81;
+}
