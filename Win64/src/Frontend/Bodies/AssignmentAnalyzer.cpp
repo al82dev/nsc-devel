@@ -921,7 +921,9 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeAssignme
     // NS304-T09-F07: expone el tipo objetivo al `new()` target-typed del lado derecho.
     const std::string previousTargetTypeKey = activeTargetTypeKey_;
     const ast::AstNode* const previousTargetTypedConditional = targetTypedConditional_;
+    const ast::AstNode* const previousTargetTypedSource = targetTypedSource_;
     activeTargetTypeKey_ = left.typeKey;
+    targetTypedSource_ = expression->tokenKind() == TokenKind::Equal ? expression->second() : nullptr;
     targetTypedConditional_ = expression->tokenKind() == TokenKind::Equal && expression->second() != nullptr &&
             expression->second()->kind() == ast::AstNodeKind::ConditionalExpression
         ? expression->second() : nullptr;
@@ -952,6 +954,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeAssignme
     }
     activeTargetTypeKey_ = previousTargetTypeKey;
     targetTypedConditional_ = previousTargetTypedConditional;
+    targetTypedSource_ = previousTargetTypedSource;
     if (right.methodGroup && delegateTarget)
     {
         right = bindMethodGroupToDelegate(

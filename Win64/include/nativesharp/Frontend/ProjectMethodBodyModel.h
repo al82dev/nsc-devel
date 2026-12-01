@@ -5370,6 +5370,8 @@ private:
     std::string activeTargetTypeKey_;
     // L3: the conditional expression that is the whole initializer or assignment source for activeTargetTypeKey_.
     const ast::AstNode* targetTypedConditional_ = nullptr;
+    // HN1: the whole initializer or assignment source for activeTargetTypeKey_. / La fuente completa.
+    const ast::AstNode* targetTypedSource_ = nullptr;
     // A1: set by validateVariableOwnershipInitializer when an unqualified local is initialized by an owned
     //     transfer and becomes its inferred owner; finishVariableAnalysis consumes it.
     mutable bool inferredOwnerFromOwnedInitializer_ = false;

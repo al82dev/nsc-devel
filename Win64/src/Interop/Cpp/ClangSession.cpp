@@ -4850,7 +4850,10 @@ public:
                          bool negated = false;
                          // X2: a C++20 relational operator rewritten from `<=>` (`<`, `<=`, `>`, `>=`). / Un
                          //     operador relacional reescrito desde `<=>`.
-                         std::string rewrittenComparison{}; };
+                         std::string rewrittenComparison{};
+                         // HN1: `return new T(args)` / `delete self`. / Los adaptadores de heap.
+                         bool heapNew = false;
+                         bool heapDelete = false; };
         const auto defaultArities = [](const clang::FunctionDecl& function) {
             std::vector<std::size_t> arities;
             for (unsigned index = 0; index < function.getNumParams(); ++index)
@@ -4859,6 +4862,7 @@ public:
         };
         std::vector<Request> requests;
         std::set<std::string> found;
+        std::unique_ptr<clang::MangleContext> heapMangler(context.createMangleContext()); // HN1
         std::function<void(const clang::DeclContext&)> visit = [&](const clang::DeclContext& scope) {
             // X2: the implicit specializations of a class template (an iterator) have adapters too. / Las
             //     especializaciones implicitas de una plantilla de clase tambien tienen adaptadores.
@@ -4962,6 +4966,49 @@ public:
                             for (const auto& base : current->bases())
                                 if (const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
                                     baseRecord && baseRecord->isCompleteDefinition()) pending.push_back(baseRecord);
+                        }
+                        // EN: HN1. The heap adapters of the record: its delete, and a heap creation for each symbol a
+                        //     constructor member can have (its own, a default-argument adapter, a virtual-base
+                        //     lifetime adapter).
+                        // ES: HN1. Los adaptadores de heap del record: su delete, y una creacion en el heap por cada
+                        //     simbolo que puede tener un miembro constructor.
+                        if (auto deleter = cppHeapDeleteSymbol(*recordUsr);
+                            wanted.contains(deleter) && found.insert(deleter).second)
+                        {
+                            Request request{std::move(deleter), record, nullptr};
+                            request.heapDelete = true;
+                            requests.push_back(std::move(request));
+                        }
+                        for (const auto* constructor : record->ctors())
+                        {
+                            if (constructor->isDeleted() || constructor->isDependentContext()) continue;
+                            const auto constructorUsr = constructor->isImplicit()
+                                ? std::optional<std::string>("#implicit-ctor") : declarationUsr(constructor);
+                            if (!constructorUsr) continue;
+                            std::vector<std::pair<std::string, std::size_t>> symbols;
+                            std::string mangled;
+                            llvm::raw_string_ostream mangledStream(mangled);
+                            heapMangler->mangleName(clang::GlobalDecl(constructor, clang::Ctor_Complete),
+                                                    mangledStream);
+                            symbols.emplace_back(mangledStream.str(), constructor->getNumParams());
+                            symbols.emplace_back(cppVirtualBaseLifetimeSymbol(*recordUsr, *constructorUsr),
+                                                 constructor->getNumParams());
+                            if (!constructor->isImplicit())
+                                for (const auto arity : defaultArities(*constructor))
+                                {
+                                    symbols.emplace_back(
+                                        cppDefaultArgumentThunkSymbol(*recordUsr, *constructorUsr, arity), arity);
+                                    symbols.emplace_back(cppVirtualBaseLifetimeSymbol(*recordUsr,
+                                        cppDefaultArgumentThunkUsr(*constructorUsr, arity)), arity);
+                                }
+                            for (const auto& [symbol, arity] : symbols)
+                                if (auto heap = cppHeapConstructSymbol(symbol);
+                                    wanted.contains(heap) && found.insert(heap).second)
+                                {
+                                    Request request{std::move(heap), record, constructor, false, nullptr, arity};
+                                    request.heapNew = true;
+                                    requests.push_back(std::move(request));
+                                }
                         }
                         // X2: the member adapters of the record's member function template specializations. /
                         //     Los adaptadores de miembro de sus especializaciones de plantillas de funcion miembro.
@@ -5089,6 +5136,17 @@ public:
             const auto& request = requests[requestIndex];
             const auto* method = request.method;
             const auto& name = request.symbol;
+            // HN1: `delete self`, with the record named by its canonical spelling. / Con el record por su escritura.
+            if (request.heapDelete)
+            {
+                const auto spelling = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
+                if (spelling.find("(anonymous") != std::string::npos ||
+                    spelling.find("(unnamed") != std::string::npos ||
+                    spelling.find("(lambda") != std::string::npos || !written.insert(name).second) continue;
+                snippets.emplace_back(requestIndex, "using " + name + "_s = " + spelling +
+                    ";\nextern \"C\" inline void " + name + "(" + name + "_s* self) { delete self; }\n");
+                continue;
+            }
             // EN: T19-006. The call names the function or method with only the written arguments, so Clang's overload
             //     resolution and default arguments apply as in a C++ call. A free function or static method adapter
             //     has the callee's own parameters and result; an instance method adapter has the member adapter's
@@ -5155,7 +5213,9 @@ public:
                 // X3-03: the caller's storage needs no placement delete (no C++ cleanup or personality). / El
                 //     almacenamiento del llamador no necesita placement delete.
                 const std::string placeTag = request.callerStorage ? "__nsc_cpp_result_place_t" : "__nsc_cpp_place_t";
-                if (constructor) call = "::new (static_cast<void*>(self), " + placeTag + "{}) " + selfType + "(" +
+                // HN1: a heap adapter is C++'s new expression. / Un adaptador de heap es la expresion new de C++.
+                if (constructor && request.heapNew) call = "new " + selfType + "(" + arguments + ")";
+                else if (constructor) call = "::new (static_cast<void*>(self), " + placeTag + "{}) " + selfType + "(" +
                     arguments + ")";
                 else if (instance) call = "self->" + method->getNameAsString() + "(" + arguments + ")";
                 else if (method)
@@ -5189,7 +5249,12 @@ public:
                 }
                 std::string resultType = "void";
                 std::string body = call + ";";
-                if (constructor)
+                if (constructor && request.heapNew)
+                {
+                    resultType = selfType + "*";
+                    body = "return " + call + ";";
+                }
+                else if (constructor)
                 {
                     resultType = selfType + "*";
                     body = "return " + call + ";";

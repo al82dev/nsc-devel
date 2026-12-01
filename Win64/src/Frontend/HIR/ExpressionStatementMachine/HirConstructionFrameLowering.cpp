@@ -183,7 +183,7 @@ bool ProjectOopHirModel::initializeOrdinaryConstructionFrame(
                 ? ProjectOopHirNodeKind::ValueConstruction
                 : ProjectOopHirNodeKind::ObjectConstruction,
         frame.syntax,
-        placement && binding->targetIsStruct
+        (placement && binding->targetIsStruct) || binding->cppHeap
             ? binding->targetTypeKey + "*"
             : binding->targetTypeKey);
     construction.node->constructionOrdinal = static_cast<std::size_t>(
@@ -198,7 +198,12 @@ bool ProjectOopHirModel::initializeOrdinaryConstructionFrame(
         construction.node->objectLifetimeOwnership = sema::OwnershipKind::Owned;
         construction.node->storageOwnership = sema::OwnershipKind::Owned;
     }
-    construction.node->targetTypeOrdinal = binding->targetTypeOrdinal;
+    // EN: HN1. A C++ object created on the heap is not a value of its type: without a target type, no rule for a C++
+    //     value (construction in a destination, cleanup of a temporary) applies to it; MIR lowers it as a pointer.
+    // ES: HN1. Un objeto C++ creado en el heap no es un valor de su tipo: sin tipo destino, ninguna regla de un valor
+    //     C++ se le aplica; MIR lo baja como un puntero.
+    if (binding->cppHeap) construction.node->targetTypeOrdinal.reset();
+    else construction.node->targetTypeOrdinal = binding->targetTypeOrdinal;
     construction.node->memberOrdinal =
         binding->selectedConstructorMemberOrdinal.has_value()
         ? binding->selectedConstructorMemberOrdinal

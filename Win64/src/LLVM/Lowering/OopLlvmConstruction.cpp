@@ -570,6 +570,35 @@ LLVMValueRef OopLlvmImplementation::lowerValueConstruction(
         for (const std::size_t source : parameterToSource)
             orderedArguments.push_back(evaluatedArguments[source]);
 
+        // EN: HN1. A C++ object created on the heap: its constructor's heap adapter has the constructor's parameters
+        //     (the unused object first) and returns the new object.
+        // ES: HN1. Un objeto C++ creado en el heap: el adaptador de heap de su constructor tiene los parametros del
+        //     constructor (primero el objeto, sin uso) y devuelve el objeto nuevo.
+        if (!node->secondaryCalleeName.empty())
+        {
+            if (cppDestination != nullptr || discardCppTemporary)
+                return failValue(error, "C++ heap construction has no destination");
+            const auto constructor = functions_.find(node->calleeName);
+            if (constructor == functions_.end())
+                return failValue(error, "C++ heap construction constructor is missing: " + node->calleeName);
+            const unsigned parameterCount = LLVMCountParamTypes(constructor->second.functionType);
+            std::vector<LLVMTypeRef> parameterTypes(parameterCount);
+            if (parameterCount != 0) LLVMGetParamTypes(constructor->second.functionType, parameterTypes.data());
+            if (parameterCount != orderedArguments.size() + 1)
+                return failValue(error, "C++ heap construction does not match its constructor");
+            LLVMTypeRef pointerType = LLVMPointerTypeInContext(context_, 0);
+            LLVMTypeRef heapType = LLVMFunctionType(pointerType, parameterTypes.data(), parameterCount, 0);
+            LLVMValueRef heap = LLVMGetNamedFunction(module_, node->secondaryCalleeName.c_str());
+            if (heap == nullptr) heap = LLVMAddFunction(module_, node->secondaryCalleeName.c_str(), heapType);
+            std::vector<LLVMValueRef> heapArguments;
+            heapArguments.reserve(parameterCount);
+            heapArguments.push_back(LLVMConstNull(pointerType));
+            heapArguments.insert(heapArguments.end(), orderedArguments.begin(), orderedArguments.end());
+            releaseTransferredArguments(node);
+            return buildPotentiallyThrowingCall(heapType, heap, heapArguments.data(), parameterCount, "cpp.heap.new",
+                error);
+        }
+
         // A C++ record's physical storage comes from Clang, not a NativeSharp struct layout.
         // This carrier describes bytes only; it does not implement C++ copy or destruction.
         const bool cppRecord = node->targetTypeOrdinal.has_value() &&
@@ -2072,6 +2101,19 @@ LLVMValueRef OopLlvmImplementation::lowerDeallocation(
             // Clear before calling user destruction.  If a destructor transfers control through
             // EH, every cleanup path already observes an empty owner slot.
             LLVMBuildStore(builder_, LLVMConstNull(storedType), loweredOperand);
+        }
+
+        // HN1: C++'s delete, through the record's delete adapter. / El delete de C++, por el adaptador del record.
+        if (!node->secondaryCalleeName.empty())
+        {
+            LLVMTypeRef pointerType = LLVMPointerTypeInContext(context_, 0);
+            LLVMTypeRef deleteType = LLVMFunctionType(LLVMVoidTypeInContext(context_), &pointerType, 1, 0);
+            LLVMValueRef deleter = LLVMGetNamedFunction(module_, node->secondaryCalleeName.c_str());
+            if (deleter == nullptr) deleter = LLVMAddFunction(module_, node->secondaryCalleeName.c_str(), deleteType);
+            LLVMValueRef arguments[] = {pointer};
+            if (buildPotentiallyThrowingCall(deleteType, deleter, arguments, 1, "", error) == nullptr && !error.empty())
+                return nullptr;
+            return LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0);
         }
 
         if (node->children.front() != nullptr && isDelegateReferenceType(nameLookup_, node->children.front()->typeKey))

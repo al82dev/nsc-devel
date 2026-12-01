@@ -4228,7 +4228,9 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::evaluateVariabl
     // NS304-T09-F07: expone el tipo declarado al `new()` target-typed del inicializador.
     const std::string previousTargetTypeKey = activeTargetTypeKey_;
     const ast::AstNode* const previousTargetTypedConditional = targetTypedConditional_;
+    const ast::AstNode* const previousTargetTypedSource = targetTypedSource_;
     activeTargetTypeKey_ = typeKey;
+    targetTypedSource_ = variable->first();
     targetTypedConditional_ = variable->first()->kind() == ast::AstNodeKind::ConditionalExpression
         ? variable->first() : nullptr;
     initializer = analyzeExpression(
@@ -4236,6 +4238,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::evaluateVariabl
         isDelegateTypeKey(typeKey), false, isRaii || isMoveOnly);
     activeTargetTypeKey_ = previousTargetTypeKey;
     targetTypedConditional_ = previousTargetTypedConditional;
+    targetTypedSource_ = previousTargetTypedSource;
     if (initializer.methodGroup && isDelegateTypeKey(typeKey))
         initializer = bindMethodGroupToDelegate(
             variable->first(), initializer, typeKey, methodMemberOrdinal, scopeOrdinal,

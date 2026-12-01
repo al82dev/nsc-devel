@@ -48,6 +48,7 @@ void ProjectConstructionModel::initializeConstructionAllocator(
     binding.allocatorResultOkFactoryMemberOrdinal = site.allocatorResultOkFactoryMemberOrdinal;
     binding.allocatorResultErrorFactoryMemberOrdinal = site.allocatorResultErrorFactoryMemberOrdinal;
     binding.allocatorResultCarrierTypeKey = site.allocatorResultCarrierTypeKey;
+    binding.cppHeap = site.cppHeap; // HN1
 }
 
 bool ProjectConstructionModel::initializeConstructionBinding(
