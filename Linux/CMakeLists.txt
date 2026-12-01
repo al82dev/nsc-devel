@@ -804,6 +804,9 @@ if(LLVM_FOUND)
         add_library(nsc_cpp_interop STATIC src/Interop/Cpp/ClangSession.cpp src/Interop/Cpp/ClangAbiPlan.cpp src/Interop/Cpp/CppProjectSessions.cpp
             src/Interop/Cpp/ClangInvocationBuilder.cpp src/Interop/Cpp/ClangDiagnosticConsumer.cpp
             src/Interop/Cpp/ClangSessionAction.cpp src/Interop/Cpp/ClangCancellationFileSystem.cpp
+            src/Interop/Cpp/ClangPrecompiledPreamble.cpp src/Interop/Cpp/ClangPreambleGenerationAction.cpp
+            src/Interop/Cpp/ClangPreprocessingTraceCallbacks.cpp src/Interop/Cpp/CppPrecompiledHeaderDirectory.cpp
+            src/Interop/Cpp/TypeSpellingCache.cpp src/Interop/Cpp/BufferDigestCache.cpp
             src/Interop/Cpp/CppSessionConfigurationIdentity.cpp
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
             src/Interop/Cpp/CppSemanticInventory.cpp src/Interop/Cpp/CppSemanticFunctionGroups.cpp
@@ -817,6 +820,8 @@ if(LLVM_FOUND)
         if(NOT LLVM_ENABLE_RTTI)
             set_source_files_properties(src/Interop/Cpp/ClangCancellationFileSystem.cpp
                 src/Interop/Cpp/ClangDiagnosticConsumer.cpp src/Interop/Cpp/ClangSessionAction.cpp
+                src/Interop/Cpp/ClangPrecompiledPreamble.cpp src/Interop/Cpp/ClangPreambleGenerationAction.cpp
+                src/Interop/Cpp/ClangPreprocessingTraceCallbacks.cpp
                 src/Interop/Cpp/ComparableRecordIndex.cpp
                 PROPERTIES COMPILE_OPTIONS "-fno-rtti")
         endif()

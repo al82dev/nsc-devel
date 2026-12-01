@@ -2060,6 +2060,12 @@ bool provideExperimentalCppLifetimeMethods(
     //     so a local is constructed in place by its adapter and destroyed by the record's destructor.
     // ES: X2-05. Cada funcion fabrica (un record no trivial devuelto por valor) es tambien un constructor de ese
     //     record, asi un local se construye en sitio con su adaptador y se destruye con el destructor del record.
+    // The record index of each project is built once for every factory, not once per factory.
+    std::optional<CppRecordGroupIndexes> factoryIndexes;
+    if (factoryRecords)
+    {
+        factoryIndexes.emplace(*factoryRecords);
+    }
     for (const auto& group : projects)
     {
         std::optional<std::size_t> owner;
@@ -2081,7 +2087,7 @@ bool provideExperimentalCppLifetimeMethods(
                 //     `T operator+(const T&, const T&)`). / Con la busqueda de nombres tambien se mapea un `const T&`.
                 auto projected = factoryRecords
                     ? projectCppSemanticFunctionWithRecords(declaration, *owner, graph.projects()[*owner].moduleName(),
-                                                            *factoryRecords, &lookup)
+                                                            *factoryRecords, &lookup, &*factoryIndexes)
                     : projectCppSemanticFunction(declaration, *owner, graph.projects()[*owner].moduleName());
                 const auto* function = std::get_if<frontend::NamespaceFunctionSymbol>(&projected);
                 if (!function || !function->declaredTypeKey.starts_with("type:")) continue;

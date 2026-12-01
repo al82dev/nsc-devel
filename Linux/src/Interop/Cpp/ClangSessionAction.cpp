@@ -1,4 +1,6 @@
 #include "ClangSessionSupport.h"
+#include "ClangPrecompiledPreamble.h"
+#include "ClangPreprocessingTraceCallbacks.h"
 
 #include <clang/Basic/FileManager.h>
 #include <clang/Frontend/ASTUnit.h>
@@ -22,63 +24,6 @@ namespace nativesharp::interop::detail
 {
 namespace
 {
-struct PreprocessingTrace
-{
-    llvm::SHA256 hash;
-    bool hasUnstableBuiltin = false;
-    void record(llvm::StringRef kind, llvm::StringRef value)
-    {
-        hash.update(std::to_string(kind.size())); hash.update(":"); hash.update(kind);
-        hash.update(std::to_string(value.size())); hash.update(":"); hash.update(value);
-    }
-};
-
-class TraceCallbacks final : public clang::PPCallbacks
-{
-public:
-    explicit TraceCallbacks(std::shared_ptr<PreprocessingTrace> trace) : trace_(std::move(trace)) {}
-    void MacroExpands(const clang::Token& name, const clang::MacroDefinition&,
-                      clang::SourceRange, const clang::MacroArgs*) override
-    {
-        const auto* identifier = name.getIdentifierInfo();
-        if (!identifier) return;
-        const auto spelling = identifier->getName();
-        if (spelling == "__DATE__" || spelling == "__TIME__" || spelling == "__TIMESTAMP__")
-            trace_->hasUnstableBuiltin = true;
-    }
-    void If(clang::SourceLocation, clang::SourceRange, ConditionValueKind value) override
-    { trace_->record("if", std::to_string(static_cast<int>(value))); }
-    void Elif(clang::SourceLocation, clang::SourceRange, ConditionValueKind value,
-              clang::SourceLocation) override
-    { trace_->record("elif", std::to_string(static_cast<int>(value))); }
-    void Ifdef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("ifdef", macro.getMacroInfo() ? "defined" : "undefined"); }
-    void Ifndef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("ifndef", macro.getMacroInfo() ? "defined" : "undefined"); }
-    void Elifdef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("elifdef", macro.getMacroInfo() ? "defined" : "undefined"); }
-    void Elifdef(clang::SourceLocation, clang::SourceRange, clang::SourceLocation) override
-    { trace_->record("elifdef", "skipped"); }
-    void Elifndef(clang::SourceLocation, const clang::Token&, const clang::MacroDefinition& macro) override
-    { trace_->record("elifndef", macro.getMacroInfo() ? "defined" : "undefined"); }
-    void Elifndef(clang::SourceLocation, clang::SourceRange, clang::SourceLocation) override
-    { trace_->record("elifndef", "skipped"); }
-    void HasInclude(clang::SourceLocation, llvm::StringRef name, bool angled,
-                    clang::OptionalFileEntryRef file, clang::SrcMgr::CharacteristicKind) override
-    {
-        trace_->record(angled ? "has-include-angled" : "has-include-quoted", name);
-        trace_->record("has-include-result", file ? file->getName() : llvm::StringRef());
-    }
-    void HasEmbed(clang::SourceLocation, llvm::StringRef name, bool angled,
-                  clang::OptionalFileEntryRef file) override
-    {
-        trace_->record(angled ? "has-embed-angled" : "has-embed-quoted", name);
-        trace_->record("has-embed-result", file ? file->getName() : llvm::StringRef());
-    }
-private:
-    std::shared_ptr<PreprocessingTrace> trace_;
-};
-
 class SessionFrontendAction final : public clang::SyntaxOnlyAction
 {
 public:
@@ -88,13 +33,7 @@ protected:
     {
         if (!clang::SyntaxOnlyAction::BeginSourceFileAction(compiler)) return false;
         if (!trace_) return true;
-        auto& preprocessor = compiler.getPreprocessor();
-        preprocessor.addPPCallbacks(std::make_unique<TraceCallbacks>(trace_));
-        preprocessor.setTokenWatcher([trace = trace_, &preprocessor](const clang::Token& token) {
-            if (token.isAnnotation()) return;
-            trace->record("token-kind", std::to_string(static_cast<int>(token.getKind())));
-            trace->record("token-spelling", preprocessor.getSpelling(token));
-        });
+        attachPreprocessingTrace(compiler.getPreprocessor(), trace_);
         return true;
     }
 private:
@@ -204,8 +143,6 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(filesystem));
     auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
     overlay->pushOverlay(memory);
-    memory->addFile(input, 0, llvm::MemoryBuffer::getMemBufferCopy(
-        llvm::StringRef(source.data(), source.size())));
     auto cancellable = makeCancellationFileSystem(overlay, std::move(cancellation));
     auto files = llvm::makeIntrusiveRefCnt<clang::FileManager>(clang::FileSystemOptions(), cancellable);
 
@@ -216,11 +153,41 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     std::vector<std::string> args{std::string(driverPath), "-fsyntax-only", "-Wno-pragma-once-outside-header"};
     const auto adjusted = clang::tooling::getClangStripDependencyFileAdjuster()(arguments, input);
     args.insert(args.end(), adjusted.begin(), adjusted.end());
+
+    // The leading system includes come from a precompiled header when one is available; the main file keeps their
+    // bytes blanked, so every offset and line of the source stays where it was.
+    std::string parsed(source);
+    std::string preambleIdentity;
+    if (actionForTest == nullptr)
+    {
+        const std::size_t length = ClangPrecompiledPreamble::preambleLength(source);
+        ClangPrecompiledPreamble preamble;
+        if (length != 0 &&
+            preamble.prepare(source.substr(0, length), args, cancellable))
+        {
+            for (std::size_t index = 0; index < length; ++index)
+            {
+                if (parsed[index] != '\n')
+                {
+                    parsed[index] = ' ';
+                }
+            }
+            args.push_back("-include-pch");
+            args.push_back(preamble.precompiledHeaderPath());
+            preambleIdentity = preamble.identity();
+        }
+    }
     args.push_back(input);
+    memory->addFile(input, 0, llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(parsed.data(), parsed.size())));
 
     std::unique_ptr<clang::ASTUnit> ast;
     auto trace = preprocessingFingerprint && !actionForTest ? std::make_shared<PreprocessingTrace>() : nullptr;
     if (preprocessingFingerprint) preprocessingFingerprint->reset();
+    if (trace &&
+        !preambleIdentity.empty())
+    {
+        trace->record("precompiled-preamble", preambleIdentity);
+    }
     SessionAction action(ast, actionForTest, trace);
     clang::tooling::ToolInvocation invocation(std::move(args), &action, files.get(),
         std::make_shared<clang::PCHContainerOperations>());

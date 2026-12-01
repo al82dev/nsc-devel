@@ -458,16 +458,41 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
   `ObjectFormat::COFF` target descriptions and the COFF reading of the ThinLTO backend through LLVM (target
   catalog and ThinLTO, not product verification), and comments that describe past Windows behavior.
 
+## Session 2026-12-01 (2): precompiled header of the C/C++ sessions, build time
+
+- [V] Owner request: cache the header analysis (precompiled; key: headers, flags, compiler build). Every parse of a
+  C/C++ session (`runClangSessionAction`) takes the leading region of its source made only of comments, blank lines,
+  `#pragma once` and `#include <...>` (`ClangPrecompiledPreamble::preambleLength`) from a precompiled header in
+  `<artifact cache>/cpp-pch`, and parses the source with those bytes blanked (same offsets and lines). Key: the
+  preamble text, every Clang argument (driver included), the Clang version and the nsc build identity. Next to the
+  header a list of every file and include folder it read, with size and modification time, decides whether it is
+  still valid; otherwise it is built again. A preamble that reports a diagnostic or uses `__DATE__`/`__TIME__` is
+  never precompiled (marker `<key>.none`), so the session reports what it reported before. The preprocessing
+  fingerprint records the key and the preprocessing trace of the preamble in place of the part the parse no longer
+  sees, and the source snapshot lists the files of the precompiled header, so the compilation bundle identity stays
+  complete. The headers are used only with `--artifact-cache` (the folder is set by `configurePrecompiledModules`).
+- [V] Then, from a callgrind profile and wall-clock timers of the edited build: `QualType::getAsString()` printed
+  with one shared default policy instead of building language options per call; a per-snapshot cache of type
+  spellings in `describeType`; the free function snapshot kept while the AST does not change (as the record
+  snapshot already was); header digests of record and enum provenance kept across snapshots (reused only for the
+  same bytes); the factory constructors projected with one record index instead of one per factory; the C++
+  struct layouts of the MIR grouped in one pass over the members (they were found with one pass per type).
+- Measured on `tests/cppheaders/cpplib` at O0, wall time, the previous and the new compiler alternated in the same
+  window (3 rounds of: first build, unchanged rebuild, 5 rebuilds after appending a comment to `Main.ns`): edited
+  rebuild 3.91-4.53 s (median 3.99) -> 2.91-3.12 s (median 2.94); unchanged 1.19-1.30 s -> 0.56 s; first build
+  5.69-5.83 s -> 5.26-5.29 s (it also writes the precompiled headers). The five Clang parses of the session went from
+  about 0.2 s to 0.03 s each. The executables are identical to those of the previous compiler at O0-O3.
+
 ## Next
 
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
 
-1. Build time with C++ headers: a precompiled header of the reference's headers reused by every parse of the
-   session (key: headers, flags, compiler build), then the session analysis, so an edited program with
-   `<string>`/`<vector>` builds in under 3 s (now 4.3-4.7 s; unchanged 1.2 s).
+1. Build time with C++ headers, further: the session still instantiates the specializations the header names after
+   each of its reparses (about 0.13 s each) and walks the records again whenever the AST changed (about 0.08 s
+   each); the folder `cpp-pch` of the artifact cache is not pruned.
 2. Library phase in `nativesharp-libraries/Linux/` (L7, complete tree done 2026-12-01): platform layer of each
-   package over POSIX with Linux names (Diagnostics done); TLS in Net and Transfer (L8); the
-   Tests in ctest at O0-O3, dynamic and static.
+   package over POSIX with Linux names (Diagnostics done); TLS in Net and Transfer (L8). Tests in ctest at O0-O3,
+   dynamic and static.
 3. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

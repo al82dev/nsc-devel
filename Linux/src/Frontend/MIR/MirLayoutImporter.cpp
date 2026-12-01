@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <limits>
 #include <string_view>
+#include <unordered_map>
 
 namespace nativesharp::frontend
 {
@@ -97,6 +98,27 @@ void ProjectOopMirModel::importNamedStructLayouts(
             layout.hasExplicitFieldOffsets, abiPassingForSize(layout.size),
             imported, requiresDrop, dropGlueEntryName, layout.fields});
     }
+    // The instance fields of imported C++ types, by declaring type in member order: one pass over the members
+    // instead of one per imported type.
+    std::unordered_map<std::size_t, std::vector<std::size_t>> cppFieldsByType;
+    const auto members = memberModel.members();
+    for (std::size_t index = 0; index < members.size(); ++index)
+    {
+        const auto& member = members[index];
+        if (member.isStatic)
+        {
+            continue;
+        }
+        if (!member.isCppExternal)
+        {
+            continue;
+        }
+        if (member.kind != ClassMemberKind::Field)
+        {
+            continue;
+        }
+        cppFieldsByType[member.declaringTypeOrdinal].push_back(index);
+    }
     for (std::size_t ordinal = 0; ordinal < nameLookup.namedTypes().size(); ++ordinal)
     {
         const auto* imported = nameLookup.cppImportedType(ordinal);
@@ -106,12 +128,12 @@ void ProjectOopMirModel::importNamedStructLayouts(
              imported->origin != CppImportedTypeOrigin::CUnion &&
              !nameLookup.cppTrivialValueEligible(ordinal))) continue;
         std::vector<ObjectFieldLayout> fields;
-        for (std::size_t index = 0; index < memberModel.members().size(); ++index)
+        if (const auto found = cppFieldsByType.find(ordinal); found != cppFieldsByType.end())
         {
-            const auto& member = memberModel.members()[index];
-            if (member.declaringTypeOrdinal != ordinal || member.isStatic ||
-                !member.isCppExternal || member.kind != ClassMemberKind::Field) continue;
-            if (const auto* field = objectLayoutModel.fieldLayoutForMember(index)) fields.push_back(*field);
+            for (const std::size_t index : found->second)
+            {
+                if (const auto* field = objectLayoutModel.fieldLayoutForMember(index)) fields.push_back(*field);
+            }
         }
         const auto& layout = *imported->objectLayout;
         structLayouts_.push_back(ProjectOopMirStructLayout{

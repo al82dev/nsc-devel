@@ -11,6 +11,7 @@
 #if defined(NSC_ENABLE_CPP_INTEROP)
 #include "nativesharp/Frontend/CppDiagnosticAdapter.h"
 #include "nativesharp/Interop/CppNamespaceInventory.h"
+#include "nativesharp/Interop/CppPrecompiledHeaderDirectory.h"
 #include "nativesharp/Interop/CppSemanticFunctionGroups.h"
 #include "nativesharp/Interop/CppSemanticInventory.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
@@ -427,6 +428,15 @@ bool configurePrecompiledModules(
     bool cppInputsComplete = true;
     std::vector<std::pair<std::string, std::size_t>> cppSessionOwners;
 #if defined(NSC_ENABLE_CPP_INTEROP)
+    // The precompiled headers of the leading system includes of the C/C++ sessions live in the artifact cache.
+    if (captureCppInputs)
+    {
+        interop::setCppPrecompiledHeaderDirectory(artifactCache->root() / "cpp-pch");
+    }
+    else
+    {
+        interop::setCppPrecompiledHeaderDirectory({});
+    }
     if (activeExecutionScope != nullptr && activeExecutionScope->cppSessionEnvironment.has_value())
     {
         if (activeExecutionScope->cppSessionFactory == nullptr)
@@ -478,11 +488,9 @@ bool configurePrecompiledModules(
                     const auto options = session->optionsSnapshot();
                     const auto fingerprint = session->preprocessingFingerprint();
                     const auto sources = session->sourceFileContentsSnapshot();
-                    // EN: T17-011. C and C++ sessions alike: the session never reads a precompiled header or a
-                    //     module interface (T14-009, T14-010), so the files Clang loaded are all its inputs.
-                    // ES: T17-011. Sesiones C y C++ por igual: la sesion nunca lee un encabezado precompilado ni
-                    //     una interfaz de modulo (T14-009, T14-010), asi que los archivos que cargo Clang son
-                    //     todas sus entradas.
+                    // T17-011. C and C++ sessions alike: the session reads no module interface (T14-009,
+                    // T14-010), and the only precompiled header it reads is the one of its leading system
+                    // includes, whose files the snapshot lists, so the files listed are all its inputs.
                     if (!fingerprint || !sources || sources->empty())
                     { cppInputsComplete = false; continue; }
                     const std::string key = "clang-session:" + owner + ":" + std::to_string(index);

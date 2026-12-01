@@ -4,6 +4,10 @@
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
+#include "ClangPrecompiledPreamble.h"
+#include "BufferDigestCache.h"
+#include "BufferDigestCacheScope.h"
+#include "TypeSpellingCache.h"
 #include "ClangThreadLocalAccess.h"
 #include "ComparableRecordIndex.h"
 #include "nativesharp/Basic/Sha256.h"
@@ -54,6 +58,7 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -68,6 +73,15 @@ namespace nativesharp::interop
 {
 namespace
 {
+// The printing policy of QualType::getAsString() (default language options), built once instead of for every
+// spelling: the spellings are the same.
+const clang::PrintingPolicy& plainPolicy()
+{
+    static const clang::LangOptions options;
+    static const clang::PrintingPolicy policy(options);
+    return policy;
+}
+
 std::optional<std::string> declarationUsr(const clang::Decl* declaration)
 {
     if (!declaration) return std::nullopt;
@@ -403,7 +417,7 @@ std::string truncatedCanonicalFunctionType(const clang::FunctionDecl& function, 
     clang::FunctionProtoType::ExtProtoInfo info;
     if (const auto* prototype = function.getType()->getAs<clang::FunctionProtoType>())
         info = prototype->getExtProtoInfo();
-    return context.getFunctionType(function.getReturnType(), types, info).getCanonicalType().getAsString();
+    return context.getFunctionType(function.getReturnType(), types, info).getCanonicalType().getAsString(plainPolicy());
 }
 
 // T19-006: a parameter that has no default argument any more. / Un parametro que ya no tiene predeterminado.
@@ -684,13 +698,14 @@ CppType describeType(clang::QualType type, clang::ASTContext& context, unsigned 
     if (const auto flattened = flattenVariableArrayPointers(type, context); flattened != type)
     {
         result = describeType(flattened, context, depth);
-        result.spelling = type.getAsString();
+        result.spelling = detail::TypeSpellingCache::spelling(type);
         return result;
     }
-    result.spelling = normalizeUnnamedLocations(type.getAsString());
+    result.spelling = normalizeUnnamedLocations(detail::TypeSpellingCache::spelling(type));
     const clang::QualType canonical = type.getCanonicalType();
-    result.canonicalSpelling = normalizeUnnamedLocations(canonical.getAsString());
-    result.unqualifiedCanonicalSpelling = normalizeUnnamedLocations(canonical.getUnqualifiedType().getAsString());
+    result.canonicalSpelling = normalizeUnnamedLocations(detail::TypeSpellingCache::spelling(canonical));
+    result.unqualifiedCanonicalSpelling =
+        normalizeUnnamedLocations(detail::TypeSpellingCache::spelling(canonical.getUnqualifiedType()));
     result.isConst = canonical.isConstQualified();
     result.isVolatile = canonical.isVolatileQualified();
     result.isRestrict = canonical.isRestrictQualified();
@@ -1052,8 +1067,7 @@ void collectEnums(const clang::DeclContext& context, clang::ASTContext& astConte
                 auto [position, inserted] = bufferHashes.try_emplace(file.getHashValue());
                 if (inserted)
                 {
-                    const auto* data = reinterpret_cast<const std::uint8_t*>(contents.data());
-                    position->second = basic::sha256Hex(basic::sha256(std::span(data, contents.size())));
+                    position->second = detail::BufferDigestCache::digest(filename, contents);
                 }
                 value.sourceProvenance = CppEnumDeclaration::SourceProvenance{
                     pathFromUtf8(filename.str().c_str()), position->second, source.getFileOffset(physical)};
@@ -1468,7 +1482,7 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             const auto spelled = *path + "::" + value.name;
             if (spelled != value.qualifiedName) value.alternateQualifiedNames.push_back(spelled);
         }
-        value.canonicalFunctionType = function->getType().getCanonicalType().getAsString();
+        value.canonicalFunctionType = function->getType().getCanonicalType().getAsString(plainPolicy());
         if (const auto* type = function->getType()->getAs<clang::FunctionType>())
             value.callingConvention = clang::FunctionType::getNameForCallConv(type->getCallConv()).str();
         switch (function->getLanguageLinkage())
@@ -1477,8 +1491,8 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
         case clang::CXXLanguageLinkage: value.languageLinkage = CppLanguageLinkage::Cpp; break;
         case clang::NoLanguageLinkage: value.languageLinkage = CppLanguageLinkage::None; break;
         }
-        value.returnTypeSpelling = function->getReturnType().getAsString();
-        value.canonicalReturnTypeSpelling = function->getReturnType().getCanonicalType().getAsString();
+        value.returnTypeSpelling = function->getReturnType().getAsString(plainPolicy());
+        value.canonicalReturnTypeSpelling = function->getReturnType().getCanonicalType().getAsString(plainPolicy());
         value.returnType = describeType(function->getReturnType(), astContext);
         value.variadic = function->isVariadic();
         value.hasPrototype = function->getType()->getAs<clang::FunctionProtoType>() != nullptr;
@@ -1511,8 +1525,8 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
         for (const clang::ParmVarDecl* parameter : function->parameters())
         {
             CppFunctionParameter captured{
-                parameter->getNameAsString(), parameter->getType().getAsString(),
-                parameter->getType().getCanonicalType().getAsString(),
+                parameter->getNameAsString(), parameter->getType().getAsString(plainPolicy()),
+                parameter->getType().getCanonicalType().getAsString(plainPolicy()),
                 describeType(parameter->getType(), astContext), parameter->hasDefaultArg()};
             captureDefaultArgument(*parameter, astContext, captured);
             // EN: Item 8.3. `__attribute__((nonnull))` on the parameter or on the function (all pointer parameters,
@@ -1671,8 +1685,8 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                 {
                     type = cppByValueAdapterType(astContext, type);
                     auto& parameter = value.parameters[index];
-                    parameter.typeSpelling = type.getAsString();
-                    parameter.canonicalTypeSpelling = type.getCanonicalType().getAsString();
+                    parameter.typeSpelling = type.getAsString(plainPolicy());
+                    parameter.canonicalTypeSpelling = type.getCanonicalType().getAsString(plainPolicy());
                     parameter.type = describeType(type, astContext);
                 }
                 parameterTypes.push_back(type);
@@ -1681,7 +1695,8 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             if (const auto* prototype = function->getType()->getAs<clang::FunctionProtoType>())
                 info.ExceptionSpec = prototype->getExtProtoInfo().ExceptionSpec;
             value.canonicalFunctionType =
-                astContext.getFunctionType(function->getReturnType(), parameterTypes, info).getCanonicalType().getAsString();
+                astContext.getFunctionType(function->getReturnType(), parameterTypes, info)
+                    .getCanonicalType().getAsString(plainPolicy());
             value.externalSymbol = cppByValueThunkSymbol(*value.clangUsr);
             value.clangUsr = *value.clangUsr + "@nsc-byvalue";
             value.languageLinkage = CppLanguageLinkage::Cpp;
@@ -1706,8 +1721,8 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                 {
                     type = cppByValueAdapterType(astContext, type);
                     auto& parameter = value.parameters[index];
-                    parameter.typeSpelling = type.getAsString();
-                    parameter.canonicalTypeSpelling = type.getCanonicalType().getAsString();
+                    parameter.typeSpelling = type.getAsString(plainPolicy());
+                    parameter.canonicalTypeSpelling = type.getCanonicalType().getAsString(plainPolicy());
                     parameter.type = describeType(type, astContext);
                 }
                 parameterTypes.push_back(type);
@@ -1716,7 +1731,8 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             if (const auto* prototype = function->getType()->getAs<clang::FunctionProtoType>())
                 info.ExceptionSpec = prototype->getExtProtoInfo().ExceptionSpec;
             value.canonicalFunctionType =
-                astContext.getFunctionType(function->getReturnType(), parameterTypes, info).getCanonicalType().getAsString();
+                astContext.getFunctionType(function->getReturnType(), parameterTypes, info)
+                    .getCanonicalType().getAsString(plainPolicy());
             value.externalSymbol = cppReturnThunkSymbol(*value.clangUsr);
             value.clangUsr = *value.clangUsr + "@nsc-return";
             value.languageLinkage = CppLanguageLinkage::Cpp;
@@ -1923,18 +1939,19 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                     value.clangUsr = *methodUsr + "#member-template";
                     value.name = method->getNameAsString();
                     value.qualifiedName = path->empty() ? value.name : *path + "::" + value.name;
-                    value.canonicalFunctionType = method->getType().getCanonicalType().getAsString();
+                    value.canonicalFunctionType = method->getType().getCanonicalType().getAsString(plainPolicy());
                     value.callingConvention = "cdecl";
                     value.languageLinkage = CppLanguageLinkage::Cpp;
-                    value.returnTypeSpelling = method->getReturnType().getAsString();
-                    value.canonicalReturnTypeSpelling = method->getReturnType().getCanonicalType().getAsString();
+                    value.returnTypeSpelling = method->getReturnType().getAsString(plainPolicy());
+                    value.canonicalReturnTypeSpelling =
+                        method->getReturnType().getCanonicalType().getAsString(plainPolicy());
                     value.returnType = describeType(method->getReturnType(), astContext);
                     value.hasPrototype = true;
                     value.externalLinkage = true;
                     for (const clang::ParmVarDecl* parameter : method->parameters())
                         value.parameters.push_back(CppFunctionParameter{
-                            parameter->getNameAsString(), parameter->getType().getAsString(),
-                            parameter->getType().getCanonicalType().getAsString(),
+                            parameter->getNameAsString(), parameter->getType().getAsString(plainPolicy()),
+                            parameter->getType().getCanonicalType().getAsString(plainPolicy()),
                             describeType(parameter->getType(), astContext), false});
                     value.externalSymbol = std::string(symbol.str());
                     value.cppMemberTemplate = true;
@@ -1961,20 +1978,21 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                 value.clangUsr = *methodUsr + "#member-template";
                 value.name = method->getNameAsString();
                 value.qualifiedName = path->empty() ? value.name : *path + "::" + value.name;
-                value.canonicalFunctionType = functionType.getCanonicalType().getAsString();
+                value.canonicalFunctionType = functionType.getCanonicalType().getAsString(plainPolicy());
                 value.callingConvention = "cdecl";
                 value.languageLinkage = CppLanguageLinkage::Cpp;
-                value.returnTypeSpelling = method->getReturnType().getAsString();
-                value.canonicalReturnTypeSpelling = method->getReturnType().getCanonicalType().getAsString();
+                value.returnTypeSpelling = method->getReturnType().getAsString(plainPolicy());
+                value.canonicalReturnTypeSpelling =
+                    method->getReturnType().getCanonicalType().getAsString(plainPolicy());
                 value.returnType = describeType(method->getReturnType(), astContext);
                 value.hasPrototype = true;
                 value.externalLinkage = true;
-                value.parameters.push_back(CppFunctionParameter{"self", self.getAsString(),
-                    self.getCanonicalType().getAsString(), describeType(self, astContext), false});
+                value.parameters.push_back(CppFunctionParameter{"self", self.getAsString(plainPolicy()),
+                    self.getCanonicalType().getAsString(plainPolicy()), describeType(self, astContext), false});
                 for (const clang::ParmVarDecl* parameter : method->parameters())
                     value.parameters.push_back(CppFunctionParameter{
-                        parameter->getNameAsString(), parameter->getType().getAsString(),
-                        parameter->getType().getCanonicalType().getAsString(),
+                        parameter->getNameAsString(), parameter->getType().getAsString(plainPolicy()),
+                        parameter->getType().getCanonicalType().getAsString(plainPolicy()),
                         describeType(parameter->getType(), astContext), false});
                 value.externalSymbol = cppMemberOperatorSymbol(*recordUsr, *methodUsr);
                 value.cppMemberTemplate = true;
@@ -2022,25 +2040,25 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
             value.clangUsr = method->getParent() == record ? *methodUsr : *methodUsr + "#inherited@" + *recordUsr;
             value.name = method->getNameAsString();
             value.qualifiedName = path->empty() ? value.name : *path + "::" + value.name;
-            value.canonicalFunctionType = functionType.getCanonicalType().getAsString();
+            value.canonicalFunctionType = functionType.getCanonicalType().getAsString(plainPolicy());
             value.callingConvention = "cdecl";
             value.languageLinkage = CppLanguageLinkage::Cpp;
-            value.returnTypeSpelling = method->getReturnType().getAsString();
-            value.canonicalReturnTypeSpelling = method->getReturnType().getCanonicalType().getAsString();
+            value.returnTypeSpelling = method->getReturnType().getAsString(plainPolicy());
+            value.canonicalReturnTypeSpelling = method->getReturnType().getCanonicalType().getAsString(plainPolicy());
             value.returnType = describeType(method->getReturnType(), astContext);
             value.variadic = false;
             value.hasPrototype = true;
             value.externalLinkage = true;
             if (prototype && !clang::isUnresolvedExceptionSpec(prototype->getExceptionSpecType()))
                 value.isNonThrowing = prototype->isNothrow();
-            value.parameters.push_back(CppFunctionParameter{"self", self.getAsString(),
-                self.getCanonicalType().getAsString(), describeType(self, astContext), false});
+            value.parameters.push_back(CppFunctionParameter{"self", self.getAsString(plainPolicy()),
+                self.getCanonicalType().getAsString(plainPolicy()), describeType(self, astContext), false});
             for (const clang::ParmVarDecl* parameter : method->parameters())
             {
                 const auto operand = inheritedOperand(parameter->getType(), *method->getParent(), *record, astContext);
                 CppFunctionParameter captured{
-                    parameter->getNameAsString(), operand.getAsString(),
-                    operand.getCanonicalType().getAsString(),
+                    parameter->getNameAsString(), operand.getAsString(plainPolicy()),
+                    operand.getCanonicalType().getAsString(plainPolicy()),
                     describeType(operand, astContext), parameter->hasDefaultArg()};
                 captureDefaultArgument(*parameter, astContext, captured);
                 value.parameters.push_back(std::move(captured));
@@ -2628,8 +2646,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                 auto [position, inserted] = bufferHashes.try_emplace(key);
                 if (inserted)
                 {
-                    const auto* data = reinterpret_cast<const std::uint8_t*>(contents.data());
-                    position->second = basic::sha256Hex(basic::sha256(std::span(data, contents.size())));
+                    position->second = detail::BufferDigestCache::digest(filename, contents);
                 }
                 value.sourceProvenance = CppRecordDeclaration::SourceProvenance{
                     pathFromUtf8(filename.str().c_str()), position->second, source.getFileOffset(physical)};
@@ -2812,7 +2829,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                      dtor ? CppMethodKind::Destructor : CppMethodKind::Method;
                     projected.name = method->getNameAsString();
                     projected.qualifiedName = method->getQualifiedNameAsString();
-                    projected.canonicalFunctionType = method->getType().getCanonicalType().getAsString();
+                    projected.canonicalFunctionType = method->getType().getCanonicalType().getAsString(plainPolicy());
                     if (const auto* type = method->getType()->getAs<clang::FunctionType>())
                         projected.callingConvention = clang::FunctionType::getNameForCallConv(type->getCallConv()).str();
                     switch (method->getRefQualifier())
@@ -2845,8 +2862,8 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     for (const clang::ParmVarDecl* parameter : method->parameters())
                     {
                         CppFunctionParameter captured{
-                            parameter->getNameAsString(), parameter->getType().getAsString(),
-                            parameter->getType().getCanonicalType().getAsString(),
+                            parameter->getNameAsString(), parameter->getType().getAsString(plainPolicy()),
+                            parameter->getType().getCanonicalType().getAsString(plainPolicy()),
                             describeType(parameter->getType(), astContext), parameter->hasDefaultArg()};
                         captureDefaultArgument(*parameter, astContext, captured);
                         if (const auto* size = parameter->getAttr<clang::PassObjectSizeAttr>())
@@ -3248,6 +3265,43 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_) return std::nullopt;
+        // The snapshot only changes with the AST and the names and wrappers the session registered: a later call
+        // with the same ones returns the same functions.
+        const auto key = freeFunctionsSnapshotKey();
+        if (key &&
+            freeFunctionsSnapshot_ &&
+            freeFunctionsSnapshotKey_ == *key)
+        {
+            return freeFunctionsSnapshot_;
+        }
+        auto result = computeFreeFunctionsLocked();
+        // Kept only when collecting changed nothing, so a later call would collect the same functions.
+        const auto after = freeFunctionsSnapshotKey();
+        if (result &&
+            after &&
+            key == after)
+        {
+            freeFunctionsSnapshot_ = result;
+            freeFunctionsSnapshotKey_ = *after;
+        }
+        return result;
+    }
+    // The state a free function snapshot depends on, or nullopt when changes of the AST cannot be observed.
+    std::optional<std::vector<std::uintptr_t>> freeFunctionsSnapshotKey() const
+    {
+        const auto generation = recordIndex_.generation(ast_->getASTContext());
+        if (!generation)
+        {
+            return std::nullopt;
+        }
+        return std::vector<std::uintptr_t>{reinterpret_cast<std::uintptr_t>(ast_.get()),
+                                           static_cast<std::uintptr_t>(*generation),
+                                           functionSpecializationNames_.size(), builtinWrapped_.size(),
+                                           macroOfWrapper_.size(), macroWrapperReferences_.size()};
+    }
+    std::optional<std::vector<CppFunctionDeclaration>> computeFreeFunctionsLocked() const
+    {
+        const detail::TypeSpellingCache typeSpellingCache;
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppFunctionDeclaration> result;
@@ -3452,7 +3506,7 @@ public:
                  !(candidate->getStorageClass() == clang::SC_Static && candidate->isInlineSpecified())) ||
                 candidate->getNameAsString() != name || candidate->isDependentContext()) continue;
             candidate = candidate->getMostRecentDecl();
-            if (candidate->getType().getCanonicalType().getAsString() != canonicalType) continue;
+            if (candidate->getType().getCanonicalType().getAsString(plainPolicy()) != canonicalType) continue;
             if (match && match->getCanonicalDecl() != candidate->getCanonicalDecl()) return std::nullopt;
             match = candidate;
         }
@@ -3483,7 +3537,7 @@ public:
             const auto* candidate = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
             if (!candidate || candidate->isImplicit() || candidate->hasAttrs() ||
                 candidate->getNameAsString() != name ||
-                candidate->getUnderlyingType().getCanonicalType().getAsString() != canonicalType) continue;
+                candidate->getUnderlyingType().getCanonicalType().getAsString(plainPolicy()) != canonicalType) continue;
             if (match && match->getCanonicalDecl() != candidate->getCanonicalDecl()) return std::nullopt;
             match = candidate;
         }
@@ -3540,7 +3594,7 @@ public:
                 const auto* candidate = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
                 if (!candidate || candidate->isImplicit() || candidate->hasAttrs() ||
                     candidate->getQualifiedNameAsString() != qualifiedName ||
-                    candidate->getUnderlyingType().getCanonicalType().getAsString() != canonicalType ||
+                    candidate->getUnderlyingType().getCanonicalType().getAsString(plainPolicy()) != canonicalType ||
                     declarationUsr(candidate) != std::optional<std::string>(std::string(usr))) continue;
                 if (match && match->getCanonicalDecl() != candidate->getCanonicalDecl()) ambiguous = true;
                 match = candidate;
@@ -3604,7 +3658,7 @@ public:
                 if (!candidate || candidate->isImplicit() || !candidate->isExternallyVisible() ||
                     candidate->getNameAsString() != name || candidate->isDependentContext()) continue;
                 candidate = candidate->getMostRecentDecl();
-                if (candidate->getType().getCanonicalType().getAsString() != canonicalType) continue;
+                if (candidate->getType().getCanonicalType().getAsString(plainPolicy()) != canonicalType) continue;
                 if (match && match->getCanonicalDecl() != candidate->getCanonicalDecl()) ambiguous = true;
                 else match = candidate;
             }
@@ -3632,7 +3686,8 @@ public:
                 const auto* candidate = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
                 if (!candidate || candidate->isImplicit() || candidate->hasAttrs() ||
                     candidate->getQualifiedNameAsString() != name ||
-                    candidate->getUnderlyingType().getCanonicalType().getAsString() != canonicalType) continue;
+                    candidate->getUnderlyingType().getCanonicalType().getAsString(plainPolicy()) !=
+                        canonicalType) continue;
                 if (match && match->getCanonicalDecl() != candidate->getCanonicalDecl()) ambiguous = true;
                 else match = candidate;
             }
@@ -3739,9 +3794,13 @@ public:
                     context.IntTy, context.UnsignedIntTy, context.LongTy, context.UnsignedLongTy,
                     context.LongLongTy, context.UnsignedLongLongTy, context.FloatTy, context.DoubleTy};
                 for (const auto type : builtins)
-                    if (type.getCanonicalType().getAsString() == input.canonicalSpelling) { result = type; break; }
+                    if (type.getCanonicalType().getAsString(plainPolicy()) == input.canonicalSpelling)
+                    {
+                        result = type;
+                        break;
+                    }
             }
-            if (result.isNull() || result.getCanonicalType().getAsString() != input.canonicalSpelling)
+            if (result.isNull() || result.getCanonicalType().getAsString(plainPolicy()) != input.canonicalSpelling)
                 return std::nullopt;
             if (!((input.kind == CppTypeKind::Void && result->isVoidType()) ||
                   (input.kind == CppTypeKind::Boolean && result->isBooleanType()) ||
@@ -3792,6 +3851,8 @@ public:
         {
             return recordsSnapshot_;
         }
+        const detail::TypeSpellingCache typeSpellingCache;
+        const detail::BufferDigestCache::Scope digests(bufferDigests_);
         collectRecords(*context.getTranslationUnitDecl(), context, *mangler, seen, result, bufferHashes,
                        ast_->hasSema() ? &ast_->getSema() : nullptr, &observed, &deducedConstructorUsrs_);
         // EN: T12-001. A trivially copyable C++ record that the C rules may not describe (a base, a declared
@@ -3978,6 +4039,7 @@ public:
         std::vector<CppEnumDeclaration> result;
         std::set<const clang::EnumDecl*> seen;
         std::map<unsigned, std::string> bufferHashes;
+        const detail::BufferDigestCache::Scope digests(bufferDigests_);
         collectEnums(*context.getTranslationUnitDecl(), context, seen, result, bufferHashes);
         if (const auto* input = std::get_if<CppBufferInput>(&options_.input))
         {
@@ -4027,7 +4089,8 @@ public:
                     specification = prototype->isNothrow() ? CppExceptionSpecification::NonThrowing
                                                            : CppExceptionSpecification::PotentiallyThrowing;
             }
-            CppImplicitLifetimeDeclaration item{*kind, method->getType().getCanonicalType().getAsString(), {},
+            CppImplicitLifetimeDeclaration item{*kind,
+                method->getType().getCanonicalType().getAsString(plainPolicy()), {},
                 describeAccess(method->getAccess()), method->isDeleted(), method->isTrivial(), specification, std::nullopt};
             if (method->isExternallyVisible() && !method->isDeleted())
             {
@@ -4042,7 +4105,8 @@ public:
             for (const auto* parameter : method->parameters())
             {
                 CppFunctionParameter captured{parameter->getNameAsString(),
-                    parameter->getType().getAsString(), parameter->getType().getCanonicalType().getAsString(),
+                    parameter->getType().getAsString(plainPolicy()),
+                    parameter->getType().getCanonicalType().getAsString(plainPolicy()),
                     describeType(parameter->getType(), context), parameter->hasDefaultArg()};
                 captureDefaultArgument(*parameter, context, captured);
                 if (const auto* size = parameter->getAttr<clang::PassObjectSizeAttr>())
@@ -4722,8 +4786,9 @@ public:
                 if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(declaration);
                     place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
                     // X2-05: also the result tag of the in-place return adapters. / Tambien la de retorno en sitio.
-                    (place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_place_t") != std::string::npos ||
-                     place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_result_place_t") !=
+                    (place->getParamDecl(2)->getType().getAsString(plainPolicy())
+                        .find("__nsc_cpp_place_t") != std::string::npos ||
+                     place->getParamDecl(2)->getType().getAsString(plainPolicy()).find("__nsc_cpp_result_place_t") !=
                          std::string::npos) &&
                     !generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place))))
                     return false;
@@ -5037,7 +5102,8 @@ public:
         {
             if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(declaration);
                 place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
-                place->getParamDecl(2)->getType().getAsString().find("__nsc_iface_place_t") != std::string::npos)
+                place->getParamDecl(2)->getType().getAsString(plainPolicy())
+                    .find("__nsc_iface_place_t") != std::string::npos)
                 generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place)));
             const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration);
             if (!linkage) continue;
@@ -6922,6 +6988,19 @@ public:
         collectNamespaces(*context.getTranslationUnitDecl(), context, false, seen, result);
         return result;
     }
+    // The size and digest of a file read from disk.
+    static std::optional<CppSourceFileContent> fileContent(const std::filesystem::path& path)
+    {
+        std::ifstream stream(path, std::ios::binary);
+        if (!stream)
+        {
+            return std::nullopt;
+        }
+        const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        const auto* data = reinterpret_cast<const std::uint8_t*>(bytes.data());
+        const std::span<const std::uint8_t> span(data, bytes.size());
+        return CppSourceFileContent{path, bytes.size(), basic::sha256(span)};
+    }
     std::optional<std::vector<std::filesystem::path>> sourceFilesSnapshot() const override
     {
         std::lock_guard lock(mutex_);
@@ -6932,7 +7011,16 @@ public:
         {
             auto path = pathFromUtf8(it->first.getName().str().c_str());
             if (path.is_relative()) path = options_.workingDirectory / path;
+            if (detail::ClangPrecompiledPreamble::isPreambleHeader(*ast_, path.lexically_normal()))
+            {
+                continue;
+            }
             result.push_back(path.lexically_normal());
+        }
+        // The files of a precompiled preamble are sources of the session even when the parse loaded none of them.
+        if (const auto preambleFiles = detail::ClangPrecompiledPreamble::inputFiles(*ast_))
+        {
+            result.insert(result.end(), preambleFiles->begin(), preambleFiles->end());
         }
         std::sort(result.begin(), result.end());
         result.erase(std::unique(result.begin(), result.end()), result.end());
@@ -6943,17 +7031,58 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_) return std::nullopt;
         const auto& sources = ast_->getSourceManager();
+        // A parse with a precompiled preamble loads the files of the preamble only when it needs them; their
+        // contents are read from the files, which the precompiled header was validated against.
+        const auto preambleFiles = detail::ClangPrecompiledPreamble::inputFiles(*ast_);
         std::vector<CppSourceFileContent> result;
+        std::set<std::filesystem::path> listed;
         for (auto it = sources.fileinfo_begin(); it != sources.fileinfo_end(); ++it)
         {
             if (!it->second) return std::nullopt;
-            auto contents = it->second->getBufferDataIfLoaded();
-            if (!contents) return std::nullopt;
             auto path = pathFromUtf8(it->first.getName().str().c_str());
             if (path.is_relative()) path = options_.workingDirectory / path;
+            path = path.lexically_normal();
+            if (detail::ClangPrecompiledPreamble::isPreambleHeader(*ast_, path))
+            {
+                continue;
+            }
+            auto contents = it->second->getBufferDataIfLoaded();
+            if (!contents)
+            {
+                if (!preambleFiles)
+                {
+                    return std::nullopt;
+                }
+                auto content = fileContent(path);
+                if (!content)
+                {
+                    return std::nullopt;
+                }
+                listed.insert(path);
+                result.push_back(std::move(*content));
+                continue;
+            }
             const auto* bytes = reinterpret_cast<const std::uint8_t*>(contents->data());
-            result.push_back({path.lexically_normal(), contents->size(),
+            listed.insert(path);
+            result.push_back({path, contents->size(),
                               basic::sha256(std::span<const std::uint8_t>(bytes, contents->size()))});
+        }
+        if (preambleFiles)
+        {
+            for (const auto& file : *preambleFiles)
+            {
+                if (listed.contains(file))
+                {
+                    continue;
+                }
+                auto content = fileContent(file);
+                if (!content)
+                {
+                    return std::nullopt;
+                }
+                listed.insert(file);
+                result.push_back(std::move(*content));
+            }
         }
         std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
         for (std::size_t i = 1; i < result.size(); ++i)
@@ -7631,7 +7760,7 @@ private:
             if (complexCarrierRecord(context, element) != record || complexCarrierName(element) != record->getName())
                 continue;
             const std::string name = record->getName().str();
-            const std::string real = element.getUnqualifiedType().getAsString();
+            const std::string real = element.getUnqualifiedType().getAsString(plainPolicy());
             const std::string carrier = "struct " + name;
             const std::string in = "__nsc_cx_in_" + name, out = "__nsc_cx_out_" + name;
             code += carrier + " { " + real + " real; " + real + " imag; };\n";
@@ -8159,7 +8288,7 @@ private:
             else if (argument.kind == CppTemplateArgument::Kind::Type)
             {
                 const auto type = builtinTemplateArgumentType(context, argument.builtin);
-                if (!type.isNull() && !type->isVoidType()) spelling = type.getAsString();
+                if (!type.isNull() && !type->isVoidType()) spelling = type.getAsString(plainPolicy());
                 else if (!type.isNull() && argument.pointerDepth > 0) spelling = "void";
                 // EN: Item 5.5. A C `char` is imported as `sbyte`; in a C macro an `sbyte` value goes back as
                 //     `char`, so `_Generic` selects the `char` branch a C caller would select.
@@ -8630,6 +8759,10 @@ private:
     mutable detail::ComparableRecordIndex recordIndex_;
     // The last records snapshot and the AST generation it was taken at.
     mutable std::optional<std::vector<CppRecordDeclaration>> recordsSnapshot_;
+    mutable std::optional<std::vector<CppFunctionDeclaration>> freeFunctionsSnapshot_;
+    // The digests of the source buffers the record and enum snapshots hash, kept across snapshots and reparses.
+    mutable detail::BufferDigestCache bufferDigests_;
+    mutable std::vector<std::uintptr_t> freeFunctionsSnapshotKey_;
     mutable unsigned long long recordsSnapshotGeneration_ = 0;
     mutable std::unique_ptr<clang::ASTUnit> ast_;
     // T12-004: the analyzed source, reparsed with the member adapters appended.
