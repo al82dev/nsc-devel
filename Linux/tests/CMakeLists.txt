@@ -233,7 +233,7 @@ add_test(NAME linux.libraries.O0
 set_tests_properties(linux.libraries.O0 PROPERTIES TIMEOUT 7200 FIXTURES_SETUP linux-libraries-O0
     RESOURCE_LOCK nativesharp-libraries-build LABELS "linux;libraries")
 
-# Regression cases. A line of regression-O0.txt is the project of a case, relative to tests/regression of the
+# Regression cases. A line of regression-O0.txt is the project of a case, relative to Linux/tests/regression of the
 # libraries checkout; a line of regression-expected-failures.txt is "<project> <reason>". The test is named after
 # the folder of the case.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/baselines/regression-O0.txt" _nsc_tests_cases REGEX "^[^#].*")
@@ -269,7 +269,7 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
     endif()
     add_test(NAME linux.regression.${_nsc_tests_case} ${_nsc_tests_configurations}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/regression_case.py" --nsc $<TARGET_FILE:nsc>
-            --project "${NSC_LIBRARIES_SOURCE_ROOT}/tests/regression/${_nsc_tests_project}"
+            --project "${NSC_LIBRARIES_SOURCE_ROOT}/Linux/tests/regression/${_nsc_tests_project}"
             --libraries-output "${_nsc_tests_work}/libraries" --work "${_nsc_tests_work}/regression/${_nsc_tests_case}"
             --cache "${_nsc_tests_cache}" --level O0 --run-timeout ${_nsc_tests_run_timeout})
     set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES TIMEOUT ${_nsc_tests_limit}
@@ -308,16 +308,6 @@ foreach(_nsc_tests_program IN LISTS _nsc_tests_programs)
                 --cache "${_nsc_tests_cache}" --level ${_nsc_tests_level})
         set_tests_properties(linux.library-test.${_nsc_tests_name}.${_nsc_tests_level} PROPERTIES TIMEOUT 2400
             FIXTURES_REQUIRED linux-libraries-${_nsc_tests_level} LABELS "linux;libraries;library-test")
-        # EN: The terminal test of ConsoleUtils drives the program in a pseudo-terminal and reads the terminal mode
-        #     after starting it (driver.py of the libraries checkout), so under load the program may change the mode
-        #     first and the comparison fails. It runs alone until the driver reads the mode before starting the
-        #     program (library phase).
-        # ES: La prueba de terminal de ConsoleUtils maneja el programa en una pseudoterminal y lee el modo despues de
-        #     arrancarlo, asi que con carga el programa puede cambiarlo antes y la comparacion falla. Corre sola hasta
-        #     que el driver lea el modo antes de arrancar el programa (fase de bibliotecas).
-        if(_nsc_tests_name STREQUAL "NativeSharp.ConsoleUtils.Exit")
-            set_tests_properties(linux.library-test.${_nsc_tests_name}.${_nsc_tests_level} PROPERTIES RUN_SERIAL TRUE)
-        endif()
     endforeach()
 endforeach()
 

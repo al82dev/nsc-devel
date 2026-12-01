@@ -143,10 +143,9 @@ PIE, a static executable or a shared library. A PIE links `Scrt1.o`, `crti.o`, `
 `crtn.o`, the C library of the system and its compiler support library (`libgcc`, `libgcc_s` as needed), as the
 system C compiler driver does; the exception unwinder of a PIE is the one of that support library. `.nsproj`
 `OutputType` `StaticExecutable`, or `-static`, gives a static executable.
-Provisional: a PIE also links the archive of the configured Clang's unwinder last, so that programs calling its
-`unw_*` stack walking API (the Linux NativeSharp.Diagnostics declares it `from "libunwind.so.1"`, a library the
-system does not have) link; the `_Unwind_*` functions still come from the system support library. The library
-phase replaces that API with one of the system.
+2026-12-01: the provisional link of the configured Clang's unwinder archive into a PIE (for the `unw_*` calls of
+the Linux NativeSharp.Diagnostics) is gone; Diagnostics walks the stack with `_Unwind_Backtrace` (L14), so a PIE
+gets every `_Unwind_*` function from the shared support library of the system only.
 
 ## L14 (2026-11-30) NativeSharp exceptions on Linux
 
@@ -162,9 +161,10 @@ A call into C code made inside a protected region, through an import or a C func
 foreign exception leaving it reaches the landing pads of the frame; the dispatch of a `try` passes an exception
 its filter does not take to the enclosing cleanups and `finally` blocks. Checked by `linux.shared.foreign-exception`
 (a C++ exception thrown through a NativeSharp shared library at O0-O3).
-Provisional (library phase): in dynamic mode, a program that calls the `unw_*` stack walking API of the Linux
-NativeSharp.Diagnostics also links the `unw_*` part of the configured Clang's unwinder (L13); exceptions never use
-it. It leaves when Diagnostics walks the stack with `_Unwind_Backtrace`.
+Stack walking (2026-12-01): the Linux NativeSharp.Diagnostics walks the stack with `_Unwind_Backtrace` of the same
+unwinder, so dynamic programs and shared libraries link no unwinder archive (`libunwind.a` is linked only in
+static mode) and the unwinder symbols of a dynamic program are undefined, resolved from `libgcc_s.so.1`. Checked by
+`linux.library-test.NativeSharp.Diagnostics.<level>` (dynamic) and `.Diagnostics.Static.<level>` (static).
 
 ## L15 (2026-11-30, corrected by the owner) NativeSharp libraries on Linux
 

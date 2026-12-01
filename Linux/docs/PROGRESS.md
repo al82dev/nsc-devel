@@ -288,6 +288,27 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
     first (in a variable or a record field) and handed to C++ later, and a method that implements an abstract C++
     interface (X3-04 adapters), keep the terminating boundary.
 
+- [V] `f398de8bd`: interop paths that still followed Windows x64 rules, found with probes against the system C
+  compiler: C++ methods, static methods and constructors with records by value (System V adapter, hidden result
+  pointer before `this`, constructors return nothing); `thread_local` with dynamic initialization through its TLS
+  wrapper; bit-fields of C headers and NativeSharp structs laid out and accessed as the system C compiler does
+  (checked against Clang's layout of 3600 random records); 128-bit integers in variadic C calls. Tests
+  `cheaders.sysvbits`, `cheaders.sysvwide`, `cppheaders.itaniumcalls`, `cppheaders.threadlocal`. ctest 268/268.
+  - [I] Left: 256/512-bit vector arguments without the CPU level (clear error); C++ instance methods with
+    `__int128` (build error, older check); static C++ methods returning a non-value C++ class that Clang returns
+    in registers (untested); records whose copy constructors are all deleted passed byval; no multithreaded
+    `thread_local` test.
+
+### Library phase (2026-12-01)
+- [V] L7: `nativesharp-libraries/Linux/` is the complete Linux tree: a copy of every package built for Linux, the
+  regression cases (`Linux/tests/regression`, which the compiler tests now read) and a Linux manifest; the build
+  scripts read only that tree (libraries `45d6d30`, `e046b6a`).
+- [V] The ConsoleUtils terminal driver reads the terminal mode before starting the program (libraries `959eb25`);
+  the test no longer runs alone.
+- [V] Diagnostics (libraries `93b863e`): see the unwinder notes below; dynamic mode links no `libunwind.a`; a static
+  project (`OutputType StaticExecutable`) with library references was built dynamic because the project was
+  loaded without the invocation's options (fixed in `LinuxProductGeneration.cpp`).
+
 ### 4. System libraries with a header in /usr/include and a library in /usr/lib/x86_64-linux-gnu (inventory)
 | Area | Header | Shared | Static |
 |---|---|---|---|
@@ -407,11 +428,14 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 - [V] Unwinder of the produced programs (checked on the built test programs): `_Unwind_Backtrace`,
   `_Unwind_RaiseException` and `_Unwind_Resume` come from the shared support library of the system C compiler
   (`libgcc_s.so.1`, in `DT_NEEDED`) in a dynamic program and from the configured Clang's `libunwind.a` in a static
-  one. The static support library linked in dynamic mode (`libgcc.a`) does not define them. The extra
-  `libunwind.a` of dynamic mode only serves the `unw_*` calls of the Linux Diagnostics copy (L14).
-- The Linux Diagnostics copy implements Windows APIs (`DiagnosticsKernel32.ns`, `RtlCaptureStackBackTrace`) over
-  Linux calls. The library phase replaces it with a Linux implementation under Linux names (stack walk with
-  `_Unwind_Backtrace`), not only a change of the calls inside it; then the extra `libunwind.a` leaves dynamic mode.
+  one. The static support library linked in dynamic mode (`libgcc.a`) does not define them. Dynamic mode links no
+  `libunwind.a` any more (2026-12-01, L14).
+- [V] The Linux Diagnostics copy (done 2026-12-01) has its own platform layer with Linux names
+  (`Platform/Linux`): stack walk with `_Unwind_Backtrace`, modules with `dl_iterate_phdr` (executable, runtime
+  shared library and every shared library), names with `dladdr` and, for the functions of the executable (not in
+  its dynamic symbol table; executables are not linked with `--export-dynamic`), with the `.symtab` of its file; an
+  address without a name is reported as module+offset. No line information. `DbgHelpSymbolizer` is `Symbolizer`.
+  Tested dynamic and static (`NativeSharp.Diagnostics.Static`, OutputType `StaticExecutable`) at O0-O3.
 - [V] cc1 c31 (done, session 2026-11-30 (3)): the Linux suite reads its own copies of the cc1 fixtures, the
   examples and stage51 (`Linux/tests`), and the copy of c31 passes.
 - [I] `Win64/tests/cc1/*/obj` hold artifact caches written on 2026-11-29 by Linux runs of the cc1 scripts before
@@ -424,17 +448,11 @@ Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dy
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
 
-1. Check the C/C++ interop paths that still assume the Windows x64 conventions on Linux: the mapping of 128-bit
-   integers and vectors for default (`cdecl`) C functions (`CppSemanticFunction.cpp`), the aggregate ABI note of
-   `OopLlvmDeclarations.cpp`, the Microsoft bit-field storage units (`CppSemanticRecord.cpp`, `TargetDataLayout.cpp`,
-   `MirNodeMachine.cpp`), and C++ `thread_local` variables with dynamic initialization (accessed directly, not
-   through the Itanium TLS wrapper `_ZTW`). A probe against the system C compiler for each.
-2. Build time with C++ headers: a precompiled header of the reference's headers reused by every parse of the
+1. Build time with C++ headers: a precompiled header of the reference's headers reused by every parse of the
    session (key: headers, flags, compiler build), then the session analysis, so an edited program with
    `<string>`/`<vector>` builds in under 3 s (now 4.3-4.7 s; unchanged 1.2 s).
-3. Library phase in `nativesharp-libraries/Linux/` (L7): platform layer of each package over POSIX with Linux
-   names; Diagnostics with its own stack walk (then drop `libunwind.a` from dynamic mode); TLS in Net and Transfer
-   (L8); the ConsoleUtils terminal driver reads the terminal mode before starting the program; the
+2. Library phase in `nativesharp-libraries/Linux/` (L7, complete tree done 2026-12-01): platform layer of each
+   package over POSIX with Linux names (Diagnostics done); TLS in Net and Transfer (L8); the
    `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/` (library-reference runtimes
    checked as ELF). Tests in ctest at O0-O3, dynamic and static.
-4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+3. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

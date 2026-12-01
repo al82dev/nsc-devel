@@ -20,8 +20,10 @@ namespace nativesharp::driver
 {
 namespace
 {
-// EN: True when the project file asks for a static executable (OutputType StaticExecutable). A project that
-//     cannot be loaded here reports its error later, when it is compiled.
+// EN: True when the project file asks for a static executable (OutputType StaticExecutable). The project is loaded
+//     with the options of the invocation (library reference root), as it is for compiling, so a project with
+//     library references is read too. A project that cannot be loaded here reports its error later, when it is
+//     compiled.
 // ES: Verdadero cuando el proyecto pide un ejecutable estatico (OutputType StaticExecutable). Un proyecto que no
 //     se puede cargar aqui reporta su error despues, al compilarse.
 // EN: The C names of the `export extern C` functions of the root project: the only symbols a shared library
@@ -66,7 +68,7 @@ bool projectAsksForStaticExecutable(std::string_view inputPath)
 {
     std::string loadError;
     const std::optional<compilation::Project> project =
-        activeProjectLoader().load(pathFromUtf8(inputPath), loadError);
+        activeProjectLoader().load(pathFromUtf8(inputPath), activeProjectLoadOptions(), loadError);
     if (!project.has_value())
     {
         return false;

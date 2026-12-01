@@ -121,10 +121,6 @@ bool LinuxToolchain::locate(LinuxLinkMode mode, std::string& error)
         {
             return false;
         }
-        if (!checkFiles(unwindDirectory_, kUnwindFiles, "NSC_LINUX_UNWIND_DIRECTORY", error))
-        {
-            return false;
-        }
         return checkFiles(gccDirectory_, kGccFiles, "NSC_LINUX_GCC_DIRECTORY", error);
     }
     if (!checkFiles(libcDirectory_, kStaticLibcFiles, "NSC_LINUX_LIBC_DIRECTORY", error))
@@ -171,10 +167,6 @@ void LinuxToolchain::appendDynamicEnd(std::vector<std::string>& arguments) const
     arguments.push_back("--as-needed");
     arguments.push_back("-lgcc_s");
     arguments.push_back("--no-as-needed");
-    // Provisional (library phase): programs that call the unw_* stack walking API of the configured Clang's
-    // unwinder get it from its archive. The _Unwind_* functions are already resolved by the compiler support
-    // library above, so only the unw_* objects are taken from the archive.
-    arguments.push_back((unwindDirectory_ / "libunwind.a").string());
     arguments.push_back((gccDirectory_ / "crtendS.o").string());
     arguments.push_back((libcDirectory_ / "crtn.o").string());
 }
@@ -275,7 +267,6 @@ std::vector<std::filesystem::path> LinuxToolchain::inputFiles(LinuxLinkMode mode
     {
         appendFiles(files, libcDirectory_, kDynamicLibcFiles);
         appendFiles(files, gccDirectory_, kGccFiles);
-        appendFiles(files, unwindDirectory_, kUnwindFiles);
         return files;
     }
     appendFiles(files, libcDirectory_, kStaticLibcFiles);
