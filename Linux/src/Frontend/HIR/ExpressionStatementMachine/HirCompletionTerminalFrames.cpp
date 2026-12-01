@@ -384,7 +384,6 @@ void ProjectOopHirModel::finishStorageUnaryFrame(
         ? frameType->typeKey
         : frameDelegate != nullptr ? frameDelegate->resultTypeKey : "<error>";
     bool directCVolatileInt = false;
-    std::optional<bool> directCVolatileMode;
     const ProjectOopHirNode* provenance = lowered.get();
     bool indexedCGlobal = false;
     if (provenance && provenance->kind == ProjectOopHirNodeKind::PointerLoad &&
@@ -411,18 +410,13 @@ void ProjectOopHirModel::finishStorageUnaryFrame(
             ((indexedCGlobal && state.declaredTypeKey.starts_with(resultType + "*[")) ||
              (!indexedCGlobal && state.declaredTypeKey == resultType + "*")) &&
             state.cppPointerPointeeVolatile &&
-            state.cppMicrosoftVolatileSemantics.has_value();
-        if (directCVolatileInt) directCVolatileMode = state.cppMicrosoftVolatileSemantics;
+            state.cppVolatileModeKnown;
     }
     // EN: A C record field holding a pointer to a volatile scalar follows the record's volatile mode.
     // ES: Un campo de record C con puntero a escalar volatile sigue el modo volatile del record.
     if (!directCVolatileInt && lowered && lowered->kind == ProjectOopHirNodeKind::FieldValue)
     {
-        if (const auto mode = internal::cFieldVolatilePointeeMode(memberModel_, *lowered, resultType))
-        {
-            directCVolatileInt = true;
-            directCVolatileMode = mode;
-        }
+        directCVolatileInt = internal::cFieldVolatilePointeeModeKnown(memberModel_, *lowered, resultType);
     }
         if (frame.syntax->tokenKind() == lexer::TokenKind::PlusPlus ||
             frame.syntax->tokenKind() == lexer::TokenKind::MinusMinus)
@@ -514,12 +508,12 @@ void ProjectOopHirModel::finishStorageUnaryFrame(
                         methodBodyModel_ ? internal::cAliasLocal(methodBodyModel_->locals(), lowered.get()) : nullptr,
                         resultType))
                 {
-                    load->cppMicrosoftVolatileSemantics = alias->microsoft;
+                    load->cppVolatileModeKnown = true;
                     load->cppAtomicAlignmentBytes = alias->atomicWidth;
                 }
             if (directCVolatileInt && load->volatileAccess)
             {
-                load->cppMicrosoftVolatileSemantics = directCVolatileMode;
+                load->cppVolatileModeKnown = true;
                 load->cppAtomicAlignmentBytes = (resultType == "builtin:bool" || resultType == "builtin:sbyte" || resultType == "builtin:byte") ? 1 :
                     (resultType == "builtin:short" || resultType == "builtin:ushort") ? 2 :
                     (resultType == "builtin:long" || resultType == "builtin:ulong" || resultType == "builtin:double") ? 8 : 4;
@@ -554,12 +548,12 @@ void ProjectOopHirModel::finishStorageUnaryFrame(
                                              : nullptr,
                             resultType))
                     {
-                        address->cppMicrosoftVolatileSemantics = alias->microsoft;
+                        address->cppVolatileModeKnown = true;
                         address->cppAtomicAlignmentBytes = alias->atomicWidth;
                     }
                 if (directCVolatileInt && volatilePointee)
                 {
-                    address->cppMicrosoftVolatileSemantics = directCVolatileMode;
+                    address->cppVolatileModeKnown = true;
                     address->cppAtomicAlignmentBytes = (resultType == "builtin:bool" || resultType == "builtin:sbyte" || resultType == "builtin:byte") ? 1 :
                         (resultType == "builtin:short" || resultType == "builtin:ushort") ? 2 :
                         (resultType == "builtin:long" || resultType == "builtin:ulong" || resultType == "builtin:double") ? 8 : 4;

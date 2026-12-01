@@ -104,7 +104,7 @@ void writeNodeFlags(IdentityWriter& output, const frontend::ProjectOopMirNode& n
     output.scalar(node.volatileAccess);
     output.scalar(node.cppAtomicAccess);
     output.scalar(node.cppCBoolStorage);
-    output.optional(node.cppMicrosoftVolatileSemantics);
+    output.scalar(node.cppVolatileModeKnown);
     output.optional(node.cppAtomicAlignmentBytes);
     output.scalar(node.allocationFailureReturnsNull);
     output.scalar(node.zeroInitialize);
@@ -369,7 +369,6 @@ void writeStaticFields(IdentityWriter& output, const frontend::ProjectOopMirMode
         output.scalar(field.isVolatile); output.scalar(field.isConst); output.scalar(field.isImported);
         output.scalar(field.isCppExternal);
         output.scalar(field.cppThreadLocal);
-        output.scalar(field.cppTlsOnDemand);
         output.scalar(field.cppReferenceStorage);
         output.scalar(field.cppMacroAccessor);
         output.scalar(field.cppCBoolStorage);

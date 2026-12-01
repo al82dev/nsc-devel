@@ -178,7 +178,7 @@ void ProjectOopMirModel::MirNodeMachine::copyAttributes(
     result->volatileAccess = node->volatileAccess;
     result->cppAtomicAccess = node->cppAtomicAccess;
     result->cppCBoolStorage = node->cppCBoolStorage;
-    result->cppMicrosoftVolatileSemantics = node->cppMicrosoftVolatileSemantics;
+    result->cppVolatileModeKnown = node->cppVolatileModeKnown;
     result->cppAtomicAlignmentBytes = node->cppAtomicAlignmentBytes;
     if (node->cppAtomicAlignmentBytes) result->alignment = *node->cppAtomicAlignmentBytes;
     result->baseReceiver = node->baseReceiver;

@@ -1013,7 +1013,7 @@ bool ProjectMethodBodyModel::analyzePointerArithmetic(
         result.cppPointerPointeeAtomic = sourcePointer.cppPointerPointeeAtomic;
         result.cppAtomicPointeeHoldsVolatile = sourcePointer.cppAtomicPointeeHoldsVolatile;
         result.cppVolatilePointeeContract = sourcePointer.cppVolatilePointeeContract;
-        result.cppVolatilePointeeMicrosoft = sourcePointer.cppVolatilePointeeMicrosoft;
+        result.cppVolatilePointeeModeKnown = sourcePointer.cppVolatilePointeeModeKnown;
         result.pointerNullable = sourcePointer.pointerNullable;
         result.pointerHasProvenance = sourcePointer.pointerHasProvenance;
         // An element offset is a multiple of the element stride. Keep only the

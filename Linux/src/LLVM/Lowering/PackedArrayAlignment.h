@@ -50,7 +50,7 @@ inline std::optional<std::uint64_t> clangVolatileDirectCPointeeAlignment(const f
     if (!node || !(node->kind == frontend::ProjectOopMirNodeKind::AddressValue ||
                     node->kind == frontend::ProjectOopMirNodeKind::PointerLoad ||
                     node->kind == frontend::ProjectOopMirNodeKind::RawElementAddress) || !node->volatileAccess ||
-        !node->cppMicrosoftVolatileSemantics.has_value()) return std::nullopt;
+        !node->cppVolatileModeKnown) return std::nullopt;
     const auto width = (node->typeKey == "builtin:bool" || node->typeKey == "builtin:sbyte" || node->typeKey == "builtin:byte") ? 1U :
         (node->typeKey == "builtin:short" || node->typeKey == "builtin:ushort") ? 2U :
         (node->typeKey == "builtin:int" || node->typeKey == "builtin:uint" || node->typeKey == "builtin:float") ? 4U :

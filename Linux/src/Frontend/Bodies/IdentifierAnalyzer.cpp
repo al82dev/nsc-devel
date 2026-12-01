@@ -289,7 +289,7 @@ void ProjectMethodBodyModel::completeLocalIdentifier(
     result.cppPointerPointeeAtomic = local.cppPointerPointeeAtomic;
     result.cppAtomicPointeeHoldsVolatile = local.cppAtomicPointeeHoldsVolatile;
     result.cppVolatilePointeeContract = local.cppVolatilePointeeContract;
-    result.cppVolatilePointeeMicrosoft = local.cppVolatilePointeeMicrosoft;
+    result.cppVolatilePointeeModeKnown = local.cppVolatilePointeeModeKnown;
     result.cppVolatilePointeeAlignment = local.cppVolatilePointeeAlignment;
     result.pointerNullable = local.pointerNullable;
     result.pointerHasProvenance = local.pointerHasProvenance;
@@ -1073,7 +1073,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
                 first.isCppReadonly == other.isCppReadonly &&
                 first.cppPointerPointeeReadonly == other.cppPointerPointeeReadonly &&
                 first.cppPointerPointeeVolatile == other.cppPointerPointeeVolatile &&
-                (anyVolatileMode || first.cppMicrosoftVolatileSemantics == other.cppMicrosoftVolatileSemantics) &&
+                (anyVolatileMode || first.cppVolatileModeKnown == other.cppVolatileModeKnown) &&
                 (first.cppDeclarationAlignmentBits == other.cppDeclarationAlignmentBits ||
                  (allowUnknownBound && unboundedWithoutAlignment(first, other))) &&
                 first.cppThreadLocal == other.cppThreadLocal &&
@@ -1231,7 +1231,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
     //     modo volatile de la global y la alineacion natural de C.
     if (volatileAddress && state.cppCGlobal)
     {
-        result.cppVolatilePointeeMicrosoft = state.cppMicrosoftVolatileSemantics;
+        result.cppVolatilePointeeModeKnown = state.cppVolatileModeKnown;
         result.cppVolatilePointeeAlignment =
             method_body_detail::cVolatilePointeeScalarWidth(state.declaredTypeKey + "*");
     }
@@ -1285,7 +1285,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
         if (const std::size_t width = method_body_detail::cVolatilePointeeScalarWidth(state.declaredTypeKey))
         {
             result.cppVolatilePointeeContract = true;
-            result.cppVolatilePointeeMicrosoft = state.cppMicrosoftVolatileSemantics;
+            result.cppVolatilePointeeModeKnown = state.cppVolatileModeKnown;
             result.cppVolatilePointeeAlignment = width;
         }
     // `extern T name[];` is projected as T[*]: like a C flexible array member it cannot be assigned or copied
@@ -1301,7 +1301,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
         result.pointerPointeeVolatile = result.volatileStorage;
         // EN: T08-D13. Its decay keeps the global's volatile mode; a C global is naturally aligned.
         // ES: T08-D13. Su decaimiento conserva el modo volatile de la global; una global C esta alineada naturalmente.
-        result.cppVolatilePointeeMicrosoft = state.cppMicrosoftVolatileSemantics;
+        result.cppVolatilePointeeModeKnown = state.cppVolatileModeKnown;
         if (const auto element = ProjectMemberModel::flexibleArrayElementTypeKey(state.declaredTypeKey))
             result.cppVolatilePointeeAlignment = method_body_detail::cVolatilePointeeScalarWidth(*element + "*");
     }
@@ -1961,7 +1961,7 @@ if (operation == TokenKind::Amp)
         result.pointerLevelQualifiers = addressLevels;
         result.pointerPointeeVolatile = operand.pointerPointeeVolatile;
         result.cppVolatilePointeeContract = operand.cppVolatilePointeeContract;
-        result.cppVolatilePointeeMicrosoft = operand.cppVolatilePointeeMicrosoft;
+        result.cppVolatilePointeeModeKnown = operand.cppVolatilePointeeModeKnown;
         result.cppVolatilePointeeAlignment = operand.cppVolatilePointeeAlignment;
     }
     else if (volatileAddress)
@@ -1971,7 +1971,7 @@ if (operation == TokenKind::Amp)
         if (operand.cppVolatilePointeeAlignment != 0)
         {
             result.cppVolatilePointeeContract = true;
-            result.cppVolatilePointeeMicrosoft = operand.cppVolatilePointeeMicrosoft;
+            result.cppVolatilePointeeModeKnown = operand.cppVolatilePointeeModeKnown;
             result.cppVolatilePointeeAlignment = operand.cppVolatilePointeeAlignment;
         }
     }
@@ -2061,7 +2061,7 @@ if (operation == TokenKind::Star)
         // The C contract describes the base access; it follows the chain. / El contrato C describe el acceso a la
         //     base; sigue a la cadena.
         result.cppVolatilePointeeContract = true;
-        result.cppVolatilePointeeMicrosoft = operand.cppVolatilePointeeMicrosoft;
+        result.cppVolatilePointeeModeKnown = operand.cppVolatilePointeeModeKnown;
         result.cppVolatilePointeeAlignment = operand.cppVolatilePointeeAlignment;
     }
     // T19-002: `*p` of a pointer to atomic storage is atomic storage. / `*p` de un puntero a almacenamiento

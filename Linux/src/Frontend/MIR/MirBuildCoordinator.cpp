@@ -658,7 +658,6 @@ bool ProjectOopMirModel::appendStaticField(
     staticField.isImported = field.isPrecompiled;
     staticField.isCppExternal = field.isCppExternal;
     staticField.cppThreadLocal = field.cppThreadLocal;
-    staticField.cppTlsOnDemand = field.cppTlsOnDemand;
     staticField.cppReferenceStorage = field.cppReferenceStorage;
     staticField.genericSpecializationKey =
         genericSpecializationKeyForType(nameLookup, field.declaringTypeOrdinal);
@@ -784,7 +783,6 @@ void ProjectOopMirModel::buildNamespaceStateFields(
         staticField.isImported = state.isPrecompiled;
         staticField.isCppExternal = state.isCppExternal;
         staticField.cppThreadLocal = state.cppThreadLocal;
-        staticField.cppTlsOnDemand = state.cppTlsOnDemand;
         staticField.cppReferenceStorage = state.cppReferenceStorage;
         staticField.cppMacroAccessor = state.cppMacroAccessor;
         staticField.cppMacroValue = state.cppMacroAccessor && state.cppMacroValue;

@@ -1662,33 +1662,20 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                 return cppNonTrivialRecordValue(parameter->getType());
             }))
         {
-            // EN: X2-05. On the Microsoft x64 ABI a record that cannot travel in registers is passed as the address
-            //     of the caller's temporary, which the callee destroys: a prvalue argument is constructed there and
-            //     the original function is called directly (no copy or move, as C++). / En la ABI Microsoft x64 un
-            //     record que no viaja en registros se pasa como la direccion del temporal del llamador, que destruye
-            //     el llamado: un prvalue se construye ahi y se llama directamente a la funcion original.
-            const auto& target = astContext.getTargetInfo();
-            bool direct = target.getCXXABI().isMicrosoft() && target.getTriple().getArch() == llvm::Triple::x86_64;
             std::vector<clang::QualType> parameterTypes;
             for (std::size_t index = 0; index < function->getNumParams(); ++index)
             {
                 auto type = function->getParamDecl(static_cast<unsigned>(index))->getType();
                 if (cppNonTrivialRecordValue(type))
                 {
-                    const auto* record = type->getAsCXXRecordDecl();
-                    if (record->canPassInRegisters() || !record->isParamDestroyedInCallee()) direct = false;
                     type = cppByValueAdapterType(astContext, type);
                     auto& parameter = value.parameters[index];
                     parameter.typeSpelling = type.getAsString();
                     parameter.canonicalTypeSpelling = type.getCanonicalType().getAsString();
                     parameter.type = describeType(type, astContext);
-                    parameter.cppByValueRecord = true;
                 }
                 parameterTypes.push_back(type);
             }
-            if (direct) value.cppByValueDirectSymbol = *value.externalSymbol;
-            else
-                for (auto& parameter : value.parameters) parameter.cppByValueRecord = false;
             clang::FunctionProtoType::ExtProtoInfo info;
             if (const auto* prototype = function->getType()->getAs<clang::FunctionProtoType>())
                 info.ExceptionSpec = prototype->getExtProtoInfo().ExceptionSpec;
@@ -2256,20 +2243,6 @@ void collectGlobals(const clang::DeclContext& context, clang::ASTContext& astCon
             value.declarationAlignmentBits = variable->getMaxAlignment();
         value.externalLinkage = variable->isExternallyVisible();
         value.threadLocal = variable->getTLSKind() != clang::VarDecl::TLS_None;
-        // EN: T10-004. Clang guards a C++ thread_local access with the CRT's on-demand TLS initialization unless
-        //     a declaration is constinit or the visible definition is constant-initialized.
-        // ES: T10-004. Clang protege el acceso a un thread_local C++ con la inicializacion TLS bajo demanda del
-        //     CRT salvo que una declaracion sea constinit o la definicion visible tenga inicializacion constante.
-        if (value.threadLocal && astContext.getLangOpts().CPlusPlus &&
-            variable->getTLSKind() == clang::VarDecl::TLS_Dynamic)
-        {
-            bool constant = false;
-            for (const auto* redeclaration : variable->redecls())
-                constant |= redeclaration->hasAttr<clang::ConstInitAttr>();
-            if (const auto* definition = variable->getDefinition())
-                constant |= definition->hasInit() && definition->hasConstantInitialization();
-            value.cppTlsOnDemand = !constant;
-        }
         // EN: T13-021, T13-022. A C++ variable with internal linkage (a namespace-scope constexpr or const one)
         //     has no symbol in any library. When it is const, not volatile, of scalar type and constant-
         //     initialized, it is exposed with the value that Clang's constant evaluator gives it.
@@ -2753,17 +2726,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     projected.type = describeType(field->getType(), astContext);
                     projected.access = describeAccess(field->getAccess());
                     projected.threadLocal = field->getTLSKind() != clang::VarDecl::TLS_None;
-                    // EN: T19-036. The same on-demand rule as a C++ global (T10-004).
-                    // ES: T19-036. La misma regla bajo demanda que una global C++ (T10-004).
-                    if (projected.threadLocal && field->getTLSKind() == clang::VarDecl::TLS_Dynamic)
-                    {
-                        bool constant = false;
-                        for (const auto* redeclaration : field->redecls())
-                            constant |= redeclaration->hasAttr<clang::ConstInitAttr>();
-                        if (const auto* definition = field->getDefinition())
-                            constant |= definition->hasInit() && definition->hasConstantInitialization();
-                        projected.cppTlsOnDemand = !constant;
-                    }
                     if (field->isExternallyVisible())
                     {
                         if (mangler.shouldMangleDeclName(field))
@@ -2888,14 +2850,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                         llvm::SmallString<128> symbol;
                         llvm::raw_svector_ostream stream(symbol);
                         if (ctor) mangler.mangleName(clang::GlobalDecl(ctor, clang::Ctor_Complete), stream);
-                        else if (dtor)
-                        {
-                            // Clang's MS ABI uses the base destructor for a complete object
-                            // when no virtual bases exist (MicrosoftCXXABI.cpp:1703).
-                            const auto variant = astContext.getTargetInfo().getCXXABI().isMicrosoft() &&
-                                dtor->getParent()->getNumVBases() == 0 ? clang::Dtor_Base : clang::Dtor_Complete;
-                            mangler.mangleName(clang::GlobalDecl(dtor, variant), stream);
-                        }
+                        else if (dtor) mangler.mangleName(clang::GlobalDecl(dtor, clang::Dtor_Complete), stream);
                         else mangler.mangleName(clang::GlobalDecl(method), stream);
                         projected.externalSymbol = std::string(symbol.str());
                     }
@@ -3263,11 +3218,10 @@ public:
         std::lock_guard lock(mutex_);
         return diagnostics_;
     }
-    std::optional<bool> microsoftVolatileSemantics() const override
+    bool volatileModeKnown() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
-        return ast_->getASTContext().getLangOpts().MSVolatile;
+        return ast_ != nullptr;
     }
     std::optional<std::size_t> topLevelDeclarationCount() const override
     {
@@ -4068,11 +4022,7 @@ public:
                 if (const auto* ctor = llvm::dyn_cast<clang::CXXConstructorDecl>(method))
                     mangler->mangleName(clang::GlobalDecl(ctor, clang::Ctor_Complete), stream);
                 else if (const auto* dtor = llvm::dyn_cast<clang::CXXDestructorDecl>(method))
-                {
-                    const auto variant = context.getTargetInfo().getCXXABI().isMicrosoft() &&
-                        dtor->getParent()->getNumVBases() == 0 ? clang::Dtor_Base : clang::Dtor_Complete;
-                    mangler->mangleName(clang::GlobalDecl(dtor, variant), stream);
-                }
+                    mangler->mangleName(clang::GlobalDecl(dtor, clang::Dtor_Complete), stream);
                 item.abiSymbol = std::string(symbol.str());
             }
             for (const auto* parameter : method->parameters())
@@ -4180,9 +4130,7 @@ public:
         else
         {
             auto* dtor = llvm::cast<clang::CXXDestructorDecl>(selected);
-            const auto variant = context.getTargetInfo().getCXXABI().isMicrosoft()
-                ? clang::Dtor_Base : clang::Dtor_Complete;
-            const clang::GlobalDecl declaration(dtor, variant);
+            const clang::GlobalDecl declaration(dtor, clang::Dtor_Complete);
             requestedSymbol = generator->GetMangledName(declaration).str();
             generator->GetAddrOfGlobal(declaration, false);
         }
@@ -6275,8 +6223,7 @@ public:
                     {
                         if (ctor) consider(clang::GlobalDecl(ctor, clang::Ctor_Complete));
                         else if (dtor)
-                            consider(clang::GlobalDecl(dtor, context.getTargetInfo().getCXXABI().isMicrosoft()
-                                ? clang::Dtor_Base : clang::Dtor_Complete));
+                            consider(clang::GlobalDecl(dtor, clang::Dtor_Complete));
                         else consider(clang::GlobalDecl(definition));
                     }
                     // EN: T13-011. A member of a class template specialization, or a function template
@@ -6298,8 +6245,7 @@ public:
                         if (const auto* memberCtor = llvm::dyn_cast<clang::CXXConstructorDecl>(member))
                             consider(clang::GlobalDecl(memberCtor, clang::Ctor_Complete));
                         else if (const auto* memberDtor = llvm::dyn_cast<clang::CXXDestructorDecl>(member))
-                            consider(clang::GlobalDecl(memberDtor, context.getTargetInfo().getCXXABI().isMicrosoft()
-                                ? clang::Dtor_Base : clang::Dtor_Complete));
+                            consider(clang::GlobalDecl(memberDtor, clang::Dtor_Complete));
                         else consider(clang::GlobalDecl(member));
                     }
                 }

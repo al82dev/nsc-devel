@@ -151,9 +151,6 @@ struct ProjectOopHirNode final
     sema::OwnershipKind ownership = sema::OwnershipKind::None;
     // Item 378. Distinguishes a scope-bound RAII owner from a manually managed owner in PDB.
     bool automaticDestruction = false;
-    // X2-05: an owned temporary that a by-value C++ parameter receives and its callee destroys. / Un temporal con
-    //     dueno que recibe un parametro C++ por valor y destruye su llamado.
-    bool cppCalleeDestroyed = false;
     bool variableLengthArray = false;
     std::size_t variableLengthArrayRank = 0;
     std::size_t nativeArrayRank = 0;
@@ -167,8 +164,8 @@ struct ProjectOopHirNode final
     // C atomic storage is distinct from an LLVM volatile access.
     bool cppAtomicAccess = false;
     bool cppCBoolStorage = false;
-    // Effective Clang option for an imported global access; not an atomicity proof.
-    std::optional<bool> cppMicrosoftVolatileSemantics;
+    // The volatile mode of an imported access is known; not an atomicity proof.
+    bool cppVolatileModeKnown = false;
     // Proven minimum alignment for a direct imported volatile scalar access.
     std::optional<std::size_t> cppAtomicAlignmentBytes;
     bool baseReceiver = false;

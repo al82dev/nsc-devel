@@ -82,7 +82,6 @@ inline const MethodLocalSymbol* cAliasLocal(const Locals& locals, const ProjectO
 
 struct CVolatileAliasAccess
 {
-    bool microsoft = false;
     std::optional<std::size_t> atomicWidth;
 };
 
@@ -90,36 +89,35 @@ inline std::optional<CVolatileAliasAccess> cVolatileAliasAccess(
     const MethodExpressionTypeBinding* pointer, const MethodLocalSymbol* local, std::string_view elementType) noexcept
 {
     if (!pointer || !pointer->pointerPointeeVolatile || !pointer->cppVolatilePointeeContract) return std::nullopt;
-    std::optional<bool> mode = pointer->cppVolatilePointeeMicrosoft;
+    bool modeKnown = pointer->cppVolatilePointeeModeKnown;
     std::size_t alignment = pointer->cppVolatilePointeeAlignment;
     if (local && local->cppVolatilePointeeContract)
     {
-        mode = local->cppVolatilePointeeMicrosoft;
+        modeKnown = local->cppVolatilePointeeModeKnown;
         alignment = local->cppVolatilePointeeAlignment;
     }
-    if (!mode) return std::nullopt;
+    if (!modeKnown) return std::nullopt;
     CVolatileAliasAccess access;
-    access.microsoft = *mode;
     const std::size_t width = cVolatileScalarWidth(elementType);
     if (width && alignment >= width && alignment % width == 0) access.atomicWidth = width;
     return access;
 }
 
-// EN: Volatile mode of the record that owns a C field holding a pointer to a volatile scalar.
-//     Returns no value when the field value is not such a pointer or the record mode is unknown.
-// ES: Modo volatile del record que posee un campo C con puntero a escalar volatile.
-//     No devuelve valor si el campo no es ese puntero o si el modo del record se desconoce.
-inline std::optional<bool> cFieldVolatilePointeeMode(
+// EN: Whether the volatile mode of the record that owns a C field holding a pointer to a volatile scalar is known.
+//     False when the field value is not such a pointer or the record mode is unknown.
+// ES: Si se conoce el modo volatile del record que posee un campo C con puntero a escalar volatile.
+//     Falso si el campo no es ese puntero o si el modo del record se desconoce.
+inline bool cFieldVolatilePointeeModeKnown(
     const ProjectMemberModel* members, const ProjectOopHirNode& field, std::string_view elementType) noexcept
 {
     if (!members || field.kind != ProjectOopHirNodeKind::FieldValue || !field.memberOrdinal ||
         *field.memberOrdinal >= members->members().size() || !cVolatileScalarWidth(elementType))
-        return std::nullopt;
+        return false;
     const auto& member = members->members()[*field.memberOrdinal];
     const auto& declared = member.declaredTypeKey;
     if (!member.isCppExternal || !member.declaredPointerPointeeVolatile ||
         declared.size() != elementType.size() + 1 || !declared.starts_with(elementType) || !declared.ends_with('*'))
-        return std::nullopt;
-    return member.cppMicrosoftVolatileSemantics;
+        return false;
+    return member.cppVolatileModeKnown;
 }
 }

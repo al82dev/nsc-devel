@@ -758,9 +758,8 @@ bool ProjectMethodBodyModel::resolveConditionalMatchingType(
     result.cppVolatilePointeeContract = whenTrue.cppVolatilePointeeContract && whenFalse.cppVolatilePointeeContract;
     if (result.cppVolatilePointeeContract)
     {
-        result.cppVolatilePointeeMicrosoft =
-            whenTrue.cppVolatilePointeeMicrosoft == whenFalse.cppVolatilePointeeMicrosoft
-            ? whenTrue.cppVolatilePointeeMicrosoft : std::nullopt;
+        result.cppVolatilePointeeModeKnown =
+            whenTrue.cppVolatilePointeeModeKnown && whenFalse.cppVolatilePointeeModeKnown;
         result.cppVolatilePointeeAlignment =
             std::min(whenTrue.cppVolatilePointeeAlignment, whenFalse.cppVolatilePointeeAlignment);
     }

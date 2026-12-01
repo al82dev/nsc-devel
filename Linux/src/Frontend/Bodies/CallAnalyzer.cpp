@@ -1248,8 +1248,7 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     const bool rvalueArgument = ((parameter.cppRvalueReference ||
         (parameter.cppConstReference && (!cppRecordTypeKey(parameter.pointeeTypeKey) ||
                                          !arguments[argumentOrdinal].addressable ||
-                                         transportableCppRecord(parameter.pointeeTypeKey))) ||
-        (parameter.cppByValueRecord && !arguments[argumentOrdinal].addressable)) &&
+                                         transportableCppRecord(parameter.pointeeTypeKey)))) &&
         arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value) || inTemporary;
     std::string conversionTarget = (hasForwardedReceiver && argumentOrdinal == 0 &&
             parameter.passKind != ParameterPassKind::Value) || rvalueArgument
@@ -2772,7 +2771,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::completeNamespa
             if (const std::size_t width = method_body_detail::cVolatilePointeeScalarWidth(callable.declaredTypeKey))
             {
                 result.cppVolatilePointeeContract = true;
-                result.cppVolatilePointeeMicrosoft = function.cppMicrosoftVolatileSemantics;
+                result.cppVolatilePointeeModeKnown = function.cppVolatileModeKnown;
                 result.cppVolatilePointeeAlignment = width;
             }
     }

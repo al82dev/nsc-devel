@@ -20,10 +20,8 @@ struct CppImportedStaticField final
     bool pointeeReadonly = false;
     // C++ access of the field; NativeSharp checks it at each use.
     ClassMemberAccessibility accessibility = ClassMemberAccessibility::Public;
-    // T19-036: constant-initialized C++ thread_local storage, accessed as Windows TLS.
+    // T19-036: C++ thread_local storage.
     bool threadLocal = false;
-    // T19-036: thread_local reached through the CRT's on-demand TLS initialization (no constinit).
-    bool tlsOnDemand = false;
     // T19-005: a C++ reference static member; the symbol holds the referent's address. / Guarda la direccion.
     bool referenceStorage = false;
     // EN: T19-036. The same C++ storage reached through the record of a precompiled producer and through the

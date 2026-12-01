@@ -102,13 +102,13 @@ struct NamespaceFunctionSymbol final
     // NS304-T08-F04: for an extension operator, the operation token (Plus/Minus/...). Invalid for
     // non-operator extension functions.
     lexer::TokenKind operatorToken = lexer::TokenKind::Invalid;
-    // EN: T08-D13b. Volatile mode (VolatileMode) of the C reference that declares the function; absent when its
-    //     references disagree or the session does not report one. A returned `volatile T*` starts the C alias
+    // EN: T08-D13b. Whether the volatile mode of the C reference that declares the function is known; false when
+    //     its references disagree or the session does not report one. A returned `volatile T*` starts the C alias
     //     contract with this mode.
-    // ES: T08-D13b. Modo volatile (VolatileMode) de la referencia C que declara la funcion; ausente si sus
+    // ES: T08-D13b. Si se conoce el modo volatile de la referencia C que declara la funcion; falso si sus
     //     referencias discrepan o la sesion no lo informa. Un `volatile T*` devuelto inicia el contrato de alias
     //     C con este modo.
-    std::optional<bool> cppMicrosoftVolatileSemantics;
+    bool cppVolatileModeKnown = false;
     // Carried for future validated ABI lowering; not sufficient to enable a call.
     std::shared_ptr<const interop::abi_plan::Plan> cppAbiPlan;
     // X1-03: a C++ `= delete` function. / Una funcion C++ `= delete`.
@@ -117,12 +117,5 @@ struct NamespaceFunctionSymbol final
     std::string cppOwnedRelease;
     // X2-05: its call constructs the result in the destination. / Su llamada construye el resultado en el destino.
     bool cppFactoryConstruction = false;
-    // EN: X2-05. A by-value adapter's original symbol, called directly when every by-value record argument is a
-    //     prvalue constructed in the caller's temporary (Microsoft x64: the callee destroys it); cppByValueDirect
-    //     marks that hidden variant, which no name lookup finds.
-    // ES: X2-05. El simbolo original de un adaptador por valor, llamado directamente cuando cada argumento record por
-    //     valor es un prvalue construido en el temporal del llamador; cppByValueDirect marca esa variante oculta.
-    std::string cppByValueDirectSymbol;
-    bool cppByValueDirect = false;
 };
 }

@@ -161,7 +161,7 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledInstanceFieldFrame(
             *field->memberOrdinal < memberModel_->members().size() &&
             memberModel_->members()[*field->memberOrdinal].isVolatile;
         if (memberModel_ != nullptr && *field->memberOrdinal < memberModel_->members().size())
-            field->cppMicrosoftVolatileSemantics = memberModel_->members()[*field->memberOrdinal].cppMicrosoftVolatileSemantics;
+            field->cppVolatileModeKnown = memberModel_->members()[*field->memberOrdinal].cppVolatileModeKnown;
         // C3-04: a C `_Atomic T` field is loaded and stored atomically with its width. / Un campo C `_Atomic T`
         //     se carga y escribe atomicamente con su ancho.
         if (memberModel_ != nullptr && *field->memberOrdinal < memberModel_->members().size() &&

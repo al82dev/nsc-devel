@@ -509,7 +509,7 @@ LLVMValueRef OopLlvmImplementation::compoundStoreFromParts(
         if (bitField)
         {
             const auto* field = node->children[0].get();
-            if (field->volatileAccess && field->cppMicrosoftVolatileSemantics.has_value())
+            if (field->volatileAccess && field->cppVolatileModeKnown)
             {
                 LLVMTypeRef storageType = bitFieldStorageType(field, error);
                 if (storageType == nullptr) return nullptr;

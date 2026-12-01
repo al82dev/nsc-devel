@@ -635,13 +635,7 @@ bool appendReferencedRuntimeLibraries(
     return true;
 }
 
-// CR3: the C runtime startup libraries of the target, for an executable that starts through the C runtime. C and
-//     C++ sessions for an MSVC target are compiled for the DLL runtime (MR1) and their references link the DLL
-//     runtime's import libraries (RT1), so the startup is the DLL runtime's one: the static startup part of that
-//     runtime (msvcrt.lib) and vcruntime.lib from the MSVC toolset of the referenced system include directory, and
-//     ucrt.lib and kernel32.lib from the Windows SDK of the referenced system include directory. A library already
-//     in the list is not added again. When no reference names that toolset or SDK, or a library is missing, the
-//     error says which.
+// Validates the precompiled and C/C++ library references of the compilation and appends their link inputs.
 bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compilation,
                                       std::vector<std::filesystem::path> &libraries,
                                       std::vector<std::filesystem::path> &runtimeLibraries, std::string &error,

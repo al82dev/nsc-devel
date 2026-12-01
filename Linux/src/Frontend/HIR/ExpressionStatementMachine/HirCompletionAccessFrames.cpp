@@ -399,7 +399,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::loadRawIndexAddress(
         frame.syntax,
         frame.core->resultTypeKey);
     value->volatileAccess = address->volatileAccess;
-    value->cppMicrosoftVolatileSemantics = address->cppMicrosoftVolatileSemantics;
+    value->cppVolatileModeKnown = address->cppVolatileModeKnown;
     value->cppAtomicAlignmentBytes = address->cppAtomicAlignmentBytes;
     // T19-002: an element of C atomic storage is read atomically. / Un elemento de almacenamiento C atomico se
     //     lee atomicamente.
@@ -445,7 +445,7 @@ void ProjectOopHirModel::finishArrayRawIndex(
                     methodBodyModel_ ? internal::cAliasLocal(methodBodyModel_->locals(), base.get()) : nullptr,
                     elementType))
             {
-                address->cppMicrosoftVolatileSemantics = alias->microsoft;
+                address->cppVolatileModeKnown = true;
                 address->cppAtomicAlignmentBytes = alias->atomicWidth;
             }
         // EN: T19-002. Indexing a pointer to C atomic storage accesses an atomic element, as `*(p + i)` does.
@@ -483,9 +483,9 @@ void ProjectOopHirModel::finishArrayRawIndex(
                 ((indexedCGlobal && state.declaredTypeKey.starts_with(elementType + "*[")) ||
                  (!indexedCGlobal && state.declaredTypeKey == elementType + "*")) &&
                 state.cppPointerPointeeVolatile &&
-                state.cppMicrosoftVolatileSemantics.has_value())
+                state.cppVolatileModeKnown)
             {
-                address->cppMicrosoftVolatileSemantics = state.cppMicrosoftVolatileSemantics;
+                address->cppVolatileModeKnown = true;
                 address->cppAtomicAlignmentBytes = (elementType == "builtin:bool" || elementType == "builtin:sbyte" || elementType == "builtin:byte") ? 1 :
                     (elementType == "builtin:short" || elementType == "builtin:ushort") ? 2 :
                     (elementType == "builtin:long" || elementType == "builtin:ulong" || elementType == "builtin:double") ? 8 : 4;
@@ -495,15 +495,15 @@ void ProjectOopHirModel::finishArrayRawIndex(
         // ES: Indexar un campo de record C que apunta a escalares volatile sigue el modo volatile del record.
         if (dimension == 0 && !frame.baseIsFixedArray && !frame.baseIsFlexibleArray && address->volatileAccess &&
             base && base->kind == ProjectOopHirNodeKind::FieldValue)
-            if (const auto mode = internal::cFieldVolatilePointeeMode(memberModel_, *base, elementType))
+            if (internal::cFieldVolatilePointeeModeKnown(memberModel_, *base, elementType))
             {
-                address->cppMicrosoftVolatileSemantics = mode;
+                address->cppVolatileModeKnown = true;
                 address->cppAtomicAlignmentBytes = internal::cVolatileScalarWidth(elementType);
             }
         if ((frame.baseIsFixedArray || frame.baseIsFlexibleArray) && base &&
             (base->kind == ProjectOopHirNodeKind::FieldAddress ||
              base->kind == ProjectOopHirNodeKind::RawElementAddress))
-            address->cppMicrosoftVolatileSemantics = base->cppMicrosoftVolatileSemantics;
+            address->cppVolatileModeKnown = base->cppVolatileModeKnown;
         applyRawIndexTrailingBounds(*address, frame);
         address->children.push_back(std::move(base));
         address->children.push_back(std::move(frame.operands[dimension]));

@@ -122,11 +122,11 @@ struct ExpressionResult final
     // The immediate pointee is volatile; independent of the pointer's storage.
     bool pointerPointeeVolatile = false;
     bool cppVolatilePointeeContract = false;
-    // EN: T08-D13. With the C contract: the volatile mode of the C origin (true Microsoft, false ISO, none unknown
-    //     or mixed) and the alignment the contract proves or C assumes for the pointee (0 when unknown).
-    // ES: T08-D13. Con el contrato C: el modo volatile del origen C (true Microsoft, false ISO, ninguno si se
-    //     desconoce o se mezcla) y la alineacion que el contrato demuestra o C supone para el apuntado (0 si no).
-    std::optional<bool> cppVolatilePointeeMicrosoft;
+    // EN: T08-D13. With the C contract: whether the volatile mode (ISO) of the C origin is known (false when unknown
+    //     or mixed), and the alignment the contract proves or C assumes for the pointee (0 when unknown).
+    // ES: T08-D13. Con el contrato C: si se conoce el modo volatile (ISO) del origen C (falso si se desconoce o se
+    //     mezcla), y la alineacion que el contrato demuestra o C supone para el apuntado (0 si no).
+    bool cppVolatilePointeeModeKnown = false;
     // EN: T08-D11/D12. The value is read directly from C: a C/C++ global or enumerator, a C record field, the
     //     result of a C function, or an element or pointee reached from one of them. It only drives the
     //     diagnostic of integer operations whose NativeSharp result differs from C; it never changes their type.

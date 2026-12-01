@@ -548,16 +548,6 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
         arrayElement->kind == CppTypeKind::Enumeration || arrayElement->kind == CppTypeKind::Pointer;
     const bool supportedArrayTls = fixedArray && supportedArrayElement;
     const bool supportedVolatileTls = !global.type.isVolatile || supportedArrayTls || supportedPointerTls || scalarTls || aggregateTls || supportedAtomicTls;
-    // EN: T10-004, T19-036. A constant-initialized C++ thread_local has the same Windows TLS access as a C one. Clang
-    //     reaches any other through the CRT's on-demand initialization: each access checks __tls_guard and calls
-    //     __dyn_tls_on_demand_init while it is clear; NSC emits the same guard (tlsOnDemand). A C declaration never
-    //     needs it.
-    // ES: T10-004, T19-036. Un thread_local C++ con inicializacion constante tiene el mismo acceso TLS de Windows que
-    //     uno C. Clang llega a cualquier otro con la inicializacion bajo demanda del CRT: cada acceso comprueba
-    //     __tls_guard y llama a __dyn_tls_on_demand_init mientras es cero; NSC emite la misma guarda (tlsOnDemand).
-    //     Una declaracion C nunca la necesita.
-    if (global.cppTlsOnDemand && (!global.threadLocal || cLanguage))
-        return failure("C/C++ global has an inconsistent on-demand TLS initialization");
     if (global.threadLocal &&
         ((!scalarTls && !aggregateTls && !supportedPointerTls && !supportedArrayTls && !supportedAtomicTls) ||
          !supportedVolatileTls))
@@ -611,10 +601,9 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
                              // C1-02: the const base of the chain. / El const base de la cadena.
                              cppPointeeReadonlyForNativeSharp(*pointerStorage),
                              // C1-03: the volatile base of the chain. / El volatile base de la cadena.
-                             cppPointeeVolatileForNativeSharp(*pointerStorage), std::nullopt, global.type.sizeBits,
+                             cppPointeeVolatileForNativeSharp(*pointerStorage), false, global.type.sizeBits,
                              global.declarationAlignmentBits};
     projected.threadLocal = global.threadLocal;
-    projected.tlsOnDemand = global.threadLocal && global.cppTlsOnDemand;
     projected.atomicStorage = supportedAtomicTls;
     projected.pointerPointeeAtomic = atomicPointee.has_value();
     projected.pointerLevelQualifiers = cppPointerLevelQualifiers(*pointerStorage);
@@ -651,7 +640,7 @@ CppSemanticGlobalResult projectCppPrecompiledCGlobal(
     if (auto* value = std::get_if<CppSemanticGlobal>(&projected))
     {
         value->clangUsr = declaration.clangUsr;
-        value->microsoftVolatileSemantics = global.microsoftVolatileSemantics;
+        value->volatileModeKnown = global.volatileModeKnown;
     }
     return projected;
 }
@@ -678,14 +667,14 @@ CppSemanticGlobalInventoryResult collectCppSemanticGlobals(
             auto declarations = session->globalsSnapshot();
             if (!declarations) return CppSemanticInventoryFailure{group.projectFile, index, "C/C++ session is not available"};
             const auto options = session->optionsSnapshot();
-            const auto microsoftVolatileSemantics = session->microsoftVolatileSemantics();
+            const auto volatileModeKnown = session->volatileModeKnown();
             for (auto& declaration : *declarations)
             {
                 auto projection = projectGlobalWithLookup(declaration, *owner,
                     graph.projects()[*owner].moduleName(), nullptr, options.language == CppLanguageMode::C);
                 result.push_back({group.projectFile, index, *owner, options.targetTriple,
                                   std::move(declaration), std::move(projection),
-                                  options.language == CppLanguageMode::C, microsoftVolatileSemantics});
+                                  options.language == CppLanguageMode::C, volatileModeKnown});
             }
         }
     }
@@ -771,27 +760,21 @@ CppSemanticGlobalSelection selectCppSemanticGlobal(
         {
             result.candidate = *candidate;
             result.candidate->clangUsr = knownUsr;
-            auto option = first.microsoftVolatileSemantics;
+            auto option = first.volatileModeKnown;
             auto alignment = first.declaration.declarationAlignmentBits;
             for (const auto i : result.declarationIndices)
             {
-                // EN: T19-036. One declaration without constinit is enough for Clang's guard in its unit; the guard
-                //     is harmless where the storage was constant-initialized.
-                // ES: T19-036. Basta una declaracion sin constinit para la guarda de Clang en su unidad; la guarda
-                //     no altera un almacenamiento de inicializacion constante.
-                result.candidate->tlsOnDemand |= entries[i].declaration.threadLocal &&
-                    entries[i].declaration.cppTlsOnDemand;
-                if (entries[i].microsoftVolatileSemantics != option) option = std::nullopt;
+                option = option && entries[i].volatileModeKnown;
                 if (!entries[i].declaration.declarationAlignmentBits) alignment = std::nullopt;
                 else if (alignment) alignment = std::min(*alignment, *entries[i].declaration.declarationAlignmentBits);
             }
             for (const auto i : result.aliasIndices)
             {
-                if (entries[i].microsoftVolatileSemantics != option) option = std::nullopt;
+                option = option && entries[i].volatileModeKnown;
                 if (!entries[i].declaration.declarationAlignmentBits) alignment = std::nullopt;
                 else if (alignment) alignment = std::min(*alignment, *entries[i].declaration.declarationAlignmentBits);
             }
-            result.candidate->microsoftVolatileSemantics = option;
+            result.candidate->volatileModeKnown = option;
             result.candidate->declarationAlignmentBits = alignment;
             // T19-005: a reference global stores an address. / Una global referencia guarda una direccion.
             if (result.candidate->referenceStorage) result.candidate->declarationAlignmentBits = 64;
@@ -873,7 +856,7 @@ bool captureCppTemplateGlobalCandidates(const frontend::ProjectCompilation& comp
                 snapshot.moduleName = graph->projects()[entry.projectOrdinal].moduleName();
                 snapshot.referenceIdentity = "cpp-reference:" + std::to_string(entry.referenceIndex);
                 snapshot.linkSymbol = *declaration.externalSymbol;
-                snapshot.microsoftVolatileSemantics = entry.microsoftVolatileSemantics;
+                snapshot.volatileModeKnown = entry.volatileModeKnown;
                 snapshot.declaration = declaration;
                 snapshot.declaration.location.reset();
                 snapshot.cppLanguage = !entry.cLanguage;
@@ -974,7 +957,7 @@ static bool provideGlobalsWithLookup(
                         if (auto* candidate = std::get_if<CppSemanticGlobal>(&projection))
                         {
                             candidate->clangUsr = declaration.clangUsr;
-                            candidate->microsoftVolatileSemantics = entry.microsoftVolatileSemantics;
+                            candidate->volatileModeKnown = entry.volatileModeKnown;
                             selected.candidate = std::move(*candidate);
                         }
                         else selected.conflict = std::get<CppSemanticGlobalFailure>(projection).message;
@@ -1067,12 +1050,11 @@ static bool provideGlobalsWithLookup(
                     state.cppPointerPointeeReadonly = selected.candidate->pointerPointeeReadonly;
                     state.cppPointerPointeeVolatile = selected.candidate->pointerPointeeVolatile;
                     state.cppPointerLevelQualifiers = selected.candidate->pointerLevelQualifiers;
-                    state.cppMicrosoftVolatileSemantics = selected.candidate->microsoftVolatileSemantics;
+                    state.cppVolatileModeKnown = selected.candidate->volatileModeKnown;
                     state.cppStorageSizeBits = selected.candidate->storageSizeBits;
                     state.cppDeclarationAlignmentBits = selected.candidate->declarationAlignmentBits;
                     state.cppClangUsr = selected.candidate->clangUsr;
                     state.cppThreadLocal = selected.candidate->threadLocal;
-                    state.cppTlsOnDemand = selected.candidate->tlsOnDemand;
                     state.cppReferenceStorage = selected.candidate->referenceStorage;
                     state.cppAtomicStorage = selected.candidate->atomicStorage;
                     state.cppPointerPointeeAtomic = selected.candidate->pointerPointeeAtomic;
@@ -2224,7 +2206,7 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
             if (!declarations)
                 return CppSemanticInventoryFailure{group.projectFile, index, "C/C++ session is not available"};
             const auto options = session->optionsSnapshot();
-            const auto microsoftVolatileSemantics = session->microsoftVolatileSemantics();
+            const auto volatileModeKnown = session->volatileModeKnown();
             for (auto& declaration : *declarations)
             {
                 const bool hasRecordValue = declaration.returnType.kind == CppTypeKind::Record ||
@@ -2262,7 +2244,7 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
                 // EN: T08-D13b. The function keeps its reference's volatile mode.
                 // ES: T08-D13b. La funcion conserva el modo volatile de su referencia.
                 if (auto* symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&projection))
-                    symbol->cppMicrosoftVolatileSemantics = microsoftVolatileSemantics;
+                    symbol->cppVolatileModeKnown = volatileModeKnown;
                 // EN: R1 (D6). The contracts of the reference for this function.
                 // ES: R1 (D6). Los contratos de la referencia para esta funcion.
                 const auto& references = graph.projects()[*owner].cppLibraryReferences();

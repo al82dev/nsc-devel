@@ -73,12 +73,8 @@ struct CppSemanticStaticField
     CppScalarTypeMapping type;
     bool pointeeReadonly = false;
     CppAccess access = CppAccess::Public;
-    // EN: T19-036. A C++ thread_local static field, accessed as Windows TLS; when it is not constant-initialized,
-    //     through the CRT's on-demand TLS initialization, as Clang does.
-    // ES: T19-036. Un campo estatico thread_local C++, accedido como TLS de Windows; sin inicializacion constante,
-    //     con la inicializacion TLS bajo demanda del CRT, como en Clang.
+    // T19-036: a C++ thread_local static field. / Un campo estatico thread_local C++.
     bool threadLocal = false;
-    bool tlsOnDemand = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool referenceStorage = false;
@@ -104,8 +100,8 @@ struct CppSemanticRecordEntry
     std::string targetTriple;
     CppRecordDeclaration declaration;
     std::optional<compilation::TypeIdentity> identity;
-    // Effective option reported by the owning Clang session, if available.
-    std::optional<bool> microsoftVolatileSemantics{};
+    // The owning Clang session reports its volatile mode.
+    bool volatileModeKnown = false;
 };
 
 struct CppRecordValueObservation
@@ -200,7 +196,7 @@ struct CppCRecordSnapshot
     std::optional<std::string> clangUsr{};
     // Present in the versioned provenance catalogue when the source was observed.
     std::optional<CppRecordDeclaration::SourceProvenance> sourceProvenance;
-    std::optional<bool> microsoftVolatileSemantics{};
+    bool volatileModeKnown = false;
     CppRecordKind kind = CppRecordKind::Struct;
     // EN: T19-005. Private or Protected for a non-public C++ record nested in another one; Public otherwise.
     // ES: T19-005. Private o Protected para un record C++ no publico anidado en otro; Public en otro caso.

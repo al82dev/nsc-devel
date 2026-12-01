@@ -152,8 +152,8 @@ struct ProjectOopMirNode final
     bool volatileAccess = false;
     bool cppAtomicAccess = false;
     bool cppCBoolStorage = false;
-    // Mirrors the imported-global option without assuming eligibility for atomics.
-    std::optional<bool> cppMicrosoftVolatileSemantics;
+    // Mirrors whether the imported volatile mode is known, without assuming eligibility for atomics.
+    bool cppVolatileModeKnown = false;
     // Present only when the imported access has a proven atomic alignment.
     std::optional<std::size_t> cppAtomicAlignmentBytes;
     bool allocationFailureReturnsNull = false;

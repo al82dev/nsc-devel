@@ -131,7 +131,7 @@ struct MethodLocalSymbol final
     //     alignment the smallest).
     // ES: T08-D13. Modo y alineacion de ese contrato, unidos en cada asignacion (modo desconocido si discrepan,
     //     alineacion la menor).
-    std::optional<bool> cppVolatilePointeeMicrosoft;
+    bool cppVolatilePointeeModeKnown = false;
     std::size_t cppVolatilePointeeAlignment = 0;
     bool pointerNullable = true;
     bool pointerHasProvenance = true;

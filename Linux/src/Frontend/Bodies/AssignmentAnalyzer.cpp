@@ -1054,8 +1054,8 @@ bool ProjectMethodBodyModel::validateAssignmentTargetStorage(
             (right.cppVolatilePointeeContract || right.cppFlexibleArrayMember);
         if (alias.cppVolatilePointeeContract)
         {
-            if (!cAliasValue || alias.cppVolatilePointeeMicrosoft != right.cppVolatilePointeeMicrosoft)
-                alias.cppVolatilePointeeMicrosoft.reset();
+            if (!cAliasValue || alias.cppVolatilePointeeModeKnown != right.cppVolatilePointeeModeKnown)
+                alias.cppVolatilePointeeModeKnown = false;
             alias.cppVolatilePointeeAlignment = cAliasValue
                 ? std::min(alias.cppVolatilePointeeAlignment, right.cppVolatilePointeeAlignment) : 0U;
         }

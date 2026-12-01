@@ -32,11 +32,11 @@ struct CDependencyFunctionSnapshot
     // Clang's plan for the fixed prefix and no optional arguments. It anchors
     // later reconstructions but does not classify any aggregate by itself.
     std::shared_ptr<const abi_plan::VariadicCallPlan> variadicBasePlan;
-    // EN: T08-D13b. Volatile mode of the producer's reference; it orders accesses through a returned
+    // EN: T08-D13b. The volatile mode of the producer's reference is known; it orders accesses through a returned
     //     `volatile T*` in the consumer.
-    // ES: T08-D13b. Modo volatile de la referencia del productor; ordena en el consumidor los accesos por un
-    //     `volatile T*` devuelto.
-    std::optional<bool> microsoftVolatileSemantics{};
+    // ES: T08-D13b. Se conoce el modo volatile de la referencia del productor; ordena en el consumidor los accesos
+    //     por un `volatile T*` devuelto.
+    bool volatileModeKnown = false;
 };
 bool encodeCDependencyFunction(const CDependencyFunctionSnapshot& value,
     std::vector<std::uint8_t>& output, std::string& error);
@@ -52,7 +52,7 @@ struct CDependencyGlobalSnapshot
     std::string moduleName;
     std::string referenceIdentity;
     std::string linkSymbol;
-    std::optional<bool> microsoftVolatileSemantics{};
+    bool volatileModeKnown = false;
     CppGlobalDeclaration declaration;
     // EN: T19-036. A C++ global (namespace, record and enum types of C++); absent from the encoding of a C one.
     // ES: T19-036. Una global C++ (namespace, tipos record y enum de C++); no aparece en la codificacion de una C.

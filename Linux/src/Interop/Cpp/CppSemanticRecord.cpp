@@ -960,7 +960,7 @@ frontend::CppImportedInstanceField toCppImportedInstanceField(const CppSemanticI
 {
     frontend::CppImportedInstanceField result{field.projectOrdinal, field.ownerIdentityKey, field.name,
         field.type.nativeSharpTypeKey, field.byteOffset, field.type.isConst, field.type.isVolatile,
-        field.pointeeReadonly, field.byteSize, field.byteAlignment, std::nullopt, field.clangUsr,
+        field.pointeeReadonly, field.byteSize, field.byteAlignment, false, field.clangUsr,
         field.bitOffset, field.bitWidth};
     result.pointeeVolatile = field.pointeeVolatile;
     result.pointerLevelQualifiers = field.pointerLevelQualifiers;
@@ -1002,12 +1002,7 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
         if (projected) projected->referenceStorage = true;
         return projected;
     }
-    // EN: T19-036. A thread_local static field is projected as Windows TLS, as a C++ global (T10-004); without
-    //     constant initialization, its accesses carry Clang's on-demand TLS guard.
-    // ES: T19-036. Un campo estatico thread_local se proyecta como TLS de Windows, como una global C++ (T10-004);
-    //     sin inicializacion constante, sus accesos llevan la guarda TLS bajo demanda de Clang.
     if (!identity || field.name.empty() ||
-        (field.cppTlsOnDemand && !field.threadLocal) ||
         (field.access != CppAccess::Public && field.access != CppAccess::Protected &&
          field.access != CppAccess::Private) ||
         !field.externalSymbol || field.externalSymbol->empty()) return std::nullopt;
@@ -1087,7 +1082,6 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
     CppSemanticStaticField projected{projectOrdinal, identity->key(), field.name, *field.externalSymbol,
                                      std::move(*mapped), pointeeReadonly, field.access};
     projected.threadLocal = field.threadLocal;
-    projected.tlsOnDemand = field.threadLocal && field.cppTlsOnDemand;
     return projected;
 }
 
@@ -1101,7 +1095,6 @@ frontend::CppImportedStaticField toCppImportedStaticField(const CppSemanticStati
         field.externalSymbol, field.type.nativeSharpTypeKey, field.type.isConst, field.type.isVolatile,
         field.pointeeReadonly, accessibility};
     imported.threadLocal = field.threadLocal;
-    imported.tlsOnDemand = field.tlsOnDemand;
     imported.referenceStorage = field.referenceStorage;
     return imported;
 }
@@ -1164,10 +1157,9 @@ bool provideExperimentalCppInstanceFields(
         const auto* owner = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
         if (!owner || owner->projectOrdinal != group.projectOrdinal ||
             (!owner->objectLayout && !owner->memberAccessLayout)) continue;
-        auto volatileMode = entries[*selected].microsoftVolatileSemantics;
+        auto volatileMode = entries[*selected].volatileModeKnown;
         for (const auto observed : group.inventoryIndices)
-            if (entries[observed].microsoftVolatileSemantics != volatileMode)
-                volatileMode = std::nullopt;
+            volatileMode = volatileMode && entries[observed].volatileModeKnown;
         for (const auto index : {*selected})
         {
             const auto& entry = entries[index];
@@ -1186,7 +1178,7 @@ bool provideExperimentalCppInstanceFields(
                             const auto& usr = declaration.fields[fieldIndex].clangUsr;
                             if (usr && !usr->empty()) { imported.clangUsr = usr; break; }
                         }
-                    imported.microsoftVolatileSemantics = volatileMode;
+                    imported.volatileModeKnown = volatileMode;
                     result.push_back(std::move(imported));
                 }
                 else if (const auto& source = entry.declaration.fields[fieldIndex];
@@ -1373,7 +1365,7 @@ CppSemanticRecordsResult collectCppSemanticRecords(
             auto declarations = session->recordsSnapshot();
             if (!declarations) return CppSemanticRecordFailure{group.projectFile, index, "C/C++ session is not available"};
             const auto target = session->optionsSnapshot().targetTriple;
-            const auto microsoftVolatileSemantics = session->microsoftVolatileSemantics();
+            const auto volatileModeKnown = session->volatileModeKnown();
             for (auto& declaration : *declarations)
             {
                 // T19-004: also a C++ record, whose unnamed records are then trivial. / Tambien un record C++,
@@ -1387,14 +1379,14 @@ CppSemanticRecordsResult collectCppSemanticRecords(
                     {
                         auto identity = projectCppRecordIdentity(item, graph.projects()[*owner].moduleName());
                         result.push_back({group.projectFile, index, *owner, target,
-                                          std::move(item), std::move(identity), microsoftVolatileSemantics});
+                                          std::move(item), std::move(identity), volatileModeKnown});
                     }
                 }
                 else
                 {
                     auto identity = projectCppRecordIdentity(declaration, graph.projects()[*owner].moduleName());
                     result.push_back({group.projectFile, index, *owner, target,
-                                      std::move(declaration), std::move(identity), microsoftVolatileSemantics});
+                                      std::move(declaration), std::move(identity), volatileModeKnown});
                 }
             }
         }
@@ -1605,7 +1597,6 @@ bool sameCapturedMembers(const CppRecordDeclaration& a, const CppRecordDeclarati
     for (std::size_t i = 0; i < a.staticFields.size(); ++i)
         if (a.staticFields[i].name != b.staticFields[i].name || a.staticFields[i].access != b.staticFields[i].access ||
             a.staticFields[i].threadLocal != b.staticFields[i].threadLocal ||
-            a.staticFields[i].cppTlsOnDemand != b.staticFields[i].cppTlsOnDemand ||
             a.staticFields[i].externalSymbol != b.staticFields[i].externalSymbol ||
             !sameMemberType(a.staticFields[i].type, b.staticFields[i].type)) return false;
     for (std::size_t i = 0; i < a.methods.size(); ++i)
@@ -1806,7 +1797,7 @@ static CppCRecordSnapshotResult captureRecordSnapshot(
     std::optional<std::string> knownUsr;
     std::optional<CppRecordKind> kind;
     std::optional<bool> isCpp;
-    std::optional<bool> volatileMode;
+    bool volatileMode = false;
     bool firstVolatileMode = true;
     bool volatileModeAgrees = true;
     std::size_t completeCount = 0;
@@ -1842,8 +1833,8 @@ static CppCRecordSnapshotResult captureRecordSnapshot(
             knownUsr = usr;
         }
         if (entry.declaration.complete) ++completeCount;
-        if (firstVolatileMode) { volatileMode = entry.microsoftVolatileSemantics; firstVolatileMode = false; }
-        else if (volatileMode != entry.microsoftVolatileSemantics) volatileModeAgrees = false;
+        if (firstVolatileMode) { volatileMode = entry.volatileModeKnown; firstVolatileMode = false; }
+        else if (volatileMode != entry.volatileModeKnown) volatileModeAgrees = false;
         target = entry.targetTriple;
         kind = entry.declaration.kind;
         isCpp = entry.declaration.isCxx;
@@ -1883,7 +1874,7 @@ static CppCRecordSnapshotResult captureRecordSnapshot(
     snapshot.name = group.identity.name();
     snapshot.targetTriple = *target;
     snapshot.clangUsr = knownUsr;
-    snapshot.microsoftVolatileSemantics = volatileModeAgrees ? volatileMode : std::nullopt;
+    snapshot.volatileModeKnown = volatileModeAgrees && volatileMode;
     snapshot.kind = *kind;
     snapshot.nestedAccess = nestedAccess.value_or(CppAccess::Public);
     if (group.status == CppRecordGroupStatus::ForwardOnly)
@@ -3683,7 +3674,7 @@ bool reconstructCImportedFields(std::span<const CppCRecordSnapshot> records,
             { error = "C record field cannot be reconstructed: " + snapshot.identityKey + "." + record.fields[i].name; return false; }
             auto projected = toCppImportedInstanceField(*field);
             projected.isAnonymousCarrier = record.fields[i].isAnonymousCarrier;
-            projected.microsoftVolatileSemantics = snapshot.microsoftVolatileSemantics;
+            projected.volatileModeKnown = snapshot.volatileModeKnown;
             result.push_back(std::move(projected));
         }
     }
@@ -4013,12 +4004,11 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
             state.cppPointerPointeeReadonly = value.pointerPointeeReadonly;
             state.cppPointerPointeeVolatile = value.pointerPointeeVolatile;
             state.cppPointerLevelQualifiers = value.pointerLevelQualifiers;
-            state.cppMicrosoftVolatileSemantics = value.microsoftVolatileSemantics;
+            state.cppVolatileModeKnown = value.volatileModeKnown;
             state.cppStorageSizeBits = value.storageSizeBits;
             state.cppDeclarationAlignmentBits = value.declarationAlignmentBits;
             state.cppClangUsr = value.clangUsr;
             state.cppThreadLocal = value.threadLocal;
-            state.cppTlsOnDemand = value.tlsOnDemand;
             state.cppReferenceStorage = value.referenceStorage;
             state.cppAtomicStorage = value.atomicStorage;
             state.cppPointerPointeeAtomic = value.pointerPointeeAtomic;
@@ -4034,7 +4024,6 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
                 if (other.cppCGlobal != state.cppCGlobal || other.storageName != state.storageName ||
                     other.declaredTypeKey != state.declaredTypeKey || other.cppClangUsr != state.cppClangUsr ||
                     other.isVolatile != state.isVolatile || other.cppThreadLocal != state.cppThreadLocal ||
-                    other.cppTlsOnDemand != state.cppTlsOnDemand ||
                     other.cppReferenceStorage != state.cppReferenceStorage ||
                     other.cppAtomicStorage != state.cppAtomicStorage ||
                     other.cppPointerPointeeAtomic != state.cppPointerPointeeAtomic)

@@ -561,7 +561,6 @@ bool ProjectMemberModel::setExperimentalCppStaticFields(
              sharedCppTypeKeyShape(symbol->second->typeKey) != sharedCppTypeKeyShape(field.typeKey) ||
              symbol->second->isConst != field.isConst || symbol->second->isVolatile != field.isVolatile ||
              symbol->second->threadLocal != field.threadLocal ||
-             symbol->second->tlsOnDemand != field.tlsOnDemand ||
              symbol->second->referenceStorage != field.referenceStorage)))
         { error = "duplicate C++ static field name or symbol"; return false; }
         kept.push_back(field);
@@ -856,7 +855,7 @@ bool ProjectMemberModel::build(
         member.isReadonly = imported.isConst;
         member.isVolatile = imported.isVolatile;
         member.isCppExternal = true;
-        member.cppMicrosoftVolatileSemantics = imported.microsoftVolatileSemantics;
+        member.cppVolatileModeKnown = imported.volatileModeKnown;
         member.cppArrayElementStrides = imported.cppArrayElementStrides;
         member.cppArrayPhysicalLayouts = imported.cppArrayPhysicalLayouts;
         member.isCppAnonymousCarrier = imported.isAnonymousCarrier;
@@ -901,7 +900,6 @@ bool ProjectMemberModel::build(
         member.isCppExternal = true;
         member.cppExternalSymbol = imported.externalSymbol;
         member.cppThreadLocal = imported.threadLocal;
-        member.cppTlsOnDemand = imported.tlsOnDemand;
         member.cppReferenceStorage = imported.referenceStorage;
         const auto memberOrdinal = members_.size();
         members_.push_back(std::move(member));

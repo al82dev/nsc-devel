@@ -2434,7 +2434,7 @@ bool ProjectCompilation::compileProjectOopHir(
                        node->children[0]->kind == ProjectOopHirNodeKind::NamespaceStateAddress) && node->children[1] &&
                       node->children[1]->kind == ProjectOopHirNodeKind::ValueConstruction) &&
                     !(node->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && node->referenceResult &&
-                      (node->automaticDestruction || node->cppCalleeDestroyed) && node->localOrdinal &&
+                      node->automaticDestruction && node->localOrdinal &&
                       node->cleanupRegionOrdinal &&
                       node->children.size() == 1 && node->children[0] &&
                       (node->children[0]->kind == ProjectOopHirNodeKind::ValueConstruction ||
@@ -2488,7 +2488,7 @@ bool ProjectCompilation::compileProjectOopHir(
                      (parent->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && parent->referenceResult)) &&
                     parent->children.size() == 1 && parent->children[0].get() == node &&
                     parent->typeKey == node->typeKey && parent->localOrdinal && parent->cleanupRegionOrdinal &&
-                    (parent->automaticDestruction || parent->cppCalleeDestroyed));
+                    parent->automaticDestruction);
                 if (node->kind != ProjectOopHirNodeKind::ValueConstruction || (!discarded && !local) ||
                     !node->memberOrdinal || *node->memberOrdinal >= memberModel_->members().size())
                 {

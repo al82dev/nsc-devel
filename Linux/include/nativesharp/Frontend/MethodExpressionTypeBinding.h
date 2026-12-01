@@ -59,7 +59,7 @@ struct MethodExpressionTypeBinding final
     bool cppVolatilePointeeContract = false;
     // EN: T08-D13. Volatile mode of the C origin and the alignment of the C contract (see ExpressionResult).
     // ES: T08-D13. Modo volatile del origen C y alineacion del contrato C (ver ExpressionResult).
-    std::optional<bool> cppVolatilePointeeMicrosoft;
+    bool cppVolatilePointeeModeKnown = false;
     std::size_t cppVolatilePointeeAlignment = 0;
     // Analysis-time alignment fact; consumers must account for reassignment and flow joins.
     std::size_t pointerKnownAlignment = 1;

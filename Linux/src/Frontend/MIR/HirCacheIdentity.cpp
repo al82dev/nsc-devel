@@ -132,8 +132,7 @@ void appendNodeFlags(std::string& out, const ProjectOopHirNode& node)
         node.catchAll, node.catchHasFilter, node.catchExhaustive,
         node.interfaceCleanupDispatch};
     for (const bool value : values) CachePayloadWriter::byte(out, value ? 1U : 0U);
-    CachePayloadWriter::byte(out, node.cppMicrosoftVolatileSemantics.has_value() ? 1U : 0U);
-    CachePayloadWriter::byte(out, node.cppMicrosoftVolatileSemantics.value_or(false) ? 1U : 0U);
+    CachePayloadWriter::byte(out, node.cppVolatileModeKnown ? 1U : 0U);
     appendOptionalSize(out, node.cppAtomicAlignmentBytes);
     CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.ownership));
     CachePayloadWriter::u32(out, static_cast<std::uint32_t>(node.objectLifetimeOwnership));
@@ -227,7 +226,7 @@ void appendFunctionVectors(std::string& out, const ProjectOopHirFunction& functi
 std::string serializeHirCacheIdentity(const ProjectOopHirFunction& function)
 {
     std::string out;
-    CachePayloadWriter::string(out, "nsc-hir-cache-identity-v4");
+    CachePayloadWriter::string(out, "nsc-hir-cache-identity-v5");
     CachePayloadWriter::u64(out, function.memberOrdinal);
     appendOptionalSize(out, function.namespaceFunctionOrdinal);
     CachePayloadWriter::u64(out, function.declaringTypeOrdinal);

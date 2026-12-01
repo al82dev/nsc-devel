@@ -42,16 +42,13 @@ struct ClassMemberSymbol final
     // Experimental C++ identity; never interpreted as an NSMETA-produced member.
     bool isCppExternal = false;
     std::optional<std::string> cppClangUsr;
-    std::optional<bool> cppMicrosoftVolatileSemantics;
+    bool cppVolatileModeKnown = false;
     std::vector<std::uint64_t> cppArrayElementStrides{};
     // Clang type size and natural alignment for each array-view dimension.
     std::vector<std::pair<std::uint64_t, std::uint64_t>> cppArrayPhysicalLayouts{};
     // EN: T19-036. A C++ static field with constant-initialized thread_local storage.
     // ES: T19-036. Un campo estatico C++ con almacenamiento thread_local de inicializacion constante.
     bool cppThreadLocal = false;
-    // EN: T19-036. Its access is guarded by the CRT's on-demand TLS initialization, as Clang does.
-    // ES: T19-036. Su acceso pasa por la inicializacion TLS bajo demanda del CRT, como en Clang.
-    bool cppTlsOnDemand = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool cppReferenceStorage = false;

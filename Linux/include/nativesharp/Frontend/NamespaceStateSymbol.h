@@ -66,8 +66,8 @@ struct NamespaceStateSymbol final
     // if semantic lookup selects it; locals and members may shadow the name.
     std::string cppImportError;
     bool cppPointerPointeeVolatile = false;
-    // Only populated for a C/C++ global; absence means the option is unknown.
-    std::optional<bool> cppMicrosoftVolatileSemantics;
+    // Only set for a C/C++ global whose volatile mode is known.
+    bool cppVolatileModeKnown = false;
     std::optional<std::uint64_t> cppStorageSizeBits;
     std::optional<std::uint64_t> cppDeclarationAlignmentBits;
     std::optional<std::string> cppClangUsr;
@@ -80,9 +80,6 @@ struct NamespaceStateSymbol final
     // Counterpart established through a reconciled enum, not by the value name alone.
     std::optional<std::string> cppReconciledStateKey;
     bool cppThreadLocal = false;
-    // EN: T19-036. A C++ thread_local whose access Clang guards with the CRT's on-demand TLS initialization.
-    // ES: T19-036. Un thread_local C++ cuyo acceso Clang protege con la inicializacion TLS bajo demanda del CRT.
-    bool cppTlsOnDemand = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool cppReferenceStorage = false;

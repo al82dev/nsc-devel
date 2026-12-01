@@ -214,8 +214,7 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
         }
         // EN: T08-D13b. References that declare the function with different volatile modes leave it unknown.
         // ES: T08-D13b. Referencias que declaran la funcion con modos volatile distintos lo dejan desconocido.
-        if (group.symbol.cppMicrosoftVolatileSemantics != symbol->cppMicrosoftVolatileSemantics)
-            group.symbol.cppMicrosoftVolatileSemantics.reset();
+        group.symbol.cppVolatileModeKnown = group.symbol.cppVolatileModeKnown && symbol->cppVolatileModeKnown;
         group.inventoryIndices.push_back(index);
     }
     return result;
@@ -678,24 +677,7 @@ static bool provideCppSemanticFunctionsImpl(
         {
             auto& symbol = group.symbol;
             if (!seen.emplace(symbol.projectOrdinal, symbol.namespaceName, symbol.mangledName).second) continue;
-            // EN: X2-05. The hidden direct variant of a by-value adapter: the original symbol, which the call of
-            //     a prvalue argument reaches (ProjectOopHirModel::ownCppTemporaries); no name lookup finds it.
-            // ES: X2-05. La variante directa oculta de un adaptador por valor: el simbolo original, que alcanza la
-            //     llamada con un argumento prvalue; ninguna busqueda por nombre la encuentra.
-            std::optional<frontend::NamespaceFunctionSymbol> direct;
-            if (!symbol.cppByValueDirectSymbol.empty())
-            {
-                direct = symbol;
-                direct->name = "__nsc_cpp_byvalue_direct_" + symbol.name;
-                direct->signatureKey = "__nsc_cpp_byvalue_direct_" + symbol.signatureKey;
-                direct->mangledName = symbol.cppByValueDirectSymbol;
-                direct->cppCanonicalIdentity = symbol.cppByValueDirectSymbol + "|" + symbol.cppCanonicalIdentity;
-                if (direct->cppClangUsr) *direct->cppClangUsr += "-direct";
-                direct->cppAlternateNamespaces.clear();
-                direct->cppByValueDirect = true;
-            }
             result.push_back(std::move(symbol));
-            if (direct) result.push_back(std::move(*direct));
         }
     projected = std::move(result);
     deferred = std::move(std::get<std::vector<CppDeferredFunctionCandidate>>(materialized));
@@ -795,7 +777,7 @@ bool provideCppFunctionsWithPrecompiledCatalogs(
             const auto* failure = std::get_if<CppSemanticFunctionFailure>(&restored);
             if (failure) { error = "precompiled C function cannot be projected: " + failure->message; return false; }
             auto value = std::move(std::get<frontend::NamespaceFunctionSymbol>(restored));
-            value.cppMicrosoftVolatileSemantics = function.microsoftVolatileSemantics;
+            value.cppVolatileModeKnown = function.volatileModeKnown;
             if (function.declaration.externalLinkage && function.declaration.languageLinkage == CppLanguageLinkage::C &&
                 value.cppClangUsr && !value.cppClangUsr->empty())
             {
@@ -816,8 +798,7 @@ bool provideCppFunctionsWithPrecompiledCatalogs(
                 { error = "conflicting precompiled C function: " + value.name; return false; }
                 // EN: T08-D13b. Two producer references with different volatile modes leave the mode unknown.
                 // ES: T08-D13b. Dos referencias del productor con modos volatile distintos dejan el modo desconocido.
-                if (existing->cppMicrosoftVolatileSemantics != value.cppMicrosoftVolatileSemantics)
-                    existing->cppMicrosoftVolatileSemantics.reset();
+                existing->cppVolatileModeKnown = existing->cppVolatileModeKnown && value.cppVolatileModeKnown;
                 continue;
             }
             result.push_back(std::move(value));

@@ -1088,7 +1088,7 @@ bool ProjectMethodBodyModel::analyzeFieldMember(
     {
         if (result.cppFlexibleArrayMember && result.volatileStorage)
         {
-            result.cppVolatilePointeeMicrosoft = field.cppMicrosoftVolatileSemantics;
+            result.cppVolatilePointeeModeKnown = field.cppVolatileModeKnown;
             std::size_t assumed = 0;
             if (result.cppFlexibleArrayDecaySafe)
             {
@@ -1102,7 +1102,7 @@ bool ProjectMethodBodyModel::analyzeFieldMember(
             if (const std::size_t width = method_body_detail::cVolatilePointeeScalarWidth(field.declaredTypeKey))
             {
                 result.cppVolatilePointeeContract = true;
-                result.cppVolatilePointeeMicrosoft = field.cppMicrosoftVolatileSemantics;
+                result.cppVolatilePointeeModeKnown = field.cppVolatileModeKnown;
                 result.cppVolatilePointeeAlignment = width;
             }
     }

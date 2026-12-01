@@ -884,7 +884,7 @@ void ProjectMethodBodyModel::analyzeRawIndex(
             if (base.cppVolatilePointeeContract)
             {
                 result.cppVolatilePointeeContract = true;
-                result.cppVolatilePointeeMicrosoft = base.cppVolatilePointeeMicrosoft;
+                result.cppVolatilePointeeModeKnown = base.cppVolatilePointeeModeKnown;
                 result.cppVolatilePointeeAlignment = base.cppVolatilePointeeAlignment;
             }
         }
@@ -963,7 +963,7 @@ void ProjectMethodBodyModel::analyzeRawIndex(
             ProjectTypeConversion::isPointer(result.typeKey))
         {
             result.cppVolatilePointeeContract = true;
-            result.cppVolatilePointeeMicrosoft = base.cppVolatilePointeeMicrosoft;
+            result.cppVolatilePointeeModeKnown = base.cppVolatilePointeeModeKnown;
             result.cppVolatilePointeeAlignment = base.cppVolatilePointeeAlignment;
         }
         // T19-002: `p[i]` of a pointer to atomic storage is atomic storage, like `*(p + i)`. / `p[i]` de un

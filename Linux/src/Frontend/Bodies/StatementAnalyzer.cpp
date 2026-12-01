@@ -3562,7 +3562,7 @@ namespace
 struct DeclaredInitializerCppVolatile
 {
     bool contract = false;
-    std::optional<bool> microsoft;
+    bool modeKnown = false;
     std::size_t alignment = 0;
 };
 thread_local DeclaredInitializerCppVolatile declaredInitializerCppVolatile;
@@ -4240,7 +4240,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::evaluateVariabl
     declaredInitializerCppVolatile = DeclaredInitializerCppVolatile{
         initializer.pointerPointeeVolatile &&
             (initializer.cppFlexibleArrayMember || initializer.cppVolatilePointeeContract),
-        initializer.cppVolatilePointeeMicrosoft, initializer.cppVolatilePointeeAlignment};
+        initializer.cppVolatilePointeeModeKnown, initializer.cppVolatilePointeeAlignment};
     return initializer;
 }
 
@@ -6367,8 +6367,8 @@ void ProjectMethodBodyModel::finishVariableAnalysis(
         precomputedVarInitializer && precomputedVarInitializer->pointerPointeeVolatile &&
         (precomputedVarInitializer->cppFlexibleArrayMember ||
          precomputedVarInitializer->cppVolatilePointeeContract);
-    const std::optional<bool> inferredCppVolatileMicrosoft = inferredCppVolatilePointeeContract
-        ? precomputedVarInitializer->cppVolatilePointeeMicrosoft : std::nullopt;
+    const bool inferredCppVolatileModeKnown = inferredCppVolatilePointeeContract &&
+        precomputedVarInitializer->cppVolatilePointeeModeKnown;
     const std::size_t inferredCppVolatileAlignment = inferredCppVolatilePointeeContract
         ? precomputedVarInitializer->cppVolatilePointeeAlignment : 0U;
     // T19-002: `var p = &a;` keeps the atomic pointee of a C atomic global. / `var p = &a;` conserva el
@@ -6428,14 +6428,14 @@ void ProjectMethodBodyModel::finishVariableAnalysis(
     // T19-038: `var pp = &a;` keeps what the atomic storage holds. / Conserva lo que guarda el almacenamiento.
     local.cppAtomicPointeeHoldsVolatile = inferredCppPointerPointeeAtomic &&
         precomputedVarInitializer->cppAtomicPointeeHoldsVolatile;
-    local.cppVolatilePointeeMicrosoft = inferredCppVolatileMicrosoft;
+    local.cppVolatilePointeeModeKnown = inferredCppVolatileModeKnown;
     local.cppVolatilePointeeAlignment = inferredCppVolatileAlignment;
     // EN: T08-D13. A local declared `T volatile*` from C volatile storage is an alias too, like one inferred by `var`.
     // ES: T08-D13. Un local declarado `T volatile*` desde almacenamiento C volatile tambien es alias, como con `var`.
     if (!isVarInferred && declaredPointerPointeeVolatile && declaredInitializerCppVolatile.contract)
     {
         local.cppVolatilePointeeContract = true;
-        local.cppVolatilePointeeMicrosoft = declaredInitializerCppVolatile.microsoft;
+        local.cppVolatilePointeeModeKnown = declaredInitializerCppVolatile.modeKnown;
         local.cppVolatilePointeeAlignment = declaredInitializerCppVolatile.alignment;
     }
     local.readonlyBorrowedObject = pendingReadonlyBorrowedObject;

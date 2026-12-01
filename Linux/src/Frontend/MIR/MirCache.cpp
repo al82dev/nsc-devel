@@ -176,7 +176,7 @@ std::string preLowerMirCacheKey(
     std::size_t functionOrdinal)
 {
     std::string material;
-    internal::CachePayloadWriter::string(material, "nsc-mir-prelower-key-v8");
+    internal::CachePayloadWriter::string(material, "nsc-mir-prelower-key-v9");
     internal::CachePayloadWriter::string(material, compilationIdentity);
     internal::CachePayloadWriter::u64(material, functionOrdinal);
     internal::CachePayloadWriter::string(material, serializeHirCacheIdentity(function));
@@ -302,8 +302,7 @@ void appendMirNodeFlags(std::string& out, const ProjectOopMirNode& node)
     setFlag(27, node.inlineAssemblyHasSideEffects);
     setFlag(28, node.inlineAssemblyClobbersMemory);
     setFlag(29, node.inlineAssemblyClobbersFlags);
-    setFlag(30, node.cppMicrosoftVolatileSemantics.has_value());
-    setFlag(31, node.cppMicrosoftVolatileSemantics.value_or(false));
+    setFlag(30, node.cppVolatileModeKnown);
     internal::CachePayloadWriter::u32(out, flags);
 }
 
@@ -557,7 +556,7 @@ void applyMirNodeFlags(std::uint32_t flags, ProjectOopMirNode& node)
     node.inlineAssemblyHasSideEffects = flag(27);
     node.inlineAssemblyClobbersMemory = flag(28);
     node.inlineAssemblyClobbersFlags = flag(29);
-    node.cppMicrosoftVolatileSemantics = flag(30) ? std::optional<bool>{flag(31)} : std::nullopt;
+    node.cppVolatileModeKnown = flag(30);
 }
 
 bool readMirOptionalU64(
@@ -1434,7 +1433,6 @@ bool restoreMirFunctionCore(
     // X2-05: so do the C++ construction contracts. / Tambien los contratos de construccion C++.
     function.cppFactoryConstruction = source.cppFactoryConstruction;
     function.cppConstructedResult = source.cppConstructedResult;
-    function.cppCalleeDestroyedParameters = source.cppCalleeDestroyedParameters;
     return true;
 }
 

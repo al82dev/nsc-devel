@@ -41,10 +41,6 @@ struct CppFunctionParameter
     // complement bits and a floating value its IEEE binary64 bits.
     CppDefaultArgumentKind defaultArgumentKind = CppDefaultArgumentKind::None;
     std::uint64_t defaultArgumentBits = 0;
-    // X2-05: a non-trivial record by value whose prvalue argument is constructed in the callee's parameter (the
-    //     function has cppByValueDirectSymbol). / Un record no trivial por valor cuyo prvalue se construye en el
-    //     parametro del llamado.
-    bool cppByValueRecord = false;
 };
 
 struct CppFunctionDeclaration
@@ -106,10 +102,5 @@ struct CppFunctionDeclaration
     // X2: for a static one, the USR of its record (a static extension of that record only). / Para una estatica,
     //     el USR de su record.
     std::optional<std::string> cppMemberTemplateOwnerUsr{};
-    // EN: X2-05. For a function published as its by-value adapter: the original symbol, called directly with the
-    //     address of a prvalue argument constructed in the caller's temporary (Microsoft x64: the callee destroys it).
-    // ES: X2-05. Para una funcion publicada como su adaptador por valor: el simbolo original, llamado directamente con
-    //     la direccion de un prvalue construido en el temporal del llamador (Microsoft x64: lo destruye el llamado).
-    std::optional<std::string> cppByValueDirectSymbol;
 };
 }

@@ -193,15 +193,12 @@ struct CppSemanticGlobal
     bool isConst = false;
     bool pointerPointeeReadonly = false;
     bool pointerPointeeVolatile = false;
-    // Absent if the originating sessions do not provide a single known value.
-    std::optional<bool> microsoftVolatileSemantics{};
+    // False if the originating sessions do not provide a single known volatile mode.
+    bool volatileModeKnown = false;
     std::optional<std::uint64_t> storageSizeBits;
     std::optional<std::uint64_t> declarationAlignmentBits;
     std::optional<std::string> clangUsr{};
     bool threadLocal = false;
-    // EN: T19-036. A C++ thread_local Clang reaches through the CRT's on-demand TLS initialization.
-    // ES: T19-036. Un thread_local C++ al que Clang llega con la inicializacion TLS bajo demanda del CRT.
-    bool tlsOnDemand = false;
     // Distinct from volatile; set only when the imported storage is C atomic.
     bool atomicStorage = false;
     // EN: T19-038. A C global of type `_Atomic T*`: an ordinary pointer to atomic data. / ES: T19-038. Una global
@@ -237,8 +234,8 @@ struct CppSemanticGlobalEntry
     CppSemanticGlobalResult projection;
     // Record storage is only projected under the C object model.
     bool cLanguage = false;
-    // Effective option of the originating session; absent when unavailable.
-    std::optional<bool> microsoftVolatileSemantics{};
+    // The originating session reports its volatile mode; false when unavailable.
+    bool volatileModeKnown = false;
 };
 using CppSemanticGlobalInventoryResult =
     std::variant<std::vector<CppSemanticGlobalEntry>, CppSemanticInventoryFailure>;

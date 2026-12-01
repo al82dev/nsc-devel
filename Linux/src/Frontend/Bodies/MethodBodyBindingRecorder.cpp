@@ -130,7 +130,7 @@ MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(
     binding.cppPointerPointeeAtomic = result.cppPointerPointeeAtomic;
     // The C contract describes the base access only. / El contrato C describe solo el acceso a la base.
     binding.cppVolatilePointeeContract = result.cppVolatilePointeeContract && !nestedChain;
-    binding.cppVolatilePointeeMicrosoft = result.cppVolatilePointeeMicrosoft;
+    binding.cppVolatilePointeeModeKnown = result.cppVolatilePointeeModeKnown;
     binding.cppVolatilePointeeAlignment = result.cppVolatilePointeeAlignment;
     binding.pointerKnownAlignment = result.pointerKnownAlignment;
     binding.cppForeignCallResult = result.cppForeignCallResult;

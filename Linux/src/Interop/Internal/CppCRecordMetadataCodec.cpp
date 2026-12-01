@@ -533,7 +533,7 @@ bool captureCDependencyFunction(std::span<const CppSemanticInventoryEntry> inven
     value.declaration = match->declaration;
     value.declaration.location.reset();
     if (const auto* projection = std::get_if<frontend::NamespaceFunctionSymbol>(&match->projection))
-        value.microsoftVolatileSemantics = projection->cppMicrosoftVolatileSemantics;
+        value.volatileModeKnown = projection->cppVolatileModeKnown;
     output = std::move(value);
     error.clear();
     return true;
@@ -588,9 +588,9 @@ bool encodeCDependencyFunction(const CDependencyFunctionSnapshot& value,
             { error = "C fixed object size plan mismatch"; return false; }
     }
     if (!putOptionalText(writer, variadicBase)) { error = "C call base plan is too large"; return false; }
-    // EN: T08-D13b. Volatile mode of the reference: 0 unknown, 1 ISO, 2 Microsoft.
-    // ES: T08-D13b. Modo volatile de la referencia: 0 desconocido, 1 ISO, 2 Microsoft.
-    writer.u8(!value.microsoftVolatileSemantics ? 0 : *value.microsoftVolatileSemantics ? 2 : 1);
+    // EN: T08-D13b. Volatile mode of the reference: 0 unknown, 1 known (ISO).
+    // ES: T08-D13b. Modo volatile de la referencia: 0 desconocido, 1 conocido (ISO).
+    writer.u8(value.volatileModeKnown ? 1 : 0);
     const auto putDependencyType = [&](const CppType& type) {
         std::vector<std::uint8_t> encoded;
         if (!encodeCDependencyType(type, encoded, error) ||
@@ -1093,9 +1093,9 @@ bool decodeCDependencyFunction(std::span<const std::uint8_t> bytes,
         }
     }
     std::uint8_t volatileMode = 0;
-    if (!reader.u8(volatileMode) || volatileMode > 2)
+    if (!reader.u8(volatileMode) || volatileMode > 1)
     { error = "invalid C dependency function volatile mode"; return false; }
-    if (volatileMode != 0) value.microsoftVolatileSemantics = volatileMode == 2;
+    value.volatileModeKnown = volatileMode == 1;
     f.languageLinkage = linkageKind == 1 ? CppLanguageLinkage::None :
         linkageKind == 2 ? CppLanguageLinkage::Cpp : CppLanguageLinkage::C;
     const auto getDependencyType = [&](CppType& type) {
@@ -1574,7 +1574,7 @@ bool captureCDependencyGlobal(std::span<const CppSemanticGlobalEntry> inventory,
             entry.referenceIndex != referenceIndex || entry.targetTriple != kCppTargetTriple ||
             declaration.name != selected.name || declaration.clangUsr != selected.cppClangUsr ||
             declaration.threadLocal != selected.cppThreadLocal ||
-            entry.microsoftVolatileSemantics != selected.cppMicrosoftVolatileSemantics) continue;
+            entry.volatileModeKnown != selected.cppVolatileModeKnown) continue;
         const auto symbol = declaration.externalLinkage ? declaration.externalSymbol :
             std::optional<std::string>{cppCInlineLinkSymbol(entry.projectFile, entry.referenceIndex,
                                                             "global:" + declaration.name)};
@@ -1593,7 +1593,7 @@ bool captureCDependencyGlobal(std::span<const CppSemanticGlobalEntry> inventory,
     value.moduleName = selected.moduleName;
     value.referenceIdentity = std::string(referenceIdentity);
     value.linkSymbol = selected.storageName;
-    value.microsoftVolatileSemantics = selected.cppMicrosoftVolatileSemantics;
+    value.volatileModeKnown = selected.cppVolatileModeKnown;
     value.declaration = match->declaration;
     value.declaration.location.reset();
     value.cppLanguage = !cLanguage;
@@ -1610,7 +1610,7 @@ bool encodeCDependencyGlobal(const CDependencyGlobalSnapshot& value,
         global.name.empty() || global.qualifiedName.empty())
     { error = "invalid C dependency global identity"; return false; }
     ByteWriter writer;
-    writer.u8(3);
+    writer.u8(4);
     if (!putText(writer, value.moduleName) || !putText(writer, value.referenceIdentity) ||
         !putText(writer, value.linkSymbol) || !putText(writer, global.name) ||
         !putText(writer, global.qualifiedName) || !putOptionalText(writer, global.externalSymbol) ||
@@ -1618,24 +1618,19 @@ bool encodeCDependencyGlobal(const CDependencyGlobalSnapshot& value,
     { error = "invalid C dependency global text"; return false; }
     writer.u8(global.externalLinkage); writer.u8(global.threadLocal);
     putOptionalNumber(writer, global.declarationAlignmentBits);
-    writer.u8(value.microsoftVolatileSemantics.has_value());
-    if (value.microsoftVolatileSemantics) writer.u8(*value.microsoftVolatileSemantics);
+    writer.u8(value.volatileModeKnown);
     std::vector<std::uint8_t> encoded;
     if (!encodeCDependencyType(global.type, encoded, error) ||
         encoded.size() > std::numeric_limits<std::uint32_t>::max()) return false;
     writer.u32(static_cast<std::uint32_t>(encoded.size()));
     writer.raw(encoded);
-    // EN: T19-036: the marker of a C++ global, after its type: 1, or 2 for a thread_local with on-demand TLS
-    //     initialization. A C global ends with the type, as before, and never has on-demand TLS.
-    // ES: T19-036: la marca de una global C++, tras su tipo: 1, o 2 para un thread_local con inicializacion TLS bajo
-    //     demanda. Una global C termina con el tipo, como antes, y nunca tiene TLS bajo demanda.
-    if (global.cppTlsOnDemand && (!value.cppLanguage || !global.threadLocal))
-    { error = "invalid on-demand TLS dependency global"; return false; }
+    // EN: T19-036: the marker of a C++ global, after its type: 1. A C global ends with the type, as before.
+    // ES: T19-036: la marca de una global C++, tras su tipo: 1. Una global C termina con el tipo, como antes.
     if (value.cppLanguage)
     {
         if (!global.externalLinkage || global.constantValue || global.macro || !global.cMacroAccessor.empty())
         { error = "invalid C++ dependency global"; return false; }
-        writer.u8(global.cppTlsOnDemand ? 2 : 1);
+        writer.u8(1);
     }
     // EN: T19-041. A C macro that is not a constant ends with 3 and the C name of its accessor.
     // ES: T19-041. Una macro C que no es constante termina con 3 y el nombre C de su accesora.
@@ -1658,21 +1653,14 @@ bool decodeCDependencyGlobal(std::span<const std::uint8_t> bytes,
     CDependencyGlobalSnapshot value;
     auto& global = value.declaration;
     std::uint8_t version = 0;
-    bool present = false;
-    if (!reader.u8(version) || version != 3 || !reader.text(value.moduleName) ||
+    if (!reader.u8(version) || version != 4 || !reader.text(value.moduleName) ||
         !reader.text(value.referenceIdentity) || !reader.text(value.linkSymbol) ||
         !reader.text(global.name) || !reader.text(global.qualifiedName) ||
         !getOptionalText(reader, global.externalSymbol) || !getOptionalText(reader, global.clangUsr) ||
         !getFlag(reader, global.externalLinkage) || !getFlag(reader, global.threadLocal) ||
         !getOptionalNumber(reader, global.declarationAlignmentBits) ||
-        !getFlag(reader, present))
+        !getFlag(reader, value.volatileModeKnown))
     { error = "invalid C dependency global"; return false; }
-    if (present)
-    {
-        bool mode = false;
-        if (!getFlag(reader, mode)) { error = "invalid C dependency volatile mode"; return false; }
-        value.microsoftVolatileSemantics = mode;
-    }
     std::uint32_t size = 0;
     if (!reader.u32(size) || size > reader.remaining())
     { error = "invalid C dependency global type size"; return false; }
@@ -1681,18 +1669,14 @@ bool decodeCDependencyGlobal(std::span<const std::uint8_t> bytes,
     if (!reader.atEnd())
     {
         std::uint8_t language = 0;
-        if (!reader.u8(language) || (language != 1 && language != 2 && language != 3))
+        if (!reader.u8(language) || (language != 1 && language != 3))
         { error = "invalid C dependency global language"; return false; }
         if (language == 3)
         {
             if (!reader.text(global.cMacroAccessor) || global.cMacroAccessor.empty())
             { error = "invalid C macro accessor dependency global"; return false; }
         }
-        else
-        {
-            value.cppLanguage = true;
-            global.cppTlsOnDemand = language == 2;
-        }
+        else value.cppLanguage = true;
     }
     std::vector<std::uint8_t> canonical;
     if (!reader.atEnd() || !encodeCDependencyGlobal(value, canonical, error) ||
@@ -2056,7 +2040,7 @@ static bool encodeCDependencyStaticField(const CDependencyCatalog::StaticField& 
     const auto& field = value.field;
     if (value.moduleName.empty() || value.referenceIdentity.empty() || value.ownerIdentityKey.empty() ||
         value.ownerClangUsr.empty() || value.ownerName.empty() || field.name.empty() || !field.externalSymbol ||
-        field.externalSymbol->empty() || (field.cppTlsOnDemand && !field.threadLocal) ||
+        field.externalSymbol->empty() ||
         (field.access != CppAccess::Public && field.access != CppAccess::Protected &&
          field.access != CppAccess::Private))
     { error = "invalid C++ static field dependency"; return false; }
@@ -2068,9 +2052,8 @@ static bool encodeCDependencyStaticField(const CDependencyCatalog::StaticField& 
         !putOptionalText(writer, field.externalSymbol) || !putOptionalText(writer, field.clangUsr))
     { error = "invalid C++ static field dependency text"; return false; }
     writer.u8(static_cast<std::uint8_t>(field.access));
-    // EN: T19-036. 0 without TLS, 1 for thread_local, 2 for thread_local with on-demand TLS initialization.
-    // ES: T19-036. 0 sin TLS, 1 para thread_local, 2 para thread_local con inicializacion TLS bajo demanda.
-    writer.u8(field.cppTlsOnDemand ? 2 : field.threadLocal ? 1 : 0);
+    // EN: T19-036. 0 without TLS, 1 for thread_local. / ES: T19-036. 0 sin TLS, 1 para thread_local.
+    writer.u8(field.threadLocal ? 1 : 0);
     std::vector<std::uint8_t> encoded;
     if (!encodeCDependencyType(field.type, encoded, error) ||
         encoded.size() > std::numeric_limits<std::uint32_t>::max()) return false;
@@ -2093,11 +2076,10 @@ static bool decodeCDependencyStaticField(std::span<const std::uint8_t> bytes,
         !getStrings(reader, value.ownerNamespaces) || !getStrings(reader, value.ownerContainingRecords) ||
         !reader.text(field.name) || !getOptionalText(reader, field.externalSymbol) ||
         !getOptionalText(reader, field.clangUsr) || !reader.u8(access) ||
-        access > static_cast<std::uint8_t>(CppAccess::Private) || !reader.u8(tls) || tls > 2 ||
+        access > static_cast<std::uint8_t>(CppAccess::Private) || !reader.u8(tls) || tls > 1 ||
         !reader.u32(size) || size > reader.remaining())
     { error = "invalid C++ static field dependency"; return false; }
     field.threadLocal = tls != 0;
-    field.cppTlsOnDemand = tls == 2;
     field.access = static_cast<CppAccess>(access);
     std::vector<std::uint8_t> encoded(size);
     if (!reader.raw(encoded) || !decodeCDependencyType(encoded, field.type, error)) return false;
@@ -2574,7 +2556,7 @@ bool encodeCRecordCatalog(std::span<const CppCRecordSnapshot> records,
             !putStrings(writer, record.containingRecords) || !putText(writer, record.name) ||
             !putText(writer, record.targetTriple) || !putOptionalText(writer, record.clangUsr))
         { error = "invalid C record identity"; return false; }
-        writer.u8(record.microsoftVolatileSemantics ? (*record.microsoftVolatileSemantics ? 2 : 1) : 0);
+        writer.u8(record.volatileModeKnown ? 1 : 0);
         // EN: T19-005. The two high bits of the kind byte mark a protected (0x40) or private (0x80) nested C++
         //     record; a public record and every earlier catalogue keep the plain kind.
         // ES: T19-005. Los dos bits altos del byte de tipo marcan un record C++ anidado protegido (0x40) o privado
@@ -2845,7 +2827,7 @@ bool decodeCRecordCatalog(std::span<const std::uint8_t> bytes,
             !reader.text(record.moduleName) || !getStrings(reader, record.namespaceSegments) ||
             !getStrings(reader, record.containingRecords) || !reader.text(record.name) ||
             !reader.text(record.targetTriple) || record.targetTriple.empty() ||
-            !getOptionalText(reader, record.clangUsr) || !reader.u8(volatileMode) || volatileMode > 2 || !reader.u8(kind) ||
+            !getOptionalText(reader, record.clangUsr) || !reader.u8(volatileMode) || volatileMode > 1 || !reader.u8(kind) ||
             !getFlag(reader, record.complete) || !getFlag(reader, record.valueLayoutUsable) ||
             !getFlag(reader, record.plainReplaySyntax) ||
             !getFlag(reader, record.packedReplaySyntax) ||
@@ -2864,7 +2846,7 @@ bool decodeCRecordCatalog(std::span<const std::uint8_t> bytes,
         { error = "invalid C record"; return false; }
         record.nestedAccess = accessBits == 0x40U ? CppAccess::Protected : accessBits == 0x80U ? CppAccess::Private :
                                                                                                CppAccess::Public;
-        if (volatileMode != 0) record.microsoftVolatileSemantics = volatileMode == 2;
+        record.volatileModeKnown = volatileMode == 1;
         record.kind = static_cast<CppRecordKind>(kind);
         if (record.kind == CppRecordKind::Class && !record.cppValueObservation)
         { error = "invalid C record"; return false; }
