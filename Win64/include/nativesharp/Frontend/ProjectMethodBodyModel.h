@@ -4947,6 +4947,8 @@ private:
     std::optional<std::size_t> namedTypeOrdinalForTypeKey(std::string_view typeKey) const noexcept;
     std::optional<std::size_t> classTypeOrdinalForTypeKey(std::string_view typeKey) const noexcept;
     std::optional<std::size_t> referenceTypeOrdinalForTypeKey(std::string_view typeKey) const noexcept;
+    // CV1: a reference to a NativeSharp class (not an interface, a delegate or an imported record).
+    bool isNativeSharpClassReference(std::string_view typeKey) const noexcept;
     std::optional<std::size_t> resolveTypeIdentifier(
         std::size_t contextMemberOrdinal,
         std::string_view name) const noexcept;
