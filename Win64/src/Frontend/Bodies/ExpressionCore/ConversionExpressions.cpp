@@ -334,6 +334,15 @@ bool ProjectMethodBodyModel::validateFunctionPointerCast(
     return false;
 }
 
+bool ProjectMethodBodyModel::isNativeSharpClassReference(std::string_view typeKey) const noexcept
+{
+    if (nameLookup_ == nullptr) return false;
+    const std::optional<std::size_t> ordinal = referenceTypeOrdinalForTypeKey(typeKey);
+    return ordinal.has_value() && *ordinal < nameLookup_->namedTypes().size() &&
+        nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class &&
+        nameLookup_->cppImportedType(*ordinal) == nullptr;
+}
+
 void ProjectMethodBodyModel::validateReferenceCast(
     ExpressionResult& result,
     const ExpressionResult& operand,
@@ -365,6 +374,14 @@ void ProjectMethodBodyModel::validateReferenceCast(
                     memberModel_->members()[member].cppInterfaceTypeOrdinal == target)
                     return;
     }
+    // EN: CV1. A NativeSharp class object and an untyped C pointer convert explicitly into each other: the pointer is
+    //     the object's address, as a C API keeps a `void*` context and hands it back to a callback. The conversion
+    //     moves no ownership: the pointer does not own the object and the reference made from it does not either, so
+    //     the object must outlive every use of the pointer. Only `void*`, so that no typed pointer reads the object as
+    //     other storage, and only explicitly; the backend converts both directions as the same address.
+    if ((result.typeKey == "builtin:void*" && isNativeSharpClassReference(operand.typeKey)) ||
+        (operand.typeKey == "builtin:void*" && isNativeSharpClassReference(result.typeKey)))
+        return;
     if (!sourceIsReference || !targetIsReference ||
         !canRuntimeReferenceConvert(operand.typeKey, result.typeKey))
     {
