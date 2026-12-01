@@ -13,6 +13,7 @@ enum LLVMLinkage
     LLVMWeakODRLinkage = 6,
     LLVMAppendingLinkage = 7,
     LLVMInternalLinkage = 8,
-    LLVMPrivateLinkage = 9
+    LLVMPrivateLinkage = 9,
+    LLVMExternalWeakLinkage = 12
 };
 }

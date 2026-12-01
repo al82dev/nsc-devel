@@ -561,6 +561,7 @@ bool ProjectMemberModel::setExperimentalCppStaticFields(
              sharedCppTypeKeyShape(symbol->second->typeKey) != sharedCppTypeKeyShape(field.typeKey) ||
              symbol->second->isConst != field.isConst || symbol->second->isVolatile != field.isVolatile ||
              symbol->second->threadLocal != field.threadLocal ||
+             symbol->second->threadWrapper != field.threadWrapper ||
              symbol->second->referenceStorage != field.referenceStorage)))
         { error = "duplicate C++ static field name or symbol"; return false; }
         kept.push_back(field);
@@ -815,7 +816,8 @@ bool ProjectMemberModel::build(
         const auto width = imported.byteSize ? imported.byteSize : experimentalCppFieldBytes(imported.typeKey);
         const auto alignment = imported.byteAlignment ? imported.byteAlignment : width;
         const bool invalidBits = imported.bitOffset.has_value() != imported.bitWidth.has_value() ||
-            (imported.bitOffset && (width == 0 || width > 16 || (width & (width - 1)) != 0 ||
+            // A System V bit-field access unit has 1 to 16 bytes, not always a power of two.
+            (imported.bitOffset && (width == 0 || width > 16 ||
              *imported.bitOffset >= width * 8 || !*imported.bitWidth ||
              *imported.bitWidth > width * 8 - *imported.bitOffset));
         if (!owner || owner->projectOrdinal != imported.projectOrdinal || !ownerLayout ||
@@ -862,9 +864,6 @@ bool ProjectMemberModel::build(
         member.isCompilerGenerated = imported.isAnonymousCarrier;
         member.cppClangUsr = imported.clangUsr;
         member.explicitFieldOffset = imported.byteOffset;
-        member.cppVolatileUnitOffset = imported.volatileUnitByteOffset;
-        member.cppVolatileUnitBitOffset = imported.volatileUnitBitOffset;
-        member.cppVolatileUnitBytes = imported.volatileUnitBytes;
         member.explicitFieldAlignment = alignment;
         member.isBitField = imported.bitWidth.has_value();
         member.explicitBitOffset = imported.bitOffset;
@@ -900,6 +899,7 @@ bool ProjectMemberModel::build(
         member.isCppExternal = true;
         member.cppExternalSymbol = imported.externalSymbol;
         member.cppThreadLocal = imported.threadLocal;
+        member.cppThreadWrapper = imported.threadWrapper;
         member.cppReferenceStorage = imported.referenceStorage;
         const auto memberOrdinal = members_.size();
         members_.push_back(std::move(member));

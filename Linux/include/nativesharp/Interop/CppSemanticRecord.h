@@ -54,11 +54,6 @@ struct CppSemanticInstanceField
     CppAccess access = CppAccess::Public;
     std::uint8_t pointerLevelQualifiers = 0; // C1-02: intermediate pointer level qualifiers (Language/PointerLevelQualifiers.h).
     bool atomicStorage = false; // C3-04: a C `_Atomic T` field. / Un campo C `_Atomic T`.
-    // C3-05: the Microsoft storage unit a volatile access uses (absent when it is the field window). / La
-    //     unidad de Microsoft que usa un acceso volatile (ausente si es la ventana del campo).
-    std::optional<std::uint64_t> volatileUnitByteOffset{};
-    std::optional<std::uint64_t> volatileUnitBitOffset{};
-    std::optional<std::uint64_t> volatileUnitBytes{};
 };
 std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
     const CppRecordDeclaration& record, std::size_t fieldIndex, std::size_t projectOrdinal,
@@ -75,6 +70,8 @@ struct CppSemanticStaticField
     CppAccess access = CppAccess::Public;
     // T19-036: a C++ thread_local static field. / Un campo estatico thread_local C++.
     bool threadLocal = false;
+    // Reached through its Itanium TLS wrapper function (CppStaticField::threadWrapper).
+    bool threadWrapper = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool referenceStorage = false;

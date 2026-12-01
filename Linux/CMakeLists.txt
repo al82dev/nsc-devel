@@ -306,6 +306,7 @@ nsc_enable_warnings(nsc_compilation)
 add_library(nsc_target STATIC
     src/Target/TargetInfo.cpp
     src/Target/TargetDataLayout.cpp
+    src/Target/BitFieldAccessUnits.cpp
     ${NSC_PLATFORM_TARGET_SOURCES})
 
 target_include_directories(nsc_target PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -812,7 +813,7 @@ if(LLVM_FOUND)
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
             src/Interop/Cpp/CppSemanticInventory.cpp src/Interop/Cpp/CppSemanticFunctionGroups.cpp
             src/Interop/Cpp/CppNamespaceInventory.cpp src/Interop/Cpp/ComparableRecordIndex.cpp
-            src/Interop/Cpp/CppSpecializationNames.cpp)
+            src/Interop/Cpp/CppSpecializationNames.cpp src/Interop/Cpp/ClangThreadLocalAccess.cpp)
         target_include_directories(nsc_cpp_interop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
         target_include_directories(nsc_cpp_interop SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
         target_link_libraries(nsc_cpp_interop PRIVATE nsc_compilation clangTooling clangCodeGen clangUnifiedSymbolResolution)

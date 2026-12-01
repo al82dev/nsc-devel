@@ -1,0 +1,132 @@
+using NativeSharp.Core;
+
+// The same records declared in NativeSharp: their bit-fields follow the System V rules too, so they cross the C
+// boundary by value.
+public struct NativeMixed { public sbyte a : 4; public int b : 12; public sbyte c; }
+public struct NativeAfter { public sbyte a; public int b : 24; }
+public struct NativeSizes { public byte a : 3; public ushort b : 10; public byte c : 7; }
+public struct NativeWide { public long a : 40; public int b : 30; public uint d : 2; }
+public struct NativeZero { public sbyte a : 3; int : 0; public sbyte b : 2; }
+
+// Bit-fields of a C library laid out by the System V rules, read and written through imported records (by value,
+// by pointer and volatile) and through NativeSharp records with the same declarations.
+public static class Program
+{
+    extern C from "sysvbits"
+    {
+        public int native_mixed_sum(NativeMixed value);
+        public NativeMixed native_mixed_make(int a, int b, int c);
+        public uint native_sizes_sum(NativeSizes value);
+        public NativeSizes native_sizes_make(uint a, uint b, uint c);
+        public long native_wide_sum(NativeWide value);
+        public NativeWide native_wide_make(long a, int b, uint d);
+        public int native_zero_sum(NativeZero value);
+        public int native_after_check(NativeAfter value, int a, int b);
+    }
+
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    private static int Size(uint sizes, int shift, uint mask)
+    {
+        return (int)((sizes >> shift) & mask);
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the C library")
+        {
+            uint sizes = bits_sizes();
+            failures = failures + Check((int)sizeof(BitsMixed) == Size(sizes, 0, 15U), "BitsMixed size");
+            failures = failures + Check((int)sizeof(BitsAfterChar) == Size(sizes, 4, 15U), "BitsAfterChar size");
+            failures = failures + Check((int)sizeof(BitsSizes) == Size(sizes, 8, 15U), "BitsSizes size");
+            failures = failures + Check((int)sizeof(BitsWide) == Size(sizes, 12, 255U), "BitsWide size");
+            failures = failures + Check((int)sizeof(BitsZero) == Size(sizes, 20, 15U), "BitsZero size");
+            failures = failures + Check((int)sizeof(BitsVolatile) == Size(sizes, 24, 15U), "BitsVolatile size");
+            failures = failures + Check((int)sizeof(BitsSeven) == Size(sizes, 28, 15U), "BitsSeven size");
+
+            BitsMixed mixed = bits_mixed_make(-3, 1000, 7);
+            failures = failures + Check(mixed.a == (sbyte)-3 && mixed.b == 1000 && mixed.c == (sbyte)7, "mixed read");
+            mixed.b = -2000;
+            mixed.c = (sbyte)9;
+            failures = failures + Check(mixed.a == (sbyte)-3, "mixed neighbour kept");
+            failures = failures + Check(bits_mixed_sum(mixed) == -3 - 200000 + 9000000, "mixed write");
+
+            BitsAfterChar after = bits_after_make(-5, -4000000);
+            failures = failures + Check(after.a == (sbyte)-5 && after.b == -4000000, "after read");
+            after.b = 8000000;
+            failures = failures + Check(after.a == (sbyte)-5, "after neighbour kept");
+            failures = failures + Check(bits_after_check(after, -5, 8000000) == 1, "after write");
+
+            BitsSizes small = bits_sizes_make(5U, 1000U, 100U);
+            failures = failures + Check(small.a == (byte)5 && small.b == (ushort)1000 && small.c == (byte)100,
+                "sizes read");
+            small.c = (byte)99;
+            small.b = (ushort)1023;
+            failures = failures + Check(bits_sizes_sum(small) == 5U + 10230U + 9900000U, "sizes write");
+
+            BitsWide wide = bits_wide_make(-123456789012L, -500000000, 3U);
+            failures = failures + Check(wide.a == -123456789012L && wide.b == -500000000 && wide.d == 3U,
+                "wide read");
+            wide.b = 400000000;
+            failures = failures + Check(bits_wide_sum(wide) == -123456789012L + 1200000000L + 21L, "wide write");
+
+            BitsZero zero = bits_zero_make(3, -2);
+            failures = failures + Check(zero.a == (sbyte)3 && zero.b == (sbyte)-2, "zero read");
+            zero.b = (sbyte)1;
+            failures = failures + Check(bits_zero_sum(zero) == 31, "zero write");
+
+            BitsVolatile shared;
+            shared.a = (sbyte)1;
+            bits_volatile_set(&shared, 1000000U, 9U);
+            failures = failures + Check(shared.b == 1000000U && shared.c == 9U, "volatile read");
+            shared.c = 15U;
+            failures = failures + Check(shared.a == (sbyte)1, "volatile neighbour kept");
+            failures = failures + Check(bits_volatile_sum(&shared) == 1U + 2000000U + 45U, "volatile write");
+
+            BitsSeven seven = bits_seven_make(4, 1000000000000UL, 1);
+            failures = failures + Check(seven.tag == (sbyte)4 && seven.value == 1000000000000UL && seven.flag == 1UL,
+                "seven read");
+            seven.value = 7UL;
+            failures = failures + Check(seven.tag == (sbyte)4, "seven neighbour kept");
+            failures = failures + Check(bits_seven_sum(seven) == 4UL + 14UL + 1UL, "seven write");
+
+            failures = failures + Check((int)sizeof(NativeMixed) == Size(sizes, 0, 15U), "NativeMixed size");
+            failures = failures + Check((int)sizeof(NativeAfter) == Size(sizes, 4, 15U), "NativeAfter size");
+            failures = failures + Check((int)sizeof(NativeSizes) == Size(sizes, 8, 15U), "NativeSizes size");
+            failures = failures + Check((int)sizeof(NativeWide) == Size(sizes, 12, 255U), "NativeWide size");
+            failures = failures + Check((int)sizeof(NativeZero) == Size(sizes, 20, 15U), "NativeZero size");
+            NativeMixed nativeMixed = native_mixed_make(-3, 1000, 7);
+            failures = failures + Check(nativeMixed.a == (sbyte)-3 && nativeMixed.b == 1000 &&
+                nativeMixed.c == (sbyte)7, "native mixed read");
+            nativeMixed.b = 5;
+            failures = failures + Check(native_mixed_sum(nativeMixed) == -3 + 500 + 7000000, "native mixed write");
+            NativeSizes nativeSizes = native_sizes_make(5U, 1000U, 100U);
+            failures = failures + Check(nativeSizes.a == (byte)5 && nativeSizes.b == (ushort)1000 &&
+                nativeSizes.c == (byte)100, "native sizes read");
+            failures = failures + Check(native_sizes_sum(nativeSizes) == 5U + 10000U + 10000000U, "native sizes");
+            NativeWide nativeWide = native_wide_make(-5L, 7, 2U);
+            failures = failures + Check(nativeWide.a == -5L && nativeWide.b == 7 && nativeWide.d == 2U,
+                "native wide read");
+            failures = failures + Check(native_wide_sum(nativeWide) == -5L + 21L + 14L, "native wide");
+            NativeZero nativeZero;
+            nativeZero.a = (sbyte)2;
+            nativeZero.b = (sbyte)1;
+            failures = failures + Check(native_zero_sum(nativeZero) == 21, "native zero");
+            NativeAfter nativeAfter;
+            nativeAfter.a = (sbyte)6;
+            nativeAfter.b = -77;
+            failures = failures + Check(native_after_check(nativeAfter, 6, -77) == 1, "native after");
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

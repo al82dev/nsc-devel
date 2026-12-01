@@ -28,6 +28,11 @@ struct CppGlobalDeclaration
     CppType type;
     bool externalLinkage = false;
     bool threadLocal = false;
+    // An Itanium C++ `thread_local` that may need dynamic initialization or destruction: each access calls its
+    // TLS wrapper function (`_ZTW` + the symbol's encoding), as Clang does. Unavailable when no library provides
+    // the initialization (an inline or template variable).
+    bool threadWrapper = false;
+    bool threadWrapperUnavailable = false;
     // A name supplied by Clang does not prove that a linked library defines it.
     std::optional<std::string> externalSymbol;
     std::optional<CppSourcePoint> location;

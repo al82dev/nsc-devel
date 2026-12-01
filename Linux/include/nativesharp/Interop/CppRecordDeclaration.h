@@ -90,6 +90,11 @@ struct CppStaticField
     CppType type;
     CppAccess access = CppAccess::None;
     bool threadLocal = false;
+    // An Itanium C++ `thread_local` that may need dynamic initialization or destruction: each access calls its
+    // TLS wrapper function (`_ZTW` + the symbol's encoding), as Clang does. Unavailable when no library provides
+    // the initialization (an inline or template variable).
+    bool threadWrapper = false;
+    bool threadWrapperUnavailable = false;
     std::optional<std::string> externalSymbol;
     std::optional<std::string> clangUsr{};
 };

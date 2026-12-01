@@ -55,6 +55,26 @@ bool getFlag(ByteReader& reader, bool& value)
     value = byte != 0;
     return true;
 }
+
+// The thread-local byte of a C dependency global or static field: bit 0 thread-local storage, bit 1 reached
+// through its Itanium TLS wrapper function, bit 2 a wrapper whose initialization no library provides.
+std::uint8_t cDependencyThreadLocalByte(bool threadLocal, bool threadWrapper, bool threadWrapperUnavailable)
+{
+    std::uint8_t byte = threadLocal ? 1U : 0U;
+    if (threadWrapper) byte = static_cast<std::uint8_t>(byte | 2U);
+    if (threadWrapperUnavailable) byte = static_cast<std::uint8_t>(byte | 4U);
+    return byte;
+}
+
+bool getThreadLocalByte(ByteReader& reader, bool& threadLocal, bool& threadWrapper, bool& threadWrapperUnavailable)
+{
+    std::uint8_t byte = 0;
+    if (!reader.u8(byte) || byte > 7) return false;
+    threadLocal = (byte & 1U) != 0U;
+    threadWrapper = (byte & 2U) != 0U;
+    threadWrapperUnavailable = (byte & 4U) != 0U;
+    return true;
+}
 bool getOptionalText(ByteReader& reader, std::optional<std::string>& value)
 {
     bool present = false;
@@ -1574,6 +1594,7 @@ bool captureCDependencyGlobal(std::span<const CppSemanticGlobalEntry> inventory,
             entry.referenceIndex != referenceIndex || entry.targetTriple != kCppTargetTriple ||
             declaration.name != selected.name || declaration.clangUsr != selected.cppClangUsr ||
             declaration.threadLocal != selected.cppThreadLocal ||
+            declaration.threadWrapper != selected.cppThreadWrapper ||
             entry.volatileModeKnown != selected.cppVolatileModeKnown) continue;
         const auto symbol = declaration.externalLinkage ? declaration.externalSymbol :
             std::optional<std::string>{cppCInlineLinkSymbol(entry.projectFile, entry.referenceIndex,
@@ -1616,7 +1637,8 @@ bool encodeCDependencyGlobal(const CDependencyGlobalSnapshot& value,
         !putText(writer, global.qualifiedName) || !putOptionalText(writer, global.externalSymbol) ||
         !putOptionalText(writer, global.clangUsr))
     { error = "invalid C dependency global text"; return false; }
-    writer.u8(global.externalLinkage); writer.u8(global.threadLocal);
+    writer.u8(global.externalLinkage);
+    writer.u8(cDependencyThreadLocalByte(global.threadLocal, global.threadWrapper, global.threadWrapperUnavailable));
     putOptionalNumber(writer, global.declarationAlignmentBits);
     writer.u8(value.volatileModeKnown);
     std::vector<std::uint8_t> encoded;
@@ -1657,7 +1679,8 @@ bool decodeCDependencyGlobal(std::span<const std::uint8_t> bytes,
         !reader.text(value.referenceIdentity) || !reader.text(value.linkSymbol) ||
         !reader.text(global.name) || !reader.text(global.qualifiedName) ||
         !getOptionalText(reader, global.externalSymbol) || !getOptionalText(reader, global.clangUsr) ||
-        !getFlag(reader, global.externalLinkage) || !getFlag(reader, global.threadLocal) ||
+        !getFlag(reader, global.externalLinkage) ||
+        !getThreadLocalByte(reader, global.threadLocal, global.threadWrapper, global.threadWrapperUnavailable) ||
         !getOptionalNumber(reader, global.declarationAlignmentBits) ||
         !getFlag(reader, value.volatileModeKnown))
     { error = "invalid C dependency global"; return false; }
@@ -2052,8 +2075,9 @@ static bool encodeCDependencyStaticField(const CDependencyCatalog::StaticField& 
         !putOptionalText(writer, field.externalSymbol) || !putOptionalText(writer, field.clangUsr))
     { error = "invalid C++ static field dependency text"; return false; }
     writer.u8(static_cast<std::uint8_t>(field.access));
-    // EN: T19-036. 0 without TLS, 1 for thread_local. / ES: T19-036. 0 sin TLS, 1 para thread_local.
-    writer.u8(field.threadLocal ? 1 : 0);
+    // EN: T19-036. 0 without TLS, 1 for thread_local (cDependencyThreadLocalByte). / ES: T19-036. 0 sin TLS, 1 para
+    //     thread_local.
+    writer.u8(cDependencyThreadLocalByte(field.threadLocal, field.threadWrapper, field.threadWrapperUnavailable));
     std::vector<std::uint8_t> encoded;
     if (!encodeCDependencyType(field.type, encoded, error) ||
         encoded.size() > std::numeric_limits<std::uint32_t>::max()) return false;
@@ -2076,10 +2100,12 @@ static bool decodeCDependencyStaticField(std::span<const std::uint8_t> bytes,
         !getStrings(reader, value.ownerNamespaces) || !getStrings(reader, value.ownerContainingRecords) ||
         !reader.text(field.name) || !getOptionalText(reader, field.externalSymbol) ||
         !getOptionalText(reader, field.clangUsr) || !reader.u8(access) ||
-        access > static_cast<std::uint8_t>(CppAccess::Private) || !reader.u8(tls) || tls > 1 ||
+        access > static_cast<std::uint8_t>(CppAccess::Private) || !reader.u8(tls) || tls > 7 ||
         !reader.u32(size) || size > reader.remaining())
     { error = "invalid C++ static field dependency"; return false; }
-    field.threadLocal = tls != 0;
+    field.threadLocal = (tls & 1U) != 0U;
+    field.threadWrapper = (tls & 2U) != 0U;
+    field.threadWrapperUnavailable = (tls & 4U) != 0U;
     field.access = static_cast<CppAccess>(access);
     std::vector<std::uint8_t> encoded(size);
     if (!reader.raw(encoded) || !decodeCDependencyType(encoded, field.type, error)) return false;

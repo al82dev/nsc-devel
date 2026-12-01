@@ -313,23 +313,26 @@ std::optional<CppScalarTypeMapping> mapFunctionType(
         //     `i128` passing, not Clang's address and XMM0 (T19-044). A declared function keeps Clang's plan.
         // ES: T19-004. Un entero de 128 bits todavia no se mapea por un puntero a funcion: la llamada usaria el paso
         //     `i128` de LLVM, no la direccion y XMM0 de Clang (T19-044). Una funcion declarada conserva el plan.
-        // EN: T19-044. Now mapped: a call through the pointer and a NativeSharp callback follow Clang's address and
-        //     XMM0 under the Win64 C convention (emitExternCDelegateCall, createCallbackGuardThunkType). Another
+        // EN: T19-044. Now mapped: under the C convention (cdecl and the conventions x86-64 Linux treats as it) a
+        //     call through the pointer and a NativeSharp callback pass and return the 128-bit integer as System V
+        //     does, in two general registers (the System V boundary adapters of emitExternCDelegateCall and
+        //     createCallbackGuardThunkType); an explicit `ms_abi` pointer keeps the Win64 address and XMM0. Another
         //     convention keeps the rejection.
-        // ES: T19-044. Ahora se mapea: una llamada por el puntero y un callback NativeSharp siguen la direccion y
-        //     XMM0 de Clang con la convencion C de Win64. Otra convencion conserva el rechazo.
+        // ES: T19-044. Ahora se mapea: con la convencion C una llamada por el puntero y un callback NativeSharp pasan
+        //     y devuelven el entero de 128 bits como System V, en dos registros generales; un puntero `ms_abi`
+        //     explicito conserva la direccion y XMM0 de Win64. Otra convencion conserva el rechazo.
         const auto wideInteger = [](const CppType& slot) {
             return (slot.kind == CppTypeKind::SignedInteger || slot.kind == CppTypeKind::UnsignedInteger) &&
                 slot.sizeBits == 128;
         };
-        const bool win64C = signature.callingConvention == "cdecl" || signature.callingConvention == "ms_abi" ||
+        const bool cConvention = signature.callingConvention == "cdecl" || signature.callingConvention == "ms_abi" ||
             signature.callingConvention == "stdcall" || signature.callingConvention == "fastcall" ||
             signature.callingConvention.empty();
         // C5-07: under `sysv_abi` Clang passes and returns a 128-bit integer as LLVM's direct `i128` (two integer
         //     registers, RAX:RDX), which x86_64_sysvcc lowers the same way. / Con `sysv_abi` Clang pasa y devuelve
         //     un entero de 128 bits como el `i128` directo de LLVM, que x86_64_sysvcc baja igual.
         const bool sysv = signature.callingConvention == "sysv_abi";
-        if (!win64C && !sysv && (wideInteger(signature.returnType) ||
+        if (!cConvention && !sysv && (wideInteger(signature.returnType) ||
             std::any_of(signature.parameterTypes.begin(), signature.parameterTypes.end(), wideInteger)))
             return std::nullopt;
         language::FunctionType function;
@@ -806,12 +809,13 @@ std::optional<CppScalarTypeMapping> cppVectorValueType(
         {true, 64, 4, "NativeSharp.Core.Numerics.Float64x4"},
         {false, 32, 8, "NativeSharp.Core.Numerics.Int32x8"},
         {false, 64, 4, "NativeSharp.Core.Numerics.Int64x4"},
-        // EN: 512 bits (`__m512`, `vector_size(64)`). Under cdecl/ms_abi the Win64 convention passes the vector by the
-        //     address of an aligned copy and returns it through memory, which LLVM lowers from the same `<N x T>`
-        //     declaration as Clang, without AVX-512. Under `__vectorcall` it would travel in ZMM registers: not mapped.
-        // ES: 512 bits. Con cdecl/ms_abi la convencion Win64 pasa el vector por la direccion de una copia alineada y lo
-        //     devuelve por memoria, lo que LLVM baja desde la misma declaracion `<N x T>` que Clang, sin AVX-512. Con
-        //     `__vectorcall` viajaria en registros ZMM: no se mapea.
+        // EN: 512 bits (`__m512`, `vector_size(64)`). Under the System V C convention Clang returns the vector
+        //     directly as `<N x T>` (in ZMM0 with AVX-512, otherwise LLVM splits it over vector registers) and passes
+        //     an argument in ZMM with AVX-512, otherwise in memory (byval); a position is mapped only when Clang's plan
+        //     makes it a direct vector, so without AVX-512 a 512-bit argument is not mapped.
+        // ES: 512 bits. Con la convencion C de System V Clang devuelve el vector directo como `<N x T>` y pasa un
+        //     argumento en ZMM con AVX-512, si no en memoria (byval); una posicion solo se mapea si el plan de Clang
+        //     la hace un vector directo, asi que sin AVX-512 un argumento de 512 bits no se mapea.
         {true, 32, 16, "NativeSharp.Core.Numerics.Float32x16"},
         {true, 64, 8, "NativeSharp.Core.Numerics.Float64x8"},
         {false, 32, 16, "NativeSharp.Core.Numerics.Int32x16"},
@@ -1464,11 +1468,10 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
     auto result = mapFunctionType(returnCarrier ? *returnCarrier : method.returnType, true,
                                   records ? &recordIndex : nullptr, moduleName, 0, lookup, projectOrdinal,
                                   false, false, lookup != nullptr);
-    // EN: X2-05. A non-trivial C++ record returned by value by a method called directly (not through an adapter):
-    //     the method constructs it in the storage the caller passes after this (MSVC), as a NativeSharp method's
-    //     constructed result.
-    // ES: X2-05. Un record C++ no trivial devuelto por valor por un metodo llamado directamente: el metodo lo
-    //     construye en el almacenamiento que pasa el llamador tras this (MSVC).
+    // EN: X2-05. A C++ record that is not a NativeSharp value returned by a method: it is constructed in the storage
+    //     the caller passes, as a NativeSharp method's constructed result (through the member adapter below).
+    // ES: X2-05. Un record C++ que no es un valor NativeSharp devuelto por un metodo: se construye en el
+    //     almacenamiento que pasa el llamador, como el resultado construido de un metodo NativeSharp.
     bool constructedResult = false;
     if (!result && !referenceReturn && lookup != nullptr &&
         method.returnType.kind == CppTypeKind::Record)
@@ -1528,12 +1531,24 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
             ? static_cast<std::uint8_t>(1 + *parameter.objectSizeMode + (parameter.objectSizeDynamic ? 4 : 0)) : 0);
     }
     if (referenceReturn) result->isConst = false;
+    // EN: X2-05. Under the Itanium C++ ABI a method returns such a record in registers or through a hidden pointer
+    //     before this, depending on the record; it is called through its Clang member adapter, which constructs the
+    //     result in the storage passed after self.
+    // ES: X2-05. Con el ABI C++ Itanium un metodo devuelve ese record en registros o por un puntero oculto antes de
+    //     this, segun el record; se llama por su adaptador de miembro de Clang, que construye el resultado en el
+    //     almacenamiento pasado tras self.
+    std::string linkSymbol = dispatched ? *method.dispatchSymbol : *method.externalSymbol;
+    if (constructedResult && !dispatched)
+    {
+        if (!record.clangUsr || !method.clangUsr) return fail("C++ instance method result has no Clang adapter");
+        linkSymbol = cppMemberThunkSymbol(*record.clangUsr, *method.clangUsr);
+    }
     // The adapter is defined by NSC's own Clang emission, never imported from a DLL.
     // El adaptador lo define la emision Clang de NSC; nunca se importa de una DLL.
     CppSemanticInstanceMethod projected{projectOrdinal, identity->key(),
         subscript ? record.qualifiedName + "::get_Item"
                   : method.inherited ? record.qualifiedName + "::" + method.name : method.qualifiedName,
-        dispatched ? *method.dispatchSymbol : *method.externalSymbol, method.canonicalFunctionType, method.isConst,
+        std::move(linkSymbol), method.canonicalFunctionType, method.isConst,
         std::move(*result), std::move(parameters), std::move(objectSizeModes),
         std::move(passKinds), referenceReturn};
     projected.rvalueReferences = std::move(rvalueReferences);

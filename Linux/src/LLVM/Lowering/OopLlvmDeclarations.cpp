@@ -247,15 +247,14 @@ LLVMTypeRef OopLlvmImplementation::createDeclaredFunctionType(
                         static_cast<unsigned>(function.cppAbiPlan->physicalReturn.widthOrCount));
                 return LLVMFunctionType(integer, &integer, 1, 0);
             }
-            // Win64 aggregate ABI (ground truth: clang for x86_64-pc-windows-msvc). An indirect
-            // struct return becomes `void` plus a leading sret pointer parameter; an indirect
-            // struct parameter becomes a plain pointer to a caller-owned per-call copy. For
-            // instance methods the sret slot sits AFTER `this` (RCX = this, RDX = sret) --
-            // confirmed against clang's own C++ output, where member functions carry
-            // (ptr this, ptr sret) in that order.
-            // Clang's Windows C++ ABI returns `this` from constructors. NSC keeps the
-            // source-level constructor result void; only the external physical signature differs.
-            const bool cppConstructorReturnsThis = function.isCppExternal && function.constructor;
+            // The NativeSharp shape of a signature: an indirect struct return becomes `void` plus a hidden
+            // result pointer (after `this` for an instance method); an indirect struct parameter becomes a plain
+            // pointer to a caller-owned per-call copy. An import whose System V signature differs reaches it
+            // through a private adapter (OopLlvmSysVAbi.cpp).
+            // An Itanium constructor returns void. Only a Clang adapter that constructs (`__nsc_cpp_*`) returns
+            // the object's address.
+            const bool cppConstructorReturnsThis = function.isCppExternal && function.constructor &&
+                std::string_view(function.mangledName).starts_with("__nsc_cpp_");
             LLVMTypeRef returnType = cppConstructorReturnsThis || function.referenceReturn
                 ? LLVMPointerTypeInContext(context_, 0)
                 : sretReturn
@@ -265,15 +264,10 @@ LLVMTypeRef OopLlvmImplementation::createDeclaredFunctionType(
             {
                 return nullptr;
             }
-            // EN: T19-044. A variadic C import has no Clang plan; under the Win64 C convention its 128-bit integers
-            //     follow Clang's rule directly: a fixed one by the address of an aligned copy, a result in XMM0.
-            // ES: T19-044. Una importacion C variadica no tiene plan de Clang; con la convencion C de Win64 sus
-            //     enteros de 128 bits siguen la regla de Clang: uno fijo por la direccion de una copia alineada, un
-            //     resultado en XMM0.
-            const bool variadicWide = cVariadicWideIntegers(function);
-            if (variadicWide && !sretReturn && !function.referenceReturn &&
-                (function.returnTypeKey == "builtin:i128" || function.returnTypeKey == "builtin:u128"))
-                returnType = LLVMVectorType(LLVMInt64TypeInContext(context_), 2);
+            // EN: T19-044. A variadic C import has no Clang plan; System V passes and returns its 128-bit integers
+            //     as `i128` values (two general registers), as for a prototyped call.
+            // ES: T19-044. Una importacion C variadica no tiene plan de Clang; System V pasa y devuelve sus enteros
+            //     de 128 bits como valores `i128` (dos registros generales), como en una llamada con prototipo.
             std::vector<LLVMTypeRef> parameters;
             parameters.reserve(
                 function.parameterTypeKeys.size() + (function.isStatic ? 0U : 1U) +
@@ -294,8 +288,7 @@ LLVMTypeRef OopLlvmImplementation::createDeclaredFunctionType(
                     parameterOrdinal < function.parameterPassKinds.size()
                     ? function.parameterPassKinds[parameterOrdinal]
                     : frontend::ParameterPassKind::Value;
-                LLVMTypeRef type = passKind == frontend::ParameterPassKind::Value &&
-                        !(variadicWide && (parameter == "builtin:i128" || parameter == "builtin:u128"))
+                LLVMTypeRef type = passKind == frontend::ParameterPassKind::Value
                     ? abiParameterType(parameter, error)
                     : LLVMPointerTypeInContext(context_, 0);
                 if (type == nullptr || type == LLVMVoidTypeInContext(context_))
@@ -313,14 +306,6 @@ LLVMTypeRef OopLlvmImplementation::createDeclaredFunctionType(
                 static_cast<unsigned>(parameters.size()),
                 function.isVariadic ? 1 : 0);
     }
-
-// EN: T19-044. A variadic C import of the Win64 C convention, without a SysV plan.
-// ES: T19-044. Una importacion C variadica de la convencion C de Win64, sin plan SysV.
-bool OopLlvmImplementation::cVariadicWideIntegers(const frontend::ProjectOopMirFunction& function) const
-{
-    return function.isImportedC && function.isVariadic && !function.cppSysVCall && !function.cppVariadicBasePlan &&
-        !function.cppVectorCall && !function.cppRegCall;
-}
 
 bool OopLlvmImplementation::cppIndirectReturnTypeKey(std::string_view typeKey) const
 {
@@ -638,6 +623,13 @@ bool OopLlvmImplementation::declareFunction(
                         recordByValue, returnTypeKey, error);
                     if (llvmFunction == nullptr) return false;
                 }
+            }
+            // System V / Itanium: a C++ method, constructor or Clang member adapter with a record or a 128-bit
+            // integer by value is called through the same kind of private adapter.
+            if (llvmFunction == nullptr && sysvCppMemberImport(function))
+            {
+                llvmFunction = sysvCppMemberImportAdapter(function, functionType, sretReturn, error);
+                if (llvmFunction == nullptr && !error.empty()) return false;
             }
             if (llvmFunction == nullptr)
                 llvmFunction = LLVMAddFunction(module_, function.mangledName.c_str(), functionType);

@@ -2,6 +2,7 @@
 #include "../Internal/CAtomicPointee.h"
 #include "nativesharp/Interop/CppSemanticRecord.h"
 #include "nativesharp/Interop/CppCRecordAbiReplay.h"
+#include "nativesharp/Target/BitFieldAccessUnits.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/Interop/CppSemanticEnumType.h"
@@ -354,10 +355,10 @@ std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
             field.type.enumUnderlying->sizeBits == field.type.sizeBits;
         // Clang supplies absolute coordinates; union members intentionally overlap.
         // Struct windows must not overlap independent fields or bit-field runs.
-        // EN: T14-006. A C++ record's bit-fields have the same Microsoft layout Clang computes for C; the access
-        //     windows are derived from Clang's coordinates in both languages.
-        // ES: T14-006. Los bit-fields de un record C++ tienen el mismo layout de Microsoft que Clang calcula para C;
-        //     las ventanas de acceso salen de las coordenadas de Clang en ambos lenguajes.
+        // EN: T14-006. Clang lays out the bit-fields of a C++ record as for C (System V); the access units are
+        //     derived from Clang's coordinates in both languages.
+        // ES: T14-006. Clang dispone los bit-fields de un record C++ como en C (System V); las unidades de acceso
+        //     salen de las coordenadas de Clang en ambos lenguajes.
         if (!identity ||
             (record.kind != CppRecordKind::Struct && record.kind != CppRecordKind::Union &&
              !(record.isCxx && record.kind == CppRecordKind::Class)) ||
@@ -371,90 +372,47 @@ std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
              field.type.kind != CppTypeKind::UnsignedInteger && field.type.kind != CppTypeKind::Boolean &&
              !enumBitField))
             return std::nullopt;
-        std::uint64_t byteOffset = *field.offsetBits / 8;
-        std::uint64_t bitOffset = *field.offsetBits % 8;
-        std::uint64_t neededBits = bitOffset + *field.bitWidth;
-        std::uint64_t bytes = 1;
-        // EN: T19-004. A bit-field of a 128-bit integer type is accessed through a window of up to 16 bytes.
-        // ES: T19-004. Un bit-field de un tipo entero de 128 bits se accede por una ventana de hasta 16 bytes.
-        const std::uint64_t widestWindow = *field.type.sizeBits > 64 ? 16 : 8;
-        // EN: T19-044. A volatile bit-field of a 128-bit integer type uses its 16-byte storage unit, as Clang does
-        //     (the Microsoft rule below); the access window reaches 16 bytes.
-        // ES: T19-044. Un bit-field volatile de un tipo entero de 128 bits usa su unidad de 16 bytes, como Clang (la
-        //     regla de Microsoft de abajo); la ventana de acceso llega a 16 bytes.
-        // EN: C3-05. The Microsoft storage unit of the bit-field: the unit of its declared type that begins at the first
-        //     field of its run. A volatile access uses it, as Clang does, also through a volatile receiver.
-        // ES: C3-05. La unidad de almacenamiento de Microsoft del bit-field: la unidad de su tipo declarado que empieza
-        //     en el primer campo de su secuencia. Un acceso volatile la usa, como Clang, tambien por un receptor volatile.
-        struct MsUnit { std::uint64_t byteOffset; std::uint64_t bitOffset; std::uint64_t bytes; };
-        const auto msUnit = [&]() -> std::optional<MsUnit>
+        // EN: The access unit of the bit-field under System V / Itanium, as Clang draws it: the bytes every load and
+        //     store of the field reads or writes, volatile or not. It never covers another member's storage nor
+        //     crosses a zero-width bit-field. A C++ record that is not POD may reuse its tail padding, so its units
+        //     stop at the end of its data (Clang's non-virtual size).
+        // ES: La unidad de acceso del bit-field con System V / Itanium, como la traza Clang: los bytes que lee o
+        //     escribe cada acceso al campo, volatile o no. Nunca cubre el almacenamiento de otro miembro ni cruza un
+        //     bit-field de ancho cero. Un record C++ que no es POD puede reutilizar su relleno final, asi que sus
+        //     unidades terminan al final de sus datos (el tamano no virtual de Clang).
+        // EN: T19-004. A unit has at most 16 bytes (a 128-bit integer type, or a packed run wider than a register).
+        // ES: T19-004. Una unidad tiene a lo sumo 16 bytes (un entero de 128 bits, o una secuencia empaquetada mas
+        //     ancha que un registro).
+        constexpr std::uint64_t widestWindow = 16;
+        std::optional<target::BitFieldAccessUnit> unit;
+        if (record.kind == CppRecordKind::Union)
         {
-            // MS CodeGen uses discrete storage units beginning at the first
-            // field in each run, not the minimum window around the member.
-            std::uint64_t start = 0, tail = 0;
-            bool active = false;
-            if (record.kind == CppRecordKind::Union)
-            {
-                if (*field.offsetBits != 0) return std::optional<MsUnit>{};
-                tail = *field.type.sizeBits;
-                active = true;
-            }
-            else for (std::size_t i = 0; i <= fieldIndex; ++i)
-            {
-                const auto& candidate = record.fields[i];
-                if (!candidate.bitWidth || !*candidate.bitWidth) { active = false; continue; }
-                if (!candidate.offsetBits || !candidate.type.sizeBits || !*candidate.type.sizeBits ||
-                    *candidate.type.sizeBits > 128 || *candidate.type.sizeBits % 8 ||
-                    *candidate.offsetBits > *record.sizeBits) return std::optional<MsUnit>{};
-                if (!active || *candidate.offsetBits >= tail)
-                {
-                    start = *candidate.offsetBits;
-                    if (*candidate.type.sizeBits > *record.sizeBits - start) return std::optional<MsUnit>{};
-                    tail = start + *candidate.type.sizeBits;
-                    active = true;
-                }
-                if (*candidate.offsetBits < start || *candidate.offsetBits > tail ||
-                    *candidate.bitWidth > tail - *candidate.offsetBits) return std::optional<MsUnit>{};
-            }
-            if (!active || start % 8 || tail <= start || (tail - start) % 8 ||
-                *field.offsetBits < start || *field.offsetBits > tail ||
-                *field.bitWidth > tail - *field.offsetBits) return std::optional<MsUnit>{};
-            const MsUnit unit{start / 8, *field.offsetBits - start, (tail - start) / 8};
-            if (unit.bytes > widestWindow || (unit.bytes & (unit.bytes - 1)) != 0) return std::optional<MsUnit>{};
-            return std::optional<MsUnit>{unit};
-        };
-        const auto unit = msUnit();
-        if (field.type.isVolatile)
-        {
-            if (!unit) return std::nullopt;
-            byteOffset = unit->byteOffset;
-            bitOffset = unit->bitOffset;
-            bytes = unit->bytes;
-            neededBits = bitOffset + *field.bitWidth;
+            if (*field.offsetBits != 0) return std::nullopt;
+            unit = target::unionBitFieldAccessUnit(*field.bitWidth, *field.type.sizeBits / 8, *record.sizeBits / 8);
         }
         else
         {
-            while (bytes < widestWindow && bytes * 8 < neededBits) bytes *= 2;
-            // EN: The smallest window starting at the field's first byte can cross the end of the record (an
-            //     `unsigned hi : 24` after one byte of bit fields in a 32-bit unit). Clang reads such a field
-            //     through its allocation unit, so fall back to the smallest naturally aligned window that holds it.
-            // ES: La ventana minima que empieza en el primer byte del campo puede cruzar el final del record (un
-            //     `unsigned hi : 24` tras un byte de campos de bits en una unidad de 32 bits). Clang lee ese campo
-            //     por su unidad de asignacion; se usa la ventana alineada naturalmente mas pequena que lo contiene.
-            const auto availableBytes = *record.sizeBits / 8;
-            if (bytes * 8 < neededBits || byteOffset > availableBytes || bytes > availableBytes - byteOffset)
-                for (std::uint64_t width = 1; width <= widestWindow; width *= 2)
-                {
-                    const std::uint64_t start = *field.offsetBits / (width * 8) * (width * 8);
-                    if (*field.offsetBits + *field.bitWidth > start + width * 8 || start / 8 > availableBytes ||
-                        width > availableBytes - start / 8) continue;
-                    byteOffset = start / 8;
-                    bitOffset = *field.offsetBits - start;
-                    bytes = width;
-                    neededBits = bitOffset + *field.bitWidth;
-                    break;
-                }
+            std::vector<target::BitFieldAccessMember> members;
+            members.reserve(record.fields.size());
+            std::uint64_t dataEndBits = 0;
+            for (const auto& member : record.fields)
+            {
+                if (!member.offsetBits) return std::nullopt;
+                members.push_back(target::BitFieldAccessMember{*member.offsetBits, member.bitWidth});
+                const std::uint64_t extent = member.bitWidth ? *member.bitWidth : member.type.sizeBits.value_or(0);
+                dataEndBits = std::max(dataEndBits, *member.offsetBits + extent);
+            }
+            const bool tailPaddingReused = record.isCxx && (!record.valueTraits || !record.valueTraits->plainOldData);
+            const std::uint64_t limitBytes =
+                tailPaddingReused ? std::min(*record.sizeBits / 8, (dataEndBits + 7) / 8) : *record.sizeBits / 8;
+            unit = target::structBitFieldAccessUnits(members, limitBytes)[fieldIndex];
         }
+        if (!unit || unit->bytes == 0 || unit->bytes > widestWindow || unit->byteOffset * 8 > *field.offsetBits)
+            return std::nullopt;
+        const std::uint64_t byteOffset = unit->byteOffset;
+        const std::uint64_t bitOffset = *field.offsetBits - unit->byteOffset * 8;
+        const std::uint64_t bytes = unit->bytes;
+        const std::uint64_t neededBits = bitOffset + *field.bitWidth;
         const auto recordBytes = *record.sizeBits / 8;
         if (bytes * 8 < neededBits || byteOffset > recordBytes || bytes > recordBytes - byteOffset)
             return std::nullopt;
@@ -505,20 +463,14 @@ std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
             }
         }
         if (!mapped) return std::nullopt;
-        const auto alignment = std::min({bytes, *field.type.alignmentBits / 8,
+        std::uint64_t unitAlignment = 1;
+        while (unitAlignment * 2 <= bytes) unitAlignment *= 2;
+        const auto alignment = std::min({unitAlignment, *field.type.alignmentBits / 8,
             std::gcd(*record.alignmentBits / 8, byteOffset)});
         if (!alignment || (alignment & (alignment - 1)) != 0) return std::nullopt;
         CppSemanticInstanceField bitField{projectOrdinal, identity->key(), field.name, *mapped,
             byteOffset, false, bytes, alignment, field.clangUsr, bitOffset, *field.bitWidth};
         bitField.access = field.access;
-        // C3-05: the unit a volatile access uses when it differs from the field's window. / La unidad que usa un
-        //     acceso volatile cuando difiere de la ventana del campo.
-        if (unit && (unit->byteOffset != byteOffset || unit->bytes != bytes))
-        {
-            bitField.volatileUnitByteOffset = unit->byteOffset;
-            bitField.volatileUnitBitOffset = unit->bitOffset;
-            bitField.volatileUnitBytes = unit->bytes;
-        }
         return bitField;
     }
     if (!identity || field.name.empty() || !projectedFieldAccess(record, field) || field.bitWidth ||
@@ -965,9 +917,6 @@ frontend::CppImportedInstanceField toCppImportedInstanceField(const CppSemanticI
     result.pointeeVolatile = field.pointeeVolatile;
     result.pointerLevelQualifiers = field.pointerLevelQualifiers;
     result.atomicStorage = field.atomicStorage;
-    result.volatileUnitByteOffset = field.volatileUnitByteOffset;
-    result.volatileUnitBitOffset = field.volatileUnitBitOffset;
-    result.volatileUnitBytes = field.volatileUnitBytes;
     result.pointeeAtomic = field.pointeeAtomic;
     result.cppArrayElementStrides = field.cppArrayElementStrides;
     result.cppArrayPhysicalLayouts = field.cppArrayPhysicalLayouts;
@@ -985,6 +934,12 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
         return std::nullopt;
     const auto identity = projectCppRecordIdentity(record, moduleName);
     const auto& field = record.staticFields[fieldIndex];
+    // A thread_local whose dynamic initialization no library provides, or a reference one (its wrapper returns
+    // the referent), is not projected.
+    if (field.threadWrapperUnavailable) return std::nullopt;
+    if (field.threadWrapper &&
+        (field.type.kind == CppTypeKind::LValueReference || field.type.kind == CppTypeKind::RValueReference))
+        return std::nullopt;
     // EN: T19-005. A reference static member (`static int& r;`) is stored as the address of its referent; it is
     //     projected as a field of the referenced type reached through one load of that address.
     // ES: T19-005. Un miembro static referencia (`static int& r;`) se guarda como la direccion de su referente; se
@@ -1082,6 +1037,7 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
     CppSemanticStaticField projected{projectOrdinal, identity->key(), field.name, *field.externalSymbol,
                                      std::move(*mapped), pointeeReadonly, field.access};
     projected.threadLocal = field.threadLocal;
+    projected.threadWrapper = field.threadWrapper;
     return projected;
 }
 
@@ -1095,6 +1051,7 @@ frontend::CppImportedStaticField toCppImportedStaticField(const CppSemanticStati
         field.externalSymbol, field.type.nativeSharpTypeKey, field.type.isConst, field.type.isVolatile,
         field.pointeeReadonly, accessibility};
     imported.threadLocal = field.threadLocal;
+    imported.threadWrapper = field.threadWrapper;
     imported.referenceStorage = field.referenceStorage;
     return imported;
 }
@@ -1597,6 +1554,7 @@ bool sameCapturedMembers(const CppRecordDeclaration& a, const CppRecordDeclarati
     for (std::size_t i = 0; i < a.staticFields.size(); ++i)
         if (a.staticFields[i].name != b.staticFields[i].name || a.staticFields[i].access != b.staticFields[i].access ||
             a.staticFields[i].threadLocal != b.staticFields[i].threadLocal ||
+            a.staticFields[i].threadWrapper != b.staticFields[i].threadWrapper ||
             a.staticFields[i].externalSymbol != b.staticFields[i].externalSymbol ||
             !sameMemberType(a.staticFields[i].type, b.staticFields[i].type)) return false;
     for (std::size_t i = 0; i < a.methods.size(); ++i)
@@ -3872,7 +3830,7 @@ bool provideCppStaticFieldsWithPrecompiledCatalogs(const compilation::ProjectGra
             if (existing != live.end())
             {
                 if (existing->externalSymbol != field.externalSymbol || existing->typeKey != field.typeKey ||
-                    existing->threadLocal != field.threadLocal)
+                    existing->threadLocal != field.threadLocal || existing->threadWrapper != field.threadWrapper)
                 { error = "conflicting precompiled C++ static field: " + field.name; return false; }
                 continue;
             }
@@ -4009,6 +3967,7 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
             state.cppDeclarationAlignmentBits = value.declarationAlignmentBits;
             state.cppClangUsr = value.clangUsr;
             state.cppThreadLocal = value.threadLocal;
+            state.cppThreadWrapper = value.threadWrapper;
             state.cppReferenceStorage = value.referenceStorage;
             state.cppAtomicStorage = value.atomicStorage;
             state.cppPointerPointeeAtomic = value.pointerPointeeAtomic;
@@ -4024,6 +3983,7 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
                 if (other.cppCGlobal != state.cppCGlobal || other.storageName != state.storageName ||
                     other.declaredTypeKey != state.declaredTypeKey || other.cppClangUsr != state.cppClangUsr ||
                     other.isVolatile != state.isVolatile || other.cppThreadLocal != state.cppThreadLocal ||
+                    other.cppThreadWrapper != state.cppThreadWrapper ||
                     other.cppReferenceStorage != state.cppReferenceStorage ||
                     other.cppAtomicStorage != state.cppAtomicStorage ||
                     other.cppPointerPointeeAtomic != state.cppPointerPointeeAtomic)

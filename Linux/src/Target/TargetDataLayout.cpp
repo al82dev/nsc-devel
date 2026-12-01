@@ -1,4 +1,5 @@
 #include "nativesharp/Target/TargetDataLayout.h"
+#include "nativesharp/Target/BitFieldAccessUnits.h"
 
 #include <algorithm>
 #include <limits>
@@ -100,6 +101,13 @@ std::optional<ArrayLayout> TargetDataLayout::layoutArray(
     return ArrayLayout{*size, element.alignment, *stride, count};
 }
 
+// System V x86-64 bit-field placement, as the system C compiler does it. A bit-field starts at the next free bit; it
+// moves to the next boundary of its declared type's alignment only when it would otherwise straddle a unit of its
+// declared type (never under `pack`, as `#pragma pack` packs bit-fields tightly). A zero-width bit-field moves the
+// next member to that boundary. A named bit-field raises the alignment of the aggregate to its type's (capped by
+// `pack`); an unnamed one does not. In a union every bit-field starts at bit 0 and occupies its width.
+// Each field is recorded here at the byte holding its first bit, with `bitOffset` within that byte and size 0;
+// assignBitFieldAccessUnits then gives it its access unit.
 bool TargetDataLayout::layoutBitField(
     const StructFieldRequest& request,
     const StructLayoutOptions& options,
@@ -107,75 +115,89 @@ bool TargetDataLayout::layoutBitField(
     std::uint64_t& currentOffset,
     std::uint64_t& extent,
     std::uint64_t& structAlignment,
-    bool& hasActiveBitFieldUnit,
-    std::uint64_t& activeBitFieldOffset,
-    std::uint64_t& activeBitFieldSize,
-    std::uint64_t& activeBitFieldBitsUsed,
+    std::uint64_t& unfilledBits,
     std::vector<StructFieldLayout>& fieldLayouts) noexcept
 {
     const TypeLayout field = request.layout;
     const std::uint64_t width = *request.bitWidth;
-    if (field.size > std::numeric_limits<std::uint64_t>::max() / 8U ||
+    if (field.size > std::numeric_limits<std::uint64_t>::max() / 16U ||
         width > field.size * 8U || (width == 0 && !request.isUnnamedBitField))
         return false;
-
-    // MSVC ignores a leading zero-width field. After a live unit it ends that unit and
-    // aligns the next field to the zero-width declaration's base type. This alignment
-    // also becomes an aggregate requirement. A union has no sequential active unit.
-    if (width == 0)
-    {
-        std::uint64_t zeroOffset = 0;
-        if (!options.isUnion && hasActiveBitFieldUnit)
-        {
-            const std::optional<std::uint64_t> aligned =
-                alignUp(currentOffset, effectiveAlignment);
-            if (!aligned.has_value()) return false;
-            zeroOffset = *aligned;
-            currentOffset = zeroOffset;
-            extent = (std::max)(extent, zeroOffset);
-            structAlignment = (std::max)(structAlignment, effectiveAlignment);
-        }
-        fieldLayouts.push_back(StructFieldLayout{
-            zeroOffset, 0, effectiveAlignment, std::uint64_t{0}, std::uint64_t{0}});
-        hasActiveBitFieldUnit = false;
-        activeBitFieldBitsUsed = 0;
-        return true;
-    }
-
+    const std::uint64_t alignmentBits = effectiveAlignment * 8U;
+    const std::uint64_t typeBits = field.size * 8U;
     if (options.isUnion)
     {
-        // Microsoft unions reserve the full declared allocation unit for a bit-field,
-        // while that member deliberately contributes no alignment to the union.
-        fieldLayouts.push_back(StructFieldLayout{
-            0, field.size, effectiveAlignment, std::uint64_t{0}, width});
-        extent = (std::max)(extent, field.size);
+        fieldLayouts.push_back(StructFieldLayout{0, 0, effectiveAlignment, std::uint64_t{0}, width});
+        extent = (std::max)(extent, (width + 7U) / 8U);
+        if (!request.isUnnamedBitField) structAlignment = (std::max)(structAlignment, effectiveAlignment);
         return true;
     }
-
-    const std::uint64_t unitBits = field.size * 8U;
-    if (!hasActiveBitFieldUnit || activeBitFieldSize != field.size ||
-        width > unitBits - activeBitFieldBitsUsed)
+    if (currentOffset > std::numeric_limits<std::uint64_t>::max() / 16U) return false;
+    const std::uint64_t cursor = currentOffset * 8U - unfilledBits;
+    std::uint64_t offsetBits = cursor;
+    const bool straddles = cursor % alignmentBits + width > typeBits;
+    if (width == 0 || (options.pack == 0 && straddles))
     {
-        const std::optional<std::uint64_t> aligned = alignUp(currentOffset, effectiveAlignment);
+        const std::optional<std::uint64_t> aligned = alignUp(cursor, alignmentBits);
         if (!aligned.has_value()) return false;
-        activeBitFieldOffset = *aligned;
-        activeBitFieldSize = field.size;
-        activeBitFieldBitsUsed = 0;
-        const std::optional<std::uint64_t> end =
-            checkedAdd(activeBitFieldOffset, activeBitFieldSize);
-        if (!end.has_value()) return false;
-        currentOffset = *end;
-        extent = (std::max)(extent, *end);
-        hasActiveBitFieldUnit = true;
+        offsetBits = *aligned;
     }
-    fieldLayouts.push_back(StructFieldLayout{
-        activeBitFieldOffset,
-        activeBitFieldSize,
-        effectiveAlignment,
-        activeBitFieldBitsUsed,
-        width});
-    activeBitFieldBitsUsed += width;
-    structAlignment = (std::max)(structAlignment, effectiveAlignment);
+    const std::optional<std::uint64_t> end = checkedAdd(offsetBits, width);
+    if (!end.has_value()) return false;
+    currentOffset = (*end + 7U) / 8U;
+    unfilledBits = currentOffset * 8U - *end;
+    extent = (std::max)(extent, currentOffset);
+    if (!request.isUnnamedBitField) structAlignment = (std::max)(structAlignment, effectiveAlignment);
+    fieldLayouts.push_back(StructFieldLayout{offsetBits / 8U, 0, effectiveAlignment, offsetBits % 8U, width});
+    return true;
+}
+
+// Gives each bit-field of non-zero width its System V access unit (structBitFieldAccessUnits, or
+// unionBitFieldAccessUnit in a union): `offset` and `size` become the unit, `bitOffset` the field's first bit within
+// it and `alignment` the alignment the aggregate guarantees at the unit.
+bool TargetDataLayout::assignBitFieldAccessUnits(
+    const StructLayoutOptions& options,
+    std::uint64_t size,
+    std::uint64_t alignment,
+    std::vector<StructFieldLayout>& fieldLayouts)
+{
+    std::vector<BitFieldAccessMember> members;
+    members.reserve(fieldLayouts.size());
+    bool anyBitField = false;
+    for (const StructFieldLayout& field : fieldLayouts)
+    {
+        if (!field.bitWidth.has_value())
+        {
+            members.push_back(BitFieldAccessMember{field.offset * 8U, std::nullopt});
+            continue;
+        }
+        anyBitField = true;
+        members.push_back(BitFieldAccessMember{field.offset * 8U + field.bitOffset.value_or(0U), field.bitWidth});
+    }
+    if (!anyBitField) return true;
+    std::vector<std::optional<BitFieldAccessUnit>> units;
+    if (!options.isUnion) units = structBitFieldAccessUnits(members, size);
+    for (std::size_t index = 0; index < fieldLayouts.size(); ++index)
+    {
+        StructFieldLayout& field = fieldLayouts[index];
+        if (!field.bitWidth.has_value() || *field.bitWidth == 0U) continue;
+        std::optional<BitFieldAccessUnit> unit;
+        if (options.isUnion)
+            unit = unionBitFieldAccessUnit(*field.bitWidth, 0U, size);
+        else
+            unit = units[index];
+        if (!unit.has_value() || unit->bytes == 0U || unit->bytes > 16U) return false;
+        const std::uint64_t firstBit = members[index].offsetBits;
+        if (unit->byteOffset * 8U > firstBit) return false;
+        std::uint64_t unitAlignment = 1U;
+        while (unitAlignment * 2U <= unit->bytes && unitAlignment * 2U <= alignment &&
+               unit->byteOffset % (unitAlignment * 2U) == 0U)
+            unitAlignment *= 2U;
+        field.offset = unit->byteOffset;
+        field.size = unit->bytes;
+        field.alignment = unitAlignment;
+        field.bitOffset = firstBit - unit->byteOffset * 8U;
+    }
     return true;
 }
 
@@ -243,10 +265,7 @@ std::optional<StructLayout> TargetDataLayout::layoutStruct(
     std::uint64_t currentOffset = 0;
     std::uint64_t extent = 0;
     std::uint64_t structAlignment = 1;
-    bool hasActiveBitFieldUnit = false;
-    std::uint64_t activeBitFieldOffset = 0;
-    std::uint64_t activeBitFieldSize = 0;
-    std::uint64_t activeBitFieldBitsUsed = 0;
+    std::uint64_t unfilledBits = 0;
     std::vector<StructFieldLayout> fieldLayouts;
     fieldLayouts.reserve(fields.size());
 
@@ -276,10 +295,7 @@ std::optional<StructLayout> TargetDataLayout::layoutStruct(
                     currentOffset,
                     extent,
                     structAlignment,
-                    hasActiveBitFieldUnit,
-                    activeBitFieldOffset,
-                    activeBitFieldSize,
-                    activeBitFieldBitsUsed,
+                    unfilledBits,
                     fieldLayouts))
             {
                 return std::nullopt;
@@ -287,8 +303,7 @@ std::optional<StructLayout> TargetDataLayout::layoutStruct(
             continue;
         }
 
-        hasActiveBitFieldUnit = false;
-        activeBitFieldBitsUsed = 0;
+        unfilledBits = 0;
 
         if (!layoutRegularField(
                 request,
@@ -306,6 +321,7 @@ std::optional<StructLayout> TargetDataLayout::layoutStruct(
     structAlignment = (std::max)(structAlignment, options.minimumAlignment);
     const std::optional<std::uint64_t> finalSize = alignUp(extent, structAlignment);
     if (!finalSize.has_value()) return std::nullopt;
+    if (!assignBitFieldAccessUnits(options, *finalSize, structAlignment, fieldLayouts)) return std::nullopt;
     return StructLayout{*finalSize, structAlignment, std::move(fieldLayouts)};
 }
 

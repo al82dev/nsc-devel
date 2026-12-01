@@ -484,7 +484,7 @@ private:
     bool sysvClassifyRecord(std::string_view typeKey, SysVBoundaryValue& value, std::string& error) const;
     bool sysvBuildPlan(LLVMTypeRef internalType, const std::vector<std::string>& parameterTypeKeys,
         const std::vector<bool>& recordByValue, std::string_view returnTypeKey, SysVBoundaryPlan& plan,
-        std::string& error) const;
+        std::string& error, unsigned internalSretPosition = 0U) const;
     void sysvApplyExternalAttributes(const SysVBoundaryPlan& plan, LLVMValueRef target, bool callSite) const;
     LLVMValueRef sysvRecordSlot(LLVMValueRef function, const SysVBoundaryValue& value, const char* name);
     void sysvLoadParts(const SysVBoundaryValue& value, LLVMValueRef address, std::vector<LLVMValueRef>& output);
@@ -496,7 +496,7 @@ private:
         std::string& error);
     LLVMValueRef sysvImportAdapter(const std::string& symbol, LLVMTypeRef internalType,
         const std::vector<std::string>& parameterTypeKeys, const std::vector<bool>& recordByValue,
-        std::string_view returnTypeKey, std::string& error);
+        std::string_view returnTypeKey, std::string& error, unsigned internalSretPosition = 0U);
     LLVMValueRef sysvPointerCallAdapter(LLVMTypeRef internalType, const std::vector<std::string>& parameterTypeKeys,
         std::string_view returnTypeKey, LLVMTypeRef& adapterType, std::string& error);
     LLVMValueRef sysvExportAdapter(LLVMValueRef internal, LLVMTypeRef internalType,
@@ -504,6 +504,11 @@ private:
         bool shared, std::string& error);
     LLVMValueRef sysvExternalAddress(LLVMValueRef function) const;
     bool sysvPlainCImport(const frontend::ProjectOopMirFunction& function) const;
+    LLVMValueRef cppThreadWrapperFunction(const frontend::ProjectOopMirStaticField& field, LLVMValueRef global,
+        std::string& error);
+    bool sysvCppMemberImport(const frontend::ProjectOopMirFunction& function) const;
+    LLVMValueRef sysvCppMemberImportAdapter(const frontend::ProjectOopMirFunction& function,
+        LLVMTypeRef internalType, bool sretReturn, std::string& error);
     bool sysvExportBoundary(const frontend::ProjectOopMirFunction& function, std::string& error);
     LLVMValueRef sysvCallbackPointer(LLVMValueRef thunk, const std::string& calleeName,
         std::string_view delegateTypeKey, std::string& error);
@@ -2132,7 +2137,6 @@ private:
     // EN: `passing` is empty for the ordinary C convention (T08-D22).
     // ES: `passing` esta vacio para la convencion C ordinaria (T08-D22).
     // T19-044. / T19-044.
-    bool cVariadicWideIntegers(const frontend::ProjectOopMirFunction& function) const;
     bool appendExternCDelegateParameterTypes(
         const std::vector<std::string>& argumentTypeKeys,
         std::size_t fixedParameterCount,

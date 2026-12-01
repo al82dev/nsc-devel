@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/CppAbiPlanQueries.h"
+#include "nativesharp/Interop/CppMemberThunk.h"
 #include "nativesharp/Driver/CompilationWorkerPool.h"
 #include "nativesharp/Frontend/ProjectCompilationIndexes.h"
 #include "nativesharp/Frontend/ProjectObjectLayoutModel.h"
@@ -401,12 +402,18 @@ void configureFunctionAbi(
     function.abi.returnPassing = function.referenceReturn
         ? ProjectOopMirAbiPassing::Direct
         : abiPassingForType(indexes, layouts, function.returnTypeKey);
-    // EN: T11-005. The Microsoft C++ ABI returns every class type from an instance method through memory,
-    //     with the hidden pointer after this, whatever its size.
-    // ES: T11-005. El ABI C++ de Microsoft devuelve todo tipo clase desde un metodo de instancia en memoria,
-    //     con el puntero oculto despues de this, sea cual sea su tamano.
+    // EN: T11-005. A Clang member adapter (`__nsc_cpp_call_*`) returns a class result through the pointer that
+    //     follows self, whatever its size. A C++ method called directly keeps the NativeSharp shape here; its
+    //     declaration reaches the Itanium signature (hidden result pointer first, then this) through the System V
+    //     boundary adapter.
+    // ES: T11-005. Un adaptador de miembro de Clang devuelve un resultado de clase por el puntero que sigue a self,
+    //     sea cual sea su tamano. Un metodo C++ llamado directamente conserva aqui la forma NativeSharp; su
+    //     declaracion llega a la firma Itanium (puntero de resultado oculto primero, luego this) por el adaptador
+    //     de frontera System V.
     if (function.isCppExternal && !function.isStatic && !function.constructor && !function.destructor &&
-        !function.referenceReturn && functionStructLayout(indexes, layouts, function.returnTypeKey) != nullptr)
+        !function.referenceReturn &&
+        std::string_view(function.mangledName).starts_with(interop::cppMemberThunkPrefix) &&
+        functionStructLayout(indexes, layouts, function.returnTypeKey) != nullptr)
         function.abi.returnPassing = ProjectOopMirAbiPassing::Indirect;
     // EN: T12-001. A free or static C++ function returns through memory the records Clang classifies so, such
     //     as one with a base class, whatever its size.

@@ -4,6 +4,7 @@
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
+#include "ClangThreadLocalAccess.h"
 #include "ComparableRecordIndex.h"
 #include "nativesharp/Basic/Sha256.h"
 
@@ -2243,6 +2244,9 @@ void collectGlobals(const clang::DeclContext& context, clang::ASTContext& astCon
             value.declarationAlignmentBits = variable->getMaxAlignment();
         value.externalLinkage = variable->isExternallyVisible();
         value.threadLocal = variable->getTLSKind() != clang::VarDecl::TLS_None;
+        const auto threadAccess = detail::clangThreadLocalAccess(*variable, astContext);
+        value.threadWrapper = threadAccess != detail::ClangThreadLocalAccess::Direct;
+        value.threadWrapperUnavailable = threadAccess == detail::ClangThreadLocalAccess::WrapperWithoutInitializer;
         // EN: T13-021, T13-022. A C++ variable with internal linkage (a namespace-scope constexpr or const one)
         //     has no symbol in any library. When it is const, not volatile, of scalar type and constant-
         //     initialized, it is exposed with the value that Clang's constant evaluator gives it.
@@ -2262,6 +2266,9 @@ void collectGlobals(const clang::DeclContext& context, clang::ASTContext& astCon
             }
             else value.externalSymbol = value.name;
         }
+        if (value.threadWrapper && value.externalSymbol &&
+            !detail::clangThreadWrapperSymbolMatches(*variable, mangler, *value.externalSymbol))
+            value.threadWrapperUnavailable = true;
         const auto location = astContext.getSourceManager().getPresumedLoc(variable->getLocation());
         if (location.isValid())
             value.location = CppSourcePoint{
@@ -2726,6 +2733,10 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     projected.type = describeType(field->getType(), astContext);
                     projected.access = describeAccess(field->getAccess());
                     projected.threadLocal = field->getTLSKind() != clang::VarDecl::TLS_None;
+                    const auto threadAccess = detail::clangThreadLocalAccess(*field, astContext);
+                    projected.threadWrapper = threadAccess != detail::ClangThreadLocalAccess::Direct;
+                    projected.threadWrapperUnavailable =
+                        threadAccess == detail::ClangThreadLocalAccess::WrapperWithoutInitializer;
                     if (field->isExternallyVisible())
                     {
                         if (mangler.shouldMangleDeclName(field))
@@ -2737,6 +2748,9 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                         }
                         else projected.externalSymbol = projected.name;
                     }
+                    if (projected.threadWrapper && projected.externalSymbol &&
+                        !detail::clangThreadWrapperSymbolMatches(*field, mangler, *projected.externalSymbol))
+                        projected.threadWrapperUnavailable = true;
                     value.staticFields.push_back(std::move(projected));
                 }
                 const auto captureMethod = [&](const clang::CXXMethodDecl* method) {

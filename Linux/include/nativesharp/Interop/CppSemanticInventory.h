@@ -199,6 +199,8 @@ struct CppSemanticGlobal
     std::optional<std::uint64_t> declarationAlignmentBits;
     std::optional<std::string> clangUsr{};
     bool threadLocal = false;
+    // Reached through its Itanium TLS wrapper function (CppGlobalDeclaration::threadWrapper).
+    bool threadWrapper = false;
     // Distinct from volatile; set only when the imported storage is C atomic.
     bool atomicStorage = false;
     // EN: T19-038. A C global of type `_Atomic T*`: an ordinary pointer to atomic data. / ES: T19-038. Una global

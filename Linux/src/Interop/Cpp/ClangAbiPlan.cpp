@@ -64,9 +64,10 @@ bool supportedAttributes(llvm::AttributeSet attributes, bool isReturn)
 //     vectoriales: el vector suelto mas ancho que se representa (128 bits en XMM; 256 en YMM con AVX; 512 en ZMM
 //     con AVX-512), o 0.
 thread_local unsigned bareVectorBitsAllowed = 0;
-// 512-bit vectors under the Win64 C convention travel through memory, so their declaration needs no AVX-512.
-// Los vectores de 512 bits con la convencion C de Win64 viajan por memoria: su declaracion no necesita AVX-512.
-thread_local bool bareVector512InMemory = false;
+// A bare 512-bit vector is represented under the C convention at every CPU level: Clang declares a result as
+// `<N x T>` with or without AVX-512 (an argument without AVX-512 is a byval pointer, which the import rejects).
+// Un vector suelto de 512 bits se representa con la convencion C en todo nivel de CPU.
+thread_local bool bareVector512Represented = false;
 
 struct BareVectorScope
 {
@@ -114,15 +115,15 @@ std::optional<Type> copyType(const llvm::Type* input, unsigned depth)
               lane->isIntegerTy(64) || lane->isFloatTy() || lane->isDoubleTy())) return std::nullopt;
         // Preserve the existing direct-vector gate; wider forms are represented
         // only when nested inside a physical aggregate such as an sret pointee.
-        // EN: T19-036. With the Win64 C convention or `__vectorcall`, a bare vector value of 128 bits, and of 256
-        //     or 512 bits when the target has AVX or AVX-512, is also represented, so its import can check the
-        //     positions against this plan; other conventions stay outside.
-        // ES: T19-036. Con la convencion C de Win64 o `__vectorcall`, un valor vector suelto de 128 bits, y de 256
-        //     o 512 bits cuando el destino tiene AVX o AVX-512, tambien se representa, para que su importacion
-        //     compare las posiciones con este plan; las demas convenciones quedan fuera.
+        // EN: T19-036. With the C convention or `__vectorcall`, a bare vector value of 128 bits, and of 256 or 512
+        //     bits when the target has AVX or AVX-512, is also represented, so its import can check the positions
+        //     against this plan; other conventions stay outside.
+        // ES: T19-036. Con la convencion C o `__vectorcall`, un valor vector suelto de 128 bits, y de 256 o 512 bits
+        //     cuando el destino tiene AVX o AVX-512, tambien se representa, para que su importacion compare las
+        //     posiciones con este plan; las demas convenciones quedan fuera.
         const std::uint64_t vectorBits = vector->getPrimitiveSizeInBits().getFixedValue();
         const bool bare = ((vectorBits == 128U || vectorBits == 256U || vectorBits == 512U) &&
-            vectorBits <= bareVectorBitsAllowed) || (vectorBits == 512U && bareVector512InMemory);
+            vectorBits <= bareVectorBitsAllowed) || (vectorBits == 512U && bareVector512Represented);
         if (depth == 0 && !bare && (vector->getNumElements() != 2 || !lane->isFloatTy())) return std::nullopt;
         auto element = copyType(lane, depth + 1);
         if (!element) return std::nullopt;
@@ -275,13 +276,13 @@ std::optional<Plan> copyPlan(clang::CodeGenerator& generator,
         128U;
     const BareVectorScope bareVectors(convention == clang::CC_C || convention == clang::CC_Win64 ||
                                       convention == clang::CC_X86VectorCall ? vectorRegisterBits : 0U);
-    // EN: Core 512-bit vectors. Win64 cdecl/ms_abi passes a 512-bit vector by the address of an aligned copy and
-    //     returns it through memory; Clang declares `<N x T>` with or without AVX-512, and LLVM lowers it the same way.
-    // ES: Vectores de 512 bits de Core. Win64 cdecl/ms_abi pasa un vector de 512 bits por la direccion de una copia
-    //     alineada y lo devuelve por memoria; Clang declara `<N x T>` con o sin AVX-512 y LLVM lo baja igual.
-    const bool previous512 = bareVector512InMemory;
-    bareVector512InMemory = convention == clang::CC_C || convention == clang::CC_Win64;
-    struct Restore512 { bool value; ~Restore512() { bareVector512InMemory = value; } } restore512{previous512};
+    // EN: Core 512-bit vectors. System V returns a 512-bit vector as `<N x T>` with or without AVX-512, which LLVM
+    //     lowers the same way for NSC's declaration as for Clang's.
+    // ES: Vectores de 512 bits de Core. System V devuelve un vector de 512 bits como `<N x T>` con o sin AVX-512, que
+    //     LLVM baja igual para la declaracion de NSC que para la de Clang.
+    const bool previous512 = bareVector512Represented;
+    bareVector512Represented = convention == clang::CC_C || convention == clang::CC_Win64;
+    struct Restore512 { bool value; ~Restore512() { bareVector512Represented = value; } } restore512{previous512};
     auto* physical = clang::CodeGen::convertFreeFunctionType(generator.CGM(), &function);
     if (!physical || !generator.GetAddrOfGlobal(clang::GlobalDecl(&function), false))
     { error = "physical function unavailable"; return std::nullopt; }

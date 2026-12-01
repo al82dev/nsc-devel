@@ -1077,6 +1077,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeNamespac
                 (first.cppDeclarationAlignmentBits == other.cppDeclarationAlignmentBits ||
                  (allowUnknownBound && unboundedWithoutAlignment(first, other))) &&
                 first.cppThreadLocal == other.cppThreadLocal &&
+                first.cppThreadWrapper == other.cppThreadWrapper &&
                 first.cppAtomicStorage == other.cppAtomicStorage;
         };
         // EN: T08-D13. The same C object declared by the referencing project and by a referenced one with another

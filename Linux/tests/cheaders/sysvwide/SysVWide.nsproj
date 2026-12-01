@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>SysVWide</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="sysvwide.h" Language="C" Standard="c17" Library="libsysvwide.so" />
+  </ItemGroup>
+</Project>

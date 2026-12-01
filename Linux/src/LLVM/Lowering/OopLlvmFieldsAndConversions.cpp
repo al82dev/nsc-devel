@@ -48,18 +48,12 @@ LLVMTypeRef OopLlvmImplementation::bitFieldStorageType(
             error = "item 329 bit-field coordinates exceed their allocation unit";
             return nullptr;
         }
-        switch (storageBits)
-        {
-            case 8U: return LLVMInt8TypeInContext(context_);
-            case 16U: return LLVMInt16TypeInContext(context_);
-            case 32U: return LLVMInt32TypeInContext(context_);
-            case 64U: return LLVMInt64TypeInContext(context_);
-            // T19-004: a C `__int128` bit-field. / Un bit-field C `__int128`.
-            case 128U: return LLVMIntTypeInContext(context_, 128);
-            default:
-                error = "item 329 bit-field allocation unit has an unsupported integer width";
-                return nullptr;
-        }
+        // EN: The access unit is an integer of its bytes, 1 to 16 (T19-004: a C `__int128` bit-field takes 16). A
+        //     System V unit that cannot be widened has 3, 5, 6 or 7 bytes; LLVM loads and stores exactly those
+        //     bytes, as Clang does.
+        // ES: La unidad de acceso es un entero de sus bytes, de 1 a 16. Una unidad System V que no puede ensancharse
+        //     tiene 3, 5, 6 o 7 bytes; LLVM carga y guarda exactamente esos bytes, como Clang.
+        return LLVMIntTypeInContext(context_, static_cast<unsigned>(storageBits));
     }
 
 LLVMValueRef OopLlvmImplementation::extractBitField(

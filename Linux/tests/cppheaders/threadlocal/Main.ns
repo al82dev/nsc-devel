@@ -1,0 +1,39 @@
+using NativeSharp.Core;
+
+// C++ thread_local globals and static members with dynamic initialization: the first access from the program runs
+// the library's initialization, and a write is not overwritten by it later.
+public static class Program
+{
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("use the C++ library")
+        {
+            failures = failures + Check(tls_dynamic == 42, "dynamic read");
+            failures = failures + Check(tls_constant == 5, "constant read");
+            failures = failures + Check(tlsns.counter == 600L, "namespace dynamic read");
+            failures = failures + Check(tls_point.x == 6 && tls_point.y == 3, "record dynamic read");
+            failures = failures + Check(TlsHolder.value == 66 && TlsHolder.fixed == 3, "static member read");
+            failures = failures + Check(tls_init_count() == 4, "initialized once");
+            tls_dynamic = 9;
+            failures = failures + Check(tls_read_dynamic() == 9, "dynamic write");
+            TlsHolder.value = 1;
+            failures = failures + Check(tls_holder_value() == 1, "static member write");
+            int* address = &tls_dynamic;
+            *address = 12;
+            failures = failures + Check(tls_read_dynamic() == 12, "dynamic address");
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

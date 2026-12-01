@@ -80,6 +80,8 @@ struct NamespaceStateSymbol final
     // Counterpart established through a reconciled enum, not by the value name alone.
     std::optional<std::string> cppReconciledStateKey;
     bool cppThreadLocal = false;
+    // A C++ thread_local that may need dynamic initialization: each access calls its Itanium TLS wrapper function.
+    bool cppThreadWrapper = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool cppReferenceStorage = false;

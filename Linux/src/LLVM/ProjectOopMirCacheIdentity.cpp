@@ -369,6 +369,7 @@ void writeStaticFields(IdentityWriter& output, const frontend::ProjectOopMirMode
         output.scalar(field.isVolatile); output.scalar(field.isConst); output.scalar(field.isImported);
         output.scalar(field.isCppExternal);
         output.scalar(field.cppThreadLocal);
+        output.scalar(field.cppThreadWrapper);
         output.scalar(field.cppReferenceStorage);
         output.scalar(field.cppMacroAccessor);
         output.scalar(field.cppCBoolStorage);

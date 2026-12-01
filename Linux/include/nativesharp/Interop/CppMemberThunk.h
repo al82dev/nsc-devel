@@ -24,7 +24,7 @@ inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_v
 {
     std::uint64_t hash = 1469598103934665603ULL;
     const auto mix = [&](std::string_view text) {
-        for (const unsigned char c : text) { hash ^= c; hash *= 1099511628211ULL; }
+        for (const char c : text) { hash ^= static_cast<unsigned char>(c); hash *= 1099511628211ULL; }
     };
     mix(ownerUsr);
     mix("#");
@@ -66,9 +66,9 @@ inline std::string cppDefaultArgumentThunkSymbol(std::string_view ownerUsr, std:
 inline std::string cppInterfaceAdapterName(std::string_view classKey, std::string_view interfaceUsr)
 {
     std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char c : classKey) { hash ^= c; hash *= 1099511628211ULL; }
+    for (const char c : classKey) { hash ^= static_cast<unsigned char>(c); hash *= 1099511628211ULL; }
     hash ^= '#'; hash *= 1099511628211ULL;
-    for (const unsigned char c : interfaceUsr) { hash ^= c; hash *= 1099511628211ULL; }
+    for (const char c : interfaceUsr) { hash ^= static_cast<unsigned char>(c); hash *= 1099511628211ULL; }
     static constexpr char digits[] = "0123456789abcdef";
     std::string name("__nsc_cpp_iface_");
     for (int shift = 60; shift >= 0; shift -= 4) name.push_back(digits[(hash >> shift) & 0xF]);
@@ -84,7 +84,7 @@ inline std::string cppInterfaceBindSymbol(std::string_view classKey, std::string
 inline std::string cppInterfaceConstructSymbol(std::string_view adapterName, std::string_view constructorSymbol)
 {
     std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char c : constructorSymbol) { hash ^= c; hash *= 1099511628211ULL; }
+    for (const char c : constructorSymbol) { hash ^= static_cast<unsigned char>(c); hash *= 1099511628211ULL; }
     static constexpr char digits[] = "0123456789abcdef";
     std::string name(adapterName);
     name += "_c";

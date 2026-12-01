@@ -21,6 +21,7 @@
 
 #include "../Internal/OopLlvmImplementation.h"
 #include "nativesharp/Frontend/ProjectMemberModel.h"
+#include "nativesharp/Interop/CppMemberThunk.h"
 #include "nativesharp/Interop/CppScalarTypeMapping.h"
 #include "nativesharp/LLVM/LlvmTypeLayout.h"
 #include "nativesharp/Target/TargetInfo.h"
@@ -102,8 +103,20 @@ struct OopLlvmImplementation::SysVBoundaryPlan
     std::vector<SysVBoundaryValue> parameters;
     LLVMTypeRef internalType = nullptr;
     LLVMTypeRef externalType = nullptr;
-    // The NativeSharp shape takes a leading hidden result pointer.
+    // The NativeSharp shape takes a hidden result pointer, at internalSretPosition among its parameters (after
+    // `this` for a C++ instance method, whose System V side takes it first).
     bool internalSret = false;
+    unsigned internalSretPosition = 0U;
+    // The NativeSharp parameter that carries logical parameter index.
+    unsigned internalIndex(std::size_t index) const
+    {
+        const unsigned position = static_cast<unsigned>(index);
+        if (internalSret && position >= internalSretPosition)
+        {
+            return position + 1U;
+        }
+        return position;
+    }
 };
 
 static bool sysvWideIntegerTypeKey(std::string_view typeKey)
@@ -337,6 +350,12 @@ bool OopLlvmImplementation::sysvClassifyRecord(
         value.passing = SysVPassing::Memory;
         return true;
     }
+    // A C++ record that Clang returns through memory (a class the C rules do not describe) stays in memory.
+    if (layout->cppIndirectReturn)
+    {
+        value.passing = SysVPassing::Memory;
+        return true;
+    }
     const std::size_t eightbytes = static_cast<std::size_t>((value.size + 7U) / 8U);
     SysVEightbyteClass classes[2] = {SysVEightbyteClass::None, SysVEightbyteClass::None};
     bool hasDouble[2] = {false, false};
@@ -452,7 +471,8 @@ bool OopLlvmImplementation::sysvBuildPlan(
     const std::vector<bool>& recordByValue,
     std::string_view returnTypeKey,
     SysVBoundaryPlan& plan,
-    std::string& error) const
+    std::string& error,
+    unsigned internalSretPosition) const
 {
     plan = SysVBoundaryPlan{};
     plan.internalType = internalType;
@@ -465,10 +485,15 @@ bool OopLlvmImplementation::sysvBuildPlan(
     LLVMTypeRef internalReturn = LLVMGetReturnType(internalType);
     const bool recordResult = sysvIsRecordTypeKey(returnTypeKey);
     plan.internalSret = recordResult && isIndirectStructTypeKey(returnTypeKey);
+    plan.internalSretPosition = plan.internalSret ? internalSretPosition : 0U;
     const std::size_t leading = plan.internalSret ? 1U : 0U;
     if (internalCount != leading + parameterTypeKeys.size())
     {
         return fail(error, "SysV boundary signature does not match its NativeSharp shape");
+    }
+    if (plan.internalSretPosition > parameterTypeKeys.size())
+    {
+        return fail(error, "SysV boundary hidden result pointer is outside its NativeSharp shape");
     }
     unsigned general = 0U;
     unsigned vector = 0U;
@@ -528,7 +553,7 @@ bool OopLlvmImplementation::sysvBuildPlan(
     for (std::size_t index = 0; index < parameterTypeKeys.size(); ++index)
     {
         SysVBoundaryValue& value = plan.parameters[index];
-        LLVMTypeRef internalParameter = internalParameters[leading + index];
+        LLVMTypeRef internalParameter = internalParameters[plan.internalIndex(index)];
         const bool record = index < recordByValue.size() && recordByValue[index];
         if (!record)
         {
@@ -752,8 +777,7 @@ bool OopLlvmImplementation::sysvEmitCallerBody(
 {
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context_, adapter, "sysv.entry");
     LLVMPositionBuilderAtEnd(builder_, entry);
-    const unsigned leading = plan.internalSret ? 1U : 0U;
-    LLVMValueRef internalSret = plan.internalSret ? LLVMGetParam(adapter, 0) : nullptr;
+    LLVMValueRef internalSret = plan.internalSret ? LLVMGetParam(adapter, plan.internalSretPosition) : nullptr;
     LLVMValueRef target = callee;
     if (target == nullptr)
     {
@@ -773,7 +797,7 @@ bool OopLlvmImplementation::sysvEmitCallerBody(
     for (std::size_t index = 0; index < plan.parameters.size(); ++index)
     {
         const SysVBoundaryValue& value = plan.parameters[index];
-        LLVMValueRef incoming = LLVMGetParam(adapter, leading + static_cast<unsigned>(index));
+        LLVMValueRef incoming = LLVMGetParam(adapter, plan.internalIndex(index));
         if (value.passing == SysVPassing::Scalar)
         {
             arguments.push_back(incoming);
@@ -1032,10 +1056,12 @@ LLVMValueRef OopLlvmImplementation::sysvImportAdapter(
     const std::vector<std::string>& parameterTypeKeys,
     const std::vector<bool>& recordByValue,
     std::string_view returnTypeKey,
-    std::string& error)
+    std::string& error,
+    unsigned internalSretPosition)
 {
     SysVBoundaryPlan plan;
-    if (!sysvBuildPlan(internalType, parameterTypeKeys, recordByValue, returnTypeKey, plan, error))
+    if (!sysvBuildPlan(internalType, parameterTypeKeys, recordByValue, returnTypeKey, plan, error,
+            internalSretPosition))
     {
         return nullptr;
     }
@@ -1285,6 +1311,91 @@ bool OopLlvmImplementation::sysvPlainCImport(const frontend::ProjectOopMirFuncti
         }
     }
     return true;
+}
+
+// A C++ method, constructor or destructor, or a Clang member adapter (`__nsc_cpp_call_*`), declared by its symbol.
+// Under the Itanium C++ ABI a trivially copyable record by value follows the System V C rules, and a record result
+// travels through a hidden pointer that comes before `this`.
+bool OopLlvmImplementation::sysvCppMemberImport(const frontend::ProjectOopMirFunction& function) const
+{
+    if (!function.isCppExternal)
+    {
+        return false;
+    }
+    if (function.isVariadic)
+    {
+        return false;
+    }
+    if (function.cppAbiPlan || function.cppVariadicBasePlan)
+    {
+        return false;
+    }
+    if (function.cppVectorCall || function.cppSysVCall || function.cppRegCall)
+    {
+        return false;
+    }
+    if (function.cppPreserveMost || function.cppPreserveAll || function.cppPreserveNone)
+    {
+        return false;
+    }
+    if (function.importRequiresRuntimeBinding)
+    {
+        return false;
+    }
+    for (const auto mode : function.cppObjectSizeModes)
+    {
+        if (mode != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The private adapter of a C++ member import (sysvCppMemberImport), or null without error when its signature has no
+// record or 128-bit integer by value. A Clang member adapter returns a class result through its ordinary `out`
+// pointer after self, so that pointer is one more parameter there.
+LLVMValueRef OopLlvmImplementation::sysvCppMemberImportAdapter(
+    const frontend::ProjectOopMirFunction& function, LLVMTypeRef internalType, bool sretReturn, std::string& error)
+{
+    std::vector<std::string> parameterTypeKeys;
+    std::vector<bool> recordByValue;
+    const bool instance = !function.isStatic;
+    if (instance)
+    {
+        parameterTypeKeys.emplace_back("builtin:byte*");
+        recordByValue.push_back(false);
+    }
+    const bool memberAdapter = std::string_view(function.mangledName).starts_with(interop::cppMemberThunkPrefix);
+    const bool adapterOut = memberAdapter && instance && sretReturn;
+    if (adapterOut)
+    {
+        parameterTypeKeys.emplace_back("builtin:byte*");
+        recordByValue.push_back(false);
+    }
+    for (std::size_t index = 0; index < function.parameterTypeKeys.size(); ++index)
+    {
+        const bool byValue = index >= function.parameterPassKinds.size() ||
+            function.parameterPassKinds[index] == frontend::ParameterPassKind::Value;
+        parameterTypeKeys.push_back(function.parameterTypeKeys[index]);
+        recordByValue.push_back(byValue && sysvIsRecordTypeKey(function.parameterTypeKeys[index]));
+    }
+    std::string_view returnTypeKey = function.returnTypeKey;
+    if (function.referenceReturn)
+    {
+        returnTypeKey = {};
+    }
+    if (adapterOut)
+    {
+        returnTypeKey = {};
+    }
+    if (!sysvBoundaryNeeded(parameterTypeKeys, recordByValue, returnTypeKey))
+    {
+        return nullptr;
+    }
+    const unsigned sretPosition = instance ? 1U : 0U;
+    return sysvImportAdapter(function.mangledName, internalType, parameterTypeKeys, recordByValue, returnTypeKey,
+        error, sretPosition);
 }
 
 // `export extern C`: the wrapper with the NativeSharp shape keeps its exception boundary under a private name, and

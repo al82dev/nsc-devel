@@ -46,9 +46,11 @@ struct ClassMemberSymbol final
     std::vector<std::uint64_t> cppArrayElementStrides{};
     // Clang type size and natural alignment for each array-view dimension.
     std::vector<std::pair<std::uint64_t, std::uint64_t>> cppArrayPhysicalLayouts{};
-    // EN: T19-036. A C++ static field with constant-initialized thread_local storage.
-    // ES: T19-036. Un campo estatico C++ con almacenamiento thread_local de inicializacion constante.
+    // EN: T19-036. A C++ static field or global with thread_local storage.
+    // ES: T19-036. Un campo estatico o global C++ con almacenamiento thread_local.
     bool cppThreadLocal = false;
+    // A C++ thread_local that may need dynamic initialization: each access calls its Itanium TLS wrapper function.
+    bool cppThreadWrapper = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool cppReferenceStorage = false;
@@ -134,7 +136,7 @@ struct ClassMemberSymbol final
     bool isConst = false;
     // Item 327. Bit-field syntax retains the width expression without assigning physical bit
     // offsets yet. Unnamed fields use an unreachable compiler-generated identity until item 328
-    // groups them into MSVC storage units.
+    // places them with the System V bit-field rules.
     bool isBitField = false;
     bool isUnnamedBitField = false;
     const ast::AstNode* bitWidthSyntax = nullptr;
@@ -242,11 +244,6 @@ struct ClassMemberSymbol final
     std::optional<std::uint64_t> explicitBitOffset;
     std::optional<std::uint64_t> explicitBitWidth;
     std::optional<std::uint64_t> explicitBitStorageSize;
-    // C3-05: the Microsoft storage unit a volatile access of an imported bit-field uses. / La unidad de Microsoft
-    //     que usa un acceso volatile de un bit-field importado.
-    std::optional<std::uint64_t> cppVolatileUnitOffset;
-    std::optional<std::uint64_t> cppVolatileUnitBitOffset;
-    std::optional<std::uint64_t> cppVolatileUnitBytes;
     // Item 326. A promoted field is a semantic alias owned by the containing type. It is not a
     // second physical field: the source member remains inside the anonymous aggregate and this
     // path names the compiler-generated carrier fields that lead from the containing object to it.

@@ -57,11 +57,14 @@ private:
         std::uint64_t& currentOffset,
         std::uint64_t& extent,
         std::uint64_t& structAlignment,
-        bool& hasActiveBitFieldUnit,
-        std::uint64_t& activeBitFieldOffset,
-        std::uint64_t& activeBitFieldSize,
-        std::uint64_t& activeBitFieldBitsUsed,
+        std::uint64_t& unfilledBits,
         std::vector<StructFieldLayout>& fieldLayouts) noexcept;
+
+    static bool assignBitFieldAccessUnits(
+        const StructLayoutOptions& options,
+        std::uint64_t size,
+        std::uint64_t alignment,
+        std::vector<StructFieldLayout>& fieldLayouts);
 
     static bool layoutRegularField(
         const StructFieldRequest& request,

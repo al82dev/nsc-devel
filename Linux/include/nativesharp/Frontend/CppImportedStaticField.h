@@ -22,6 +22,8 @@ struct CppImportedStaticField final
     ClassMemberAccessibility accessibility = ClassMemberAccessibility::Public;
     // T19-036: C++ thread_local storage.
     bool threadLocal = false;
+    // Reached through its Itanium TLS wrapper function, which runs the dynamic initialization.
+    bool threadWrapper = false;
     // T19-005: a C++ reference static member; the symbol holds the referent's address. / Guarda la direccion.
     bool referenceStorage = false;
     // EN: T19-036. The same C++ storage reached through the record of a precompiled producer and through the

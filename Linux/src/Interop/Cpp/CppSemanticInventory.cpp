@@ -395,6 +395,13 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
     if (moduleName.empty() || global.name.empty() || global.qualifiedName.empty() ||
         !global.externalLinkage || !global.externalSymbol || global.externalSymbol->empty())
         return failure("global requires an external symbol and a project owner");
+    // An inline or template C++ thread_local with dynamic initialization: only the translation units that use it
+    // emit its initialization, so no library provides it.
+    if (global.threadWrapperUnavailable)
+        return failure("an inline or template C++ thread_local with dynamic initialization is not yet projected");
+    if (global.threadWrapper &&
+        (global.type.kind == CppTypeKind::LValueReference || global.type.kind == CppTypeKind::RValueReference))
+        return failure("a C++ thread_local reference with dynamic initialization is not yet projected");
     // EN: T19-005. A C++ reference global (`int& alias = value;`) is stored as the address of its referent, as
     //     Clang emits it; NativeSharp names the referent, of the referenced type, through one load of that address.
     // ES: T19-005. Una global referencia C++ (`int& alias = value;`) se guarda como la direccion de su referente,
@@ -604,6 +611,7 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
                              cppPointeeVolatileForNativeSharp(*pointerStorage), false, global.type.sizeBits,
                              global.declarationAlignmentBits};
     projected.threadLocal = global.threadLocal;
+    projected.threadWrapper = global.threadWrapper;
     projected.atomicStorage = supportedAtomicTls;
     projected.pointerPointeeAtomic = atomicPointee.has_value();
     projected.pointerLevelQualifiers = cppPointerLevelQualifiers(*pointerStorage);
@@ -742,7 +750,7 @@ CppSemanticGlobalSelection selectCppSemanticGlobal(
         const auto& a = first.declaration;
         const auto& b = entry.declaration;
         return first.targetTriple == entry.targetTriple && a.externalSymbol == b.externalSymbol &&
-            a.threadLocal == b.threadLocal && a.type.kind == b.type.kind &&
+            a.threadLocal == b.threadLocal && a.threadWrapper == b.threadWrapper && a.type.kind == b.type.kind &&
             a.type.canonicalSpelling == b.type.canonicalSpelling &&
             a.type.unqualifiedCanonicalSpelling == b.type.unqualifiedCanonicalSpelling &&
             a.type.ieeeBinary64 == b.type.ieeeBinary64 &&
@@ -1055,6 +1063,7 @@ static bool provideGlobalsWithLookup(
                     state.cppDeclarationAlignmentBits = selected.candidate->declarationAlignmentBits;
                     state.cppClangUsr = selected.candidate->clangUsr;
                     state.cppThreadLocal = selected.candidate->threadLocal;
+                    state.cppThreadWrapper = selected.candidate->threadWrapper;
                     state.cppReferenceStorage = selected.candidate->referenceStorage;
                     state.cppAtomicStorage = selected.candidate->atomicStorage;
                     state.cppPointerPointeeAtomic = selected.candidate->pointerPointeeAtomic;

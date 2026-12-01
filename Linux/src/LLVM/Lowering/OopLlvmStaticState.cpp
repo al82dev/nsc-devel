@@ -4,6 +4,7 @@
 #include "../Internal/MatchValuePop.h"
 #include "OopLlvmSupport.h"
 
+#include "nativesharp/Interop/CppThreadLocalSymbols.h"
 #include "nativesharp/Language/StaticInitializationState.h"
 
 #include <cstdint>
@@ -30,6 +31,55 @@ void OopLlvmImplementation::applyGenericOdrDefinition(LLVMValueRef value, const 
         if (specializationKey.empty()) return;
         applyOdrDefinition(value);
     }
+
+// The Itanium TLS wrapper function of a C++ thread_local, as Clang defines it in each translation unit that uses
+// the variable without defining it: it calls the library's initialization function `_ZTH...` (an extern_weak
+// reference, null when the variable needs none) and returns the address of this thread's variable.
+LLVMValueRef OopLlvmImplementation::cppThreadWrapperFunction(
+    const frontend::ProjectOopMirStaticField& field, LLVMValueRef global, std::string& error)
+{
+    const std::string wrapperName = interop::cppThreadWrapperSymbol(field.storageSymbol);
+    LLVMValueRef wrapper = LLVMGetNamedFunction(module_, wrapperName.c_str());
+    if (wrapper != nullptr)
+    {
+        return wrapper;
+    }
+    LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
+    LLVMTypeRef wrapperType = LLVMFunctionType(pointer, nullptr, 0, 0);
+    wrapper = LLVMAddFunction(module_, wrapperName.c_str(), wrapperType);
+    if (wrapper == nullptr)
+    {
+        return failValue(error, "C++ thread_local wrapper could not be declared: " + wrapperName);
+    }
+    LLVMSetLinkage(wrapper, LLVMLinkOnceODRLinkage);
+    LLVMSetVisibility(wrapper, LLVMHiddenVisibility);
+    LLVMComdatRef comdat = LLVMGetOrInsertComdat(module_, wrapperName.c_str());
+    LLVMSetComdatSelectionKind(comdat, LLVMAnyComdatSelectionKind);
+    LLVMSetComdat(wrapper, comdat);
+    applyUwtableAttribute(wrapper);
+    const std::string initName = interop::cppThreadInitSymbol(field.storageSymbol);
+    LLVMTypeRef initType = LLVMFunctionType(LLVMVoidTypeInContext(context_), nullptr, 0, 0);
+    LLVMValueRef init = LLVMGetNamedFunction(module_, initName.c_str());
+    if (init == nullptr)
+    {
+        init = LLVMAddFunction(module_, initName.c_str(), initType);
+        LLVMSetLinkage(init, LLVMExternalWeakLinkage);
+    }
+    LLVMBuilderRef builder = LLVMCreateBuilderInContext(context_);
+    LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context_, wrapper, "tls.entry");
+    LLVMBasicBlockRef initialize = LLVMAppendBasicBlockInContext(context_, wrapper, "tls.init");
+    LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(context_, wrapper, "tls.done");
+    LLVMPositionBuilderAtEnd(builder, entry);
+    LLVMValueRef present = LLVMBuildICmp(builder, LLVMIntNE, init, LLVMConstNull(pointer), "tls.has.init");
+    LLVMBuildCondBr(builder, present, initialize, done);
+    LLVMPositionBuilderAtEnd(builder, initialize);
+    LLVMBuildCall2(builder, initType, init, nullptr, 0, "");
+    LLVMBuildBr(builder, done);
+    LLVMPositionBuilderAtEnd(builder, done);
+    LLVMBuildRet(builder, global);
+    LLVMDisposeBuilder(builder);
+    return wrapper;
+}
 
 bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineStorage)
 {
@@ -129,6 +179,14 @@ bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineS
                 return fail(error, "Stage 37 failed to declare static field global " + field.storageSymbol);
             staticFieldGlobals_[field.memberOrdinal] = global;
             if (field.isCppExternal && field.cppThreadLocal) LLVMSetThreadLocal(global, 1);
+            // A C++ thread_local that may need dynamic initialization is reached through its TLS wrapper.
+            if (field.isCppExternal && field.cppThreadWrapper)
+            {
+                LLVMValueRef wrapper = cppThreadWrapperFunction(field, global, error);
+                if (wrapper == nullptr) return false;
+                staticFieldAccessorFunctions_[field.memberOrdinal] =
+                    FunctionInfo{wrapper, LLVMGlobalGetValueType(wrapper), nullptr};
+            }
             if (!defineStorage || field.isCppExternal)
             {
                 LLVMSetLinkage(global, LLVMExternalLinkage);

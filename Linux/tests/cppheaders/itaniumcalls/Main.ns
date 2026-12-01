@@ -1,0 +1,68 @@
+using NativeSharp.Core;
+
+// C++ methods, constructors, a virtual method and a default argument with records by value,
+// called with the Itanium C++ ABI of the C++ library.
+public static class Program
+{
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the C++ library")
+        {
+            CallShape shape = new CallShape(5);
+            failures = failures + Check(shape.base() == 5, "constructor");
+            CallPoint point = shape.point();
+            failures = failures + Check(point.x == 5 && point.y == 10, "integer record result");
+            CallPair pair = shape.pair(2.0);
+            failures = failures + Check(pair.a == 10.0 && pair.b == 7.0, "floating record result");
+            CallMixed mixed = shape.mixed();
+            failures = failures + Check(mixed.tag == 5L && mixed.value == 2.5, "mixed record result");
+            CallBig big = shape.big();
+            failures = failures + Check(big.a == 5L && big.b == 6L && big.c == 7L, "memory record result");
+            CallPoint by;
+            by.x = 1;
+            by.y = 2;
+            CallPoint shifted = shape.shifted(by);
+            failures = failures + Check(shifted.x == 6 && shifted.y == 7, "integer record argument");
+            CallBig grown = shape.grown(big, 10);
+            failures = failures + Check(grown.a == 20L && grown.b == 16L && grown.c == 17L, "memory record argument");
+            CallPair seed;
+            seed.a = 1.5;
+            seed.b = 2.5;
+            CallPair defaulted = shape.withDefault(seed);
+            failures = failures + Check(defaulted.a == 7.0 && defaulted.b == 3.0, "default argument");
+            CallMoney money = shape.money();
+            failures = failures + Check(money.cents() == 500L, "class result");
+            CallPoint origin = CallShape.origin(3);
+            failures = failures + Check(origin.x == 3 && origin.y == -3, "static method");
+            CallPair swapped = CallShape.swapped(seed);
+            failures = failures + Check(swapped.a == 2.5 && swapped.b == 1.5, "static method record");
+            CallPoint inlined = shape.inlinePoint();
+            failures = failures + Check(inlined.x == 5 && inlined.y == 6, "inline method");
+            CallShape seeded = new CallShape(seed);
+            failures = failures + Check(seeded.base() == 4, "constructor record argument");
+
+            CallPair start;
+            start.a = 100.0;
+            start.b = 200.0;
+            CallDerived derived = new CallDerived(start);
+            failures = failures + Check(derived.seed.a == 100.0 && derived.seed.b == 200.0, "derived constructor");
+            CallPair scaled = derived.scale(seed, 2.0);
+            failures = failures + Check(scaled.a == 103.0 && scaled.b == 205.0, "virtual method");
+            CallPoint based = derived.basePoint(by);
+            failures = failures + Check(based.x == 10 && based.y == 20, "inherited method");
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

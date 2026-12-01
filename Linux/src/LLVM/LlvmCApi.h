@@ -18,6 +18,7 @@
 #include "LLVMVerifierFailureAction.h"
 #include "LLVMLinkage.h"
 #include "LLVMComdatSelectionKind.h"
+#include "LLVMVisibility.h"
 #include "LLVMInlineAsmDialect.h"
 #include "LLVMFastMathFlags.h"
 #include "LLVMTypeKind.h"
@@ -147,6 +148,7 @@ constexpr LLVMDWARFTypeEncoding LLVMDWARFTypeEncodingUnsignedChar = 0x08;
 LLVMComdatRef LLVMGetOrInsertComdat(LLVMModuleRef module, const char* name);
 void LLVMSetComdat(LLVMValueRef value, LLVMComdatRef comdat);
 void LLVMSetComdatSelectionKind(LLVMComdatRef comdat, LLVMComdatSelectionKind kind);
+void LLVMSetVisibility(LLVMValueRef global, LLVMVisibility visibility);
 
 LLVMContextRef LLVMContextCreate();
 void LLVMContextDispose(LLVMContextRef context);

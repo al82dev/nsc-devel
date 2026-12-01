@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>SysVBits</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="sysvbits.h" Language="C" Standard="c17" Library="libsysvbits.so" />
+  </ItemGroup>
+</Project>

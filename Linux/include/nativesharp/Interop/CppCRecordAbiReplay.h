@@ -112,10 +112,12 @@ inline std::optional<std::string> makeSimpleCRecordAbiReplay(const CppCRecordSna
     }
     if (packBits)
         result = "#pragma pack(push, " + std::to_string(packBits / 8) + ")\n" + result;
-    // EN: T19-030. A record with bit-fields is inferred too: a bit-field run ends with the storage unit of its type
-    //     (the Microsoft layout), and only the fields after it may raise their alignment.
-    // ES: T19-030. Tambien se infiere un record con bit-fields: una corrida de bit-fields termina con la unidad de
-    //     almacenamiento de su tipo (layout de Microsoft), y solo los campos posteriores pueden elevar su alineacion.
+    // EN: T19-030. A record with bit-fields is inferred too: a bit-field ends at its last bit (System V packs the
+    //     next member right after it), a named one aligns the record as its type does, and only the fields after it
+    //     may raise their alignment.
+    // ES: T19-030. Tambien se infiere un record con bit-fields: un bit-field termina en su ultimo bit (System V
+    //     coloca el miembro siguiente justo despues), uno con nombre alinea el record como su tipo, y solo los
+    //     campos posteriores pueden elevar su alineacion.
     const bool inferAlignment = !record.packedReplaySyntax && !packBits && *record.alignmentBits > 8;
     std::vector<std::uint64_t> alignedFields(record.fields.size(), 0);
     // T19-030: fields declared packed (one-byte alignment). / Campos declarados packed (alineacion de un byte).
@@ -132,11 +134,8 @@ inline std::optional<std::string> makeSimpleCRecordAbiReplay(const CppCRecordSna
             const auto roundUp = [](std::uint64_t value, std::uint64_t to) { return (value + to - 1) / to * to; };
             if (field.bitWidth)
             {
-                const auto unit = *field.type.sizeBits;
-                if (!unit) return std::nullopt;
-                const auto unitStart = *field.offsetBits / unit * unit;
-                end = std::max(end, unitStart + unit);
-                alignment = std::max(alignment, *field.type.alignmentBits);
+                end = std::max(end, *field.offsetBits + *field.bitWidth);
+                if (!field.name.empty()) alignment = std::max(alignment, *field.type.alignmentBits);
                 continue;
             }
             std::uint64_t fieldAlignment = *field.type.alignmentBits;

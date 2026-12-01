@@ -1,0 +1,52 @@
+using NativeSharp.Core;
+using NativeSharp.Core.Numerics;
+
+// 128-bit integers and SIMD vectors of a C library: arguments, results, a callback and a call through a C function
+// pointer, as the system C compiler passes them.
+public static class Program
+{
+    public static i128 Add(i128 left, i128 right)
+    {
+        return left + right;
+    }
+
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the C library")
+        {
+            i128 a = ((i128)3 << 64) + (i128)5;
+            i128 b = ((i128)1 << 64) + (i128)7;
+            failures = failures + Check(wide_add(a, b) == ((i128)4 << 64) + (i128)12, "i128 arguments and result");
+            u128 big = ((u128)1 << 70) + (u128)3;
+            failures = failures + Check(wide_multiply(big, 4UL) == ((u128)1 << 72) + (u128)12, "u128");
+            failures = failures + Check(wide_late(1L, 2L, 3L, 4L, 5L, a) == 3020L, "i128 on the stack");
+            wide_operation add = Add;
+            failures = failures + Check(wide_call(add) == ((i128)4 << 64) + (i128)12, "i128 callback");
+            wide_operation subtract = wide_get_subtract();
+            failures = failures + Check(subtract(a, b) == ((i128)2 << 64) - (i128)2, "i128 C function pointer");
+            Float32x4 vector = new Float32x4(1.0f, 2.0f, 3.0f, 4.0f);
+            failures = failures + Check(wide_f4_sum(vector) == 30.0f, "128-bit vector argument");
+            Float32x4 made = wide_f4_make(5.0f, 6.0f, 7.0f, 8.0f);
+            failures = failures + Check(made.X == 5.0f && made.Y == 6.0f && made.Z == 7.0f && made.W == 8.0f,
+                "128-bit vector result");
+            Float32x16 wide = wide_f16_make(1.0f);
+            failures = failures + Check(wide.X == 1.0f && wide.D == 8.0f && wide.L == 16.0f, "512-bit vector result");
+            failures = failures + Check(wide_variadic(a, 2, 10, 20) == 3035L, "i128 fixed variadic argument");
+            failures = failures + Check(wide_variadic_result(2, 1, 2) == ((i128)1 << 100) + (i128)3,
+                "i128 variadic result");
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

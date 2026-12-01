@@ -64,6 +64,9 @@ struct ProjectOopMirStaticField final
     SourceRange sourceRange;
     std::string debugDisplayName;
     bool cppThreadLocal = false;
+    // A C++ thread_local reached through its Itanium TLS wrapper function (`_ZTW` + the encoding of
+    // `storageSymbol`), defined by the backend; it calls the library's `_ZTH` initialization when there is one.
+    bool cppThreadWrapper = false;
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool cppReferenceStorage = false;
