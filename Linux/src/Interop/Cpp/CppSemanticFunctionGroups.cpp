@@ -1,5 +1,6 @@
 #include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/CppSemanticFunctionGroups.h"
+#include "nativesharp/Interop/CppRecordGroupIndexes.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Interop/CppSemanticRecord.h"
 #include "nativesharp/Frontend/ProjectNameLookup.h"
@@ -647,11 +648,13 @@ static bool provideCppSemanticFunctionsImpl(
                                                : CppRecordGroupStatus::OneDefinition,
                         imported->clangUsr});
             }
+        CppRecordGroupIndexes indexes(groups);
         for (auto& entry : entries)
             if (std::holds_alternative<CppSemanticFunctionFailure>(entry.projection) &&
                 entry.projectOrdinal < graph.projects().size())
                 entry.projection = projectCppSemanticFunctionWithRecords(
-                    entry.declaration, entry.projectOrdinal, graph.projects()[entry.projectOrdinal].moduleName(), groups, lookup);
+                    entry.declaration, entry.projectOrdinal, graph.projects()[entry.projectOrdinal].moduleName(), groups, lookup,
+                    &indexes);
     }
     auto selection = selectCppSemanticDemands(entries, demands, true);
     if (const auto* failure = std::get_if<CppSemanticDemandFailure>(&selection))

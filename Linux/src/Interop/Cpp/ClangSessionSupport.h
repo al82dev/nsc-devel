@@ -13,10 +13,15 @@
 #include <string_view>
 #include <vector>
 
-namespace clang { class ASTUnit; class FrontendAction; }
+namespace clang { class ASTUnit; class ClassTemplateSpecializationDecl; class FrontendAction; }
 
 namespace nativesharp::interop::detail
 {
+// The NativeSharp name of a class template specialization declared at namespace scope (its template name and a hash
+// of its canonical C++ type), or nullopt for one that is not imported.
+std::optional<std::string> cppSpecializationName(const clang::ClassTemplateSpecializationDecl& specialization);
+// The qualified name Clang gives the members of a specialization, without the member name.
+std::string cppSpecializationQualifiedName(const clang::ClassTemplateSpecializationDecl& specialization);
 std::vector<std::string> buildClangInvocationArguments(const CppSessionOptions& options);
 llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> makeCancellationFileSystem(
     llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> underlying, CppCancellationToken cancellation);

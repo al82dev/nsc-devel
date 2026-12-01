@@ -4,6 +4,7 @@
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
+#include "ComparableRecordIndex.h"
 #include "nativesharp/Basic/Sha256.h"
 
 #include <clang/AST/DeclFriend.h>
@@ -75,49 +76,8 @@ std::optional<std::string> declarationUsr(const clang::Decl* declaration)
     return std::string(value.str());
 }
 
-// EN: T13-004. A class template specialization declared at namespace scope is an imported record whose
-//     NativeSharp name is its template name followed by a hash of its canonical C++ type: the same name in
-//     every session that sees the same specialization, and an identifier NativeSharp can bind.
-// ES: T13-004. Una especializacion de plantilla de clase declarada en un namespace es un record importado
-//     cuyo nombre NativeSharp es el de su plantilla seguido de un hash de su tipo C++ canonico: el mismo
-//     nombre en toda sesion que ve la misma especializacion, y un identificador que NativeSharp enlaza.
-std::optional<std::string> cppSpecializationName(const clang::ClassTemplateSpecializationDecl& specialization)
-{
-    if (llvm::isa<clang::ClassTemplatePartialSpecializationDecl>(specialization) ||
-        specialization.isDependentContext() || !specialization.getIdentifier()) return std::nullopt;
-    for (const auto* parent = specialization.getDeclContext(); parent; parent = parent->getParent())
-        if (!parent->isNamespace() && !parent->isTranslationUnit() && !llvm::isa<clang::LinkageSpecDecl>(parent) &&
-            !llvm::isa<clang::ExportDecl>(parent)) return std::nullopt;
-    auto& context = specialization.getASTContext();
-    clang::PrintingPolicy policy(context.getLangOpts());
-    policy.SuppressTagKeyword = true;
-    policy.FullyQualifiedName = true;
-    const auto spelling = clang::QualType(context.getCanonicalTagType(&specialization)).getAsString(policy);
-    if (spelling.find("(anonymous") != std::string::npos || spelling.find("(lambda") != std::string::npos)
-        return std::nullopt;
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char c : spelling) { hash ^= c; hash *= 1099511628211ULL; }
-    static constexpr char digits[] = "0123456789abcdef";
-    std::string name = specialization.getNameAsString() + "__t";
-    for (int shift = 60; shift >= 0; shift -= 4) name.push_back(digits[(hash >> shift) & 0xF]);
-    return name;
-}
-
-// T13-004: the qualified name Clang gives the members of a specialization, without the member name.
-// T13-004: el nombre calificado que Clang da a los miembros de una especializacion, sin el del miembro.
-std::string cppSpecializationQualifiedName(const clang::ClassTemplateSpecializationDecl& specialization)
-{
-    for (const auto* declaration : specialization.decls())
-        if (const auto* injected = llvm::dyn_cast<clang::CXXRecordDecl>(declaration);
-            injected && injected->isInjectedClassName())
-        {
-            auto name = injected->getQualifiedNameAsString();
-            const auto suffix = "::" + injected->getNameAsString();
-            if (name.size() > suffix.size() && name.ends_with(suffix)) name.resize(name.size() - suffix.size());
-            return name;
-        }
-    return specialization.getQualifiedNameAsString();
-}
+using detail::cppSpecializationName;
+using detail::cppSpecializationQualifiedName;
 
 // EN: T19-036. The NativeSharp name of a record that encloses another: a class template specialization at
 //     namespace scope is named as when it is imported itself (T13-004), so the records nested in it keep an exact
@@ -3251,46 +3211,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
     }
 }
 
-void findComparableRecords(const clang::DeclContext& context, std::string_view name,
-                           std::set<const clang::TagDecl*>& seen,
-                           std::vector<const clang::RecordDecl*>& matches)
-{
-    for (const auto* declaration : context.decls())
-    {
-        if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
-        {
-            if (!ns->isAnonymousNamespace()) findComparableRecords(*ns, name, seen, matches);
-            continue;
-        }
-        if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
-        {
-            findComparableRecords(*linkage, name, seen, matches);
-            continue;
-        }
-        // T13-004: a specialization is found by the qualified name Clang gives its members.
-        // T13-004: una especializacion se encuentra por el nombre calificado que Clang da a sus miembros.
-        if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
-            for (const auto* specialization : classTemplate->specializations())
-            {
-                if (!specialization->isCompleteDefinition() || specialization->isInvalidDecl() ||
-                    !cppSpecializationName(*specialization)) continue;
-                if (cppSpecializationQualifiedName(*specialization) == name &&
-                    seen.insert(specialization->getCanonicalDecl()).second)
-                    matches.push_back(specialization->getDefinition());
-                // T19-036: the records nested in a named specialization. / Los records anidados en ella.
-                findComparableRecords(*specialization, name, seen, matches);
-            }
-        const auto* record = llvm::dyn_cast<clang::RecordDecl>(declaration);
-        if (!record || record->isImplicit() || record->isDependentContext() ||
-            llvm::isa<clang::ClassTemplateSpecializationDecl>(record) ||
-            !seen.insert(record->getCanonicalDecl()).second) continue;
-        if (const auto* definition = record->getDefinition()) record = definition;
-        if (record->isCompleteDefinition() && record->getQualifiedNameAsString() == name)
-            matches.push_back(record);
-        if (record->isCompleteDefinition()) findComparableRecords(*record, name, seen, matches);
-    }
-}
-
 bool hasReplayBuiltinOrArray(clang::QualType type, unsigned depth = 0)
 {
     if (depth > 16 || type.isNull()) return false;
@@ -3802,9 +3722,7 @@ public:
                     qualified += segment + "::";
                 }
                 qualified += input.recordIdentity->name;
-                std::set<const clang::TagDecl*> seen;
-                std::vector<const clang::RecordDecl*> candidates;
-                findComparableRecords(*context.getTranslationUnitDecl(), qualified, seen, candidates);
+                std::vector<const clang::RecordDecl*> candidates = recordIndex_.find(context, qualified);
                 if (candidates.size() != 1 || declarationUsr(candidates[0]) != input.recordIdentity->clangUsr)
                     return std::nullopt;
                 if (const auto* cpp = llvm::dyn_cast<clang::CXXRecordDecl>(candidates[0]))
@@ -3900,6 +3818,12 @@ public:
         std::map<unsigned, std::string> bufferHashes;
         std::vector<const clang::RecordDecl*> observed;
         if (ast_->hasSema()) completeMemberSignatureRecords(context, ast_->getSema()); // X2
+        // The snapshot only changes with the AST: a later call on the same AST returns the same records.
+        const std::optional<unsigned long long> generation = recordIndex_.generation(context);
+        if (generation && recordsSnapshot_ && recordsSnapshotGeneration_ == *generation)
+        {
+            return recordsSnapshot_;
+        }
         collectRecords(*context.getTranslationUnitDecl(), context, *mangler, seen, result, bufferHashes,
                        ast_->hasSema() ? &ast_->getSema() : nullptr, &observed, &deducedConstructorUsrs_);
         // EN: T12-001. A trivially copyable C++ record that the C rules may not describe (a base, a declared
@@ -3938,6 +3862,12 @@ public:
                 value.indirectReturn = arranged.getReturnInfo().isIndirect();
             }
         }
+        const std::optional<unsigned long long> after = recordIndex_.generation(context);
+        if (after)
+        {
+            recordsSnapshot_ = result;
+            recordsSnapshotGeneration_ = *after;
+        }
         return result;
     }
     std::optional<bool> cRecordHasPlainReplaySyntax(std::string_view name) const override
@@ -3945,9 +3875,7 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_ || name.empty() || ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        std::vector<const clang::RecordDecl*> records = recordIndex_.find(context, name);
         if (records.size() != 1) return std::nullopt;
         const auto* record = records.front();
         // EN: T09-003. Alignment attributes (_Alignas, alignas, aligned, __declspec(align)) only raise the
@@ -4006,9 +3934,7 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_ || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        std::vector<const clang::RecordDecl*> records = recordIndex_.find(context, name);
         if (records.size() != 1) return std::nullopt;
         const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(records.front());
         if (!record || !record->isCompleteDefinition() || !record->isStruct() || record->hasAttrs() ||
@@ -4036,9 +3962,7 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_ || name.empty() || ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        std::vector<const clang::RecordDecl*> records = recordIndex_.find(context, name);
         if (records.size() != 1) return std::nullopt;
         const auto* record = records.front();
         if (!record->hasAttr<clang::PackedAttr>() || record->field_empty()) return false;
@@ -4106,9 +4030,7 @@ public:
         if (!ast_ || !ast_->hasSema() || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus)
             return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        std::vector<const clang::RecordDecl*> records = recordIndex_.find(context, name);
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
@@ -4176,9 +4098,7 @@ public:
         if (!ast_ || !ast_->hasSema() || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus)
             return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        std::vector<const clang::RecordDecl*> records = recordIndex_.find(context, name);
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
@@ -4214,9 +4134,7 @@ public:
             (requested != CppImplicitLifetimeKind::DefaultConstructor &&
              requested != CppImplicitLifetimeKind::Destructor)) return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        std::vector<const clang::RecordDecl*> records = recordIndex_.find(context, name);
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext() ||
@@ -6872,10 +6790,8 @@ public:
                 options_.languageStandard != rhs->options_.languageStandard) return std::nullopt;
             auto& left = ast_->getASTContext();
             auto& right = rhs->ast_->getASTContext();
-            std::set<const clang::TagDecl*> leftSeen, rightSeen;
-            std::vector<const clang::RecordDecl*> leftRecords, rightRecords;
-            findComparableRecords(*left.getTranslationUnitDecl(), name, leftSeen, leftRecords);
-            findComparableRecords(*right.getTranslationUnitDecl(), name, rightSeen, rightRecords);
+            std::vector<const clang::RecordDecl*> leftRecords = recordIndex_.find(left, name);
+            std::vector<const clang::RecordDecl*> rightRecords = rhs->recordIndex_.find(right, name);
             if (leftRecords.size() != 1 || rightRecords.size() != 1) return std::nullopt;
             const auto& a = left.getASTRecordLayout(leftRecords[0]);
             const auto& b = right.getASTRecordLayout(rightRecords[0]);
@@ -8750,6 +8666,11 @@ private:
     mutable detail::DiagnosticCollector macroWrapperConsumer_{macroWrapperDiagnostics_};
     // Destroy before consumer_: Clang's diagnostic engine borrows the consumer.
     // T19-003: replaced by the reparse that adds a macro wrapper. / Lo reemplaza el analisis con un envoltorio.
+    // The records of ast_ by qualified name; it listens to the AST, so it is declared before ast_ and outlives it.
+    mutable detail::ComparableRecordIndex recordIndex_;
+    // The last records snapshot and the AST generation it was taken at.
+    mutable std::optional<std::vector<CppRecordDeclaration>> recordsSnapshot_;
+    mutable unsigned long long recordsSnapshotGeneration_ = 0;
     mutable std::unique_ptr<clang::ASTUnit> ast_;
     // T12-004: the analyzed source, reparsed with the member adapters appended.
     // T19-003: also with the macro wrappers. / Tambien con los envoltorios de macros.

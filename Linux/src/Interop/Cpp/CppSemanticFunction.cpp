@@ -1,6 +1,7 @@
 #include "nativesharp/Interop/CppTargetTriple.h"
 #include "../Internal/CAtomicPointee.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
+#include "nativesharp/Interop/CppRecordGroupIndexes.h"
 #include "nativesharp/AST/AstNode.h"
 
 #include <bit>
@@ -1308,10 +1309,50 @@ CppSemanticFunctionResult projectCppSemanticFunction(
     return projectFunction(function, projectOrdinal, moduleName, nullptr);
 }
 
+CppRecordGroupIndexes::CppRecordGroupIndexes(const CppRecordGroups& groups) noexcept : groups_(groups)
+{
+}
+
+const RecordIndex* CppRecordGroupIndexes::forProject(std::size_t projectOrdinal)
+{
+    auto found = indexes_.find(projectOrdinal);
+    if (found == indexes_.end())
+    {
+        std::optional<RecordIndex> index(std::in_place);
+        for (const auto& group : groups_.groups)
+        {
+            if (group.projectOrdinal != projectOrdinal)
+            {
+                continue;
+            }
+            if (!index->emplace(group.identity.key(), &group).second)
+            {
+                index.reset();
+                break;
+            }
+        }
+        found = indexes_.emplace(projectOrdinal, std::move(index)).first;
+    }
+    if (!found->second)
+    {
+        return nullptr;
+    }
+    return &*found->second;
+}
+
 CppSemanticFunctionResult projectCppSemanticFunctionWithRecords(
     const CppFunctionDeclaration& function, std::size_t projectOrdinal, std::string_view moduleName,
-    const CppRecordGroups& records, const frontend::ProjectNameLookup* lookup)
+    const CppRecordGroups& records, const frontend::ProjectNameLookup* lookup, CppRecordGroupIndexes* indexes)
 {
+    if (indexes != nullptr)
+    {
+        const RecordIndex* prepared = indexes->forProject(projectOrdinal);
+        if (prepared == nullptr)
+        {
+            return CppSemanticFunctionFailure{"duplicate record group for project"};
+        }
+        return projectFunction(function, projectOrdinal, moduleName, prepared, lookup);
+    }
     RecordIndex index;
     for (const auto& group : records.groups)
     {

@@ -811,7 +811,8 @@ if(LLVM_FOUND)
             src/Interop/Cpp/CppSessionConfigurationIdentity.cpp
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
             src/Interop/Cpp/CppSemanticInventory.cpp src/Interop/Cpp/CppSemanticFunctionGroups.cpp
-            src/Interop/Cpp/CppNamespaceInventory.cpp)
+            src/Interop/Cpp/CppNamespaceInventory.cpp src/Interop/Cpp/ComparableRecordIndex.cpp
+            src/Interop/Cpp/CppSpecializationNames.cpp)
         target_include_directories(nsc_cpp_interop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
         target_include_directories(nsc_cpp_interop SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
         target_link_libraries(nsc_cpp_interop PRIVATE nsc_compilation clangTooling clangCodeGen clangUnifiedSymbolResolution)
@@ -820,6 +821,7 @@ if(LLVM_FOUND)
         if(NOT LLVM_ENABLE_RTTI)
             set_source_files_properties(src/Interop/Cpp/ClangCancellationFileSystem.cpp
                 src/Interop/Cpp/ClangDiagnosticConsumer.cpp src/Interop/Cpp/ClangSessionAction.cpp
+                src/Interop/Cpp/ComparableRecordIndex.cpp
                 PROPERTIES COMPILE_OPTIONS "-fno-rtti")
         endif()
         # EN: CppCRecordMetadataCodec.cpp (nsc_precompiled) calls cppCInlineLinkSymbol and

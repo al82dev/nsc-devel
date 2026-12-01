@@ -25,6 +25,7 @@ struct ClassDestructionPlan;
 namespace nativesharp::interop
 {
 struct CppRecordGroups;
+class CppRecordGroupIndexes;
 struct CppCRecordSnapshot;
 namespace metadata_detail { struct CDependencyFunctionSnapshot; }
 struct CppSemanticFunctionFailure
@@ -52,7 +53,8 @@ CppSemanticFunctionResult projectCppSemanticFunction(
 // the production frontend or establish object layout, lifetime, or call ABI support.
 CppSemanticFunctionResult projectCppSemanticFunctionWithRecords(
     const CppFunctionDeclaration& function, std::size_t projectOrdinal, std::string_view moduleName,
-    const CppRecordGroups& records, const frontend::ProjectNameLookup* lookup = nullptr);
+    const CppRecordGroups& records, const frontend::ProjectNameLookup* lookup = nullptr,
+    CppRecordGroupIndexes* indexes = nullptr);
 // Reprojects a saved C declaration through the same type and ABI mapping used
 // by live Clang observations. It does not install or link the resulting symbol.
 CppSemanticFunctionResult projectCppPrecompiledCFunction(
