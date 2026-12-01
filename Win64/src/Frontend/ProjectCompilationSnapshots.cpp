@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <cctype>
 #include <iterator>
+#include <map>
 #include <system_error>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -472,10 +474,15 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
                                   effectiveDemands, functions, deferred, error))
             return false;
+        // PF2: There is a deferred candidate per call site. Each one is checked against the demands of its own
+        //     call syntax, and each declaring reference is checked once, instead of scanning every demand and
+        //     querying the file system again for every candidate.
+        std::unordered_multimap<const ast::AstNode*, const CppFunctionDemand*> demandsBySyntax;
+        for (const auto& item : effectiveDemands) demandsBySyntax.emplace(item.syntax, &item);
+        std::map<std::tuple<std::size_t, std::filesystem::path, std::size_t>, bool> checkedReferences;
         for (const auto& candidate : deferred)
         {
-            const auto& demands = effectiveDemands;
-            const auto demand = std::find_if(demands.begin(), demands.end(), [&](const auto& item) {
+            const auto belongs = [&](const CppFunctionDemand& item) {
                 if (item.syntax != candidate.syntax || item.projectOrdinal != candidate.consumerProject ||
                     item.directCall != candidate.directCall ||
                     std::find(item.visibleProjects.begin(), item.visibleProjects.end(), candidate.declarationProject) ==
@@ -485,30 +492,45 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                 const auto& name = item.lookupName;
                 if (name.size() > 8 && name.starts_with("operator") &&
                     !std::isalnum(static_cast<unsigned char>(name[8])) && name[8] != '_')
-                    return candidate.declaration.name == name;
+                    return candidate.declaration->name == name;
                 for (const auto& ns : item.lookupNamespaces)
                 {
                     std::string qualified;
                     for (const char c : ns) qualified += c == '.' ? "::" : std::string(1, c);
                     if (!qualified.empty()) qualified += "::";
                     qualified += item.lookupName;
-                    if (qualified == candidate.declaration.qualifiedName) return true;
+                    if (qualified == candidate.declaration->qualifiedName) return true;
                 }
                 return false;
-            });
+            };
+            bool demandFound = false;
+            const auto sameSyntax = demandsBySyntax.equal_range(candidate.syntax);
+            for (auto item = sameSyntax.first; item != sameSyntax.second && !demandFound; ++item)
+                demandFound = belongs(*item->second);
             const auto validReference = [&](std::size_t project, const std::filesystem::path& file,
                                             std::size_t reference) {
-                if (project >= projectGraph_->projects().size()) return false;
-                std::error_code ownerError;
-                const auto& owner = projectGraph_->projects()[project].projectFile();
-                if (!std::filesystem::equivalent(file, owner, ownerError) || ownerError) return false;
-                for (const auto& group : cppProjectSessions_)
+                const auto key = std::make_tuple(project, file, reference);
+                const auto checked = checkedReferences.find(key);
+                if (checked != checkedReferences.end()) return checked->second;
+                bool valid = false;
+                if (project < projectGraph_->projects().size())
                 {
-                    std::error_code groupError;
-                    if (std::filesystem::equivalent(group.projectFile, owner, groupError) && !groupError &&
-                        reference < group.sessions.size()) return true;
+                    std::error_code ownerError;
+                    const auto& owner = projectGraph_->projects()[project].projectFile();
+                    if (std::filesystem::equivalent(file, owner, ownerError) && !ownerError)
+                        for (const auto& group : cppProjectSessions_)
+                        {
+                            std::error_code groupError;
+                            if (std::filesystem::equivalent(group.projectFile, owner, groupError) && !groupError &&
+                                reference < group.sessions.size())
+                            {
+                                valid = true;
+                                break;
+                            }
+                        }
                 }
-                return false;
+                checkedReferences.emplace(key, valid);
+                return valid;
             };
             bool validOrigins = validReference(candidate.declarationProject, candidate.declarationProjectFile,
                                                 candidate.referenceIndex);
@@ -519,7 +541,7 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                     !validReference(origin.declarationProject, origin.declarationProjectFile, origin.referenceIndex))
                     validOrigins = false;
             }
-            if (demand == demands.end() || !validOrigins)
+            if (!demandFound || !validOrigins)
             {
                 error = "deferred C/C++ function does not belong to a visible demand";
                 return false;

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -28,7 +29,8 @@ struct CppDeferredFunctionCandidate
     std::size_t declarationProject = 0;
     std::size_t referenceIndex = 0;
     std::filesystem::path declarationProjectFile;
-    CppFunctionDeclaration declaration;
+    // PF2: every call site that reaches one declaration shares it; a candidate exists per call site.
+    std::shared_ptr<const CppFunctionDeclaration> declaration;
     std::string reason;
     std::vector<CppConflictingFunctionOrigin> conflictingOrigins;
 };

@@ -112,6 +112,9 @@ public:
     bool setCppImportedStates(std::vector<NamespaceStateSymbol> states, std::string& error);
     bool setCppDeferredFunctions(std::vector<interop::CppDeferredFunctionCandidate> functions, std::string& error);
     std::span<const interop::CppDeferredFunctionCandidate> cppDeferredFunctions() const noexcept;
+    // PF2: the deferred candidates of one call syntax, in their original order.
+    std::span<const interop::CppDeferredFunctionCandidate> cppDeferredFunctionsFor(
+        const ast::AstNode* syntax) const noexcept;
     bool setCaptureCppFunctionDemands(bool enabled) noexcept;
     std::span<const CppFunctionDemand> cppFunctionDemands() const noexcept;
     // T13-005: the call sites of C++ function templates, and the deductions the body analysis requests.

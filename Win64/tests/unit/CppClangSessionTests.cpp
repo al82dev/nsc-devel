@@ -2553,13 +2553,14 @@ int main(int argc, char** argv)
                             const auto* referenceGroups = std::get_if<CppSemanticFunctionGroups>(&reference);
                             const auto* indexedGroups = std::get_if<std::vector<CppSemanticDemandCandidates>>(&indexed);
                             if (!referenceGroups || !indexedGroups || indexedGroups->size() != 1 ||
-                                (*indexedGroups)[0].candidates.unprojectedIndices != referenceGroups->unprojectedIndices ||
-                                (*indexedGroups)[0].candidates.groups.size() != referenceGroups->groups.size())
+                                (*indexedGroups)[0].candidates->unprojectedIndices !=
+                                    referenceGroups->unprojectedIndices ||
+                                (*indexedGroups)[0].candidates->groups.size() != referenceGroups->groups.size())
                             { everyLookupMatches = false; continue; }
                             for (std::size_t i = 0; i < referenceGroups->groups.size(); ++i)
-                                everyLookupMatches &= (*indexedGroups)[0].candidates.groups[i].inventoryIndices ==
+                                everyLookupMatches &= (*indexedGroups)[0].candidates->groups[i].inventoryIndices ==
                                     referenceGroups->groups[i].inventoryIndices &&
-                                    (*indexedGroups)[0].candidates.groups[i].symbol.mangledName ==
+                                    (*indexedGroups)[0].candidates->groups[i].symbol.mangledName ==
                                         referenceGroups->groups[i].symbol.mangledName;
                         }
                         ok &= expect(everyLookupMatches, "indexed lookup agrees for every real inventory declaration");
@@ -2590,22 +2591,22 @@ int main(int argc, char** argv)
                         const auto selection = selectCppSemanticDemands(*overloadedEntries, demands);
                         const auto* matches = std::get_if<std::vector<CppSemanticDemandCandidates>>(&selection);
                         bool agreesWithReference = selectedValue && matches && !matches->empty() &&
-                            (*matches)[0].candidates.unprojectedIndices == selectedValue->unprojectedIndices &&
-                            (*matches)[0].candidates.groups.size() == selectedValue->groups.size();
+                            (*matches)[0].candidates->unprojectedIndices == selectedValue->unprojectedIndices &&
+                            (*matches)[0].candidates->groups.size() == selectedValue->groups.size();
                         if (agreesWithReference)
                             for (std::size_t i = 0; i < selectedValue->groups.size(); ++i)
-                                agreesWithReference &= (*matches)[0].candidates.groups[i].inventoryIndices ==
+                                agreesWithReference &= (*matches)[0].candidates->groups[i].inventoryIndices ==
                                     selectedValue->groups[i].inventoryIndices &&
-                                    (*matches)[0].candidates.groups[i].symbol.mangledName ==
+                                    (*matches)[0].candidates->groups[i].symbol.mangledName ==
                                         selectedValue->groups[i].symbol.mangledName;
                         ok &= expect(matches && matches->size() == 3 && (*matches)[0].demandIndex == 0 &&
                                      (*matches)[1].demandIndex == 1 && (*matches)[0].projectOrdinal == 2 &&
                                      (*matches)[0].namespaceName == "feature" &&
-                                     (*matches)[0].candidates.groups.size() == 2 &&
-                                     (*matches)[0].candidates.unprojectedIndices.size() == 1 &&
+                                     (*matches)[0].candidates->groups.size() == 2 &&
+                                     (*matches)[0].candidates->unprojectedIndices.size() == 1 &&
                                      (*matches)[2].demandIndex == 3 && (*matches)[2].namespaceName == "top.inner" &&
-                                     (*matches)[2].candidates.groups.size() == 1 &&
-                                     (*matches)[2].candidates.groups[0].symbol.name == "f",
+                                     (*matches)[2].candidates->groups.size() == 1 &&
+                                     (*matches)[2].candidates->groups[0].symbol.name == "f",
                                      "demand selection preserves overloads, visibility and demand provenance");
                         ok &= expect(agreesWithReference, "indexed demand selection agrees with the reference lookup");
                     }
@@ -5396,8 +5397,8 @@ int main(int argc, char** argv)
                 if (const auto* functions = implicitRecord.namespaceFunctionModel())
                     for (const auto& candidate : functions->cppDeferredFunctions())
                         deferredRecord |= candidate.directCall &&
-                            (candidate.declaration.qualifiedName == "A::B::consume" ||
-                             (inferred && candidate.declaration.qualifiedName == "A::B::create")) &&
+                            (candidate.declaration->qualifiedName == "A::B::consume" ||
+                             (inferred && candidate.declaration->qualifiedName == "A::B::create")) &&
                             !candidate.reason.empty();
                 if (conflicting && ready)
                     std::cerr << "conflicting implicit record was incorrectly accepted\n";
@@ -9684,13 +9685,15 @@ int main(int argc, char** argv)
                     *handle, projectCppSemanticFunction(*handle, 0, "Semantic")}};
                 auto selection = selectCppSemanticDemands(inventory, observer.cppFunctionDemands());
                 if (auto* matches = std::get_if<std::vector<CppSemanticDemandCandidates>>(&selection);
-                    matches && matches->size() == 1 && !matches->front().candidates.unprojectedIndices.empty())
+                    matches && matches->size() == 1 && !matches->front().candidates->unprojectedIndices.empty())
                 {
                     auto copied = materializeCppDeferredFunctions(inventory, observer.cppFunctionDemands(), *matches);
                     if (auto* candidates = std::get_if<std::vector<CppDeferredFunctionCandidate>>(&copied))
                         retained = std::move(*candidates);
                     auto bad = *matches;
-                    bad[0].candidates.unprojectedIndices[0] = inventory.size();
+                    auto badCandidates = *bad[0].candidates;
+                    badCandidates.unprojectedIndices[0] = inventory.size();
+                    bad[0].candidates = std::make_shared<const CppSemanticFunctionGroups>(std::move(badCandidates));
                     rejectedBadIndex = std::holds_alternative<CppDeferredFunctionFailure>(
                         materializeCppDeferredFunctions(inventory, observer.cppFunctionDemands(), bad));
                     std::vector<nativesharp::frontend::CppFunctionDemand> badDemands(
@@ -9714,7 +9717,7 @@ int main(int argc, char** argv)
             }
             ok &= expect(retained.size() == 1 && retained[0].syntax && retained[0].directCall &&
                          retained[0].consumerProject == 0 && retained[0].declarationProject == 0 &&
-                         retained[0].referenceIndex == 3 && retained[0].declaration.qualifiedName == "tools::handle" &&
+                         retained[0].referenceIndex == 3 && retained[0].declaration->qualifiedName == "tools::handle" &&
                          !retained[0].reason.empty() && rejectedBadIndex && rejectedNullSyntax &&
                          rejectedWrongOwner && rejectedBadDemand && rejectedProjectedEntry,
                          "unprojected Clang candidate survives inventory lifetime and rejects invalid provenance");
@@ -9768,7 +9771,13 @@ int main(int argc, char** argv)
                     {
                         if (invalid == 1) deferred[0].syntax = nullptr;
                         if (invalid == 2) deferred[0].referenceIndex = 999999;
-                        if (invalid == 3) deferred[0].declaration.qualifiedName = "unrelated";
+                        if (invalid == 3)
+                        {
+                            auto unrelated = *deferred[0].declaration;
+                            unrelated.qualifiedName = "unrelated";
+                            deferred[0].declaration =
+                                std::make_shared<const CppFunctionDeclaration>(std::move(unrelated));
+                        }
                         if (invalid == 6 && !deferred[0].conflictingOrigins.empty())
                             deferred[0].conflictingOrigins[0].referenceIndex = 999999;
                     }
@@ -9798,7 +9807,7 @@ int main(int argc, char** argv)
                     deferred[0].conflictingOrigins[0].declaration.canonicalFunctionType !=
                         deferred[0].conflictingOrigins[1].declaration.canonicalFunctionType);
                 ok &= expect(ready && transactionalFailure && !compilation.diagnostics().hasErrors() && !deferred.empty() &&
-                             deferred[0].declaration.qualifiedName == "shadow" && !deferred[0].reason.empty() &&
+                             deferred[0].declaration->qualifiedName == "shadow" && !deferred[0].reason.empty() &&
                              conflictRetained,
                              (invalid == 4 || invalid == 8) ? "member method shadows C/C++ declarations without a false error"
                              : invalid == 5 ? "local shadowing does not eagerly reject conflicting C declarations"

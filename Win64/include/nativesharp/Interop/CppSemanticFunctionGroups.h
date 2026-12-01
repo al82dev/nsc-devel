@@ -4,6 +4,7 @@
 #include "nativesharp/Interop/CppDeferredFunctionCandidate.h"
 
 #include <cstddef>
+#include <memory>
 #include <span>
 #include <optional>
 #include <string>
@@ -54,7 +55,9 @@ struct CppSemanticDemandCandidates
     std::size_t demandIndex;
     std::size_t projectOrdinal;
     std::string namespaceName;
-    CppSemanticFunctionGroups candidates;
+    // PF2: demands come from call sites, so many demands reach one project and qualified name; they all share the
+    //     candidates of its single lookup instead of each holding a copy of every symbol.
+    std::shared_ptr<const CppSemanticFunctionGroups> candidates;
     std::optional<CppSemanticFunctionGroupFailure> deferredConflict;
 };
 
