@@ -95,7 +95,8 @@ using CppSemanticInstanceMethodResult = std::variant<CppSemanticInstanceMethod, 
 CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
     const CppRecordDeclaration& record, std::size_t methodIndex,
     std::size_t projectOrdinal, std::string_view moduleName, std::string_view targetTriple,
-    const CppRecordGroups* records = nullptr, const frontend::ProjectNameLookup* lookup = nullptr);
+    const CppRecordGroups* records = nullptr, const frontend::ProjectNameLookup* lookup = nullptr,
+    CppRecordGroupIndexes* indexes = nullptr);
 frontend::CppImportedInstanceMethod toCppImportedInstanceMethod(const CppSemanticInstanceMethod& method);
 
 struct CppSemanticStaticMethod
@@ -129,7 +130,8 @@ using CppSemanticStaticMethodResult = std::variant<CppSemanticStaticMethod, CppS
 CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
     const CppRecordDeclaration& record, std::size_t methodIndex,
     std::size_t projectOrdinal, std::string_view moduleName, std::string_view targetTriple,
-    const CppRecordGroups* records = nullptr, const frontend::ProjectNameLookup* lookup = nullptr);
+    const CppRecordGroups* records = nullptr, const frontend::ProjectNameLookup* lookup = nullptr,
+    CppRecordGroupIndexes* indexes = nullptr);
 frontend::CppImportedStaticMethod toCppImportedStaticMethod(const CppSemanticStaticMethod& method);
 bool provideExperimentalCppStaticMethods(
     const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects,
@@ -180,7 +182,8 @@ using CppSemanticLifetimeMethodResult = std::variant<CppSemanticLifetimeMethod, 
 CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
     const CppRecordDeclaration& record, std::size_t methodIndex,
     std::size_t projectOrdinal, std::string_view moduleName, std::string_view targetTriple,
-    const CppRecordGroups* records = nullptr, const frontend::ProjectNameLookup* lookup = nullptr);
+    const CppRecordGroups* records = nullptr, const frontend::ProjectNameLookup* lookup = nullptr,
+    CppRecordGroupIndexes* indexes = nullptr);
 frontend::CppImportedLifetimeMethod toCppImportedLifetimeMethod(const CppSemanticLifetimeMethod& method);
 
 struct CppDeferredLifetimeMethod

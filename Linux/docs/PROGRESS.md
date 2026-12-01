@@ -260,9 +260,9 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   staging and its PE checks, the `dllimport` flag of C/C++ declarations, `VolatileMode="Microsoft"`, the MSVC
   runtime library option, the MSVC include roots and runtime libraries (about 2000 lines). ctest 259/260 before the
   commit (the one failure was the C++ boundary test changed for the next point).
-- [I] Dead under the Itanium ABI but still in the code: the `getCXXABI().isMicrosoft()` branches of `ClangSession`
-  and the by-value direct path (X2-05), the on-demand TLS initialization model (`cppTlsOnDemand`), and the optional
-  `microsoftVolatileSemantics` fields (always unset now). Next item.
+- [V] `dd4d25a85`: the Microsoft C++ ABI paths that were dead under the Itanium ABI left too: the Microsoft
+  destructor variants, the by-value direct call path (X2-05), the on-demand TLS initialization model and the
+  Microsoft volatile flags (now a known-mode flag). ctest 260/260.
 - [V] Build time with C++ headers, measured on `cppheaders/cpplib` (`<string>`, `<vector>`, O0):
   - before: 44 s for every build, first or second, with or without changes. The time was not Clang (5 parses,
     1.2 s in all) but two lookups of nsc: every record query walked the whole translation unit printing the
@@ -270,14 +270,14 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
     record groups.
   - after: an index of the records by qualified name per session, kept until Clang completes a record or adds a
     specialization (it listens to the AST); the records snapshot kept while the AST does not change; the record
-    group index built once per projection run. An edited program builds in 8-11 s (the machine varies by half
-    during the day); an unchanged one in 1.2 s (compilation bundle hit), against 0.2-0.3 s for a program without
-    C++.
-  - [I] Not reached: an edited program in under 3 s. What is left is the analysis nsc makes of the C++ session for
-    every build (the records snapshot of all the standard library records, the function, instance method and
-    lifetime providers, the macro values); Clang's parsing is 1.2 s. A precompiled header would save at most that
-    part. Reaching the goal needs that analysis cached on disk (key: headers, flags, compiler build) so an edit of
-    the NativeSharp sources does not repeat it.
+    group index built once per projection run (functions, then instance, static and lifetime methods). An edited
+    program builds in 4.3-4.7 s (the same build with the first two changes only: 6.5 s; the machine varies by
+    half during the day); an unchanged one in 1.2 s (compilation bundle hit), against 0.2-0.3 s for a program
+    without C++. Phases of the edited build: opening the session 1.4 s (five Clang parses of about 0.2 s each and
+    the macro values), members 0.9 s, method bodies 0.7 s, MIR 0.3 s.
+  - [I] Not reached yet: an edited program in under 3 s. A precompiled header of the reference's headers (key:
+    headers, flags, compiler build) would save most of the five parses (about 0.8 s); the rest is the analysis nsc
+    makes of the session for every build.
 - [V] L18 changed: a NativeSharp exception thrown by a callback passed to a function with C++ linkage unwinds the C++
   frames (their destructors run, a C++ catch-all handler sees it and may rethrow it) and reaches the NativeSharp
   `catch` that waits for it; the boundary thunk of such a callback (`<target>__cpp__c_boundary`) calls the target
@@ -424,10 +424,14 @@ Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dy
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
 
-1. Remove the dead Microsoft C++ ABI branches (`isMicrosoft()`, X2-05 by-value direct path), `cppTlsOnDemand` and
-   the `microsoftVolatileSemantics` fields.
-2. Build time with C++ headers: cache on disk the analysis of the C++ session (key: headers, flags, compiler build)
-   so an edited program with `<string>`/`<vector>` builds in under 3 s (now 8-11 s; unchanged 1.2 s).
+1. Check the C/C++ interop paths that still assume the Windows x64 conventions on Linux: the mapping of 128-bit
+   integers and vectors for default (`cdecl`) C functions (`CppSemanticFunction.cpp`), the aggregate ABI note of
+   `OopLlvmDeclarations.cpp`, the Microsoft bit-field storage units (`CppSemanticRecord.cpp`, `TargetDataLayout.cpp`,
+   `MirNodeMachine.cpp`), and C++ `thread_local` variables with dynamic initialization (accessed directly, not
+   through the Itanium TLS wrapper `_ZTW`). A probe against the system C compiler for each.
+2. Build time with C++ headers: a precompiled header of the reference's headers reused by every parse of the
+   session (key: headers, flags, compiler build), then the session analysis, so an edited program with
+   `<string>`/`<vector>` builds in under 3 s (now 4.3-4.7 s; unchanged 1.2 s).
 3. Library phase in `nativesharp-libraries/Linux/` (L7): platform layer of each package over POSIX with Linux
    names; Diagnostics with its own stack walk (then drop `libunwind.a` from dynamic mode); TLS in Net and Transfer
    (L8); the ConsoleUtils terminal driver reads the terminal mode before starting the program; the

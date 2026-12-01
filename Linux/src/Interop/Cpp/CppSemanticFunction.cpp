@@ -1394,7 +1394,7 @@ CppSemanticFunctionResult projectCppPrecompiledCFunction(
 CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
     const CppRecordDeclaration& record, std::size_t methodIndex,
     std::size_t projectOrdinal, std::string_view moduleName, std::string_view targetTriple,
-    const CppRecordGroups* records, const frontend::ProjectNameLookup* lookup)
+    const CppRecordGroups* records, const frontend::ProjectNameLookup* lookup, CppRecordGroupIndexes* indexes)
 {
     auto fail = [](std::string message) -> CppSemanticInstanceMethodResult {
         return CppSemanticFunctionFailure{std::move(message)};
@@ -1431,10 +1431,24 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
         method.callingConvention != "cdecl" ||
         (!dispatched && (!method.externalSymbol || method.externalSymbol->empty())) || method.canonicalFunctionType.empty())
         return fail("C++ instance method contract is not yet mapped");
-    RecordIndex recordIndex;
-    if (records) for (const auto& group : records->groups)
-        if (group.projectOrdinal == projectOrdinal && !recordIndex.emplace(group.identity.key(), &group).second)
+    RecordIndex ownIndex;
+    const RecordIndex* prepared = nullptr;
+    if (records != nullptr && indexes != nullptr)
+    {
+        prepared = indexes->forProject(projectOrdinal);
+        if (prepared == nullptr)
+        {
             return fail("duplicate record group for project");
+        }
+    }
+    else
+    {
+        if (records) for (const auto& group : records->groups)
+            if (group.projectOrdinal == projectOrdinal && !ownIndex.emplace(group.identity.key(), &group).second)
+                return fail("duplicate record group for project");
+        prepared = &ownIndex;
+    }
+    const RecordIndex& recordIndex = *prepared;
     // EN: T11-005. With the name lookup, imported enums and trivial C++ records map by value, and lvalue
     //     references map to their referent as ref/in parameters and a ref return, as in a free function.
     // ES: T11-005. Con la busqueda de nombres, los enums y records C++ triviales importados se mapean por
@@ -1565,7 +1579,7 @@ frontend::CppImportedInstanceMethod toCppImportedInstanceMethod(const CppSemanti
 CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
     const CppRecordDeclaration& record, std::size_t methodIndex, std::size_t projectOrdinal,
     std::string_view moduleName, std::string_view targetTriple, const CppRecordGroups* records,
-    const frontend::ProjectNameLookup* lookup)
+    const frontend::ProjectNameLookup* lookup, CppRecordGroupIndexes* indexes)
 {
     auto fail = [](std::string message) -> CppSemanticStaticMethodResult {
         return CppSemanticFunctionFailure{std::move(message)};
@@ -1583,10 +1597,24 @@ CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
         method.variadic || method.refQualifier != CppMethodRefQualifier::None ||
         method.callingConvention != "cdecl" || !method.externalSymbol || method.externalSymbol->empty() ||
         method.canonicalFunctionType.empty()) return fail("C++ static method contract is not yet mapped");
-    RecordIndex recordIndex;
-    if (records) for (const auto& group : records->groups)
-        if (group.projectOrdinal == projectOrdinal && !recordIndex.emplace(group.identity.key(), &group).second)
+    RecordIndex ownIndex;
+    const RecordIndex* prepared = nullptr;
+    if (records != nullptr && indexes != nullptr)
+    {
+        prepared = indexes->forProject(projectOrdinal);
+        if (prepared == nullptr)
+        {
             return fail("duplicate record group for project");
+        }
+    }
+    else
+    {
+        if (records) for (const auto& group : records->groups)
+            if (group.projectOrdinal == projectOrdinal && !ownIndex.emplace(group.identity.key(), &group).second)
+                return fail("duplicate record group for project");
+        prepared = &ownIndex;
+    }
+    const RecordIndex& recordIndex = *prepared;
     // T10-005: with the name lookup, an imported C++ enum or trivial C++ record maps by value as in a cdecl
     //     free function: a static method has no implicit object and the same Win64 convention.
     // T19-007: lvalue references as in an instance method. / Referencias lvalue como en un metodo de instancia.
@@ -1704,7 +1732,7 @@ frontend::CppImportedStaticMethod toCppImportedStaticMethod(const CppSemanticSta
 CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
     const CppRecordDeclaration& record, std::size_t methodIndex, std::size_t projectOrdinal,
     std::string_view moduleName, std::string_view targetTriple, const CppRecordGroups* records,
-    const frontend::ProjectNameLookup* lookup)
+    const frontend::ProjectNameLookup* lookup, CppRecordGroupIndexes* indexes)
 {
     auto fail = [](std::string message) -> CppSemanticLifetimeMethodResult {
         return CppSemanticFunctionFailure{std::move(message)};
@@ -1734,10 +1762,24 @@ CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
         !method.externalSymbol || method.externalSymbol->empty() || method.canonicalFunctionType.empty() ||
         (method.kind == CppMethodKind::Destructor && !method.parameters.empty()))
         return fail("C++ lifetime method contract is not yet mapped");
-    RecordIndex recordIndex;
-    if (records) for (const auto& group : records->groups)
-        if (group.projectOrdinal == projectOrdinal && !recordIndex.emplace(group.identity.key(), &group).second)
+    RecordIndex ownIndex;
+    const RecordIndex* prepared = nullptr;
+    if (records != nullptr && indexes != nullptr)
+    {
+        prepared = indexes->forProject(projectOrdinal);
+        if (prepared == nullptr)
+        {
             return fail("duplicate record group for project");
+        }
+    }
+    else
+    {
+        if (records) for (const auto& group : records->groups)
+            if (group.projectOrdinal == projectOrdinal && !ownIndex.emplace(group.identity.key(), &group).second)
+                return fail("duplicate record group for project");
+        prepared = &ownIndex;
+    }
+    const RecordIndex& recordIndex = *prepared;
     // EN: T11-006. With the name lookup, a constructor takes enums, trivial records, pointers to records and
     //     lvalue references (`const T&` as in, `T&` as ref), as a method does.
     // ES: T11-006. Con la busqueda de nombres, un constructor toma enums, records triviales, punteros a
@@ -1850,6 +1892,7 @@ bool collectCppSemanticLifetimeFamilies(
     { error = failure->message; return false; }
     std::vector<CppSemanticLifetimeFamily> result;
     const auto visibleRecords = visibleMethodRecords(std::get<CppRecordGroups>(refined), lookup);
+    CppRecordGroupIndexes visibleIndexes(visibleRecords);
     for (const auto& group : std::get<CppRecordGroups>(refined).groups)
     {
         const auto selected = selectCppRecordMemberDefinition(entries, group);
@@ -1920,7 +1963,8 @@ bool collectCppSemanticLifetimeFamilies(
                 (declared.isDeleted ||
                  (!moveConstructor && !hiddenMove && selfReference(declared, CppTypeKind::RValueReference)))) continue;
             auto projected = projectCppSemanticLifetimeMethod(entry.declaration, index, group.projectOrdinal,
-                graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup);
+                graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup,
+                    &visibleIndexes);
             if (auto* method = std::get_if<CppSemanticLifetimeMethod>(&projected))
             {
                 method->implicitMoveOnly = hiddenMove;
@@ -1960,7 +2004,8 @@ bool collectCppSemanticLifetimeFamilies(
                 CppRecordDeclaration probe = entry.declaration;
                 probe.methods = {deduced};
                 auto projected = projectCppSemanticLifetimeMethod(probe, 0, group.projectOrdinal,
-                    graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup);
+                    graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup,
+                    &visibleIndexes);
                 auto* method = std::get_if<CppSemanticLifetimeMethod>(&projected);
                 if (!method || signatures.contains({CppMethodKind::Constructor, cppLifetimeSignature(*method)}))
                     continue;
@@ -2330,6 +2375,7 @@ bool provideExperimentalCppStaticMethods(
     { error = failure->message; return false; }
     const auto& groups = std::get<CppRecordGroups>(refined);
     const auto visibleRecords = visibleMethodRecords(groups, lookup);
+    CppRecordGroupIndexes visibleIndexes(visibleRecords);
     using Family = std::pair<std::string, std::string>;
     std::map<Family, std::vector<frontend::CppImportedStaticMethod>> families;
     std::set<Family> blocked;
@@ -2381,7 +2427,8 @@ bool provideExperimentalCppStaticMethods(
                 }
                 if (!method.isStatic) { blocked.insert(family); continue; }
                 auto projected = projectCppSemanticStaticMethod(entry.declaration, i, group.projectOrdinal,
-                    graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup);
+                    graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup,
+                    &visibleIndexes);
                 if (const auto* mapped = std::get_if<CppSemanticStaticMethod>(&projected))
                     families[family].push_back(toCppImportedStaticMethod(*mapped));
                 else blocked.insert(family);
@@ -2761,6 +2808,7 @@ bool provideExperimentalCppInstanceMethods(
     { error = failure->message; return false; }
     const auto& groups = std::get<CppRecordGroups>(refined);
     const auto visibleRecords = visibleMethodRecords(groups, lookup);
+    CppRecordGroupIndexes visibleIndexes(visibleRecords);
     using Family = std::pair<std::string, std::string>;
     std::map<Family, std::vector<frontend::CppImportedInstanceMethod>> families;
     std::set<Family> blocked;
@@ -2791,7 +2839,8 @@ bool provideExperimentalCppInstanceMethods(
                 //     X1-03: una proyectable participa en la seleccion, como en C++, y una llamada que la elige se
                 //     rechaza (ya no pasa a otra sobrecarga).
                 auto mapped = projectCppSemanticInstanceMethod(entry.declaration, methodIndex, group.projectOrdinal,
-                    graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup);
+                    graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup,
+                    &visibleIndexes);
                 if (const auto* instance = std::get_if<CppSemanticInstanceMethod>(&mapped))
                 {
                     families[family].push_back(toCppImportedInstanceMethod(*instance));
