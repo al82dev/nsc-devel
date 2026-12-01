@@ -26,6 +26,29 @@ const ProjectOopMirStaticField* knownStaticField(
     return nullptr;
 }
 
+// MC1: a read of a known constant field: a static field of a type, or a C/C++ constant read through its namespace
+//     state (an object-like macro, an enumerator or a C++ constant), whose field carries its value.
+bool isConstantFieldRead(const ProjectOopHirNode* node) noexcept
+{
+    return (node->kind == ProjectOopHirNodeKind::StaticFieldValue && node->memberOrdinal.has_value()) ||
+        (node->kind == ProjectOopHirNodeKind::NamespaceStateValue && node->namespaceStateOrdinal.has_value());
+}
+
+const ProjectOopMirStaticField* knownConstantField(
+    const ProjectOopHirNode* node,
+    const std::vector<ProjectOopMirStaticField>& knownFields) noexcept
+{
+    if (node->kind == ProjectOopHirNodeKind::StaticFieldValue && node->memberOrdinal.has_value())
+        return knownStaticField(*node->memberOrdinal, knownFields);
+    if (node->kind != ProjectOopHirNodeKind::NamespaceStateValue || !node->namespaceStateOrdinal.has_value())
+        return nullptr;
+    for (const ProjectOopMirStaticField& field : knownFields)
+        if (field.namespaceStateOrdinal == node->namespaceStateOrdinal && field.isConst &&
+            field.hasConstantInitializer)
+            return &field;
+    return nullptr;
+}
+
 bool isSignedIntegralType(std::string_view typeKey) noexcept
 {
     // ID 89. Dice lo mismo que la tabla del modelo semantico y que la del backend, a proposito:
@@ -180,7 +203,7 @@ std::optional<double> floatingStaticFieldValue(
     const ProjectOopHirNode* node,
     const std::vector<ProjectOopMirStaticField>& knownFields) noexcept
 {
-    const ProjectOopMirStaticField* field = knownStaticField(*node->memberOrdinal, knownFields);
+    const ProjectOopMirStaticField* field = knownConstantField(node, knownFields);
     if (field == nullptr) return std::nullopt;
     if (field->typeKey == "builtin:float" || field->typeKey == "builtin:double")
         return field->constantFloatingValue;
@@ -320,10 +343,9 @@ std::optional<std::string> MirConstantEvaluator::stringValue(
     while (node != nullptr)
     {
         if (node->kind == ProjectOopHirNodeKind::StringLiteral) return node->stringValue;
-        if (node->kind == ProjectOopHirNodeKind::StaticFieldValue && node->memberOrdinal.has_value())
+        if (isConstantFieldRead(node))
         {
-            const ProjectOopMirStaticField* field =
-                knownStaticField(*node->memberOrdinal, knownFields);
+            const ProjectOopMirStaticField* field = knownConstantField(node, knownFields);
             return field != nullptr && field->typeKey == "builtin:string"
                 ? std::optional<std::string>(field->constantStringValue)
                 : std::nullopt;
@@ -360,11 +382,9 @@ std::optional<std::uint64_t> MirConstantEvaluator::integerValue(
                 finish(normalizeInteger(current->integerValue, current->typeKey));
                 continue;
             }
-            if (current->kind == ProjectOopHirNodeKind::StaticFieldValue &&
-                current->memberOrdinal.has_value())
+            if (isConstantFieldRead(current))
             {
-                const ProjectOopMirStaticField* field =
-                    knownStaticField(*current->memberOrdinal, knownFields);
+                const ProjectOopMirStaticField* field = knownConstantField(current, knownFields);
                 finish(field != nullptr && ProjectTypeConversion::isIntegral(field->typeKey)
                     ? Result(normalizeInteger(field->constantIntegerValue, field->typeKey))
                     : std::nullopt);
@@ -439,8 +459,7 @@ std::optional<double> MirConstantEvaluator::floatingValue(
                     : Result(static_cast<double>(bits)));
                 continue;
             }
-            if (current->kind == ProjectOopHirNodeKind::StaticFieldValue &&
-                current->memberOrdinal.has_value())
+            if (isConstantFieldRead(current))
             {
                 finish(floatingStaticFieldValue(current, knownFields));
                 continue;
@@ -499,11 +518,9 @@ std::optional<bool> MirConstantEvaluator::booleanValue(
                 finish(current->booleanValue);
                 continue;
             }
-            if (current->kind == ProjectOopHirNodeKind::StaticFieldValue &&
-                current->memberOrdinal.has_value())
+            if (isConstantFieldRead(current))
             {
-                const ProjectOopMirStaticField* field =
-                    knownStaticField(*current->memberOrdinal, knownFields);
+                const ProjectOopMirStaticField* field = knownConstantField(current, knownFields);
                 finish(field != nullptr && field->typeKey == "builtin:bool"
                     ? Result(field->constantBooleanValue)
                     : std::nullopt);
