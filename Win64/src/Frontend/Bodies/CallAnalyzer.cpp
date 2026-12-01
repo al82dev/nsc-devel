@@ -7199,10 +7199,19 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     const bool inTemporary = !packElement &&
         inTemporaryArgumentAllowed(argument, candidate, candidate.parameters[parameterOrdinal]);
     if (inTemporary) candidateBinding.inTemporaryArgumentOrdinals.push_back(argumentOrdinal);
+    // EN: MR1. L-020 as for a namespace function: a place of a C++ record NativeSharp may copy bitwise binds a method's
+    //     `const T&` without `in` too (`body->setVelocity(velocity)` with a `Vec3` local).
+    // ES: MR1. L-020 como en una funcion de namespace: un lugar de un record C++ que NativeSharp puede copiar por bytes
+    //     tambien enlaza el `const T&` de un metodo sin `in`.
+    const std::string& referentTypeKey = candidate.parameters[parameterOrdinal].pointeeTypeKey;
+    const auto referentOrdinal = nameLookup_ != nullptr && referentTypeKey.starts_with("type:")
+        ? nameLookup_->typeOrdinalForIdentity(std::string_view(referentTypeKey).substr(5)) : std::nullopt;
+    const bool transportableReferent = referentOrdinal.has_value() &&
+        nameLookup_->cppTransportValueEligible(*referentOrdinal);
     // T19-007: as for a namespace function, a value for a C++ `T&&`. / Como en una funcion de namespace.
     const bool rvalueArgument = (!packElement && (candidate.parameters[parameterOrdinal].cppRvalueReference ||
         (candidate.parameters[parameterOrdinal].cppConstReference &&
-         (!cppRecordTypeKey(candidate.parameters[parameterOrdinal].pointeeTypeKey) || !argument.addressable))) &&
+         (!cppRecordTypeKey(referentTypeKey) || !argument.addressable || transportableReferent))) &&
         argument.argumentPassKind == ParameterPassKind::Value) || // X2-05: a C++ record prvalue too.
         inTemporary;
     std::string conversionTarget = rvalueArgument ? candidate.parameters[parameterOrdinal].pointeeTypeKey
