@@ -1728,9 +1728,10 @@ bool ProjectCompilation::macroArgumentSideEffectFree(const ast::AstNode* argumen
                         return false;
             return true;
         case ast::AstNodeKind::UnaryExpression:
+            // MA1: a dereference (`*p`, and the `p->field` access the parser writes as `(*p).field`) only reads the
+            //     pointed object, as an index does (`p[0]`), so it has no side effect when its operand has none.
             if (argument->tokenKind() == lexer::TokenKind::PlusPlus ||
-                argument->tokenKind() == lexer::TokenKind::MinusMinus ||
-                argument->tokenKind() == lexer::TokenKind::Star)
+                argument->tokenKind() == lexer::TokenKind::MinusMinus)
                 return false;
             return macroArgumentSideEffectFree(argument->first());
         case ast::AstNodeKind::BinaryExpression:
