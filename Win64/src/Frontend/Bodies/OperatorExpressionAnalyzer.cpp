@@ -400,6 +400,34 @@ bool ProjectMethodBodyModel::analyzeOverloadedBinary(
         return false;
     }
     const std::vector<ExpressionResult> arguments = {left, right};
+    // EN: OE1. An operator function imported from C or C++ is a candidate by its name alone, so every operator
+    //     of the referenced headers (`operator==(const Vec3&, const Vec3&)`) is found for any operands.
+    //     When neither operand is an imported type and every candidate is such an operator, no candidate can be
+    //     what the expression means unless one accepts the operands: if none does, the expression keeps its
+    //     built-in meaning (reference identity of two objects, struct equality), as without those headers.
+    // ES: OE1. Una funcion operador importada de C o C++ es candidata solo por su nombre, asi que cada operador de
+    //     los encabezados referidos se encuentra para cualquier operando. Si ningun operando es un tipo importado y
+    //     todos los candidatos son de esos operadores, ninguno es lo que la expresion significa salvo que acepte
+    //     los operandos: si ninguno lo hace, la expresion conserva su significado incorporado.
+    const auto importedOperand = [&](const ExpressionResult& operand) {
+        if (nameLookup_ == nullptr || !operand.typeKey.starts_with("type:")) return false;
+        const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(operand.typeKey).substr(5));
+        return ordinal.has_value() && nameLookup_->cppImportedType(*ordinal) != nullptr;
+    };
+    const auto importedOperatorFunction = [&](std::size_t ordinal) {
+        return namespaceFunctionModel_ != nullptr && ordinal >= namespaceCallableBase_ &&
+            ordinal - namespaceCallableBase_ < namespaceFunctionModel_->functions().size() &&
+            namespaceFunctionModel_->functions()[ordinal - namespaceCallableBase_].cppReturnType.has_value();
+    };
+    if (!importedOperand(left) && !importedOperand(right) &&
+        std::ranges::all_of(candidates, importedOperatorFunction))
+    {
+        diagnostics::DiagnosticEngine probe;
+        std::vector<std::size_t> probeCandidates = candidates;
+        if (!resolveSyntheticCall(expression, methodMemberOrdinal, scopeOrdinal, operatorName,
+                std::move(probeCandidates), arguments, nullptr, {}, std::nullopt, false, false, probe, true).valid)
+            return false;
+    }
     // EN: Item 9.9. When both operands also admit the built-in integer operation (integers, C enums, unscoped
     //     C++ enums), a user operator that does not fit is not an error: as in C++, the built-in one applies.
     // ES: Item 9.9. Si ambos operandos admiten tambien la operacion entera incorporada (enteros, enums C, enums
