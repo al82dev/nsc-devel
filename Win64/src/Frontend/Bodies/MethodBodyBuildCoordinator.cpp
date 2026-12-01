@@ -631,9 +631,14 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::bindFieldInitia
         // C7 "aggregate initializer": a field is filled against its declared type exactly the
         // way a local is. Same binder, so `V field = {1, 2};` and `V local = {1, 2};` cannot
         // disagree about arity, element types or partial fills.
-        return bindAggregateInitializer(
+        // LT1: with the field's declared pointee qualifier. / Con el calificador declarado del campo.
+        const bool previousPointeeReadonly = aggregateArrayPointeeReadonly_;
+        aggregateArrayPointeeReadonly_ = field.declaredPointerPointeeReadonly;
+        ExpressionResult aggregate = bindAggregateInitializer(
             field.syntax->first(), field.declaredTypeKey,
             memberOrdinal, rootScopeOrdinal, diagnostics);
+        aggregateArrayPointeeReadonly_ = previousPointeeReadonly;
+        return aggregate;
     }
     if (field.syntax->first()->kind() == ast::AstNodeKind::LambdaExpression &&
         isDelegateTypeKey(field.declaredTypeKey))

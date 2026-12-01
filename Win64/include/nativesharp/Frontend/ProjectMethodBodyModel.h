@@ -5372,6 +5372,10 @@ private:
     const ast::AstNode* targetTypedConditional_ = nullptr;
     // HN1: the whole initializer or assignment source for activeTargetTypeKey_. / La fuente completa.
     const ast::AstNode* targetTypedSource_ = nullptr;
+    // EN: LT1. The pointee qualifier of the pointer elements of the fixed array an aggregate initializer is filling:
+    //     the declared `T const*[N]` of its local, field or namespace state.
+    // ES: LT1. El calificador del apuntado de los elementos puntero del arreglo fijo que llena un inicializador.
+    bool aggregateArrayPointeeReadonly_ = false;
     // A1: set by validateVariableOwnershipInitializer when an unqualified local is initialized by an owned
     //     transfer and becomes its inferred owner; finishVariableAnalysis consumes it.
     mutable bool inferredOwnerFromOwnedInitializer_ = false;
