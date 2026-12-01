@@ -2,6 +2,7 @@
 #include "ClangPreambleGenerationAction.h"
 #include "ClangPreambleInputs.h"
 #include "ClangSessionSupport.h"
+#include "CppPrecompiledHeaderPruner.h"
 
 #include "nativesharp/Basic/Version.h"
 #include "nativesharp/Interop/CppPrecompiledHeaderDirectory.h"
@@ -30,6 +31,8 @@ namespace nativesharp::interop::detail
 namespace
 {
 constexpr std::string_view kListHeader = "nsc-cpp-pch 1";
+// Entries used or written this recently may be in use by another nsc process and are never pruned.
+constexpr std::chrono::seconds kPruneGrace{600};
 
 std::mutex& preparationMutex()
 {
@@ -302,6 +305,7 @@ bool ClangPrecompiledPreamble::prepare(std::string_view preamble, const std::vec
     std::lock_guard lock(preparationMutex());
     if (load(directory, key))
     {
+        CppPrecompiledHeaderPruner::touch(directory, key);
         return true;
     }
     std::error_code error;
@@ -313,7 +317,14 @@ bool ClangPrecompiledPreamble::prepare(std::string_view preamble, const std::vec
     {
         return false;
     }
-    return load(directory, key);
+    if (!load(directory, key))
+    {
+        return false;
+    }
+    // A new precompiled header may take the folder over its limit; the least recently used entries leave.
+    const CppPrecompiledHeaderPruner pruner(directory, cppPrecompiledHeaderMaximumBytes(), kPruneGrace);
+    pruner.prune();
+    return true;
 }
 
 bool ClangPrecompiledPreamble::load(const std::filesystem::path& directory, const std::string& key)

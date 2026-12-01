@@ -220,6 +220,13 @@ foreach(_nsc_tests_case IN ITEMS libc posix ownlib compression crypto database x
         FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;cheaders")
 endforeach()
 
+# The precompiled headers of the C/C++ sessions stay under their size limit, least recently used first.
+add_test(NAME linux.cpp-pch.prune
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cpp_pch_prune.py" --nsc $<TARGET_FILE:nsc>
+        --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/cpp-pch-prune")
+set_tests_properties(linux.cpp-pch.prune PROPERTIES TIMEOUT 1800
+    FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;cheaders")
+
 add_test(NAME linux.examples
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
         --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${CMAKE_CURRENT_SOURCE_DIR}/examples"

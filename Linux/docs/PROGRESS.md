@@ -503,6 +503,14 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
   rebuild 3.91-4.53 s (median 3.99) -> 2.91-3.12 s (median 2.94); unchanged 1.19-1.30 s -> 0.56 s; first build
   5.69-5.83 s -> 5.26-5.29 s (it also writes the precompiled headers). The five Clang parses of the session went from
   about 0.2 s to 0.03 s each. The executables are identical to those of the previous compiler at O0-O3.
+- [V] `cpp-pch` pruning: the folder of precompiled headers of the C/C++ sessions stays under 512 MiB
+  (`NSC_CPP_PCH_MAX_MB` changes it, fractions allowed). Each reuse of an entry marks its `.inputs` list; after a new
+  precompiled header is written, the headers its list no longer names leave first, then whole entries, least
+  recently used first (list first, so another process rebuilds instead of opening a missing file). Nothing used or
+  written in the last 10 minutes is removed, so concurrent nsc processes keep what they use
+  (`CppPrecompiledHeaderPruner`). Test `linux.cpp-pch.prune`.
+  - [I] The limit is separate from `--artifact-cache-max-mb` (objects and partitions); there is no command-line
+    option for it.
 
 ## Next
 
@@ -517,7 +525,7 @@ two language changes approved, L18 corrected (the callback rule follows where th
    NativeError.
 2. Done: callback exceptions by the origin of the type (L18 corrected).
 3. `lib-188` with the Linux TLS layer, as a Linux copy in `nativesharp-libraries/Linux/`.
-4. Pruning of `cpp-pch`: a size limit, least recently used first.
+4. Done: pruning of `cpp-pch` (size limit, least recently used first).
 5. Sweep `Linux/` and `nativesharp-libraries/Linux/` for Windows-shaped leftovers (Win32 names, HANDLE, Windows
    codes, backslash paths) and remove or replace them.
 6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

@@ -807,6 +807,7 @@ if(LLVM_FOUND)
             src/Interop/Cpp/ClangSessionAction.cpp src/Interop/Cpp/ClangCancellationFileSystem.cpp
             src/Interop/Cpp/ClangPrecompiledPreamble.cpp src/Interop/Cpp/ClangPreambleGenerationAction.cpp
             src/Interop/Cpp/ClangPreprocessingTraceCallbacks.cpp src/Interop/Cpp/CppPrecompiledHeaderDirectory.cpp
+            src/Interop/Cpp/CppPrecompiledHeaderPruner.cpp
             src/Interop/Cpp/TypeSpellingCache.cpp src/Interop/Cpp/BufferDigestCache.cpp
             src/Interop/Cpp/CppSessionConfigurationIdentity.cpp
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
