@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/LibraryMetadata.h"
 #include "nativesharp/Interop/LibraryMetadataMerger.h"
 #include "Internal/CppCRecordMetadataCodec.h"
@@ -1482,7 +1483,7 @@ bool verifyBinaryClosureMetadata(
                     return record.identityKey == method.ownerIdentityKey;
                 });
                 if (owner == records.end() || owner->moduleName != method.function.moduleName ||
-                    owner->targetTriple != "x86_64-pc-windows-msvc" || !owner->clangUsr ||
+                    owner->targetTriple != kCppTargetTriple || !owner->clangUsr ||
                     *owner->clangUsr != method.ownerClangUsr || !owner->cppValueObservation || !owner->complete)
                 { error = "C++ static method dependency has no matching owner"; return false; }
             }
@@ -1493,7 +1494,7 @@ bool verifyBinaryClosureMetadata(
                     return record.identityKey == method.ownerIdentityKey;
                 });
                 if (owner == records.end() || owner->moduleName != method.function.moduleName ||
-                    owner->targetTriple != "x86_64-pc-windows-msvc" || !owner->clangUsr ||
+                    owner->targetTriple != kCppTargetTriple || !owner->clangUsr ||
                     *owner->clangUsr != method.ownerClangUsr || !owner->cppValueObservation || !owner->complete)
                 { error = "C++ instance method dependency has no matching owner"; return false; }
             }

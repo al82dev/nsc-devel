@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <Name>OwnLibrary</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="cprobe.h" Language="C" Standard="c17" Library="libcprobe.so">
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+    <CppLibraryReference Language="C" Standard="c17">
+      <Header Path="/usr/include/errno.h" />
+      <Header Path="/usr/include/pthread.h" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

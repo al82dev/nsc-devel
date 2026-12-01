@@ -1,0 +1,15 @@
+// A string literal cast to a pointer would reinterpret the string object; nsc rejects the cast.
+public static class Program
+{
+    public static int Main()
+    {
+        int value = 0;
+        unsafe("read the literal")
+        {
+            byte* bytes = (byte*)"AB";
+            sbyte const* text = (sbyte const*)"AB";
+            value = (int)bytes[0] + (int)text[0];
+        }
+        return value;
+    }
+}

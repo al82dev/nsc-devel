@@ -1,0 +1,30 @@
+using NativeSharp.Core;
+
+// Hashes a text with SHA-256 through the header of a cryptography library of the system.
+public static class Program
+{
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the cryptography library")
+        {
+            byte* digest = stackalloc byte[64];
+            uint length = 0U;
+            int done = EVP_Digest("abc", 3UL, digest, &length, EVP_sha256(), null);
+            if (done != 1)
+            {
+                failures = failures + 1;
+            }
+            if (length != 32U)
+            {
+                failures = failures + 1;
+            }
+            if (digest[0] != (byte)0xBA || digest[1] != (byte)0x78 || digest[31] != (byte)0xAD)
+            {
+                failures = failures + 1;
+            }
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <Name>Crypto</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="/usr/include/openssl/evp.h" Language="C" Standard="c17"
+                         Library="/usr/lib/x86_64-linux-gnu/libcrypto.so">
+      <Library Path="/usr/lib/x86_64-linux-gnu/libz.so" />
+      <Library Path="/usr/lib/x86_64-linux-gnu/libzstd.so" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

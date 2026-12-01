@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nativesharp/Interop/CppTargetTriple.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -92,7 +94,7 @@ inline bool isSysVSmallRecordRoundTrip(const Plan& plan, std::string_view symbol
     };
     if ((bits < 8 || bits > 64 || bits % 8 != 0) ||
         plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || !integer(plan.physicalReturn) ||
         plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
         !integer(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||

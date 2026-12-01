@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nativesharp/Interop/CppTargetTriple.h"
+
 #include "nativesharp/Interop/CppAbiPlan.h"
 #include "nativesharp/Interop/CppType.h"
 #include <algorithm>
@@ -57,7 +59,7 @@ inline bool isRegCallWin64FloatRecordRoundTrip(const Plan& plan, std::string_vie
         return true;
     };
     if (symbol.empty() || plan.symbol != symbol || plan.callingConvention != 92 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend != boolReturn ||
         ((voidReturn || indirectAlignment) ? (plan.physicalReturn.kind != TypeKind::Void || plan.physicalReturn.widthOrCount != 0 ||
                        plan.physicalReturn.packed || !plan.physicalReturn.elements.empty()) :
@@ -756,7 +758,7 @@ inline bool isWin64RecordRoundTripForConvention(const Plan& plan, std::string_vi
                                                  unsigned expectedConvention) noexcept
 {
     if (symbol.empty() || plan.symbol != symbol || plan.callingConvention != expectedConvention || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         !sizeBytes || !alignment || (alignment & (alignment - 1)) || sizeBytes % alignment ||
         plan.returnSignExtend || plan.returnZeroExtend || plan.logicalParameters.size() != 1) return false;
     const auto& result = plan.logicalReturn;
@@ -824,7 +826,7 @@ inline bool isCppScalarPlanForConvention(const Plan& plan, const CppFunctionType
                                          unsigned convention, std::string_view conventionName) noexcept
 {
     if (symbol.empty() || plan.symbol != symbol || plan.callingConvention != convention || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         !signature.hasPrototype || signature.variadic || signature.callingConvention != conventionName ||
         signature.parameterTypes.size() != plan.logicalParameters.size() ||
         signature.parameterTypes.size() != plan.physicalParameters.size() || signature.parameterTypes.size() > 32)
@@ -926,7 +928,7 @@ inline bool isSwiftRecordPlan(const Plan& plan, const CppFunctionType& signature
     };
     if (!convention || plan.callingConvention != convention || symbol.empty() || plan.symbol != symbol ||
         plan.variadic || signature.variadic || !signature.hasPrototype ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) ||
         signature.parameterTypes.size() != plan.logicalParameters.size() ||
         (!record(signature.returnType) &&
          std::none_of(signature.parameterTypes.begin(), signature.parameterTypes.end(), record)))

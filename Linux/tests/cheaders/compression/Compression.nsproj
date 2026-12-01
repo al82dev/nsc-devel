@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <Name>Compression</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="/usr/include/zlib.h" Language="C" Standard="c17"
+                         Library="/usr/lib/x86_64-linux-gnu/libz.so">
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+    <CppLibraryReference Language="C" Standard="c17">
+      <Header Path="/usr/include/string.h" />
+      <Header Path="/usr/include/stdlib.h" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

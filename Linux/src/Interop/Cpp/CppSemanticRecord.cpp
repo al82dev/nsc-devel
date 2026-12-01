@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "../Internal/CAtomicPointee.h"
 #include "nativesharp/Interop/CppSemanticRecord.h"
 #include "nativesharp/Interop/CppCRecordAbiReplay.h"
@@ -325,7 +326,7 @@ std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
     const CppRecordDeclaration& record, std::size_t fieldIndex, std::size_t projectOrdinal,
     std::string_view moduleName, std::string_view targetTriple, const frontend::ProjectNameLookup* lookup)
 {
-    if (targetTriple != "x86_64-pc-windows-msvc" || !record.complete || !record.sizeBits || !record.alignmentBits ||
+    if (targetTriple != kCppTargetTriple || !record.complete || !record.sizeBits || !record.alignmentBits ||
         (record.kind == CppRecordKind::Union && record.isCxx && !cppUnionHasOnlyScalarMembers(record)) ||
         fieldIndex >= record.fields.size()) return std::nullopt;
     const auto identity = projectCppRecordIdentity(record, moduleName);
@@ -980,7 +981,7 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
     const CppRecordDeclaration& record, std::size_t fieldIndex, std::size_t projectOrdinal,
     std::string_view moduleName, std::string_view targetTriple, const frontend::ProjectNameLookup* lookup)
 {
-    if (targetTriple != "x86_64-pc-windows-msvc" || !record.complete || fieldIndex >= record.staticFields.size())
+    if (targetTriple != kCppTargetTriple || !record.complete || fieldIndex >= record.staticFields.size())
         return std::nullopt;
     const auto identity = projectCppRecordIdentity(record, moduleName);
     const auto& field = record.staticFields[fieldIndex];
@@ -2534,7 +2535,7 @@ bool provideCppCRecordMetadataCatalog(const frontend::ProjectCompilation& compil
         if (owner == graph->projects().end()) continue;
         const auto projected = projectCppPrecompiledCGlobal(dependency,
             static_cast<std::size_t>(owner - graph->projects().begin()), dependency.moduleName,
-            "x86_64-pc-windows-msvc", *lookup);
+            kCppTargetTriple, *lookup);
         if (const auto* value = std::get_if<CppSemanticGlobal>(&projected); value && !visit(value->typeKey, 0))
             return false;
     }
@@ -3566,7 +3567,7 @@ bool providePrecompiledCParserTypes(const frontend::ProjectCompilation& compilat
     if (!graph) { error = "C parser type selection requires a project graph"; return false; }
     std::vector<frontend::CppImportedTypeDeclaration> restored;
     if (!metadata_detail::reconstructPrecompiledCImportedTypes(compilation.precompiledModules(), *graph,
-            "x86_64-pc-windows-msvc", restored, error)) return false;
+            kCppTargetTriple, restored, error)) return false;
     output.insert(output.end(), std::make_move_iterator(restored.begin()), std::make_move_iterator(restored.end()));
     // EN: NSMeta X4-06. The records a source session describes are named for the parser by the live selection over
     //     that session (the precompiled project owns it).
@@ -3617,7 +3618,7 @@ bool selectCppTypesWithPrecompiledCatalogs(const frontend::ProjectCompilation& c
         !selectExperimentalCppRecordTypesForCompilation(compilation, selected, error)) return false;
     std::vector<frontend::CppImportedTypeDeclaration> precompiled;
     if (!metadata_detail::reconstructPrecompiledCImportedTypes(compilation.precompiledModules(), *graph,
-            "x86_64-pc-windows-msvc", precompiled, error)) return false;
+            kCppTargetTriple, precompiled, error)) return false;
     std::set<std::string> identities;
     for (const auto& type : selected)
         if (!identities.insert(type.identity.key()).second)
@@ -3826,7 +3827,7 @@ bool provideCppFieldsWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
     std::vector<frontend::CppImportedInstanceField> live, restored;
     std::vector<frontend::NamespaceStateSymbol> constants;
     if (!provideExperimentalCppInstanceFields(graph, projects, lookup, live, error) ||
-        !reconstructPrecompiledCMembers(modules, graph, "x86_64-pc-windows-msvc", lookup,
+        !reconstructPrecompiledCMembers(modules, graph, kCppTargetTriple, lookup,
                                        restored, constants, error)) return false;
     std::set<std::pair<std::string, std::string>> names;
     std::erase_if(live, [](const auto& field) { return field.notImportedReason.has_value(); });
@@ -3884,7 +3885,7 @@ bool provideCppStaticFieldsWithPrecompiledCatalogs(const compilation::ProjectGra
                 imported->projectOrdinal != owner->second || imported->clangUsr != dependency.ownerClangUsr)
             { error = "precompiled C++ static field owner is not installed: " + dependency.ownerIdentityKey; return false; }
             auto projected = projectCppSemanticStaticField(declaration, 0, owner->second, dependency.moduleName,
-                                                            "x86_64-pc-windows-msvc", &lookup);
+                                                            kCppTargetTriple, &lookup);
             if (!projected)
             { error = "precompiled C++ static field cannot be projected: " + dependency.field.name; return false; }
             auto field = toCppImportedStaticField(*projected);
@@ -3928,7 +3929,7 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
     std::vector<frontend::NamespaceStateSymbol> live, constants;
     std::vector<frontend::CppImportedInstanceField> fields;
     if (!provideCppSemanticValuesWithLookup(graph, projects, lookup, demands, live, error) ||
-        !reconstructPrecompiledCMembers(modules, graph, "x86_64-pc-windows-msvc", lookup,
+        !reconstructPrecompiledCMembers(modules, graph, kCppTargetTriple, lookup,
                                        fields, constants, error)) return false;
     const auto liveCount = live.size();
     using Key = std::tuple<std::size_t, std::string, std::string>;
@@ -3985,7 +3986,7 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
             });
             if (!demanded) continue;
             auto projected = projectCppPrecompiledCGlobal(global, owner->second, global.moduleName,
-                                                           "x86_64-pc-windows-msvc", lookup);
+                                                           kCppTargetTriple, lookup);
             if (const auto* failure = std::get_if<CppSemanticGlobalFailure>(&projected))
             {
                 // Keep the producer's unimportable declaration as a state that body analysis reports when it is
@@ -4982,7 +4983,7 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
     const auto& namespaces = std::get<std::vector<std::pair<std::size_t, std::string>>>(visible);
     std::vector<frontend::CppImportedTypeDeclaration> precompiledTypes;
     if (!metadata_detail::reconstructPrecompiledCImportedTypes(compilation.precompiledModules(), *graph,
-            "x86_64-pc-windows-msvc", precompiledTypes, error))
+            kCppTargetTriple, precompiledTypes, error))
         return CppRecordObservationFailure{std::move(error)};
     frontend::ProjectNameLookup nativeLookup;
     nativeLookup.setPrecompiledSnapshots(nativeSnapshots);

@@ -1054,6 +1054,13 @@ target_link_libraries(nsc_driver PUBLIC nsc_linker nsc_runtime nsc_llvm nsc_fron
 if(NSC_ENABLE_CPP_INTEROP)
     target_link_libraries(nsc_driver PRIVATE nsc_cpp_interop)
     target_compile_definitions(nsc_driver PRIVATE NSC_ENABLE_CPP_INTEROP=1)
+    # EN: The Clang that C and C++ references use when --cpp-clang-root is not given: the configured toolchain.
+    # ES: El Clang que usan las referencias C y C++ sin --cpp-clang-root: el toolchain configurado.
+    get_filename_component(_nsc_cpp_clang_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+    get_filename_component(_nsc_cpp_clang_root "${_nsc_cpp_clang_bin}" DIRECTORY)
+    set(NSC_DEFAULT_CPP_CLANG_ROOT "${_nsc_cpp_clang_root}" CACHE PATH
+        "Clang root of C and C++ references when --cpp-clang-root is not given")
+    target_compile_definitions(nsc_driver PRIVATE NSC_DEFAULT_CPP_CLANG_ROOT="${NSC_DEFAULT_CPP_CLANG_ROOT}")
 endif()
 target_compile_features(nsc_driver PUBLIC cxx_std_20)
 nsc_enable_warnings(nsc_driver)

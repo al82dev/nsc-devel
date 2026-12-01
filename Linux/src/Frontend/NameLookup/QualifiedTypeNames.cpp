@@ -1,3 +1,4 @@
+#include "nativesharp/Target/TargetInfo.h"
 #include "nativesharp/Language/PointerLevelQualifiers.h"
 #include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "nativesharp/Frontend/CppAliasBuiltinType.h"
@@ -689,7 +690,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return report(diagnostics::DiagnosticId::AmbiguousTypeName,
                           "C/C++ type alias conflicts with a native type '" + syntax->baseName() + "'");
         }
-        if (enumeration && selected->targetTriple == "x86_64-pc-windows-msvc")
+        if (enumeration && selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple())
         {
             const CppImportedTypeDeclaration* target = nullptr;
             for (const auto& imported : cppImportedTypes_)
@@ -718,7 +719,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             mutableSyntax->setPointeeVolatile(mutableSyntax->isPointeeVolatile() || volatileAliasPointee);
             return true;
         }
-        if (record && selected->targetTriple == "x86_64-pc-windows-msvc")
+        if (record && selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple())
         {
             const CppImportedTypeDeclaration* target = nullptr;
             for (const auto& imported : cppImportedTypes_)
@@ -747,7 +748,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto& incompleteArray = selected->declaration.underlyingType;
-        if (selected->targetTriple == "x86_64-pc-windows-msvc" &&
+        if (selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple() &&
             incompleteArray.kind == interop::CppTypeKind::Array && incompleteArray.isIncompleteArray)
         {
             const interop::CppType* element = &incompleteArray;
@@ -811,7 +812,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto array = cppAliasArrayType(selected->declaration.underlyingType);
-        if (array && selected->targetTriple == "x86_64-pc-windows-msvc")
+        if (array && selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple())
         {
             if ((array->element.pointeeConst && !syntax->modifiers().empty()) ||
                 (syntax->isPointeeConst() && array->element.pointerDepth != 0))
@@ -841,7 +842,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
         }
         const auto& arrayUnderlying = selected->declaration.underlyingType;
         if (arrayUnderlying.kind == interop::CppTypeKind::Array &&
-            selected->targetTriple == "x86_64-pc-windows-msvc")
+            selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple())
         {
             const interop::CppType* element = &arrayUnderlying;
             std::vector<std::uint64_t> dimensions;
@@ -891,7 +892,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto function = cppAliasFunctionType(selected->declaration.underlyingType);
-        if (function && selected->targetTriple == "x86_64-pc-windows-msvc")
+        if (function && selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple())
         {
             if (syntax->isPointeeConst() ||
                 !std::all_of(syntax->modifiers().begin(), syntax->modifiers().end(), [](const auto& modifier) {
@@ -925,7 +926,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto& underlying = selected->declaration.underlyingType;
-        if (selected->targetTriple == "x86_64-pc-windows-msvc" &&
+        if (selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple() &&
             underlying.kind == interop::CppTypeKind::Pointer && underlying.sizeBits == 64 &&
             !underlying.isConst && !underlying.isVolatile && underlying.element &&
             underlying.element->kind == interop::CppTypeKind::Function && underlying.element->function &&
@@ -1120,7 +1121,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto& aliasType = selected->declaration.underlyingType;
-        if (selected->targetTriple == "x86_64-pc-windows-msvc" &&
+        if (selected->targetTriple == target::TargetInfo::LinuxX64().llvmTriple() &&
             aliasType.kind == interop::CppTypeKind::Pointer && aliasType.element &&
             aliasType.element->isVolatile && aliasType.element->kind != interop::CppTypeKind::Pointer)
         {
@@ -1157,7 +1158,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
             return true;
         }
         const auto mapped = cppAliasBuiltinType(aliasType);
-        if (selected->targetTriple != "x86_64-pc-windows-msvc" || !mapped ||
+        if (selected->targetTriple != target::TargetInfo::LinuxX64().llvmTriple() || !mapped ||
             (mapped->pointeeConst && !syntax->modifiers().empty()) ||
             (syntax->isPointeeConst() && mapped->pointerDepth != 0))
             return report(diagnostics::DiagnosticId::InvalidUsingTarget,

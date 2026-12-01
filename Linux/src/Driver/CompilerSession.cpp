@@ -164,6 +164,17 @@ ExitCode executeCompilerSession(const Driver &driver, std::span<const std::strin
     target::CpuFeatureLevelScope cpuLevelScope(cpuLevel);
 #if defined(NSC_ENABLE_CPP_INTEROP)
     interop::CppClangSessionFactory cppFactory;
+#if defined(NSC_DEFAULT_CPP_CLANG_ROOT)
+    if (!invocation.cppClangRoot.has_value())
+    {
+        const std::filesystem::path configuredRoot(NSC_DEFAULT_CPP_CLANG_ROOT);
+        std::error_code configuredError;
+        if (std::filesystem::is_regular_file(configuredRoot / "bin" / "clang", configuredError))
+        {
+            invocation.cppClangRoot = configuredRoot;
+        }
+    }
+#endif
     if (invocation.cppClangRoot.has_value())
     {
         std::error_code ec;

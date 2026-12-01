@@ -1,4 +1,5 @@
 #include "nativesharp/Frontend/ProjectCompilation.h"
+#include "nativesharp/Target/TargetInfo.h"
 #include "nativesharp/Frontend/PrecompiledTemplateSources.h"
 #include "Cache/CachePayloadReader.h"
 #include "Cache/CachePayloadWriter.h"
@@ -5481,7 +5482,7 @@ bool ProjectCompilation::compileSyntaxCore(
                     interop::isCppLibraryReferenceInput(options.input, reference) &&
                     options.language == reference.language && options.languageStandard == reference.languageStandard &&
                     options.volatileMode == reference.volatileMode &&
-                    options.targetTriple == "x86_64-pc-windows-msvc" &&
+                    options.targetTriple == target::TargetInfo::LinuxX64().llvmTriple() &&
                     options.macros.size() == reference.macros.size() &&
                     options.includePaths.size() >= reference.includePaths.size();
                 for (std::size_t j = 0; valid && j < reference.macros.size(); ++j)

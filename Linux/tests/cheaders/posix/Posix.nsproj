@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <Name>Posix</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Language="C" Standard="c17">
+      <Header Path="/usr/include/pthread.h" />
+      <Header Path="/usr/include/stdlib.h" />
+      <Header Path="/usr/include/stdio.h" />
+      <Header Path="/usr/include/signal.h" />
+      <Header Path="/usr/include/errno.h" />
+      <Header Path="/usr/include/string.h" />
+      <Header Path="/usr/include/limits.h" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

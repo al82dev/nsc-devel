@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/CppProjectSessions.h"
 #include "nativesharp/Interop/CppVariadicAbiReconciliation.h"
 #include "nativesharp/Interop/CppCRecordAbiReplay.h"
@@ -335,7 +336,7 @@ std::optional<abi_plan::Plan> reconcileCppFunctionPointerAbiPlan(
     const std::string_view expectedSymbol = regCall ? "__regcall3____nsc_pointer_abi_probe" : "__nsc_pointer_abi_probe";
     const unsigned expectedConvention = regCall ? 92U : preserveNone ? 21U : 78U;
     if (!plan || plan->symbol != expectedSymbol || plan->callingConvention != expectedConvention || plan->variadic ||
-        !plan->targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan->dataLayout.starts_with("e-") ||
+        !plan->targetTriple.starts_with(kCppTargetTriple) || !plan->dataLayout.starts_with("e-") ||
         plan->logicalParameters.size() != parameters.size()) return std::nullopt;
     // A C preserve_none pointer is admitted only through the shared preserve_none validators.
     if (preserveNone && !abi_plan::isPreserveNoneCppScalarPlan(*plan, signature, expectedSymbol) &&
@@ -351,7 +352,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
 {
     if (!alias.fromPrecompiledCatalog && alias.projectOrdinal < graph.projects().size() &&
         alias.projectFile == graph.projects()[alias.projectOrdinal].projectFile() &&
-        alias.targetTriple == "x86_64-pc-windows-msvc" && alias.declaration.clangUsr &&
+        alias.targetTriple == kCppTargetTriple && alias.declaration.clangUsr &&
         !alias.declaration.clangUsr->empty())
     {
         const CppInteropSession* cppSession = nullptr;
@@ -718,7 +719,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
     }
     if (alias.fromPrecompiledCatalog || alias.projectOrdinal >= graph.projects().size() ||
         alias.projectFile != graph.projects()[alias.projectOrdinal].projectFile() ||
-        alias.targetTriple != "x86_64-pc-windows-msvc" || !alias.declaration.clangUsr ||
+        alias.targetTriple != kCppTargetTriple || !alias.declaration.clangUsr ||
         alias.declaration.clangUsr->empty() || alias.declaration.name.empty() ||
         alias.declaration.qualifiedName != alias.declaration.name) return {};
     const auto mapped = projectCppStoredFunctionPointer(alias.declaration.underlyingType, alias.projectOrdinal,
@@ -971,7 +972,7 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
     CppInteropSessionFactory& factory)
 {
     if (!alias.fromPrecompiledCatalog || alias.projectOrdinal >= graph.projects().size() ||
-        alias.targetTriple != "x86_64-pc-windows-msvc" || environment.targetTriple != alias.targetTriple ||
+        alias.targetTriple != kCppTargetTriple || environment.targetTriple != alias.targetTriple ||
         alias.projectFile != graph.projects()[alias.projectOrdinal].projectFile() ||
         !alias.declaration.clangUsr || alias.declaration.clangUsr->empty()) return {};
     const auto& moduleName = graph.projects()[alias.projectOrdinal].moduleName();
@@ -1729,7 +1730,7 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
     auto plan = session.cFunctionPointerAbiPlan(replayAlias->name, replayAlias->underlyingType.canonicalSpelling);
     const std::string_view expectedSymbol = regCall ? "__regcall3____nsc_pointer_abi_probe" : "__nsc_pointer_abi_probe";
     if (!plan || plan->symbol != expectedSymbol || plan->callingConvention != (regCall ? 92U : 78U) ||
-        plan->variadic || !plan->targetTriple.starts_with("x86_64-pc-windows-msvc") ||
+        plan->variadic || !plan->targetTriple.starts_with(kCppTargetTriple) ||
         !plan->dataLayout.starts_with("e-") || plan->logicalParameters.size() != signature.parameterTypes.size()) return {};
     // Records passed only directly as integers or indirectly, without expansion.
     const bool regCallPlainRecords = regCall &&
@@ -1789,7 +1790,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
     const CppProjectSessionEnvironment& environment, CppInteropSessionFactory& factory)
 {
     if (!alias.fromPrecompiledCatalog || alias.projectOrdinal >= graph.projects().size() ||
-        alias.targetTriple != "x86_64-pc-windows-msvc" || environment.targetTriple != alias.targetTriple ||
+        alias.targetTriple != kCppTargetTriple || environment.targetTriple != alias.targetTriple ||
         alias.projectFile != graph.projects()[alias.projectOrdinal].projectFile() ||
         !alias.declaration.clangUsr || alias.declaration.clangUsr->empty() || optionalTypeKeys.empty() ||
         optionalTypeKeys.size() > 1024) return {};
@@ -2243,7 +2244,7 @@ std::optional<abi_plan::VariadicCallPlan> reconcileCppVariadicFunctionPointerCal
     std::span<const CppVariadicArgumentOrigin> arguments)
 {
     if (aliasSession.state() != CppSessionState::Ready ||
-        aliasSession.optionsSnapshot().targetTriple != "x86_64-pc-windows-msvc" || name.empty() ||
+        aliasSession.optionsSnapshot().targetTriple != kCppTargetTriple || name.empty() ||
         expectedPointer.kind != CppTypeKind::Pointer || expectedPointer.canonicalSpelling.empty() ||
         expectedPointer.isConst || expectedPointer.isVolatile || expectedPointer.isRestrict ||
         !expectedPointer.element || expectedPointer.element->kind != CppTypeKind::Function ||
@@ -2490,7 +2491,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planCppVariadicFunctionPointer
 {
     if (alias.fromPrecompiledCatalog || alias.projectOrdinal >= graph.projects().size() ||
         alias.projectFile != graph.projects()[alias.projectOrdinal].projectFile() ||
-        alias.targetTriple != "x86_64-pc-windows-msvc" || !alias.declaration.clangUsr ||
+        alias.targetTriple != kCppTargetTriple || !alias.declaration.clangUsr ||
         alias.declaration.clangUsr->empty() || alias.declaration.name.empty() ||
         alias.declaration.qualifiedName.empty()) return {};
     const auto mapped = projectCppStoredFunctionPointer(alias.declaration.underlyingType, alias.projectOrdinal,
@@ -2850,7 +2851,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
         graph.projects()[function.projectOrdinal].moduleName() != function.moduleName ||
         !graph.projects()[function.projectOrdinal].cppLibraryReferences().empty() ||
         function.cppParameterTypes.size() != function.parameters.size() ||
-        environment.targetTriple != "x86_64-pc-windows-msvc" || optionalTypeKeys.size() > 1024) return {};
+        environment.targetTriple != kCppTargetTriple || optionalTypeKeys.size() > 1024) return {};
     if (auto cpp = replayPrecompiledCppVariadicCall(modules, lookup, function, optionalTypeKeys, environment, factory)) return cpp;
     bool erasedRecordPointer = false;
     const auto builtin = [&](const auto& self, const CppType& type, unsigned depth = 0) -> std::optional<std::string> {

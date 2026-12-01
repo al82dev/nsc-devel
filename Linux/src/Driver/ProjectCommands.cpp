@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Driver/ProjectCommands.h"
 #include "Internal/Artifact.h"
 #include "Internal/BuildOptions.h"
@@ -162,7 +163,7 @@ bool loadSidecar(const fs::path& project, Sidecar& sidecar, std::string& error, 
         }
         sidecar.build.linker = stringMember(*build, "linker", "NSLink");
         sidecar.build.linkTimeOptimization = stringMember(*build, "link_time_optimization", "none");
-        sidecar.build.target = stringMember(*build, "target", "x86_64-pc-windows-msvc");
+        sidecar.build.target = stringMember(*build, "target", kCppTargetTriple);
         sidecar.build.restoreBeforeBuild = boolMember(*build, "restore_before_build", true);
     }
     if (const Json* packages = member(root, "packages"))

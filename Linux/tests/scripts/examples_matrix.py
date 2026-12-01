@@ -35,7 +35,8 @@ def main():
         core.mkdir()
         code, text = linux_test_support.run(
             [arguments.nsc, "--emit-project-oop-lib", str(core_project), "-" + level, "-o",
-             str(core / "NativeSharpCore.lib"), "--no-error-log"], timeout=1800)
+             str(core / "NativeSharpCore.lib"), "--no-error-log",
+             "--artifact-cache=" + str(work / "artifact-cache")], timeout=1800)
         (core / "build.log").write_text(text)
         if code != 0:
             print("FAIL core %s" % level)

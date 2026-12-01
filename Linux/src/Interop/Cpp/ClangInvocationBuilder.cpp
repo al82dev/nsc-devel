@@ -18,8 +18,13 @@ std::vector<std::string> buildClangInvocationArguments(const CppSessionOptions& 
     std::vector<std::string> args = {
         "-target", options.targetTriple, "-x",
         options.language == CppLanguageMode::C ? "c" : "c++",
-        "-std=" + options.languageStandard, "-resource-dir", utf8(options.resourceDirectory),
-        "-nostdinc", "-isystem", utf8(options.resourceDirectory / "include")};
+        "-std=" + options.languageStandard, "-resource-dir", utf8(options.resourceDirectory)};
+    // EN: Linux: the driver adds the include directories of the system as the system C compiler does (Clang's own
+    //     headers, /usr/local/include, the multiarch folder and /usr/include; for C++ the system C++ standard
+    //     library), and the reference adds its own after them.
+    // ES: Linux: el driver agrega las carpetas de encabezados del sistema como lo hace el compilador C del sistema
+    //     (los encabezados de Clang, /usr/local/include, la carpeta multiarquitectura y /usr/include; en C++ la
+    //     biblioteca estandar de C++ del sistema), y la referencia agrega las suyas despues.
     if (!options.targetCpu.empty()) args.push_back("-march=" + options.targetCpu);
     if (options.volatileMode == CppVolatileMode::Microsoft) args.push_back("-fms-volatile");
     else if (options.volatileMode == CppVolatileMode::Iso) args.push_back("-fno-ms-volatile");

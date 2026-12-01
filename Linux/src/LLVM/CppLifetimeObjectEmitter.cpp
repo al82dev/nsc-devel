@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/LLVM/CppLifetimeObjectEmitter.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/LLVM/LlvmModule.h"
@@ -21,7 +22,7 @@ bool emitCStaticInlineObject(const interop::CppInteropSession& session,
     const std::filesystem::path& output, std::string& error)
 {
     error.clear();
-    if (session.optionsSnapshot().targetTriple != "x86_64-pc-windows-msvc" || (exports.empty() && globals.empty()) ||
+    if (session.optionsSnapshot().targetTriple != kCppTargetTriple || (exports.empty() && globals.empty()) ||
         output.empty() || !output.is_absolute())
     { error = "C inline object requires a Windows x64 session, exports and absolute output path"; return false; }
     const auto ir = session.emitCStaticInlineIR(exports, globals);
@@ -59,7 +60,7 @@ bool emitCppImplicitLifetimeObject(const interop::CppInteropSession& session,
     LlvmOptimizationLevel level, const std::filesystem::path& output, std::string& error)
 {
     error.clear();
-    if (session.optionsSnapshot().targetTriple != "x86_64-pc-windows-msvc" || qualifiedType.empty() ||
+    if (session.optionsSnapshot().targetTriple != kCppTargetTriple || qualifiedType.empty() ||
         output.empty() || !output.is_absolute())
     {
         error = "C++ lifetime object requires a Windows x64 session, type and absolute output path";

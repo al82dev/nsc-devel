@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nativesharp/Interop/CppTargetTriple.h"
+
 #include "nativesharp/Interop/CppAbiPlanQueries.h"
 #include "nativesharp/Interop/CppRecordDeclaration.h"
 #include "nativesharp/Interop/CppRegCallAbiValidation.h"
@@ -565,7 +567,7 @@ inline bool isSysVCppFloatingPairRoundTrip(const Plan& plan, std::uint64_t sizeB
         return true;
     };
     if (plan.symbol != "__nsc_pointer_abi_probe" || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || !isSysVDirectPairLayout(plan.physicalReturn, sizeBits, alignmentBits) ||
         (plan.physicalReturn.elements[0].kind == TypeKind::Integer && plan.physicalReturn.elements[1].kind == TypeKind::Integer) ||
         plan.logicalReturn.passing != Passing::Direct || plan.logicalReturn.offset != 0 ||

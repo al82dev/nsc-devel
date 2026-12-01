@@ -1,0 +1,41 @@
+using NativeSharp.Core;
+
+// Parses a document in memory through the headers of an XML library of the system.
+public static class Program
+{
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the XML library")
+        {
+            sbyte const* text = "<root><item>a</item><item>b</item><other/></root>";
+            xmlDoc* document = xmlReadMemory(text, (int)strlen(text), "memory.xml", null, 0);
+            if (document == null)
+            {
+                failures = failures + 1;
+            }
+            else
+            {
+                xmlNode* root = xmlDocGetRootElement(document);
+                int items = 0;
+                xmlNode* child = root->children;
+                while (child != null)
+                {
+                    if (child->type == XML_ELEMENT_NODE && strcmp((sbyte const*)child->name, "item") == 0)
+                    {
+                        items = items + 1;
+                    }
+                    child = child->next;
+                }
+                if (items != 2)
+                {
+                    failures = failures + 1;
+                }
+                xmlFreeDoc(document);
+            }
+            xmlCleanupParser();
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

@@ -104,6 +104,7 @@ ctest --test-dir /root/nsc-build-linux-compiler
 | `linux.cc1-lto.O2` | the cc1 fixtures of `cc1/` (list in `cc1/fixtures.txt`) with ThinLTO against a ThinLTO stdlib |
 | `linux.program.stage51` | the program of `programs/stage51` as a PIE and statically at O0-O3 |
 | `linux.shared.foreign-exception` | a C++ exception through a NativeSharp shared library (L14) |
+| `linux.cheaders.<case>` | C libraries through their headers (`cheaders/`), O0-O3, PIE and static (L17) |
 | `linux.nslibrary.<shared\|static>` | NativeSharp libraries used by NativeSharp (types) and C (C interface), O0-O3 |
 
 `regression-expected-failures.txt` gives the reason of each case expected to fail on Linux (registered with

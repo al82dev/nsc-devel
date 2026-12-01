@@ -189,3 +189,18 @@ with `-z defs`, so an import that no linked library defines is an error of the l
 time (`dlopen`/`dlsym`) fails at its first call. The option and its validator are removed. Most common choice on
 Linux (the system C compiler driver has no such option); taken under "if a phase needs a decision, take the most
 common Linux option".
+
+## L17 (2026-11-30, provisional) C headers on Linux
+
+A `CppLibraryReference` with `Language="C"` names headers (`Header` attribute or `<Header Path>` elements) and the
+libraries to link (`Library` attribute or `<Library Path>` elements, a `.so` or a `.a`; there is no separate import
+library). What the headers declare is used by its C name from any namespace of the project. Choices taken as the
+most common on Linux:
+- The Clang of the references is the configured toolchain when `--cpp-clang-root` is not given, and its driver adds
+  the include directories of the system (multiarch folder, `/usr/include`), as the system C compiler does.
+- A public object-like macro of a system header (no leading underscore: `EDOM`, `EOF`) is imported like a macro
+  of the referenced header; reserved names are not.
+- A string literal converts to a `const void*` parameter as to a `const char*` one; a cast of a string literal to a
+  pointer is rejected, because it would reinterpret the string object.
+- A static executable links the static archive next to each shared library it references (`libz.so` ->
+  `libz.a`), as `-static` does; the dependencies of a static archive are listed as further `<Library>` elements.

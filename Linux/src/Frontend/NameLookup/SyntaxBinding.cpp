@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "nativesharp/Frontend/CppAliasEnumType.h"
 #include "nativesharp/Frontend/CppAliasRecordType.h"
@@ -592,7 +593,7 @@ std::vector<std::size_t> ProjectNameLookup::resolveExpressionTypeCandidates(
         return !left || !right || left == right;
     };
     const auto aliasTarget = [&](const CppImportedTypeAlias& alias) -> std::optional<std::size_t> {
-        if (alias.targetTriple != "x86_64-pc-windows-msvc") return std::nullopt;
+        if (alias.targetTriple != kCppTargetTriple) return std::nullopt;
         const auto record = cppAliasRecordType(alias.declaration.underlyingType);
         const auto enumeration = cppAliasEnumType(alias.declaration.underlyingType);
         const bool plainRecord = record && record->pointerDepth == 0 && !record->pointeeConst;

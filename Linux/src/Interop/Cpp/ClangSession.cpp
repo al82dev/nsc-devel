@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 #include "nativesharp/Interop/CppRegCallAbiValidation.h"
 #include "nativesharp/Interop/CppMemberThunk.h"
@@ -3643,7 +3644,7 @@ public:
         generator->Initialize(context);
         std::string error;
         auto plan = abi_plan::copyPlan(*generator, *declaration, error);
-        if (!plan || !plan->targetTriple.starts_with("x86_64-pc-windows-msvc")) return std::nullopt;
+        if (!plan || !plan->targetTriple.starts_with(kCppTargetTriple)) return std::nullopt;
         return plan;
     }
     std::optional<abi_plan::Plan> cppFunctionPointerAbiPlan(
@@ -3703,7 +3704,7 @@ public:
         generator->Initialize(context);
         std::string error;
         auto plan = abi_plan::copyPlan(*generator, *declaration, error);
-        if (!plan || !plan->targetTriple.starts_with("x86_64-pc-windows-msvc")) return std::nullopt;
+        if (!plan || !plan->targetTriple.starts_with(kCppTargetTriple)) return std::nullopt;
         // This identity denotes an ABI probe, never a linkable C++ symbol.
         plan->symbol = prototype->getCallConv() == clang::CC_X86RegCall ?
             "__regcall3____nsc_pointer_abi_probe" : "__nsc_pointer_abi_probe";
@@ -7448,7 +7449,17 @@ private:
                 }
                 return false;
             };
-            if (location.isInvalid() || (sources.isInSystemHeader(location) && !systemCallMacro()) ||
+            // EN: Linux: a public object-like macro of a system header (no leading underscore, such as EDOM or
+            //     EOF) is part of the C interface the reference names; reserved names stay out.
+            // ES: Linux: una macro de objeto publica de un encabezado del sistema (sin guion bajo inicial, como EDOM o
+            //     EOF) es parte de la interfaz C que nombra la referencia; los nombres reservados quedan fuera.
+            const auto publicSystemMacro = [&] {
+                if (info->isFunctionLike()) return false;
+                const auto spelling = identifier->getName();
+                return !spelling.empty() && spelling.front() != '_';
+            };
+            if (location.isInvalid() ||
+                (sources.isInSystemHeader(location) && !systemCallMacro() && !publicSystemMacro()) ||
                 sources.isWrittenInBuiltinFile(location) ||
                 sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location)) continue;
             const std::string name = identifier->getName().str();

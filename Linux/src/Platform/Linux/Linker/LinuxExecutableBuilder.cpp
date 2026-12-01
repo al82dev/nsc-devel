@@ -20,7 +20,7 @@ namespace nativesharp::linker
 {
 namespace
 {
-// NSC_KEEP_LINK_TEMPS keeps the intermediate files of a link in that directory, as for the Win64 link.
+// NSC_KEEP_LINK_TEMPS keeps the intermediate files of a link in that directory.
 std::string keepLinkTemporariesRoot()
 {
     const char* value = std::getenv("NSC_KEEP_LINK_TEMPS");
@@ -29,6 +29,41 @@ std::string keepLinkTemporariesRoot()
         return {};
     }
     return value;
+}
+
+// EN: A static executable links the static archive (lib<name>.a) next to each shared library it references, as the
+//     system C compiler does with -static.
+// ES: Un ejecutable estatico enlaza el archivo estatico (lib<nombre>.a) junto a cada biblioteca compartida que
+//     referencia, como hace el compilador C del sistema con -static.
+bool useStaticArchives(std::vector<std::filesystem::path>& libraries, std::string& error)
+{
+    for (std::filesystem::path& library : libraries)
+    {
+        const std::string name = library.filename().string();
+        const std::size_t shared = name.find(".so");
+        if (shared == std::string::npos)
+        {
+            continue;
+        }
+        const std::string rest = name.substr(shared + 3);
+        if (!rest.empty())
+        {
+            if (rest.front() != '.')
+            {
+                continue;
+            }
+        }
+        const std::filesystem::path archive = library.parent_path() / (name.substr(0, shared) + ".a");
+        std::error_code archiveError;
+        if (!std::filesystem::is_regular_file(archive, archiveError))
+        {
+            error = "a static executable needs the static archive '" + archive.string() + "' of the shared library '" +
+                library.string() + "'";
+            return false;
+        }
+        library = archive;
+    }
+    return true;
 }
 }
 
@@ -137,6 +172,13 @@ bool LinuxExecutableBuilder::buildObjects(
     std::vector<std::filesystem::path> objects(programObjects.begin(), programObjects.end());
     objects.push_back(runtimeObject);
     std::vector<std::filesystem::path> libraries = linkLibraries_;
+    if (linkMode_ == LinuxLinkMode::Static)
+    {
+        if (!useStaticArchives(libraries, error))
+        {
+            return false;
+        }
+    }
     if (linkMode_ == LinuxLinkMode::Dynamic)
     {
         std::filesystem::path directory = runtimeLibraryDirectory_;

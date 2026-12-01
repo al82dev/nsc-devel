@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/CppAbiPlanQueries.h"
 #include "CppCRecordMetadataCodec.h"
 #include "nativesharp/Interop/CppCRecordAbiReplay.h"
@@ -332,7 +333,7 @@ bool validateRecords(std::span<const CppCRecordSnapshot> records, std::string& e
         { error = "C record identities are empty, duplicated or not ordered"; return false; }
         if (record.cppValueObservation &&
             (!record.complete || !record.valueLayoutUsable || record.packedReplaySyntax ||
-             record.targetTriple != "x86_64-pc-windows-msvc" || !record.clangUsr || record.clangUsr->empty() ||
+             record.targetTriple != kCppTargetTriple || !record.clangUsr || record.clangUsr->empty() ||
              record.cppValueObservation->operations.clangUsr != record.clangUsr ||
              !cppRecordValueOperationsEligible(record.cppValueObservation->traits,
                                                record.cppValueObservation->operations)))
@@ -497,7 +498,7 @@ bool captureCDependencyFunction(std::span<const CppSemanticInventoryEntry> inven
     for (const auto& entry : inventory)
     {
         if (entry.projectOrdinal != selected.projectOrdinal || entry.referenceIndex != referenceIndex ||
-            entry.targetTriple != "x86_64-pc-windows-msvc" ||
+            entry.targetTriple != kCppTargetTriple ||
             (entry.declaration.languageLinkage != CppLanguageLinkage::C &&
              entry.declaration.languageLinkage != CppLanguageLinkage::Cpp &&
              !(entry.declaration.languageLinkage == CppLanguageLinkage::None &&
@@ -1570,7 +1571,7 @@ bool captureCDependencyGlobal(std::span<const CppSemanticGlobalEntry> inventory,
         const auto& declaration = entry.declaration;
         if (entry.cLanguage != cLanguage || (!cLanguage && !declaration.externalLinkage) ||
             entry.projectOrdinal != selected.projectOrdinal ||
-            entry.referenceIndex != referenceIndex || entry.targetTriple != "x86_64-pc-windows-msvc" ||
+            entry.referenceIndex != referenceIndex || entry.targetTriple != kCppTargetTriple ||
             declaration.name != selected.name || declaration.clangUsr != selected.cppClangUsr ||
             declaration.threadLocal != selected.cppThreadLocal ||
             (declaration.dllImport && !selected.cppDllImport) ||
@@ -1716,7 +1717,7 @@ bool captureCDependencyAlias(std::span<const CppSemanticTypeAliasEntry> inventor
     const auto& alias = selected.declaration;
     if (moduleName.empty() || referenceIdentity.empty() || alias.name.empty() ||
         alias.qualifiedName.empty() || !alias.clangUsr || alias.clangUsr->empty() ||
-        selected.targetTriple != "x86_64-pc-windows-msvc")
+        selected.targetTriple != kCppTargetTriple)
     { error = "selected C alias has incomplete identity"; return false; }
     std::vector<std::uint8_t> selectedType;
     if (!encodeCDependencyType(alias.underlyingType, selectedType, error)) return false;
@@ -2964,7 +2965,7 @@ bool encodeCTypeCatalog(std::span<const CppCRecordSnapshot> records,
         if (recordIdentities.contains(item.identityKey))
         { error = "record and enum identities collide"; return false; }
         if (value.isCxx && (!projectCppEnumDeclarationIdentity(value, "Validation") || !value.clangUsr || value.clangUsr->empty() ||
-            item.targetTriple != "x86_64-pc-windows-msvc" ||
+            item.targetTriple != kCppTargetTriple ||
             !((value.underlyingType->kind == CppTypeKind::SignedInteger && value.underlyingType->canonicalSpelling == "int" &&
                *value.sizeBits == 32 && *value.alignmentBits == 32) ||
               (value.underlyingType->kind == CppTypeKind::UnsignedInteger && value.underlyingType->canonicalSpelling == "unsigned int" &&
@@ -3411,7 +3412,7 @@ bool reconstructCImportedTypes(std::span<const CppCRecordSnapshot> records,
     std::string_view moduleName, std::string_view targetTriple, std::string_view sourcePath,
     std::vector<frontend::CppImportedTypeDeclaration>& output, std::string& error)
 {
-    if (moduleName.empty() || targetTriple != "x86_64-pc-windows-msvc" || sourcePath.empty())
+    if (moduleName.empty() || targetTriple != kCppTargetTriple || sourcePath.empty())
     { error = "C type reconstruction requires module, target and source"; return false; }
     std::vector<std::uint8_t> verified;
     if (!encodeCTypeCatalog(records, enums, verified, error)) return false;

@@ -178,6 +178,25 @@ add_test(NAME linux.diagnostic.long-double
         "--message=it is not supported on Linux: the C long double there is the 80-bit x87 format")
 set_tests_properties(linux.diagnostic.long-double PROPERTIES TIMEOUT 600 LABELS "linux;compiler;diagnostic")
 
+# A string literal cast to a pointer is rejected: the cast would reinterpret the string object.
+add_test(NAME linux.diagnostic.string-literal-cast
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/diagnostic_case.py" --nsc $<TARGET_FILE:nsc>
+        --case "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics/string-literal-cast" --project LiteralCast.nsproj
+        "--message=a string literal is not cast to a pointer")
+set_tests_properties(linux.diagnostic.string-literal-cast PROPERTIES TIMEOUT 600
+    LABELS "linux;compiler;diagnostic")
+
+# C headers (cheaders/<case>): NativeSharp projects that use C libraries through their headers by the C names, at
+# O0-O3, as a PIE and statically (a case with a `dynamic-only` file only as a PIE).
+foreach(_nsc_tests_case IN ITEMS libc posix ownlib compression crypto database xml regex terminal)
+    add_test(NAME linux.cheaders.${_nsc_tests_case}
+        COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cheaders.py" --nsc $<TARGET_FILE:nsc>
+            --cc "${NSC_TEST_C_COMPILER}" --stdlib "${_nsc_tests_work}/stdlib-O0"
+            --work "${_nsc_tests_work}/cheaders-${_nsc_tests_case}" --case ${_nsc_tests_case})
+    set_tests_properties(linux.cheaders.${_nsc_tests_case} PROPERTIES TIMEOUT 3600
+        FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;cheaders")
+endforeach()
+
 add_test(NAME linux.examples
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_matrix.py" --nsc $<TARGET_FILE:nsc>
         --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${CMAKE_CURRENT_SOURCE_DIR}/examples"

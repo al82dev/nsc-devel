@@ -1297,7 +1297,7 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     //     funcion, tambien una NativeSharp, como a una C. Un parametro que puede escribir por el puntero no lo recibe.
     if (!conversion.exists() && !packElement && arguments[argumentOrdinal].typeKey == "string-literal" &&
         (conversionTarget == "builtin:sbyte*" || conversionTarget == "builtin:byte*" ||
-         conversionTarget == "builtin:char*") &&
+         conversionTarget == "builtin:char*" || conversionTarget == "builtin:void*") &&
         parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
         conversion = {ProjectConversionKind::StringLiteralToCharPointer, 5, arguments[argumentOrdinal].typeKey, std::string(conversionTarget),
                       std::nullopt};

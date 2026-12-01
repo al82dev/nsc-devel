@@ -1,0 +1,59 @@
+using NativeSharp.Core;
+
+// Regular expressions through the headers of a regular expression library of the system and of the C library.
+public static class Program
+{
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the regular expression libraries")
+        {
+            int errorCode = 0;
+            ulong errorOffset = 0UL;
+            pcre2_code_8* code = pcre2_compile_8("([a-z]+)-([0-9]+)", PCRE2_ZERO_TERMINATED, 0U,
+                &errorCode, &errorOffset, null);
+            if (code == null)
+            {
+                failures = failures + 1;
+            }
+            else
+            {
+                pcre2_match_data_8* match = pcre2_match_data_create_from_pattern_8(code, null);
+                int found = pcre2_match_8(code, "key-42", 6UL, 0UL, 0U, match, null);
+                if (found != 3)
+                {
+                    Console.WriteLine("FAIL pcre2 match " + found.ToString());
+                    failures = failures + 1;
+                }
+                ulong* offsets = pcre2_get_ovector_pointer_8(match);
+                if (offsets[4] != 4UL || offsets[5] != 6UL)
+                {
+                    Console.WriteLine("FAIL pcre2 offsets");
+                    failures = failures + 1;
+                }
+                pcre2_match_data_free_8(match);
+                pcre2_code_free_8(code);
+            }
+            regex_t posix;
+            memset(&posix, 0, (ulong)sizeof(regex_t));
+            if (regcomp(&posix, "^[0-9]+$", REG_EXTENDED) != 0)
+            {
+                Console.WriteLine("FAIL regcomp");
+                failures = failures + 1;
+            }
+            if (regexec(&posix, "12345", 0UL, null, 0) != 0)
+            {
+                Console.WriteLine("FAIL regexec match");
+                failures = failures + 1;
+            }
+            if (regexec(&posix, "12a45", 0UL, null, 0) != REG_NOMATCH)
+            {
+                Console.WriteLine("FAIL regexec no match");
+                failures = failures + 1;
+            }
+            regfree(&posix);
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

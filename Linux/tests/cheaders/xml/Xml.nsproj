@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <Name>Xml</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Language="C" Standard="c17" Library="/usr/lib/x86_64-linux-gnu/libxml2.so">
+      <Header Path="/usr/include/libxml2/libxml/parser.h" />
+      <Header Path="/usr/include/libxml2/libxml/tree.h" />
+      <Library Path="/usr/lib/x86_64-linux-gnu/libz.so" />
+      <Library Path="/usr/lib/x86_64-linux-gnu/liblzma.so" />
+      <IncludeDirectory Path="/usr/include/libxml2" Kind="System" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+    <CppLibraryReference Header="/usr/include/string.h" Language="C" Standard="c17">
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

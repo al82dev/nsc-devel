@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <Name>Terminal</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="/usr/include/ncurses.h" Language="C" Standard="c17"
+                         Library="/usr/lib/x86_64-linux-gnu/libncurses.so">
+      <Library Path="/usr/lib/x86_64-linux-gnu/libtinfo.so" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+    <CppLibraryReference Header="/usr/include/string.h" Language="C" Standard="c17">
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

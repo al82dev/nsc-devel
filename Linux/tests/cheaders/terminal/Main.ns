@@ -1,0 +1,28 @@
+using NativeSharp.Core;
+
+// Functions of a terminal library of the system that need no terminal: its version and key names.
+public static class Program
+{
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the terminal library")
+        {
+            sbyte const* version = curses_version();
+            if (strncmp(version, "ncurses", 7UL) != 0)
+            {
+                failures = failures + 1;
+            }
+            if (strcmp(keyname(65), "A") != 0)
+            {
+                failures = failures + 1;
+            }
+            if (strcmp(keyname(KEY_UP), "KEY_UP") != 0)
+            {
+                failures = failures + 1;
+            }
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

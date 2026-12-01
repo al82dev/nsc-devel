@@ -1,0 +1,83 @@
+using NativeSharp.Core;
+
+// Compresses and decompresses a buffer with a compression library of the system, through its header; a stream
+// uses allocation callbacks of the program that the library stores and calls.
+public static class Program
+{
+    private static int allocations = 0;
+    private static int releases = 0;
+
+    public static void* Allocate(void* opaque, uint items, uint size)
+    {
+        allocations = allocations + 1;
+        return calloc((ulong)items, (ulong)size);
+    }
+
+    public static void Release(void* opaque, void* address)
+    {
+        releases = releases + 1;
+        free(address);
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the compression library")
+        {
+            byte* source = stackalloc byte[256];
+            int index = 0;
+            while (index < 256)
+            {
+                source[index] = (byte)(index % 7);
+                index = index + 1;
+            }
+            byte* packed = stackalloc byte[512];
+            ulong packedLength = 512UL;
+            int status = compress2(packed, &packedLength, source, 256UL, 9);
+            if (status != Z_OK)
+            {
+                failures = failures + 1;
+            }
+            if (packedLength >= 256UL)
+            {
+                failures = failures + 1;
+            }
+            byte* restored = stackalloc byte[256];
+            ulong restoredLength = 256UL;
+            status = uncompress(restored, &restoredLength, packed, packedLength);
+            if (status != Z_OK)
+            {
+                failures = failures + 1;
+            }
+            if (restoredLength != 256UL)
+            {
+                failures = failures + 1;
+            }
+            index = 0;
+            while (index < 256)
+            {
+                if (restored[index] != source[index])
+                {
+                    failures = failures + 1;
+                    break;
+                }
+                index = index + 1;
+            }
+            z_stream stream;
+            memset(&stream, 0, (ulong)sizeof(z_stream));
+            stream.zalloc = Allocate;
+            stream.zfree = Release;
+            if (deflateInit_(&stream, Z_DEFAULT_COMPRESSION, zlibVersion(), (int)sizeof(z_stream)) != Z_OK)
+            {
+                failures = failures + 1;
+            }
+            deflateEnd(&stream);
+            if (allocations == 0 || allocations != releases)
+            {
+                failures = failures + 1;
+            }
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

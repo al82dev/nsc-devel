@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "../Internal/CAtomicPointee.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/AST/AstNode.h"
@@ -1331,7 +1332,7 @@ CppSemanticFunctionResult projectCppPrecompiledCFunction(
     std::string_view moduleName, std::string_view targetTriple,
     const frontend::ProjectNameLookup& lookup)
 {
-    if (targetTriple != "x86_64-pc-windows-msvc" || !lookup.isBuilt() ||
+    if (targetTriple != kCppTargetTriple || !lookup.isBuilt() ||
         projectOrdinal >= lookup.modules().size() || !lookup.modules()[projectOrdinal] ||
         lookup.modules()[projectOrdinal]->moduleName() != moduleName ||
         moduleName.empty() || function.moduleName != moduleName || function.referenceIdentity.empty() ||
@@ -1364,7 +1365,7 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
     auto fail = [](std::string message) -> CppSemanticInstanceMethodResult {
         return CppSemanticFunctionFailure{std::move(message)};
     };
-    if (targetTriple != "x86_64-pc-windows-msvc" || !record.complete || methodIndex >= record.methods.size())
+    if (targetTriple != kCppTargetTriple || !record.complete || methodIndex >= record.methods.size())
         return fail("instance method requires a complete record and supported target");
     const auto identity = projectCppRecordIdentity(record, moduleName);
     if (!identity) return fail("instance method owner has no supported identity");
@@ -1535,7 +1536,7 @@ CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
     auto fail = [](std::string message) -> CppSemanticStaticMethodResult {
         return CppSemanticFunctionFailure{std::move(message)};
     };
-    if (targetTriple != "x86_64-pc-windows-msvc" || !record.complete || methodIndex >= record.methods.size())
+    if (targetTriple != kCppTargetTriple || !record.complete || methodIndex >= record.methods.size())
         return fail("static method requires a complete record and supported target");
     const auto identity = projectCppRecordIdentity(record, moduleName);
     if (!identity) return fail("static method owner has no supported identity");
@@ -1680,7 +1681,7 @@ CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
     // ES: T12-006. Un record con bases no virtuales, polimorfico o no, se construye y destruye con su propio
     //     constructor y destructor de Clang, que construyen las bases y fijan el puntero a la vtable. Una base
     //     virtual necesita el argumento oculto de objeto mas derivado del ABI de Microsoft: no se mapea.
-    if (targetTriple != "x86_64-pc-windows-msvc" || !record.complete ||
+    if (targetTriple != kCppTargetTriple || !record.complete ||
         std::any_of(record.bases.begin(), record.bases.end(), [](const auto& base) { return base.isVirtual; }) ||
         methodIndex >= record.methods.size()) return fail("lifetime method requires a complete record without virtual bases and supported target");
     const auto identity = projectCppRecordIdentity(record, moduleName);
@@ -2322,7 +2323,7 @@ bool provideExperimentalCppStaticMethods(
                 //     `(T)o`: un `op_Explicit(in Self)` estatico del record, implementado por su adaptador de miembro.
                 if (!method.isStatic && method.name.starts_with("operator ") && method.parameters.empty() &&
                     method.access == CppAccess::Public && !method.isDeleted && method.clangUsr &&
-                    entry.declaration.clangUsr && entry.targetTriple == "x86_64-pc-windows-msvc")
+                    entry.declaration.clangUsr && entry.targetTriple == kCppTargetTriple)
                 {
                     const auto mapped = method.returnType.kind == CppTypeKind::LValueReference ||
                             method.returnType.kind == CppTypeKind::RValueReference
@@ -2438,7 +2439,7 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(
             const auto ordinal = lookup.typeOrdinalForIdentity(saved.ownerIdentityKey);
             const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
             if (record == records.end() || record->moduleName != function.moduleName || !record->complete ||
-                record->targetTriple != "x86_64-pc-windows-msvc" || !record->cppValueObservation ||
+                record->targetTriple != kCppTargetTriple || !record->cppValueObservation ||
                 !record->clangUsr || *record->clangUsr != saved.ownerClangUsr || !imported ||
                 imported->projectOrdinal != owner->second || imported->origin != frontend::CppImportedTypeOrigin::CppRecord ||
                 !imported->clangUsr || *imported->clangUsr != saved.ownerClangUsr)
@@ -2595,7 +2596,7 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(
             const auto ordinal = lookup.typeOrdinalForIdentity(saved.ownerIdentityKey);
             const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
             if (record == records.end() || record->moduleName != function.moduleName || !record->complete ||
-                record->targetTriple != "x86_64-pc-windows-msvc" || !record->cppValueObservation ||
+                record->targetTriple != kCppTargetTriple || !record->cppValueObservation ||
                 !record->clangUsr || *record->clangUsr != saved.ownerClangUsr || !imported ||
                 imported->projectOrdinal != owner->second || imported->origin != frontend::CppImportedTypeOrigin::CppRecord ||
                 !imported->clangUsr || *imported->clangUsr != saved.ownerClangUsr)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nativesharp/Interop/CppTargetTriple.h"
+
 #include "nativesharp/Interop/CppSemanticRecord.h"
 
 #include <algorithm>
@@ -49,7 +51,7 @@ inline std::optional<std::string> makeSimpleCRecordAbiReplay(const CppCRecordSna
                                                             const CppReplayRecordResolver& resolve = {})
 {
     if (!record.complete || !record.valueLayoutUsable || !record.sizeBits || !record.alignmentBits ||
-        !record.targetTriple.starts_with("x86_64-pc-windows-msvc") || record.fields.empty() ||
+        !record.targetTriple.starts_with(kCppTargetTriple) || record.fields.empty() ||
         record.fields.size() > 256 || (record.plainReplaySyntax && record.packedReplaySyntax) ||
         (record.packedReplaySyntax && *record.alignmentBits != 8) ||
         (record.kind != CppRecordKind::Struct && record.kind != CppRecordKind::Union)) return std::nullopt;

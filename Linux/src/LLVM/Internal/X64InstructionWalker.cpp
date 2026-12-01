@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "X64InstructionWalker.h"
 
 #include "../LlvmCApi.h"
@@ -8,7 +9,7 @@ namespace nativesharp::llvm_backend
 {
 namespace
 {
-constexpr const char* kTriple = "x86_64-pc-windows-msvc";
+constexpr const char* kTriple = kCppTargetTriple;
 }
 
 X64InstructionWalker::X64InstructionWalker()

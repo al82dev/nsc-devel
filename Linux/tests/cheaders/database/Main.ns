@@ -1,0 +1,48 @@
+using NativeSharp.Core;
+
+// An in-memory database through the header of a database library of the system, with a row callback.
+public static class Program
+{
+    private static int rows = 0;
+    private static int total = 0;
+
+    public static int OnRow(void* context, int columns, sbyte** values, sbyte** names)
+    {
+        rows = rows + 1;
+        unsafe("the first column is a number")
+        {
+            total = total + atoi(values[0]);
+        }
+        return 0;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the database library")
+        {
+            sqlite3* database = null;
+            if (sqlite3_open(":memory:", &database) != SQLITE_OK)
+            {
+                failures = failures + 1;
+            }
+            int status = sqlite3_exec(database,
+                "create table t(v integer); insert into t values (20); insert into t values (22);", null, null, null);
+            if (status != SQLITE_OK)
+            {
+                failures = failures + 1;
+            }
+            if (sqlite3_exec(database, "select v from t order by v;", OnRow, null, null) != SQLITE_OK)
+            {
+                failures = failures + 1;
+            }
+            if (rows != 2 || total != 42)
+            {
+                failures = failures + 1;
+            }
+            sqlite3_close(database);
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

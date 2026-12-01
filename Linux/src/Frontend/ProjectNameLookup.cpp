@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "Internal/LookupEnvironment.h"
 #include "Internal/ProjectNameLookupFrame.h"
@@ -372,7 +373,7 @@ bool ProjectNameLookup::cppTrivialValueEligible(std::size_t typeOrdinal) const n
     const auto* imported = cppImportedType(typeOrdinal);
     if (!imported || imported->origin != CppImportedTypeOrigin::CppRecord || imported->isIncomplete ||
         !imported->deferredImportError.empty() || !imported->objectLayout ||
-        imported->targetTriple != "x86_64-pc-windows-msvc" || !imported->cppValueTraits ||
+        imported->targetTriple != kCppTargetTriple || !imported->cppValueTraits ||
         !imported->cppValueOperations) return false;
     // EN: Item 10.1 (T16). A value is passed, returned, copied and stored as bytes when its copy, assignment and
     //     destruction are trivial; a non-trivial default constructor only forbids default-initializing a local
@@ -398,7 +399,7 @@ bool ProjectNameLookup::cppTransportValueEligible(std::size_t typeOrdinal) const
     const auto* imported = cppImportedType(typeOrdinal);
     if (!imported || imported->origin != CppImportedTypeOrigin::CppRecord || imported->isIncomplete ||
         !imported->deferredImportError.empty() || !imported->objectLayout ||
-        imported->targetTriple != "x86_64-pc-windows-msvc" || !imported->cppValueTraits ||
+        imported->targetTriple != kCppTargetTriple || !imported->cppValueTraits ||
         !imported->cppValueOperations) return false;
     return interop::cppRecordValueTransportEligible(*imported->cppValueTraits, *imported->cppValueOperations);
 }

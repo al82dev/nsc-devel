@@ -134,6 +134,11 @@ bool removeNoThrow(const std::filesystem::path& path) noexcept
 #else
 bool ensureDirectory(const std::filesystem::path& directory, std::string& error)
 {
+    // An output named without a folder is written in the current folder, which exists.
+    if (directory.empty())
+    {
+        return true;
+    }
     std::error_code filesystemError;
     std::filesystem::create_directories(directory, filesystemError);
     if (!filesystemError) return true;

@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/CppAbiPlanQueries.h"
 #include "nativesharp/Interop/CppRegCallAbiValidation.h"
 #include "nativesharp/Interop/CppVariadicAbiValidation.h"
@@ -190,7 +191,7 @@ LLVMTypeRef OopLlvmImplementation::createDeclaredFunctionType(
                  interop::abi_plan::isSysVMixedRecordRoundTrip(*function.cppAbiPlan, function.cAbiName)))
             {
                 const char* target = LLVMGetTarget(module_);
-                if (!target || !std::string_view(target).starts_with("x86_64-pc-windows-msvc"))
+                if (!target || !std::string_view(target).starts_with(kCppTargetTriple))
                 {
                     error = "SysV small record requires the validated Windows x64 target";
                     return nullptr;

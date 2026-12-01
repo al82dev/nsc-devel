@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <Name>Regex</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="/usr/include/pcre2.h" Language="C" Standard="c17"
+                         Library="/usr/lib/x86_64-linux-gnu/libpcre2-8.so">
+      <Define Value="PCRE2_CODE_UNIT_WIDTH=8" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+    <CppLibraryReference Language="C" Standard="c17">
+      <Header Path="/usr/include/regex.h" />
+      <Header Path="/usr/include/string.h" />
+      <IncludeDirectory Path="/usr/include" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>

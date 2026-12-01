@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "../Internal/ClangAbiPlan.h"
 
 #include <clang/AST/ASTContext.h>
@@ -477,7 +478,7 @@ std::optional<VariadicCallPlan> copyVariadicCallPlan(
     if (!prototype || !prototype->isVariadic() || argumentTypes.size() < prototype->getNumParams())
     { error = "variadic prototype or required arguments unavailable"; return std::nullopt; }
     if (prototype->getExtInfo().getCC() != clang::CC_X86_64SysV ||
-        !generator.GetModule()->getTargetTriple().str().starts_with("x86_64-pc-windows-msvc"))
+        !generator.GetModule()->getTargetTriple().str().starts_with(kCppTargetTriple))
     { error = "variadic call target or convention not represented"; return std::nullopt; }
     if (prototype->hasExtParameterInfos())
     {

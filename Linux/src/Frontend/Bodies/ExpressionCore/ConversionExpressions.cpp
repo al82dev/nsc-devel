@@ -466,6 +466,18 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
         result.valid = false;
         return result;
     }
+    // EN: A string literal reaches a `sbyte const*`, `byte const*` or `void const*` parameter or local as its
+    //     NUL-terminated bytes without a cast. A cast would reinterpret the string object instead, so it is rejected.
+    // ES: Un literal de cadena llega a un parametro o local `sbyte const*`, `byte const*` o `void const*` como sus
+    //     bytes con NUL, sin cast. Un cast reinterpretaria el objeto string, asi que se rechaza.
+    if (operand.valid && operand.typeKey == "string-literal" && ProjectTypeConversion::isPointer(result.typeKey))
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidConversion, diagnostics::DiagnosticSeverity::Error,
+            expression->range(), "a string literal is not cast to a pointer; it converts without a cast to a "
+            "'sbyte const*', 'byte const*' or 'void const*' parameter or local");
+        result.valid = false;
+        return result;
+    }
     result.objectLifetimeOwnership = operand.objectLifetimeOwnership;
     result.storageOwnership = operand.storageOwnership;
     const bool targetPointeeReadonly =

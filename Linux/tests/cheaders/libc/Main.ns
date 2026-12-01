@@ -1,0 +1,33 @@
+using NativeSharp.Core;
+
+// Uses functions and types of the system C library through its headers, by their C names.
+public static class Program
+{
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the system C library")
+        {
+            if (strlen("hello") != 5UL)
+            {
+                failures = failures + 1;
+            }
+            if (sqrt(16.0) != 4.0)
+            {
+                failures = failures + 1;
+            }
+            sbyte* buffer = stackalloc sbyte[64];
+            int written = snprintf(buffer, 64UL, "%d-%s", 42, "x");
+            if (written != 4)
+            {
+                failures = failures + 1;
+            }
+            if (strcmp(buffer, "42-x") != 0)
+            {
+                failures = failures + 1;
+            }
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

@@ -216,13 +216,20 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
 - [V] Close of the session (after point 1): ctest 247/247, `ctest -C Long` 248/248 (lib-362 in 796 s), g10 dynamic
   and static NO_REGRESSION, ThinLTO cc1 O2 70/70.
 
-### 2. C headers - not started
-- Next step: find how a NativeSharp project names what a C header declares (no project in `Linux/` or in the
-  libraries uses `CppLibraryReference` yet), then a probe library written in C (structs by value and pointer,
-  unions, enums, macro constants, variadic functions, callbacks, stored function pointers, `errno`, a thread-local
-  variable) built with the configured Clang as `.so` and `.a`, and remove the MSVC-triple checks one by one
-  (`ProjectCompilation.cpp`, `CppProjectSessions.cpp`, `QualifiedTypeNames.cpp`, `CppSemanticRecord.cpp` and the
-  others listed by `grep -rn x86_64-pc-windows-msvc Linux/src Linux/include`).
+### 2. C headers - done
+- [V] The sessions use the Linux triple and the system include directories; every check that required the MSVC
+  triple compares with `kCppTargetTriple` (`include/nativesharp/Interop/CppTargetTriple.h`). L17 records the choices.
+- [V] Tests `linux.cheaders.<case>` at O0-O3, PIE and static: the system C library (`libc`, `posix`: threads with
+  `pthread_create`, `qsort` and signal callbacks, `printf`/`snprintf`, errno), an own C library (`ownlib`: records
+  by value and pointer, union, enum, macros, variadic, callbacks passed and stored, errno, thread-local, 32-bit
+  `wchar_t`), compression (with allocation callbacks stored by the library), cryptography (PIE only: its static
+  archive needs an entropy library whose archive is not installed), database (row callback), XML, regular
+  expressions (two libraries) and terminal.
+- [V] Found on the way: `-o <name>` without a folder failed to publish; a cast of a string literal to a pointer
+  produced a pointer to the string object (now rejected, `linux.diagnostic.string-literal-cast`); the examples
+  matrix built the Core with the default artifact cache inside the libraries checkout, shared by its two tests.
+- [I] Ignored `obj/` caches remain inside the libraries checkout from earlier runs; nothing in the suite writes
+  there now.
 
 ### 3. C++ with the Itanium ABI - not started (after 2)
 
@@ -358,14 +365,12 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 
 ## Next
 
-1. Owner specification, point 2: C headers (see "Owner specification 2026-11-30").
-2. Owner specification, point 3: C++ with the Itanium ABI against the system C++ standard library, then remove the
-   MSVC interop from `Linux/` (with it the C++ DLL helpers of `OopLlvmCalls.cpp`, the C++ runtime alias and staging
-   code of `RuntimeClosurePackaging.cpp` and the PE checks of C++ import runtimes).
-3. Owner specification, point 4: the system library tests by their headers (inventory above), written with points
-   2 and 3.
-4. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-5. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
+1. Owner specification, point 3: C++ with the Itanium ABI against the system C++ standard library (classes,
+   inheritance, virtual functions, `std::string`, `std::vector`, exceptions across the boundary, L14), then remove
+   the MSVC interop from `Linux/` (with it the C++ DLL helpers of `OopLlvmCalls.cpp`, the C++ runtime alias and
+   staging code of `RuntimeClosurePackaging.cpp` and the PE checks of C++ import runtimes).
+2. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+3. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
    dynamic mode; the runtime of a `LibraryReference` and the library commands checked as ELF shared libraries,
    after which `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`.
-6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

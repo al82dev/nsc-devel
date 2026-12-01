@@ -1,0 +1,78 @@
+using NativeSharp.Core;
+
+// Uses a C library through its header: records by value and by pointer, a union, an enum, macro constants, a
+// variadic function, callbacks (passed and stored by the library), errno and a thread-local variable.
+public static class Program
+{
+    public static int Add(int left, int right)
+    {
+        return left + right;
+    }
+
+    public static int Multiply(int left, int right)
+    {
+        return left * right;
+    }
+
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        unsafe("call the C library")
+        {
+            CprobePoint left;
+            left.x = 1;
+            left.y = 2;
+            CprobePoint right;
+            right.x = 10;
+            right.y = 20;
+            CprobePoint sum = cprobe_add(left, right);
+            failures = failures + Check(sum.x == 11 && sum.y == 22, "record by value");
+            CprobeBox box;
+            box.low = left;
+            box.high = right;
+            box.weight = 1.5;
+            CprobeBox grown = cprobe_grow(box, 3);
+            failures = failures + Check(grown.low.x == -2 && grown.high.y == 23 && grown.weight == 3.0, "large record");
+            cprobe_scale(&sum, 2);
+            failures = failures + Check(sum.x == 22 && sum.y == 44, "record by pointer");
+            CprobeValue value;
+            value.asInt = 1234;
+            failures = failures + Check(cprobe_value_int(value) == 1234, "union");
+            failures = failures + Check(cprobe_color_code(CPROBE_BLUE) == 41, "enum");
+            failures = failures + Check(CPROBE_LIMIT == 42, "macro constant");
+            failures = failures + Check(cprobe_sum(4, 1, 2, 3, 4) == 10, "variadic");
+            int* values = stackalloc int[4];
+            values[0] = 1;
+            values[1] = 2;
+            values[2] = 3;
+            values[3] = 4;
+            CprobeCombine multiply = Multiply;
+            failures = failures + Check(cprobe_fold(values, 4, multiply) == 24, "callback");
+            CprobeCombine add = Add;
+            cprobe_register(add);
+            failures = failures + Check(cprobe_call_registered(40, 2) == 42, "stored callback");
+            errno = 0;
+            failures = failures + Check(cprobe_fail_with(EDOM) == -1 && errno == EDOM, "errno");
+            cprobe_counter = 5;
+            failures = failures + Check(cprobe_bump() == 6 && cprobe_counter == 6, "thread-local");
+            int* wide = stackalloc int[4];
+            wide[0] = 104;
+            wide[1] = 105;
+            wide[2] = 33;
+            wide[3] = 0;
+            failures = failures + Check(cprobe_wide_length(wide) == 3UL, "wchar_t of 32 bits");
+        }
+        Console.WriteLine("failures " + failures.ToString());
+        return failures;
+    }
+}

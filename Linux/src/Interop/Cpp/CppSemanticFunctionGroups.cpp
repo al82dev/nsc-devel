@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Interop/CppSemanticFunctionGroups.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Interop/CppSemanticRecord.h"
@@ -801,7 +802,7 @@ bool provideCppFunctionsWithPrecompiledCatalogs(
             });
             if (!demanded) continue;
             auto restored = projectCppPrecompiledCFunction(function, records, owner->second,
-                function.moduleName, "x86_64-pc-windows-msvc", lookup);
+                function.moduleName, kCppTargetTriple, lookup);
             const auto* failure = std::get_if<CppSemanticFunctionFailure>(&restored);
             if (failure) { error = "precompiled C function cannot be projected: " + failure->message; return false; }
             auto value = std::move(std::get<frontend::NamespaceFunctionSymbol>(restored));

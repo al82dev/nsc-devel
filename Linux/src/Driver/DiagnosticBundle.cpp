@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "nativesharp/Driver/DiagnosticBundle.h"
 #include "Internal/InputIdentity.h"
 
@@ -197,7 +198,7 @@ bool writeDiagnosticBundle(
              << "compiler_version=" << quoted(kCompilerVersion) << '\n'
              << "compiler_build=" << quoted(kCompilerBuildId) << '\n'
              << "compiler_stage=" << quoted(kCompilerStage) << '\n'
-             << "target=" << quoted("x86_64-pc-windows-msvc") << '\n'
+             << "target=" << quoted(kCppTargetTriple) << '\n'
              << "action=" << quoted(action) << '\n'
              << "result=" << static_cast<int>(result) << '\n';
     for (const std::string& argument : redacted)

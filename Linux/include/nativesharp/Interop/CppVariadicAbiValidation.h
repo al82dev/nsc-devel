@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nativesharp/Interop/CppTargetTriple.h"
+
 #include "nativesharp/Interop/CppAbiPlan.h"
 
 namespace nativesharp::interop
@@ -60,7 +62,7 @@ inline bool validateCppVariadicSysVCallPlan(const abi_plan::VariadicCallPlan& pl
     using abi_plan::Passing;
     using abi_plan::TypeKind;
     if (expectedSymbol.empty() || plan.symbol != expectedSymbol || plan.callingConvention != 78 ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.requiredArguments != expectedRequiredArguments || plan.requiredArguments > plan.arguments.size() ||
         plan.arguments.size() > 1024 ||
         (!plan.objectSizeAfter.empty() && plan.objectSizeAfter.size() != plan.requiredArguments) ||

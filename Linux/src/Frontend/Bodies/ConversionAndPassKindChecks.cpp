@@ -100,8 +100,10 @@ ProjectImplicitConversion ProjectMethodBodyModel::classifyCFrontierConversion(
     //     UTF-8 bytes. A parameter that may write through the pointer does not receive the literal.
     // ES: Item 3.2 (D2). Un literal llega a un `const char*` C (o `const unsigned char*`) como sus bytes UTF-8 con
     //     terminador NUL. Un parametro que puede escribir a traves del puntero no recibe el literal.
+    // A literal also reaches a `const void*` parameter, as a `const char*` converts to it in C.
     if (source.typeKey == "string-literal" &&
-        (target == "builtin:sbyte*" || target == "builtin:byte*" || target == "builtin:char*") &&
+        (target == "builtin:sbyte*" || target == "builtin:byte*" || target == "builtin:char*" ||
+         target == "builtin:void*") &&
         parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
         return {ProjectConversionKind::StringLiteralToCharPointer, 4, source.typeKey, target, std::nullopt};
     // EN: L-003. A runtime `string` reaches a C `const char*` the same way, through a NUL-terminated copy that the

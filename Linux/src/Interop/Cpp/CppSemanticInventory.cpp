@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppTargetTriple.h"
 #include "../Internal/CAtomicPointee.h"
 #include "nativesharp/Interop/CppSemanticInventory.h"
 #include "nativesharp/Basic/Sha256.h"
@@ -38,7 +39,7 @@ bool reconstructCppPrecompiledCAlias(const metadata_detail::CDependencyAliasSnap
     const compilation::ProjectGraph& graph, std::size_t projectOrdinal, std::size_t referenceIndex,
     std::string_view targetTriple, frontend::CppImportedTypeAlias& output, std::string& error)
 {
-    if (targetTriple != "x86_64-pc-windows-msvc" || projectOrdinal >= graph.projects().size() ||
+    if (targetTriple != kCppTargetTriple || projectOrdinal >= graph.projects().size() ||
         alias.moduleName.empty() || graph.projects()[projectOrdinal].moduleName() != alias.moduleName ||
         alias.referenceIdentity.empty() || alias.declaration.name.empty() ||
         alias.declaration.qualifiedName.empty() || alias.declaration.insideAnonymousNamespace ||
@@ -633,7 +634,7 @@ CppSemanticGlobalResult projectCppPrecompiledCGlobal(
     const frontend::ProjectNameLookup& lookup)
 {
     const auto& declaration = global.declaration;
-    if (targetTriple != "x86_64-pc-windows-msvc" || !lookup.isBuilt() ||
+    if (targetTriple != kCppTargetTriple || !lookup.isBuilt() ||
         projectOrdinal >= lookup.modules().size() || !lookup.modules()[projectOrdinal] ||
         lookup.modules()[projectOrdinal]->moduleName() != moduleName || moduleName.empty() ||
         global.moduleName != moduleName || global.referenceIdentity.empty() || global.linkSymbol.empty() ||
@@ -863,7 +864,7 @@ bool captureCppTemplateGlobalCandidates(const frontend::ProjectCompilation& comp
                 if (index >= inventory.size()) { error = "C global candidate index is invalid"; return false; }
                 const auto& entry = inventory[index];
                 const auto& declaration = entry.declaration;
-                if (entry.targetTriple != "x86_64-pc-windows-msvc" ||
+                if (entry.targetTriple != kCppTargetTriple ||
                     !declaration.externalLinkage || !declaration.externalSymbol ||
                     declaration.externalSymbol->empty() || !declaration.clangUsr || declaration.clangUsr->empty() ||
                     !seen.emplace(entry.projectOrdinal, entry.referenceIndex, *declaration.externalSymbol).second)
@@ -1081,7 +1082,7 @@ static bool provideGlobalsWithLookup(
                     {
                         const auto supportedTarget = [&](std::size_t index) {
                             const auto& triple = entries[index].targetTriple;
-                            return triple.starts_with("x86_64-") && triple.find("windows-msvc") != std::string::npos;
+                            return triple == kCppTargetTriple;
                         };
                         if (!std::all_of(selected.declarationIndices.begin(), selected.declarationIndices.end(), supportedTarget) ||
                             !std::all_of(selected.aliasIndices.begin(), selected.aliasIndices.end(), supportedTarget))
@@ -1371,7 +1372,7 @@ bool provideCppEnumTypes(const compilation::ProjectGraph& graph,
         // ES: C3-03. Los enums NativeSharp tienen bases de 8 a 64 bits; un enum sobre un entero de 128 bits no es un
         //     tipo NativeSharp (invalidaria todas las declaraciones del proveedor): sus posiciones llevan el entero.
         if (*value.sizeBits > 64U) continue;
-        if (!base || base->pointerDepth || entry->targetTriple != "x86_64-pc-windows-msvc" ||
+        if (!base || base->pointerDepth || entry->targetTriple != kCppTargetTriple ||
             *value.sizeBits == 0 || *value.alignmentBits == 0 || *value.sizeBits % 8 || *value.alignmentBits % 8 ||
             (value.underlyingType->kind != CppTypeKind::SignedInteger &&
              value.underlyingType->kind != CppTypeKind::UnsignedInteger)) continue;
@@ -1431,7 +1432,7 @@ static CppSemanticEnumConstantResult projectCppEnumConstantImpl(
         ((entry.declaration.scoped && !allowScoped) || (entry.declaration.name.empty() && !allowUnnamed) ||
          entry.declaration.qualifiedName.empty() ||
          !entry.declaration.clangUsr || entry.declaration.clangUsr->empty() ||
-         !entry.declaration.underlyingType || entry.targetTriple != "x86_64-pc-windows-msvc" ||
+         !entry.declaration.underlyingType || entry.targetTriple != kCppTargetTriple ||
          !((entry.declaration.underlyingType->kind == CppTypeKind::SignedInteger &&
             entry.declaration.underlyingType->canonicalSpelling == "int" && entry.declaration.sizeBits == 32 && entry.declaration.alignmentBits == 32) ||
            (entry.declaration.underlyingType->kind == CppTypeKind::UnsignedInteger &&
@@ -1827,7 +1828,7 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
             }
             frontend::CppImportedTypeAlias restored;
             if (!reconstructCppPrecompiledCAlias(alias, graph, owner->second, reference->second,
-                    "x86_64-pc-windows-msvc", restored, error)) return false;
+                    kCppTargetTriple, restored, error)) return false;
             restored.fromPrecompiledCatalog = true;
             result.push_back(std::move(restored));
         }

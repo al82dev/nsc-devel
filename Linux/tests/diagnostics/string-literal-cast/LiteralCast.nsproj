@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup><Name>LiteralCast</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+  </ItemGroup>
+</Project>

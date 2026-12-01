@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nativesharp/Interop/CppTargetTriple.h"
+
 #include "nativesharp/Interop/CppAbiPlan.h"
 
 namespace nativesharp::interop::abi_plan
@@ -11,7 +13,7 @@ inline bool isSysVSmallRecordsRoundTrip(const Plan& plan, std::string_view symbo
             type.widthOrCount <= 64 && type.widthOrCount % 8 == 0;
     };
     if (plan.symbol != symbol || plan.callingConvention != 78 ||
-        plan.variadic || !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") ||
+        plan.variadic || !plan.targetTriple.starts_with(kCppTargetTriple) ||
         !plan.dataLayout.starts_with("e-") || plan.returnSignExtend || plan.returnZeroExtend ||
         !integer(plan.physicalReturn) || plan.logicalReturn.passing != Passing::Direct ||
         !plan.logicalReturn.coercion || !integer(*plan.logicalReturn.coercion) ||
@@ -43,7 +45,7 @@ inline bool isSysVSingleFloatingRecordRoundTrip(const Plan& plan, std::string_vi
 {
     const auto kind = plan.physicalReturn.kind;
     if ((kind != TypeKind::Float && kind != TypeKind::Double) || plan.symbol != symbol ||
-        plan.callingConvention != 78 || plan.variadic || !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") ||
+        plan.callingConvention != 78 || plan.variadic || !plan.targetTriple.starts_with(kCppTargetTriple) ||
         !plan.dataLayout.starts_with("e-") || plan.returnSignExtend || plan.returnZeroExtend ||
         plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
         plan.logicalReturn.coercion->kind != kind || plan.logicalReturn.offset != 0 ||
@@ -62,7 +64,7 @@ inline bool isSysVSingleVector2FRecordRoundTrip(const Plan& plan, std::string_vi
                value.elements.size() == 1 && value.elements[0].kind == TypeKind::Float;
     };
     if (plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || !vector2f(plan.physicalReturn) ||
         plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
         !vector2f(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||
@@ -91,7 +93,7 @@ inline bool isSysVTwoIntegerRecordRoundTrip(const Plan& plan, std::string_view s
             i64(type.elements[0]) && secondInteger(type.elements[1]);
     };
     if (plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || !pair(plan.physicalReturn) ||
         plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
         !pair(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||
@@ -123,7 +125,7 @@ inline bool isSysVTwoIntegerRecordWithScalars(const Plan& plan, std::string_view
             type.elements[1].widthOrCount <= 64 && type.elements[1].widthOrCount % 8 == 0;
     };
     if (plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || !pair(plan.physicalReturn) ||
         plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
         !pair(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||
@@ -186,7 +188,7 @@ inline bool isSysVMixedRecordRoundTrip(const Plan& plan, std::string_view symbol
                 (second.widthOrCount == 32 || second.widthOrCount == 64));
     };
     if (plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || !pair(plan.physicalReturn) ||
         plan.logicalReturn.passing != Passing::Direct || !plan.logicalReturn.coercion ||
         !pair(*plan.logicalReturn.coercion) || plan.logicalReturn.offset != 0 ||
@@ -221,7 +223,7 @@ inline bool isSysVIndirectRecordRoundTrip(const Plan& plan, std::string_view sym
 {
     const auto alignment = plan.logicalReturn.alignment;
     if (plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         plan.returnSignExtend || plan.returnZeroExtend || plan.physicalReturn.kind != TypeKind::Void ||
         plan.logicalReturn.passing != Passing::Indirect ||
         alignment == 0 || alignment > (1ULL << 29) || (alignment & (alignment - 1)) != 0 ||
@@ -289,7 +291,7 @@ inline bool isSysVRecordArguments(const Plan& plan, std::string_view symbol, boo
 {
     const auto alignment = plan.logicalReturn.alignment;
     if (plan.symbol != symbol || plan.callingConvention != 78 || plan.variadic ||
-        !plan.targetTriple.starts_with("x86_64-pc-windows-msvc") || !plan.dataLayout.starts_with("e-") ||
+        !plan.targetTriple.starts_with(kCppTargetTriple) || !plan.dataLayout.starts_with("e-") ||
         (plan.returnSignExtend && plan.returnZeroExtend)) return false;
     std::size_t physicalIndex = 0;
     if (indirectReturn)
