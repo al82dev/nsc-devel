@@ -31,6 +31,7 @@
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Lex/MacroInfo.h>
 #include <clang/Lex/Preprocessor.h>
+#include <clang/Sema/Scope.h>
 #include <clang/Sema/Sema.h>
 #include <clang/Sema/Initialization.h>
 #include <clang/Sema/TemplateDeduction.h>
@@ -3952,7 +3953,7 @@ public:
         }
         if (context.getLangOpts().CPlusPlus)
             collectMemberOperators(*context.getTranslationUnitDecl(), context, result,
-                                   ast_->hasSema() ? &ast_->getSema() : nullptr);
+                                   ast_->hasSema() ? &postParseSema() : nullptr);
         // VO1: the vector operator helpers are the global operators they stand for.
         for (auto& value : result)
         {
@@ -4464,9 +4465,9 @@ public:
         std::set<const clang::TagDecl*> seen;
         std::map<unsigned, std::string> bufferHashes;
         std::vector<const clang::RecordDecl*> observed;
-        if (ast_->hasSema()) completeMemberSignatureRecords(context, ast_->getSema()); // X2
+        if (ast_->hasSema()) completeMemberSignatureRecords(context, postParseSema()); // X2
         collectRecords(*context.getTranslationUnitDecl(), context, *mangler, seen, result, bufferHashes,
-                       ast_->hasSema() ? &ast_->getSema() : nullptr, &observed, &deducedConstructorUsrs_);
+                       ast_->hasSema() ? &postParseSema() : nullptr, &observed, &deducedConstructorUsrs_);
         // EN: T12-001. A trivially copyable C++ record that the C rules may not describe (a base, a declared
         //     constructor, a non-public field, not an aggregate) is returned by value as Clang's code generator
         //     classifies a free function returning it: on the Microsoft ABI such a record goes through memory.
@@ -4678,7 +4679,7 @@ public:
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
-        ast_->getSema().ForceDeclarationOfImplicitMembers(record);
+        postParseSema().ForceDeclarationOfImplicitMembers(record);
         std::vector<CppImplicitLifetimeDeclaration> result;
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         for (const auto* method : record->methods())
@@ -4697,7 +4698,7 @@ public:
             if (const auto* prototype = method->getType()->getAs<clang::FunctionProtoType>())
             {
                 if (!method->isDeleted() && prototype->getExceptionSpecType() == clang::EST_Unevaluated)
-                    prototype = ast_->getSema().ResolveExceptionSpec(method->getLocation(), prototype);
+                    prototype = postParseSema().ResolveExceptionSpec(method->getLocation(), prototype);
                 if (prototype)
                 if (!clang::isUnresolvedExceptionSpec(prototype->getExceptionSpecType()))
                     specification = prototype->isNothrow() ? CppExceptionSpecification::NonThrowing
@@ -4749,7 +4750,7 @@ public:
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
-        auto& sema = ast_->getSema();
+        auto& sema = postParseSema();
         sema.ForceDeclarationOfImplicitMembers(record);
         const auto select = [&](clang::CXXSpecialMemberKind kind, bool constArgument) {
             const auto result = sema.LookupSpecialMember(record, kind, constArgument, false, false, false, false);
@@ -4788,7 +4789,7 @@ public:
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext() ||
             record->getNumVBases() != 0) return std::nullopt;
-        auto& sema = ast_->getSema();
+        auto& sema = postParseSema();
         sema.ForceDeclarationOfImplicitMembers(record);
         clang::CXXMethodDecl* selected = nullptr;
         for (auto* method : record->methods())
@@ -4925,7 +4926,7 @@ public:
                             // X3-03: the implicit members of a record with virtual bases are adapter targets too.
                             //     / Los miembros implicitos de un record con bases virtuales tambien son destinos.
                             if (current == record && record->getNumVBases() != 0 && ast_->hasSema())
-                                ast_->getSema().ForceDeclarationOfImplicitMembers(
+                                postParseSema().ForceDeclarationOfImplicitMembers(
                                     const_cast<clang::CXXRecordDecl*>(record));
                             // X2: also the instantiated specializations of member templates whose parameters all
                             //     have defaults. / Tambien esas especializaciones.
@@ -5709,7 +5710,7 @@ public:
         //     por defecto accesible solo la construye `base(args)`.
         bool defaultConstructible = false;
         if (ast_->hasSema())
-            if (auto* constructor = ast_->getSema().LookupDefaultConstructor(const_cast<clang::CXXRecordDecl*>(interface)))
+            if (auto* constructor = postParseSema().LookupDefaultConstructor(const_cast<clang::CXXRecordDecl*>(interface)))
                 defaultConstructible = !constructor->isDeleted() && constructor->getAccess() == clang::AS_public;
         const std::string code = source_ + "\nstruct __nsc_iface_place_t {};\n"
             "inline void* operator new(decltype(sizeof(0)), void* p, __nsc_iface_place_t) noexcept { return p; }\n"
@@ -6039,7 +6040,7 @@ public:
     {
         if (depth > 8) return nullptr;
         auto& context = ast_->getASTContext();
-        auto& sema = ast_->getSema();
+        auto& sema = postParseSema();
         clang::ClassTemplateDecl* classTemplate = nullptr;
         visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
             if (isFunction || classTemplate) return;
@@ -6119,7 +6120,7 @@ public:
         if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly)
             return std::nullopt;
         auto& context = ast_->getASTContext();
-        auto& sema = ast_->getSema();
+        auto& sema = postParseSema();
         clang::ClassTemplateDecl* classTemplate = nullptr;
         visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
             if (isFunction || classTemplate) return;
@@ -6206,7 +6207,7 @@ public:
     {
         if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         auto& context = ast_->getASTContext();
-        auto& sema = ast_->getSema();
+        auto& sema = postParseSema();
         std::vector<clang::TemplateDecl*> templates;
         std::set<const clang::Decl*> seenTemplates;
         visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
@@ -6499,7 +6500,7 @@ public:
         if (ast_ && !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
         auto& context = ast_->getASTContext();
-        auto& sema = ast_->getSema();
+        auto& sema = postParseSema();
         std::vector<clang::FunctionTemplateDecl*> templates;
         std::set<const clang::Decl*> seenTemplates;
         // EN: X2. `@member:<record USR>::<name>`: the member function templates of that record (and of its public
@@ -6793,6 +6794,27 @@ public:
     }
 
     // SE1: the qualified name of a declaration with its template arguments, as Clang writes it in a diagnostic.
+    // EN: SC1. Sema is used after the parse of the translation unit (instantiations, implicit members, deductions),
+    //     when the parser that owned the translation-unit scope is gone and Sema::TUScope still points to its deleted
+    //     scope. Work that reaches that scope then read freed memory: the implicit copy assignment of a record with
+    //     an array member looks `__builtin_memcpy` up there. A translation-unit scope owned by the session is
+    //     installed before Sema is used, and replaced when the session parses a new translation unit.
+    clang::Sema& postParseSema() const
+    {
+        auto& sema = ast_->getSema();
+        auto* translationUnit = ast_->getASTContext().getTranslationUnitDecl();
+        if (!translationUnitScope_ || translationUnitScopeOwner_ != ast_.get() ||
+            translationUnitScope_->getEntity() != translationUnit)
+        {
+            translationUnitScope_ = std::make_unique<clang::Scope>(nullptr, clang::Scope::DeclScope,
+                                                                   sema.getDiagnostics());
+            translationUnitScope_->setEntity(translationUnit);
+            translationUnitScopeOwner_ = ast_.get();
+        }
+        sema.TUScope = translationUnitScope_.get();
+        return sema;
+    }
+
     static std::string declarationNameForDiagnostic(const clang::Decl& declaration)
     {
         const auto* named = llvm::dyn_cast<clang::NamedDecl>(&declaration);
@@ -7075,7 +7097,7 @@ public:
         //     cuerpos, antes de que las vea el generador de codigo.
         if (ast_->hasSema())
         {
-            auto& sema = ast_->getSema();
+            auto& sema = postParseSema();
             bool instantiated = false;
             // EN: X2. Each member is instantiated on its own: a member C++ never instantiates unless it is used
             //     (`reverse_iterator<list::iterator>::operator[]`) fails to instantiate, and that error must not
@@ -7126,7 +7148,7 @@ public:
                 method && method->isExplicitlyDefaulted() && !method->doesThisDeclarationHaveABody() &&
                 ast_->hasSema())
             {
-                auto& sema = ast_->getSema();
+                auto& sema = postParseSema();
                 if (auto* dtor = llvm::dyn_cast<clang::CXXDestructorDecl>(method))
                     sema.DefineImplicitDestructor(dtor->getLocation(), dtor);
                 else if (auto* ctor = llvm::dyn_cast<clang::CXXConstructorDecl>(method))
@@ -7705,7 +7727,7 @@ public:
         functionSpecializationNames_.clear();
         nativeStructMirrors_.clear();
         nativeStructLayouts_.clear();
-        instantiateNamedSpecializations(ast_->getASTContext(), ast_->getSema());
+        instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         const auto uses = templateUses_;
         for (const auto& use : uses) instantiateTemplateLocked(use.name, use.function, use.arguments);
         const auto deductions = templateDeductions_;
@@ -7871,7 +7893,7 @@ public:
             return failure("parse", "Clang did not retain the semantic context");
         }
         if (ast_->getASTContext().getLangOpts().CPlusPlus)
-            instantiateNamedSpecializations(ast_->getASTContext(), ast_->getSema());
+            instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         // T19-001: the carriers of the `_Complex` types of the unit. / Los portadores de los `_Complex` de la unidad.
         synthesizeComplexCarriers(ast_->getASTContext());
         // EN: T19-003. The macros are evaluated before any snapshot or template request, because the values and
@@ -8933,7 +8955,7 @@ private:
         //     this runs while the session opens, before NativeSharp requests any template.
         // ES: T19-003. En C++ la nueva unidad instancia otra vez las especializaciones que nombra el encabezado;
         //     esto ocurre al abrir la sesion, antes de que NativeSharp pida una plantilla.
-        if (cpp) instantiateNamedSpecializations(ast_->getASTContext(), ast_->getSema());
+        if (cpp) instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         synthesizeComplexCarriers(ast_->getASTContext());
         for (const auto& name : values) macroOfStorage_.emplace("__nsc_macro_value_" + name, name);
         for (const auto& name : types) macroOfType_.emplace("__nsc_macro_type_" + name, name);
@@ -9491,7 +9513,7 @@ private:
                 functionSpecializationNames_.clear();
                 nativeStructMirrors_.clear();
                 nativeStructLayouts_.clear();
-                instantiateNamedSpecializations(ast_->getASTContext(), ast_->getSema());
+                instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
                 const auto uses = templateUses_;
                 for (const auto& use : uses) instantiateTemplateLocked(use.name, use.function, use.arguments);
                 const auto deductions = templateDeductions_;
@@ -9721,6 +9743,9 @@ private:
     // T6: the USRs of the constructor template specializations deduced for constructions. / Las especializaciones
     //     de constructores plantilla deducidas para construcciones.
     mutable std::set<std::string> deducedConstructorUsrs_;
+    // SC1: the translation-unit scope Sema uses after the parse, and the translation unit it was made for.
+    mutable std::unique_ptr<clang::Scope> translationUnitScope_;
+    mutable const clang::ASTUnit* translationUnitScopeOwner_ = nullptr;
     std::string inputPath_;
     std::optional<basic::Sha256Digest> preprocessingFingerprint_;
     // T13-005: the function template specializations NativeSharp requested. / Las que pidio NativeSharp.
