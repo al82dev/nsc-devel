@@ -3484,7 +3484,17 @@ bool ProjectOopHirModel::isNaturallyAddressable([[maybe_unused]] const ast::AstN
             //     ya existe, igual que un accesor ref de arriba. `holder.Get().Field = v` y
             //     `holder.Get().Mutar()` deben llegar a ese almacenamiento, no a una copia temporal.
             const MethodCallBinding* call = callBinding(expression);
-            return call != nullptr && call->resolution == MethodCallResolutionKind::Resolved &&
+            if (call == nullptr)
+            {
+                // RN1: a namespace function that returns a reference (a C++ `T& Current()`) returns existing
+                //     storage too, so `Current().Reset()` reaches that object, not a temporary copy of it.
+                const NamespaceFunctionCallBinding* function = namespaceFunctionCallBinding(expression);
+                return function != nullptr && function->resolution == MethodCallResolutionKind::Resolved &&
+                    function->selectedFunctionOrdinal.has_value() && namespaceFunctionModel_ != nullptr &&
+                    *function->selectedFunctionOrdinal < namespaceFunctionModel_->functions().size() &&
+                    namespaceFunctionModel_->functions()[*function->selectedFunctionOrdinal].isReferenceReturn;
+            }
+            return call->resolution == MethodCallResolutionKind::Resolved &&
                 call->selectedMemberOrdinal.has_value() && memberModel_ != nullptr &&
                 *call->selectedMemberOrdinal < memberModel_->members().size() &&
                 memberModel_->members()[*call->selectedMemberOrdinal].isReferenceReturn;
