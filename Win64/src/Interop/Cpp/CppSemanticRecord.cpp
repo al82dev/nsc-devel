@@ -1474,6 +1474,18 @@ CppRecordGroups groupCppSemanticRecords(std::span<const CppSemanticRecordEntry> 
     return result;
 }
 
+// QN1: a record entry as a diagnostic names it: its qualified name, language, reference, location and USR.
+static std::string describeCppRecordEntry(const CppSemanticRecordEntry& entry)
+{
+    std::string text = "'" + entry.declaration.qualifiedName + "' (" + (entry.declaration.isCxx ? "C++" : "C") +
+        ", reference " + std::to_string(entry.referenceIndex);
+    if (entry.declaration.location)
+        text += ", " + entry.declaration.location->file.generic_string() + ":" +
+            std::to_string(entry.declaration.location->line) + ":" + std::to_string(entry.declaration.location->column);
+    if (entry.declaration.clangUsr) text += ", USR " + *entry.declaration.clangUsr;
+    return text + ")";
+}
+
 CppRecordStructuralComparisonResult compareCppRecordDefinitions(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroups& groups,
     std::span<const CppProjectSessions> projects)
@@ -1489,6 +1501,7 @@ CppRecordStructuralComparisonResult compareCppRecordDefinitions(
             return CppRecordStructuralComparisonFailure{"invalid or duplicate record group"};
         std::vector<const CppInteropSession*> definitions;
         std::string qualifiedName;
+        const CppSemanticRecordEntry* firstEntry = nullptr;
         for (const auto index : group.inventoryIndices)
         {
             if (index >= inventory.size() || claimed[index])
@@ -1498,9 +1511,16 @@ CppRecordStructuralComparisonResult compareCppRecordDefinitions(
             if (!entry.identity || entry.identity->key() != group.identity.key() ||
                 entry.projectOrdinal != group.projectOrdinal || entry.declaration.qualifiedName.empty())
                 return CppRecordStructuralComparisonFailure{"record inventory does not match group identity"};
-            if (qualifiedName.empty()) qualifiedName = entry.declaration.qualifiedName;
+            if (qualifiedName.empty())
+            {
+                qualifiedName = entry.declaration.qualifiedName;
+                firstEntry = &entry;
+            }
             else if (qualifiedName != entry.declaration.qualifiedName)
-                return CppRecordStructuralComparisonFailure{"record group has inconsistent qualified names"};
+                // QN1: both declarations and where they come from, so a real conflict can be found.
+                return CppRecordStructuralComparisonFailure{"record group '" + group.identity.key() +
+                    "' has inconsistent qualified names: " + describeCppRecordEntry(*firstEntry) + " and " +
+                    describeCppRecordEntry(entry)};
             const CppProjectSessions* owner = nullptr;
             for (const auto& candidate : projects)
             {
