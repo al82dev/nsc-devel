@@ -33,14 +33,6 @@ std::string pathKey(const std::filesystem::path& path)
 {
     const auto encoded = path.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
     return key;
 }
 
@@ -255,7 +247,7 @@ void preferExactSourceModuleArtifacts(
             const std::string metadataStem = stemUtf8(reference.metadataPath);
             const auto source = libraryStem == metadataStem
                 ? moduleOwners.find(
-                    language::canonicalWindowsModuleIdentity({}, libraryStem))
+                    language::canonicalModuleIdentity({}, libraryStem))
                 : moduleOwners.end();
             const std::string sourceKey = source == moduleOwners.end()
                 ? std::string()
@@ -386,7 +378,7 @@ std::optional<ProjectGraph> ProjectGraphLoader::load(
             const std::string key = pathKey(entry.path);
             const std::string& moduleName = entry.project->moduleName();
             const std::string moduleKey =
-                language::canonicalWindowsModuleIdentity({}, moduleName);
+                language::canonicalModuleIdentity({}, moduleName);
             const auto owner = moduleOwners.find(moduleKey);
             if (owner != moduleOwners.end() && pathKey(owner->second) != key)
             {

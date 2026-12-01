@@ -8,12 +8,12 @@ namespace nativesharp::target
 {
 namespace
 {
-std::atomic<CpuFeatureLevel> gSelectedWindowsX64CpuFeatureLevel{CpuFeatureLevel::Baseline};
+std::atomic<CpuFeatureLevel> gSelectedCpuFeatureLevel{CpuFeatureLevel::Baseline};
 }
 
-CpuFeatureLevel selectedWindowsX64CpuFeatureLevel() noexcept
+CpuFeatureLevel selectedCpuFeatureLevel() noexcept
 {
-    return gSelectedWindowsX64CpuFeatureLevel.load();
+    return gSelectedCpuFeatureLevel.load();
 }
 
 std::optional<CpuFeatureLevel> parseCpuFeatureLevel(std::string_view name) noexcept
@@ -26,13 +26,13 @@ std::optional<CpuFeatureLevel> parseCpuFeatureLevel(std::string_view name) noexc
 }
 
 CpuFeatureLevelScope::CpuFeatureLevelScope(CpuFeatureLevel level) noexcept
-    : previous_(gSelectedWindowsX64CpuFeatureLevel.exchange(level))
+    : previous_(gSelectedCpuFeatureLevel.exchange(level))
 {
 }
 
 CpuFeatureLevelScope::~CpuFeatureLevelScope()
 {
-    gSelectedWindowsX64CpuFeatureLevel.store(previous_);
+    gSelectedCpuFeatureLevel.store(previous_);
 }
 
 TargetInfo::TargetInfo(
@@ -47,36 +47,6 @@ TargetInfo::TargetInfo(
       requestedCpuFeatureLevel_(requestedCpuFeatureLevel),
       cpuFeatureLevel_(cpuFeatureLevel)
 {
-}
-
-TargetInfo TargetInfo::WindowsX64()
-{
-    return TargetInfo(
-        Architecture::X86_64,
-        OperatingSystem::Windows,
-        ObjectFormat::COFF);
-}
-
-TargetInfo TargetInfo::WindowsX64(CpuFeatureLevel preferred, CpuFeatureLevel available)
-{
-    const auto rank = [](CpuFeatureLevel level) noexcept {
-        return static_cast<unsigned>(level);
-    };
-    const CpuFeatureLevel selected = rank(preferred) <= rank(available) ? preferred : available;
-    return TargetInfo(
-        Architecture::X86_64,
-        OperatingSystem::Windows,
-        ObjectFormat::COFF,
-        preferred,
-        selected);
-}
-
-TargetInfo TargetInfo::WindowsArm64()
-{
-    return TargetInfo(
-        Architecture::Arm64,
-        OperatingSystem::Windows,
-        ObjectFormat::COFF);
 }
 
 TargetInfo TargetInfo::LinuxX64()
@@ -119,38 +89,31 @@ ObjectFormat TargetInfo::objectFormat() const noexcept
 
 std::string_view TargetInfo::architectureName() const noexcept
 {
-    return architecture_ == Architecture::Arm64 ? "arm64" : "x86-64";
+    return "x86-64";
 }
 
 std::string_view TargetInfo::operatingSystemName() const noexcept
 {
-    if (operatingSystem_ == OperatingSystem::Linux) return "linux";
-    return "windows";
+    return "linux";
 }
 
 std::string_view TargetInfo::objectFormatName() const noexcept
 {
-    if (objectFormat_ == ObjectFormat::ELF) return "ELF";
-    return "COFF";
+    return "ELF";
 }
 
 std::string_view TargetInfo::llvmTriple() const noexcept
 {
-    if (operatingSystem_ == OperatingSystem::Linux) return "x86_64-unknown-linux-gnu";
-    return architecture_ == Architecture::Arm64
-        ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
+    return "x86_64-unknown-linux-gnu";
 }
 
 std::string_view TargetInfo::abiName() const noexcept
 {
-    if (operatingSystem_ == OperatingSystem::Linux) return "System V AMD64 ABI";
-    return architecture_ == Architecture::Arm64
-        ? "Microsoft Windows ARM64 ABI" : "Microsoft Windows x64 ABI";
+    return "System V AMD64 ABI";
 }
 
 std::string_view TargetInfo::cpuBaselineName() const noexcept
 {
-    if (architecture_ == Architecture::Arm64) return "armv8-a";
     switch (cpuFeatureLevel_)
     {
         case CpuFeatureLevel::Baseline:
@@ -167,13 +130,11 @@ std::string_view TargetInfo::cpuBaselineName() const noexcept
 
 std::string_view TargetInfo::llvmCpuName() const noexcept
 {
-    if (architecture_ == Architecture::Arm64) return "generic";
     return cpuFeatureLevel_ == CpuFeatureLevel::Baseline ? "x86-64" : cpuBaselineName();
 }
 
 std::string_view TargetInfo::llvmFeatureString() const noexcept
 {
-    if (architecture_ == Architecture::Arm64) return "+neon,+fp-armv8";
     switch (cpuFeatureLevel_)
     {
         case CpuFeatureLevel::Baseline:
@@ -205,8 +166,6 @@ bool TargetInfo::usedCpuFeatureFallback() const noexcept
 
 bool TargetInfo::supportsCpuFeature(std::string_view feature) const noexcept
 {
-    if (architecture_ == Architecture::Arm64)
-        return feature.empty() || feature == "neon" || feature == "fp-armv8";
     if (feature.empty() || feature == "x87" || feature == "mmx" ||
         feature == "sse" || feature == "sse2") return true;
     if (cpuFeatureLevel_ == CpuFeatureLevel::Baseline) return false;
@@ -223,20 +182,6 @@ bool TargetInfo::supportsCpuFeature(std::string_view feature) const noexcept
 
 bool TargetInfo::isAssemblyRegister(std::string_view name) const noexcept
 {
-    if (architecture_ == Architecture::Arm64)
-    {
-        const auto numberedArm = [&](std::string_view prefix, unsigned maximum)
-        {
-            if (!name.starts_with(prefix) || name.size() == prefix.size()) return false;
-            unsigned ordinal = 0;
-            const std::string_view digits = name.substr(prefix.size());
-            const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), ordinal);
-            return parsed.ec == std::errc{} && parsed.ptr == digits.data() + digits.size() &&
-                ordinal <= maximum;
-        };
-        return name == "sp" || name == "fp" || name == "lr" || name == "xzr" || name == "wzr" ||
-            numberedArm("x", 30) || numberedArm("w", 30) || numberedArm("v", 31);
-    }
     static const std::unordered_set<std::string_view> registers = {
         "rax", "eax", "ax", "al", "ah", "rbx", "ebx", "bx", "bl", "bh",
         "rcx", "ecx", "cx", "cl", "ch", "rdx", "edx", "dx", "dl", "dh",
@@ -274,7 +219,6 @@ bool TargetInfo::isAssemblyRegister(std::string_view name) const noexcept
 
 std::string_view TargetInfo::requiredAssemblyFeature(std::string_view mnemonic) const noexcept
 {
-    if (architecture_ == Architecture::Arm64) return {};
     if (mnemonic.starts_with("v")) return "avx";
     if (mnemonic.starts_with("aes")) return "aes";
     if (mnemonic.starts_with("pclmul")) return "pclmul";

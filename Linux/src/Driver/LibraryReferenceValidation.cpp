@@ -14,7 +14,7 @@ static bool hasEquivalentCppLibrary(const std::vector<std::filesystem::path> &li
                                     const std::filesystem::path &candidate)
 {
     for (const auto &library : libraries)
-        if (foldedPathKey(library.filename()) == foldedPathKey(candidate.filename()) &&
+        if (pathKey(library.filename()) == pathKey(candidate.filename()) &&
             filesHaveEqualContents(library, candidate))
             return true;
     return false;
@@ -31,7 +31,7 @@ bool precompiledReferenceRequiresLld(const compilation::LibraryReference &refere
     {
         const auto current = std::move(pending.back());
         pending.pop_back();
-        if (!visited.insert(foldedPathKey(current.metadataPath)).second) continue;
+        if (!visited.insert(pathKey(current.metadataPath)).second) continue;
         interop::LibraryMetadata metadata;
         if (!codec.read(current.metadataPath, metadata, error)) return true;
         std::vector<interop::ResolvedCppBinaryDependency> dependencies;
@@ -264,10 +264,10 @@ bool validateLibraryReferenceRuntime(const compilation::LibraryReference &refere
                 std::to_string(missing.size()) + ": " + describeSymbols(missing);
         return false;
     }
-    const std::string runtimeName = foldedPathKey(reference.runtimePath.filename());
+    const std::string runtimeName = pathKey(reference.runtimePath.filename());
     const auto runtimeOwner = runtimeNames.find(runtimeName);
     if (runtimeOwner != runtimeNames.end() &&
-        foldedPathKey(runtimeOwner->second) != foldedPathKey(reference.runtimePath) &&
+        pathKey(runtimeOwner->second) != pathKey(reference.runtimePath) &&
         !filesHaveEqualContents(runtimeOwner->second, reference.runtimePath))
     {
         error = "two precompiled library references require different runtime libraries named '" +
@@ -293,14 +293,14 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
                               std::unordered_map<std::string, std::string> &publishedNativeMethods,
                               std::vector<std::filesystem::path> &libraries, std::string &error)
 {
-    const std::string libraryKey = foldedPathKey(reference.libraryPath);
+    const std::string libraryKey = pathKey(reference.libraryPath);
     // EN: LKF-251: a repeated library is skipped only when it repeats with the same metadata and runtime;
     //     the same archive paired with another .nsmeta or runtime would otherwise escape their validation.
     // ES: LKF-251: una biblioteca repetida se omite solo si se repite con la misma metadata y el mismo
     //     runtime; el mismo archivo con otro .nsmeta u otro runtime escaparía de su validación.
-    const std::string companionKey = foldedPathKey(reference.metadataPath) + '\n' +
+    const std::string companionKey = pathKey(reference.metadataPath) + '\n' +
                                      (reference.runtimePath.empty() ? std::string()
-                                                                    : foldedPathKey(reference.runtimePath));
+                                                                    : pathKey(reference.runtimePath));
     if (const auto validated = validatedReferences.find(libraryKey); validated != validatedReferences.end())
     {
         if (validated->second == companionKey)
@@ -319,7 +319,7 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
                                          error))
         return false;
     const auto owner = moduleOwners.find(metadata->moduleName);
-    if (owner != moduleOwners.end() && foldedPathKey(owner->second) != foldedPathKey(reference.metadataPath))
+    if (owner != moduleOwners.end() && pathKey(owner->second) != pathKey(reference.metadataPath))
     {
         error = "duplicate module name '" + metadata->moduleName + "' in precompiled library '" +
                 reference.libraryPath.string() + "' and '" + owner->second.string() + "'";
@@ -328,7 +328,7 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
     if (owner == moduleOwners.end())
         moduleOwners.emplace(metadata->moduleName, reference.libraryPath);
     const std::string runtimeName =
-        reference.runtimePath.empty() ? std::string() : foldedPathKey(reference.runtimePath.filename());
+        reference.runtimePath.empty() ? std::string() : pathKey(reference.runtimePath.filename());
     for (const interop::LibraryMetadataExport &exportRecord : metadata->exports)
         publishedExports[exportRecord.cAbiName].push_back(
             {metadata->moduleName, runtimeName, exportRecord.returnTypeKey, exportRecord.parameterTypeKeys});
@@ -351,7 +351,7 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
     std::vector<std::filesystem::path> currentCppLibraries;
     for (const auto &dependency : cppDependencies)
     {
-        const std::string key = foldedPathKey(dependency.libraryPath);
+        const std::string key = pathKey(dependency.libraryPath);
         if (!linkedLibraries.contains(key) && !hasEquivalentCppLibrary(linkedCppLibraries, dependency.libraryPath))
         {
             libraries.push_back(dependency.libraryPath);
@@ -375,7 +375,7 @@ bool validateProjectLibraryReferences(
     std::unordered_map<std::string, std::string> &publishedNativeMethods, std::string &error)
 {
     for (const std::filesystem::path &library : libraries)
-        linkedLibraries.insert(foldedPathKey(library));
+        linkedLibraries.insert(pathKey(library));
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         moduleOwners.emplace(project.moduleName(), project.projectFile());
     std::unordered_map<std::string, std::string> validatedReferences;
@@ -391,7 +391,7 @@ bool validateProjectLibraryReferences(
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
         {
-            if (!reference.libraryPath.empty() && linkedLibraries.insert(foldedPathKey(reference.libraryPath)).second &&
+            if (!reference.libraryPath.empty() && linkedLibraries.insert(pathKey(reference.libraryPath)).second &&
                 !hasEquivalentCppLibrary(linkedCppLibraries, reference.libraryPath))
             {
                 libraries.push_back(reference.libraryPath);
@@ -399,7 +399,7 @@ bool validateProjectLibraryReferences(
             }
             // Item 18.8: the further libraries of the reference. / Las demas bibliotecas de la referencia.
             for (const auto& additional : reference.additionalLibraryPaths)
-                if (linkedLibraries.insert(foldedPathKey(additional)).second) libraries.push_back(additional);
+                if (linkedLibraries.insert(pathKey(additional)).second) libraries.push_back(additional);
         }
     return true;
 }
@@ -438,7 +438,7 @@ void selectRuntimeForModule(const std::string &moduleName,
     const auto runtime = runtimeByModule.find(moduleName);
     if (runtime == runtimeByModule.end())
         return;
-    const std::string key = foldedPathKey(runtime->second);
+    const std::string key = pathKey(runtime->second);
     if (selectedRuntimePaths.insert(key).second)
         runtimeLibraries.push_back(runtime->second);
 }
@@ -474,7 +474,7 @@ bool validateImportedFunctionRuntime(
     if (!function.importDllName.empty())
     {
         const std::string requestedRuntime =
-            foldedPathKey(pathFromUtf8(function.importDllName).filename());
+            pathKey(pathFromUtf8(function.importDllName).filename());
         for (const PrecompiledExportContract &candidate : found->second)
         {
             if (candidate.runtimeName != requestedRuntime)

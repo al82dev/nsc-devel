@@ -4,15 +4,6 @@
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/LLVM/LlvmOptimizer.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-#endif
 
 namespace nativesharp::llvm_backend
 {
@@ -24,7 +15,7 @@ bool emitCStaticInlineObject(const interop::CppInteropSession& session,
     error.clear();
     if (session.optionsSnapshot().targetTriple != kCppTargetTriple || (exports.empty() && globals.empty()) ||
         output.empty() || !output.is_absolute())
-    { error = "C inline object requires a Windows x64 session, exports and absolute output path"; return false; }
+    { error = "C inline object requires an x86-64 Linux session, exports and absolute output path"; return false; }
     const auto ir = session.emitCStaticInlineIR(exports, globals);
     if (!ir) { error = "cannot emit C static inline definitions through Clang"; return false; }
     auto module = LlvmModule::parseText(*ir, error);
@@ -63,7 +54,7 @@ bool emitCppImplicitLifetimeObject(const interop::CppInteropSession& session,
     if (session.optionsSnapshot().targetTriple != kCppTargetTriple || qualifiedType.empty() ||
         output.empty() || !output.is_absolute())
     {
-        error = "C++ lifetime object requires a Windows x64 session, type and absolute output path";
+        error = "C++ lifetime object requires an x86-64 Linux session, type and absolute output path";
         return false;
     }
     const auto ir = session.emitImplicitLifetimeIR(qualifiedType, kind);
@@ -103,13 +94,7 @@ bool emitCppImplicitLifetimeObjects(std::span<const interop::CppImplicitLifetime
         { error = "cannot inspect C++ lifetime destination: " + filesystemError.message(); return false; }
         for (std::size_t j = 0; j < i; ++j)
         {
-#ifdef _WIN32
-            const int compared = CompareStringOrdinal(canonical.c_str(), -1, canonicalDestinations[j].c_str(), -1, TRUE);
-            if (compared == 0) { error = "cannot compare C++ lifetime destinations"; return false; }
-            const bool samePath = compared == CSTR_EQUAL;
-#else
             const bool samePath = canonical == canonicalDestinations[j];
-#endif
             bool sameFile = false;
             if (exists && existingDestinations[j])
             {

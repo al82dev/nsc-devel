@@ -67,7 +67,7 @@ std::string thinLtoDependencyText(const frontend::ProjectCompilation& compilatio
         {
             for (const compilation::LibraryReference& reference : project.libraryReferences())
             {
-                if (!seen.insert(foldedPathKey(reference.metadataPath)).second) continue;
+                if (!seen.insert(pathKey(reference.metadataPath)).second) continue;
                 const std::string digest = fileDigest(reference.metadataPath);
                 lines.push_back(dependencyMetadataName(reference.metadataPath) + " " + digest);
             }
@@ -340,7 +340,7 @@ bool ThinLtoLibraryLinking::collect(
         {
             // A DLL boundary is a binary contract: only static libraries are consumed.
             // El limite de una DLL es un contrato binario: solo se consumen bibliotecas estaticas.
-            if (!reference.runtimePath.empty() || !seen.insert(foldedPathKey(reference.libraryPath)).second)
+            if (!reference.runtimePath.empty() || !seen.insert(pathKey(reference.libraryPath)).second)
                 continue;
             const std::filesystem::path sidecarPath =
                 llvm_backend::ThinLtoLibrarySidecarCodec::pathFor(reference.libraryPath);
@@ -386,9 +386,9 @@ bool ThinLtoLibraryLinking::replaceLinkLibraries(
     {
         std::filesystem::path archive;
         if (!publishLibraryArchive(library, archive, error)) return false;
-        const std::string key = foldedPathKey(library.libraryPath);
+        const std::string key = pathKey(library.libraryPath);
         for (std::filesystem::path& linked : linkLibraries)
-            if (foldedPathKey(linked) == key) linked = archive;
+            if (pathKey(linked) == key) linked = archive;
         ++consumed_;
     }
     return true;

@@ -16,7 +16,6 @@
 #include "nativesharp/Language/RecordDerive.h"
 #include "nativesharp/Language/RecordDeriveSet.h"
 #include "nativesharp/Language/TupleElement.h"
-#include "nativesharp/Language/WindowsX64AggregateReturn.h"
 
 namespace nativesharp::language
 {
@@ -26,10 +25,8 @@ bool tupleConversionExists(
     std::span<const std::string> sourceTypes,
     std::span<const std::string> targetTypes) noexcept;
 
-std::optional<AggregateLayout> computeWindowsX64AggregateLayout(
+std::optional<AggregateLayout> computeAggregateLayout(
     std::span<const AggregateFieldLayout> fields) noexcept;
-
-WindowsX64AggregateReturn classifyWindowsX64AggregateReturn(std::size_t size) noexcept;
 
 bool validateDeconstructionBindings(
     std::span<const DeconstructionBinding> bindings,

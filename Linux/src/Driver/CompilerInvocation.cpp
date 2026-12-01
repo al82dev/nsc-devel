@@ -63,19 +63,6 @@ void applyEnvironmentLibraryRoot(CompilerInvocation& invocation)
     if (invocation.libraryReferenceRootSeen ||
         invocation.projectLoadOptions.libraryReferenceRoot.has_value())
         return;
-#if defined(_WIN32)
-    char* environmentRoot = nullptr;
-    std::size_t environmentRootLength = 0;
-    if (_dupenv_s(&environmentRoot, &environmentRootLength, "NS_LIB_ROOT") == 0 &&
-        environmentRoot != nullptr && *environmentRoot != '\0')
-    {
-        const std::filesystem::path root{environmentRoot};
-        if (root.is_absolute())
-            invocation.projectLoadOptions.libraryReferenceFallbackRoot =
-                root.lexically_normal();
-    }
-    std::free(environmentRoot);
-#else
     const char* environmentRoot = std::getenv("NS_LIB_ROOT");
     if (environmentRoot != nullptr && *environmentRoot != '\0')
     {
@@ -84,7 +71,6 @@ void applyEnvironmentLibraryRoot(CompilerInvocation& invocation)
             invocation.projectLoadOptions.libraryReferenceFallbackRoot =
                 root.lexically_normal();
     }
-#endif
 }
 
 void applyProjectSettings(

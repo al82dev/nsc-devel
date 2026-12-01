@@ -978,7 +978,7 @@ void Parser::validateFunctionVariadic(
             diagnostics::DiagnosticId::InvalidType,
             diagnostics::DiagnosticSeverity::Error,
             start,
-            "a variadic function pointer requires the cdecl/C, win64 or sysv_abi calling convention on Windows x64");
+            "a variadic function pointer requires the cdecl/C, win64 or sysv_abi calling convention on x86-64 Linux");
 }
 
 void Parser::finishFunctionTypeFrame(TypeParseFrame& frame)

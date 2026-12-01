@@ -87,7 +87,7 @@ struct ProjectOopHirFunction final
     std::string importDllName;
     // C1.2 "import identity": this import's C symbol name is claimed by more than one library, so
     // it cannot be resolved statically by name -- mangledName is a unique internal name and the
-    // backend emits a body that binds through LoadLibrary/GetProcAddress at first call.
+    // backend emits a body that binds through dlopen/dlsym at first call.
     bool importRequiresRuntimeBinding = false;
     std::string cAbiName;
     bool isLambda = false;

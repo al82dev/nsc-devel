@@ -15,7 +15,6 @@ namespace nativesharp::llvm_backend
 // ESTA CLASE ES SOLO PARA POSIX. En Windows el producto enlaza LLVM-C.dll, que lleva su propio CRT:
 // `_dup2` en nsc cambia el descriptor de nsc, no el de la DLL. Alli la captura se establece al
 // CREAR el proceso hijo; ver LlvmProcessTrace.cpp y src/nsc/main.cpp.
-#if !defined(_WIN32)
 class StandardErrorCapture final
 {
 public:
@@ -39,5 +38,4 @@ private:
     int saved_ = -1;
     bool active_ = false;
 };
-#endif
 }

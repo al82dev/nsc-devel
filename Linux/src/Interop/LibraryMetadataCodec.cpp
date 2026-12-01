@@ -209,7 +209,7 @@ bool validateWritableMetadataTarget(
     // NativeSharp solo tiene un objetivo, asi que lo unico correcto es
     // rechazar cualquier otro con su numero delante, y no producir un fichero que
     // el lector rechazaria despues.
-    if (metadata.targetId == kWindowsX64Target &&
+    if (metadata.targetId == kLinuxX64Target &&
         metadata.pointerSize == kPointerSize &&
         metadata.pointerAlignment == kPointerAlignment)
     {
@@ -219,7 +219,7 @@ bool validateWritableMetadataTarget(
         std::to_string(metadata.targetId) + " with pointer " +
         std::to_string(metadata.pointerSize) + "/" +
         std::to_string(metadata.pointerAlignment) +
-        "; NativeSharp targets Windows x64 only";
+        "; this compiler targets x86-64 Linux only";
     return false;
 }
 

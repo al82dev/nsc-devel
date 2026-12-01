@@ -97,7 +97,7 @@ const LanguageSurfaceEntry& languageSurfaceEntry(LanguageFeature feature) noexce
 std::string languageSurfaceManifest()
 {
     std::string manifest = "NSLANGSURFACE\n";
-    manifest += "target=x86_64-pc-windows-msvc\n";
+    manifest += "target=x86_64-unknown-linux-gnu\n";
     manifest += "policy=implemented-planned-or-explicitly-deferred-no-placeholder-syntax\n";
     for (const LanguageSurfaceEntry& entry : kSurface)
     {

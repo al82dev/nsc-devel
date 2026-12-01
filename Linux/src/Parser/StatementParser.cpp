@@ -496,26 +496,18 @@ bool isInlineAssemblyStackPointer(std::string_view name) noexcept
     return name == "rsp" || name == "esp" || name == "sp" || name == "spl";
 }
 
-bool isWindowsX64NonvolatileRegister(std::string_view name) noexcept
+// The callee-saved registers of the System V AMD64 ABI (rbx, rbp, r12-r15) and their parts. Every XMM register,
+// rsi and rdi are caller-saved there.
+bool isSystemVCalleeSavedRegister(std::string_view name) noexcept
 {
-    static constexpr std::array<std::string_view, 28> names = {
+    static constexpr std::array<std::string_view, 25> names = {
         "rbx", "ebx", "bx", "bl", "bh",
         "rbp", "ebp", "bp", "bpl",
-        "rdi", "edi", "di", "dil",
-        "rsi", "esi", "si", "sil",
         "r12", "r12d", "r12w", "r12b",
         "r13", "r13d", "r13w", "r13b",
-        "r14", "r15", "xmm6"};
-    if (std::find(names.begin(), names.end(), name) != names.end()) return true;
-    if (name.starts_with("r14") || name.starts_with("r15")) return true;
-    if (name.starts_with("xmm"))
-    {
-        const std::string_view ordinal = name.substr(3);
-        return ordinal == "7" || ordinal == "8" || ordinal == "9" || ordinal == "10" ||
-            ordinal == "11" || ordinal == "12" || ordinal == "13" || ordinal == "14" ||
-            ordinal == "15";
-    }
-    return false;
+        "r14", "r14d", "r14w", "r14b",
+        "r15", "r15d", "r15w", "r15b"};
+    return std::find(names.begin(), names.end(), name) != names.end();
 }
 
 bool isInlineAssemblyConstraint(std::string_view constraint, bool output) noexcept
@@ -1056,7 +1048,7 @@ void Parser::appendInlineAssemblyClobber(
     clobber->setAuxiliaryText(
         registerName == "cc" ? "flags" :
         registerName == "memory" ? "memory" : "register");
-    clobber->setFlag(!specialClobber && isWindowsX64NonvolatileRegister(registerName));
+    clobber->setFlag(!specialClobber && isSystemVCalleeSavedRegister(registerName));
     statement->addChild(clobber);
 }
 

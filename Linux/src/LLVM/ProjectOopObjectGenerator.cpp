@@ -1002,7 +1002,7 @@ void composeModuleCacheKeys(
             identity = combineFullDebugCacheIdentity(
                 std::move(identity), lineTableSourceIdentity, debugModelIdentity);
         cacheKeys[ordinal] = cache.inputObjectKey(
-            identity, "windows-x64-msvc", codeGenerationPolicy,
+            identity, "x86_64-unknown-linux-gnu", codeGenerationPolicy,
             optimizationLevel, debugInformation);
         codeUnitTelemetry[ordinal].fingerprintMicros += fingerprint.elapsedMicros();
     }

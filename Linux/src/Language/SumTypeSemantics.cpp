@@ -16,7 +16,7 @@ bool validAlignment(std::size_t value) noexcept
 }
 }
 
-std::optional<VariantLayout> computeWindowsX64VariantLayout(
+std::optional<VariantLayout> computeVariantLayout(
     std::span<const VariantCase> cases) noexcept
 {
     if (cases.empty()) return std::nullopt;

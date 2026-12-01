@@ -14,8 +14,6 @@ namespace nativesharp::llvm_backend
 {
 std::string portablePath(const std::filesystem::path& path);
 
-std::string foldedWindowsPath(std::string path);
-
 bool pathHasPrefix(std::string_view path, std::string_view prefix);
 
 std::string remapDebugSourcePath(

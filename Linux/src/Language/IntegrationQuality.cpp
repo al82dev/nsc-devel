@@ -185,7 +185,7 @@ bool withinPerformanceBudget(
 std::vector<PerformanceBudgetProfile> nativeSharpPerformanceBudgets()
 {
     constexpr std::string_view hardware =
-        "Windows-x64|12-logical-cores|32GiB|NVMe|clang-cl-23|NSLink-3";
+        "Linux-x64|12-logical-cores|32GiB|NVMe|clang-23|LLD-23";
     return {
         {"giant-file", PerformanceCorpus::GiantFile,
             {2500, 768ULL * 1024 * 1024, 600000, 2500, 32ULL * 1024 * 1024}, 5,

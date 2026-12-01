@@ -5,23 +5,13 @@ namespace nativesharp::llvm_backend
 std::string portablePath(const std::filesystem::path& path)
 {
     const std::u8string encoded = path.lexically_normal().generic_u8string();
+    // A Linux path: '/' separates its components, a backslash is part of a name and case matters.
     std::string result(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::replace(result.begin(), result.end(), '\\', '/');
-    if (result.size() >= 2 && result[1] == ':' && result[0] >= 'a' && result[0] <= 'z')
-        result[0] = static_cast<char>(result[0] - 'a' + 'A');
-    while (result.size() > 1 && result.back() == '/' &&
-           !(result.size() == 3 && result[1] == ':'))
+    while (result.size() > 1 && result.back() == '/')
+    {
         result.pop_back();
+    }
     return result;
-}
-
-std::string foldedWindowsPath(std::string path)
-{
-    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char value) {
-        return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a')
-                                            : static_cast<char>(value);
-    });
-    return path;
 }
 
 bool pathHasPrefix(std::string_view path, std::string_view prefix)
@@ -39,15 +29,13 @@ std::string remapDebugSourcePath(
     std::filesystem::path absolute = std::filesystem::absolute(sourcePath, filesystemError);
     if (filesystemError) absolute = sourcePath;
     const std::string source = portablePath(absolute);
-    const std::string foldedSource = foldedWindowsPath(source);
 
     std::size_t selectedLength = 0;
     std::string selectedReplacement;
     for (const DebugPrefixMap& mapping : mappings)
     {
         const std::string prefix = portablePath(mapping.sourcePrefix);
-        const std::string foldedPrefix = foldedWindowsPath(prefix);
-        if (!pathHasPrefix(foldedSource, foldedPrefix) || prefix.size() < selectedLength) continue;
+        if (!pathHasPrefix(source, prefix) || prefix.size() < selectedLength) continue;
         selectedLength = prefix.size();
         selectedReplacement = portablePath(mapping.replacementPrefix);
     }

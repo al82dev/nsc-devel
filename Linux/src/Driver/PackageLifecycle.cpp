@@ -14,11 +14,7 @@
 #include <system_error>
 #include <vector>
 
-#if defined(_WIN32)
-#include <process.h>
-#else
 #include <unistd.h>
-#endif
 
 namespace nativesharp::driver
 {
@@ -161,16 +157,12 @@ bool fileIdentity(const std::filesystem::path &path, std::string &digest, std::u
 //     un mismo prefijo nunca comparten nombre temporal, de respaldo o de retiro.
 std::string lifecycleProcessSuffix()
 {
-#if defined(_WIN32)
-    return std::to_string(static_cast<unsigned long>(_getpid()));
-#else
     return std::to_string(static_cast<unsigned long>(getpid()));
-#endif
 }
 
 bool isBuildIdentityPath(std::string_view path)
 {
-    return path == "bin/nsc.exe" || path == "bin/nsc.pdb";
+    return path == "bin/nsc";
 }
 
 bool writeLifecycleTemporary(

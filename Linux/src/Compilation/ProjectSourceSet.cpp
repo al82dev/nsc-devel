@@ -177,14 +177,6 @@ bool ProjectSourceSet::isFinalized() const noexcept
 std::string ProjectSourceSet::comparisonKey(const std::filesystem::path& path)
 {
     std::string key = utf8Path(path);
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
     return key;
 }
 

@@ -513,11 +513,6 @@ std::size_t LLVMDisasmInstruction(
     char* outputString,
     std::size_t outputStringSize);
 void LLVMDisasmDispose(LLVMDisasmContextRef context);
-void LLVMInitializeAArch64TargetInfo();
-void LLVMInitializeAArch64Target();
-void LLVMInitializeAArch64TargetMC();
-void LLVMInitializeAArch64AsmParser();
-void LLVMInitializeAArch64AsmPrinter();
 LLVMBool LLVMGetTargetFromTriple(const char* triple, LLVMTargetRef* target, char** errorMessage);
 LLVMTargetMachineRef LLVMCreateTargetMachine(
     LLVMTargetRef target,
@@ -675,8 +670,8 @@ LLVMAttributeRef LLVMCreateDenormalFPEnvAttribute(
     LLVMDenormalModeKind floatModeInput);
 void LLVMAddAttributeAtIndex(LLVMValueRef function, LLVMAttributeIndex index, LLVMAttributeRef attribute);
 
-// Stage 56-prep (Win64 aggregate ABI): indirect struct returns are expressed exactly the way
-// clang expresses them for x86_64-pc-windows-msvc -- a leading pointer parameter carrying
+// Stage 56-prep (aggregate ABI): indirect struct returns are expressed exactly the way
+// clang expresses them -- a leading pointer parameter carrying
 // `sret(<type>) noalias align <n>`. `sret` is a TYPE attribute (it names the pointee), so the
 // enum-only constructor above cannot build it; this is llvm-c/Core.h's dedicated constructor.
 // LLVMAddCallSiteAttribute is the call-site twin of LLVMAddAttributeAtIndex: the ABI contract
@@ -684,7 +679,7 @@ void LLVMAddAttributeAtIndex(LLVMValueRef function, LLVMAttributeIndex index, LL
 LLVMAttributeRef LLVMCreateTypeAttribute(LLVMContextRef context, unsigned kindId, LLVMTypeRef typeRef);
 void LLVMAddCallSiteAttribute(LLVMValueRef call, LLVMAttributeIndex index, LLVMAttributeRef attribute);
 
-// Win64 aggregate ABI support machinery:
+// Aggregate ABI support machinery:
 //  - LLVMSetAlignment: an alloca of the `[N x i8]` struct carrier defaults to align 1, but every
 //    member access through it does naturally-aligned typed loads/stores -- the slot itself must
 //    carry the struct layout's real alignment.

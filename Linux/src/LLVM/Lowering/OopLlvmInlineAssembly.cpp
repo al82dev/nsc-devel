@@ -226,7 +226,7 @@ bool OopLlvmImplementation::buildInlineAssemblyText(
                 line->syntax != nullptr && line->syntax->range().isValid())
             {
                 const SourceLocation location = line->syntax->range().begin();
-                const unsigned fileNumber = debugCodeViewFileNumber(location);
+                const unsigned fileNumber = debugFileNumber(location);
                 if (fileNumber != 0)
                 {
                     const source::SourcePosition position = sourceManager_->getPosition(location);

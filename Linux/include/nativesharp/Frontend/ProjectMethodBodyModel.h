@@ -681,6 +681,7 @@ private:
     void restoreLocalOwnershipFlags(const OwnershipFlowSnapshot& state);
     void restoreParameterOwnershipFlags(const OwnershipFlowSnapshot& state);
     void restoreAssignedLocals(const OwnershipFlowSnapshot& state);
+    void assumeOutParametersAssignedInDeadCode(OwnershipFlowSnapshot& probe) const;
     void restoreOwnershipStorageFacts(
         const OwnershipFlowSnapshot& state,
         std::span<const std::pair<std::size_t, std::size_t>> activeAfterSnapshot);

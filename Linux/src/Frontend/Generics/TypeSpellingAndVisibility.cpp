@@ -491,9 +491,6 @@ void ProjectGenericModel::buildVisibility(const compilation::ProjectGraph& graph
         if (errorCode) canonical = std::filesystem::absolute(path).lexically_normal();
         const auto encoded = canonical.generic_u8string();
         std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
         return key;
     };
     for (std::size_t ordinal = 0; ordinal < projects.size(); ++ordinal)

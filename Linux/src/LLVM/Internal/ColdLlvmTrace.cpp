@@ -9,9 +9,6 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
-#if defined(_WIN32)
-#include <process.h>
-#endif
 
 namespace nativesharp::llvm_backend
 {
@@ -34,11 +31,7 @@ ColdLlvmTrace::ColdLlvmTrace(
     //     A:/temp que compiladores concurrentes truncaban; una traza que no se puede abrir lo dice una vez.
     std::error_code temporaryError;
     std::filesystem::path tracePath = std::filesystem::temp_directory_path(temporaryError);
-#if defined(_WIN32)
-    const unsigned long process = static_cast<unsigned long>(_getpid());
-#else
     const unsigned long process = 0;
-#endif
     tracePath /= "nsc-llvm-code-unit-timing-" + std::to_string(process) + ".log";
     output_.emplace(tracePath, std::ios::binary | std::ios::trunc);
     if (!*output_)

@@ -197,6 +197,14 @@ add_test(NAME linux.diagnostic.string-literal-cast
 set_tests_properties(linux.diagnostic.string-literal-cast PROPERTIES TIMEOUT 600
     LABELS "linux;compiler;diagnostic")
 
+# An out parameter is not reported at the unreachable code after `while (true)`, whatever the loop does with it; a
+# reachable exit after a break that leaves it unassigned still is.
+add_test(NAME linux.diagnostic.out-loop
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/diagnostic_case.py" --nsc $<TARGET_FILE:nsc>
+        --case "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics/out-loop" --project OutLoop.nsproj
+        "--message=is not assigned on every path that leaves 'Broken'")
+set_tests_properties(linux.diagnostic.out-loop PROPERTIES TIMEOUT 600 LABELS "linux;compiler;diagnostic")
+
 # C headers (cheaders/<case>): NativeSharp projects that use C libraries through their headers by the C names, at
 # O0-O3, as a PIE and statically (a case with a `dynamic-only` file only as a PIE).
 # C++ headers (cppheaders/<case>): a C++ library of the case built with the configured Clang against the system C++

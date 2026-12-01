@@ -1062,7 +1062,7 @@ ProjectOopHirFunction ProjectOopHirModel::makeImportedCRegularFunction(
     // libraries the two MUST diverge: a single LLVM module cannot hold two functions
     // called `Init`, and asking for it silently produced `Init.1`, which the linker then
     // could not resolve (measured). The internal name is derived from the whole identity,
-    // so `a.dll!Init` and `b.dll!Init` are two distinct functions from here on.
+    // so `liba.so!Init` and `libb.so!Init` are two distinct functions from here on.
     imported.mangledName = member.importRequiresRuntimeBinding
         ? importIdentityInternalName(member.importDllName, member.name)
         : member.name;

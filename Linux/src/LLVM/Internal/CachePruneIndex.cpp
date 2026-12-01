@@ -1,6 +1,5 @@
 #include "CachePruneIndex.h"
 
-#include "ArtifactCacheFilesystemPath.h"
 #include "CacheEntryLock.h"
 #include "CachePruneIndexHeader.h"
 #include "CachePruneRecordTable.h"
@@ -25,12 +24,12 @@ constexpr std::string_view kHeaderVersion = "1";
 std::atomic<unsigned long long> generationOrdinal = 0;
 // Only temporarySibling and replaceFileAtomically are used: the metadata header is not.
 frontend::internal::CacheEntryStore indexFileStore(
-    generationOrdinal, "NSCPRUNEINDEX 1", "prune-index", "artifact-cache prune index", false, true);
+    generationOrdinal, "NSCPRUNEINDEX 1", "prune-index", "artifact-cache prune index");
 
 /// Reads the whole file into `text`; false when it does not exist or cannot be read.
 bool readWholeFile(const std::filesystem::path& path, std::string& text)
 {
-    std::ifstream stream(cacheFilesystemPath(path), std::ios::binary);
+    std::ifstream stream(path, std::ios::binary);
     if (!stream) return false;
     text.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
     return !stream.bad();
@@ -162,7 +161,7 @@ bool CachePruneIndex::appendLine(std::string_view line, std::string& error) cons
 {
     CacheEntryLock lock;
     if (!lock.acquire(lockPath_, error)) return false;
-    std::ofstream stream(cacheFilesystemPath(path_), std::ios::binary | std::ios::app);
+    std::ofstream stream(path_, std::ios::binary | std::ios::app);
     if (!stream)
     {
         error = "cannot open artifact-cache prune index '" + path_.string() + "'";
@@ -233,7 +232,7 @@ bool CachePruneIndex::rewrite(
     if (!complete || stale) output += "!\n";
     const std::filesystem::path temporary = indexFileStore.temporarySibling(path_);
     {
-        std::ofstream stream(cacheFilesystemPath(temporary), std::ios::binary | std::ios::trunc);
+        std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
         if (!stream)
         {
             error = "cannot open artifact-cache prune index temporary '" + temporary.string() + "'";
@@ -244,7 +243,7 @@ bool CachePruneIndex::rewrite(
         {
             stream.close();
             std::error_code ignored;
-            std::filesystem::remove(cacheFilesystemPath(temporary), ignored);
+            std::filesystem::remove(temporary, ignored);
             error = "cannot write artifact-cache prune index '" + temporary.string() + "'";
             return false;
         }

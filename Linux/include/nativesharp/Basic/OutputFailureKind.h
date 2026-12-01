@@ -18,7 +18,4 @@ enum class OutputFailureKind : std::uint8_t
 
 std::string_view outputFailureKindName(OutputFailureKind kind) noexcept;
 
-#if defined(_WIN32)
-OutputFailureKind classifyWindowsOutputError(unsigned long code) noexcept;
-#endif
 }

@@ -22,12 +22,6 @@ std::string inputPathUtf8(const std::filesystem::path& path)
 std::string inputPathKey(const std::filesystem::path& path)
 {
     std::string key = inputPathUtf8(path.lexically_normal());
-    std::transform(
-        key.begin(), key.end(), key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
     return key;
 }
 

@@ -23,7 +23,7 @@ std::unordered_map<std::string, std::string>& registryTexts()
     return texts;
 }
 
-// EN: Windows paths compare without case; both sides use the same canonical spelling.
+// EN: Linux paths are case-sensitive; both sides use the same canonical spelling.
 // ES: Las rutas de Windows se comparan sin mayusculas; ambos lados usan la misma forma canonica.
 std::string registryKey(const std::filesystem::path& projectFile)
 {
@@ -32,10 +32,6 @@ std::string registryKey(const std::filesystem::path& projectFile)
     if (error) canonical = projectFile.lexically_normal();
     const auto encoded = canonical.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::ranges::transform(key, key.begin(), [](unsigned char value)
-    {
-        return static_cast<char>(std::tolower(value));
-    });
     return key;
 }
 }

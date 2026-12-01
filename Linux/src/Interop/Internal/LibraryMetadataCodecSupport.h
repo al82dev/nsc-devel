@@ -23,7 +23,9 @@ namespace nativesharp::interop::metadata_detail
 {
 constexpr std::array<std::uint8_t, 8> kMagic = {'N', 'S', 'M', 'E', 'T', 'A', 0, 0};
 constexpr std::uint32_t kEndianMarker = 0x01020304U;
-constexpr std::uint32_t kWindowsX64Target = 1;
+// The target id of the metadata format; x86-64 Linux metadata keeps the value of the format (the triple of the
+// metadata tells the platforms apart).
+constexpr std::uint32_t kLinuxX64Target = 1;
 constexpr std::uint32_t kPointerSize = 8;
 constexpr std::uint32_t kPointerAlignment = 8;
 constexpr std::string_view kTargetTriple = "x86_64-unknown-linux-gnu";

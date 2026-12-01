@@ -18,11 +18,9 @@
 #include <string_view>
 #include <vector>
 
-#if !defined(_WIN32)
 #  include <fcntl.h>
 #  include <sys/types.h>
 #  include <unistd.h>
-#endif
 
 namespace nativesharp::llvm_backend
 {
@@ -51,7 +49,6 @@ AutomaticInliningConfiguration llvmAutomaticInliningConfiguration(
 
 namespace
 {
-#if !defined(_WIN32)
 // EL IDENTIFICADOR DEL PROCESO, para que el nombre del fichero de captura sea unico ENTRE
 // PROCESOS y no solo dentro de uno. El contador atomico de abajo separa dos capturas del mismo
 // nsc.exe; sin el pid, dos nsc.exe simultaneos --que es exactamente lo que hace `ctest -j 16`--
@@ -75,34 +72,11 @@ std::string captureFilePath()
     name << "nsc-llvm-opt-" << currentProcessId() << '-' << counter.fetch_add(1) << ".log";
     return (directory / name.str()).string();
 }
-#endif
 
 std::string moduleString(const char* text)
 {
     return text != nullptr ? std::string(text) : std::string();
 }
-
-#if defined(_WIN32)
-void beginLlvmProcessTrace(bool emitProcessTrace)
-{
-    if (!emitProcessTrace) return;
-    std::fwrite(kLlvmProcessTraceBegin.data(), 1, kLlvmProcessTraceBegin.size(), stderr);
-    std::fputc('\n', stderr);
-    std::fflush(stderr);
-}
-
-void finishLlvmProcessTrace(llvm_api::LLVMModuleRef module, bool emitProcessTrace)
-{
-    if (!emitProcessTrace) return;
-    // La sonda tiene que escribirla LLVM, no nsc. Un tipo identificado evita confundirla con
-    // cualquier `i32` legitimo que aparezca en el registro de pases.
-    llvm_api::LLVMDumpType(llvm_api::LLVMStructCreateNamed(
-        llvm_api::LLVMGetModuleContext(module), std::string(kLlvmStandardErrorProbe).c_str()));
-    std::fwrite(kLlvmProcessTraceEnd.data(), 1, kLlvmProcessTraceEnd.size(), stderr);
-    std::fputc('\n', stderr);
-    std::fflush(stderr);
-}
-#endif
 
 llvm_api::LLVMErrorRef runOptimizationPassPipeline(
     llvm_api::LLVMModuleRef module,
@@ -112,13 +86,6 @@ llvm_api::LLVMErrorRef runOptimizationPassPipeline(
     bool emitProcessTrace,
     LlvmOptimizationObservation* observation)
 {
-#if defined(_WIN32)
-    (void)observation;
-    llvm_api::LLVMErrorRef error = llvm_api::LLVMRunPasses(
-        module, std::string(pipeline).c_str(), targetMachine, options);
-    finishLlvmProcessTrace(module, emitProcessTrace);
-    return error;
-#else
     (void)emitProcessTrace;
     if (observation == nullptr)
         return llvm_api::LLVMRunPasses(
@@ -167,7 +134,6 @@ llvm_api::LLVMErrorRef runOptimizationPassPipeline(
     observeLlvmPassLog(captured, *observation);
     capture.remove();
     return error;
-#endif
 }
 
 llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(
@@ -196,13 +162,8 @@ llvm_api::LLVMPassBuilderOptionsRef createOptimizationPassOptions(
     // En Windows sólo se enciende dentro del hijo cuya stderr fue fijada por CreateProcess. Hacerlo
     // en el proceso padre produciria un registro que nadie puede capturar: LLVM-C.dll lleva su
     // propio CRT. En POSIX se conserva la captura temporal dentro del proceso.
-#if defined(_WIN32)
-    emitProcessTrace = observation != nullptr && detailedPassDiagnostics;
-    const bool enableDebugLogging = emitProcessTrace;
-#else
     emitProcessTrace = false;
     const bool enableDebugLogging = observation != nullptr && detailedPassDiagnostics;
-#endif
     if (enableDebugLogging) llvm_api::LLVMPassBuilderOptionsSetDebugLogging(options, 1);
     pipelineText = std::string(pipeline);
     if (observation != nullptr)
@@ -346,10 +307,6 @@ bool LlvmOptimizer::optimizeImpl(
         level, detailedPassDiagnostics, observation, moduleRef,
         pipeline, emitProcessTrace, pipelineText, error);
     if (options == nullptr) return false;
-
-#if defined(_WIN32)
-    beginLlvmProcessTrace(emitProcessTrace);
-#endif
 
     const auto started = std::chrono::steady_clock::now();
 

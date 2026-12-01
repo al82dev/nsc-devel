@@ -42,8 +42,6 @@ inline std::optional<std::vector<CppParserProjectInventory>> cppParserProjectInv
         auto normalized = std::filesystem::weakly_canonical(path, error);
         if (error) normalized = std::filesystem::absolute(path).lexically_normal();
         auto key = normalized.generic_string();
-        std::transform(key.begin(), key.end(), key.begin(),
-                       [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
         return key;
     };
     std::unordered_map<std::string, std::size_t> projectByPath;

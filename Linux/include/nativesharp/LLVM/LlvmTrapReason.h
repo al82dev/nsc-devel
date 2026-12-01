@@ -25,7 +25,7 @@ enum class LlvmTrapReason : std::uint32_t
     // enclosing `finally` is silently skipped at -O2.
     ThrowReturned = 11,
     // C1.2 "import identity": a runtime-bound import (one whose C symbol name is claimed by more
-    // than one library) whose LoadLibrary/GetProcAddress pair came back null at first call -- the
+    // than one library) whose dlopen/dlsym pair came back null at first call -- the
     // library or the symbol is genuinely absent on this machine. The imported function's own C
     // signature has no error channel to report that through, so it traps. Exit code 128 + 12.
     ImportBindingFailure = 12,

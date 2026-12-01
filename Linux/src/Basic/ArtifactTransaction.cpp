@@ -6,12 +6,6 @@
 #include <fstream>
 #include <system_error>
 
-#if defined(_WIN32)
-#define NOMINMAX
-#include <Windows.h>
-#include <process.h>
-#endif
-
 namespace nativesharp::basic
 {
 namespace
@@ -24,114 +18,6 @@ std::string pathText(const std::filesystem::path& path)
     return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size());
 }
 
-#if defined(_WIN32)
-std::filesystem::path extendedPath(const std::filesystem::path& input)
-{
-    std::error_code error;
-    std::filesystem::path absolute = std::filesystem::absolute(input, error);
-    if (error) absolute = input;
-    const std::wstring value = absolute.native();
-    if (value.starts_with(L"\\\\?\\")) return absolute;
-    if (value.starts_with(L"\\\\")) return std::filesystem::path(L"\\\\?\\UNC\\" + value.substr(2));
-    return std::filesystem::path(L"\\\\?\\" + value);
-}
-
-bool failWin32(std::string_view operation, const std::filesystem::path& path,
-    unsigned long code, std::string& error)
-{
-    const OutputFailureKind kind = classifyWindowsOutputError(code);
-    error = std::string(operation) + " failed for '" + pathText(path) + "': " +
-        std::string(outputFailureKindName(kind)) + " (Win32 error " + std::to_string(code) + ")";
-    return false;
-}
-
-bool ensureDirectory(const std::filesystem::path& directory, std::string& error)
-{
-    if (directory.empty()) return true;
-    std::error_code filesystemError;
-    std::filesystem::create_directories(directory, filesystemError);
-    if (!filesystemError) return true;
-
-    // The MSVC filesystem implementation does not reliably enumerate a new directory tree
-    // when its input already carries the Win32 extended-path prefix. Use the native UTF-16
-    // path first, then retain the extended form as the long-path fallback.
-    const std::filesystem::path extended = extendedPath(directory);
-    filesystemError.clear();
-    std::filesystem::create_directories(extended, filesystemError);
-    if (!filesystemError) return true;
-    filesystemError.clear();
-    if (std::filesystem::is_directory(extended, filesystemError) && !filesystemError) return true;
-    const unsigned long code = filesystemError ? static_cast<unsigned long>(filesystemError.value()) : ::GetLastError();
-    return failWin32("output directory creation", directory, code, error);
-}
-
-bool copyToSibling(const std::filesystem::path& source, const std::filesystem::path& destination,
-    std::string& error)
-{
-    if (::CopyFileW(extendedPath(source).c_str(), extendedPath(destination).c_str(), FALSE) == 0)
-        return failWin32("artifact staging copy", destination, ::GetLastError(), error);
-    HANDLE handle = ::CreateFileW(extendedPath(destination).c_str(), GENERIC_WRITE,
-        FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (handle == INVALID_HANDLE_VALUE)
-        return failWin32("artifact staging flush-open", destination, ::GetLastError(), error);
-    const BOOL flushed = ::FlushFileBuffers(handle);
-    const unsigned long flushError = flushed != 0 ? ERROR_SUCCESS : ::GetLastError();
-    ::CloseHandle(handle);
-    if (flushed == 0) return failWin32("artifact staging flush", destination, flushError, error);
-    return true;
-}
-
-bool moveReplace(const std::filesystem::path& source, const std::filesystem::path& destination,
-    std::string& error)
-{
-    if (::MoveFileExW(extendedPath(source).c_str(), extendedPath(destination).c_str(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0)
-        return true;
-    return failWin32("artifact commit", destination, ::GetLastError(), error);
-}
-
-bool exists(const std::filesystem::path& path, bool& value, std::string& error)
-{
-    const DWORD attributes = ::GetFileAttributesW(extendedPath(path).c_str());
-    if (attributes != INVALID_FILE_ATTRIBUTES)
-    {
-        value = true;
-        return true;
-    }
-    const DWORD code = ::GetLastError();
-    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND)
-    {
-        value = false;
-        return true;
-    }
-    return failWin32("artifact inspection", path, code, error);
-}
-
-bool destinationCanBeReplaced(const std::filesystem::path& path, std::string& error)
-{
-    const DWORD attributes = ::GetFileAttributesW(extendedPath(path).c_str());
-    if (attributes == INVALID_FILE_ATTRIBUTES)
-    {
-        const DWORD code = ::GetLastError();
-        if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return true;
-        return failWin32("artifact destination preflight", path, code, error);
-    }
-    if ((attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == 0) return true;
-    error = "artifact destination preflight failed for '" + pathText(path) +
-        "': destination-not-regular";
-    return false;
-}
-
-// LKF-240: reports whether the file is gone, so a rollback can tell a removal that failed.
-// LKF-240: informa si el archivo ya no existe, para que un rollback distinga una eliminación fallida.
-bool removeNoThrow(const std::filesystem::path& path) noexcept
-{
-    if (path.empty()) return true;
-    if (::DeleteFileW(extendedPath(path).c_str()) != 0) return true;
-    const DWORD code = ::GetLastError();
-    return code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND;
-}
-#else
 bool ensureDirectory(const std::filesystem::path& directory, std::string& error)
 {
     // An output named without a folder is written in the current folder, which exists.
@@ -168,7 +54,6 @@ bool removeNoThrow(const std::filesystem::path& path) noexcept
     std::filesystem::remove(path, removalError);
     return !removalError;
 }
-#endif
 }
 
 std::string_view outputFailureKindName(OutputFailureKind kind) noexcept
@@ -185,31 +70,6 @@ std::string_view outputFailureKindName(OutputFailureKind kind) noexcept
     }
     return "io-error";
 }
-
-#if defined(_WIN32)
-OutputFailureKind classifyWindowsOutputError(unsigned long code) noexcept
-{
-    switch (code)
-    {
-    case ERROR_SUCCESS: return OutputFailureKind::None;
-    case ERROR_FILENAME_EXCED_RANGE:
-    case ERROR_BUFFER_OVERFLOW: return OutputFailureKind::PathLimit;
-    case ERROR_FILE_NOT_FOUND:
-    case ERROR_PATH_NOT_FOUND:
-    case ERROR_INVALID_DRIVE:
-    case ERROR_DIRECTORY: return OutputFailureKind::MissingComponent;
-    case ERROR_ACCESS_DENIED:
-    case ERROR_PRIVILEGE_NOT_HELD:
-    case ERROR_WRITE_PROTECT: return OutputFailureKind::PermissionDenied;
-    case ERROR_SHARING_VIOLATION:
-    case ERROR_LOCK_VIOLATION:
-    case ERROR_USER_MAPPED_FILE: return OutputFailureKind::FileLocked;
-    case ERROR_DISK_FULL:
-    case ERROR_HANDLE_DISK_FULL: return OutputFailureKind::InsufficientSpace;
-    default: return OutputFailureKind::IoError;
-    }
-}
-#endif
 
 ArtifactTransaction::ArtifactTransaction() = default;
 
@@ -304,43 +164,6 @@ bool ArtifactTransaction::prepareCommitEntry(
     states[index].sibling += suffix + ".new";
     states[index].backup = entry.destination;
     states[index].backup += suffix + ".old";
-#if defined(_WIN32)
-    if (entry.destination.native().size() >= 32767U)
-    {
-        error = "artifact preflight failed for '" + pathText(entry.destination) +
-            "': path-limit (Windows extended path exceeds 32767 UTF-16 code units)";
-        return false;
-    }
-    ULARGE_INTEGER available{};
-    // EN: The directory comes from the absolute extended destination: a destination given without a
-    //     directory (`-o name.exe`) has an empty parent_path(), whose extended spelling `\\?\` is an
-    //     invalid name (Win32 error 123). The parent of the absolute form is the current directory.
-    // ES: El directorio sale del destino extendido absoluto: un destino sin directorio (`-o name.exe`)
-    //     tiene parent_path() vacio, cuya forma extendida `\\?\` es un nombre invalido (error Win32
-    //     123). El padre de la forma absoluta es el directorio actual.
-    if (::GetDiskFreeSpaceExW(extendedPath(entry.destination).parent_path().c_str(),
-            &available, nullptr, nullptr) == 0)
-    {
-        return failWin32(
-            "artifact free-space preflight", entry.destination, ::GetLastError(), error);
-    }
-    const auto required = std::filesystem::file_size(entry.stage, filesystemError);
-    if (filesystemError)
-    {
-        error = "cannot measure staged artifact '" + pathText(entry.stage) + "': " +
-            filesystemError.message();
-        return false;
-    }
-    if (available.QuadPart < required)
-    {
-        error = "artifact preflight failed for '" + pathText(entry.destination) +
-            "': insufficient-space";
-        return false;
-    }
-    removeNoThrow(states[index].sibling);
-    removeNoThrow(states[index].backup);
-    return copyToSibling(entry.stage, states[index].sibling, error);
-#else
     std::filesystem::copy_file(
         entry.stage,
         states[index].sibling,
@@ -350,7 +173,6 @@ bool ArtifactTransaction::prepareCommitEntry(
     error = "artifact staging copy failed for '" + pathText(entry.destination) + "': " +
         filesystemError.message();
     return false;
-#endif
 }
 
 bool ArtifactTransaction::installCommitEntry(
@@ -360,23 +182,6 @@ bool ArtifactTransaction::installCommitEntry(
 {
     const Entry& entry = entries_[index];
     detail::ArtifactCommitState& state = states[index];
-#if defined(_WIN32)
-    if (entry.noReplace)
-    {
-        if (::MoveFileExW(extendedPath(state.sibling).c_str(), extendedPath(entry.destination).c_str(),
-                MOVEFILE_WRITE_THROUGH) == 0)
-            return failWin32("artifact commit without replacement", entry.destination, ::GetLastError(), error);
-        state.installed = true;
-        return true;
-    }
-    if (!exists(entry.destination, state.hadDestination, error)) return false;
-    if (state.hadDestination)
-    {
-        if (!moveReplace(entry.destination, state.backup, error)) return false;
-        state.backedUp = true;
-    }
-    if (!moveReplace(state.sibling, entry.destination, error)) return false;
-#else
     std::error_code filesystemError;
     if (entry.noReplace)
     {
@@ -407,7 +212,6 @@ bool ArtifactTransaction::installCommitEntry(
         error = filesystemError.message();
         return false;
     }
-#endif
     state.installed = true;
     return true;
 }
@@ -430,14 +234,9 @@ void ArtifactTransaction::rollbackCommit(
         if (state.installed && !removeNoThrow(entry.destination) && !state.backedUp) rollbackFailed = true;
         if (state.backedUp)
         {
-#if defined(_WIN32)
-            std::string ignored;
-            if (!moveReplace(state.backup, entry.destination, ignored)) rollbackFailed = true;
-#else
             std::error_code filesystemError;
             std::filesystem::rename(state.backup, entry.destination, filesystemError);
             rollbackFailed = rollbackFailed || static_cast<bool>(filesystemError);
-#endif
         }
         removeNoThrow(state.sibling);
     }
@@ -527,13 +326,6 @@ bool seedArtifactStage(const std::filesystem::path& source,
         error = "artifact seed source or stage is empty";
         return false;
     }
-#if defined(_WIN32)
-    bool present = false;
-    if (!exists(source, present, error)) return false;
-    if (!present) return true;
-    if (!ensureDirectory(stage.parent_path(), error)) return false;
-    return copyToSibling(source, stage, error);
-#else
     std::error_code filesystemError;
     if (!std::filesystem::is_regular_file(source, filesystemError))
         return !filesystemError;
@@ -543,6 +335,5 @@ bool seedArtifactStage(const std::filesystem::path& source,
     if (!filesystemError) return true;
     error = "artifact seed copy failed for '" + pathText(stage) + "': " + filesystemError.message();
     return false;
-#endif
 }
 }

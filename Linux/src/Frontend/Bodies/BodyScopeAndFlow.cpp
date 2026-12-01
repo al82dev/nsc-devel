@@ -254,6 +254,18 @@ void ProjectMethodBodyModel::restoreParameterOwnershipFlags(const OwnershipFlowS
     }
 }
 
+// NSC-NCSS-006: dead code is analyzed in a reachable probe so that it still gets its bindings. No path reaches
+// it, so every out parameter counts as assigned there, as at any unreachable point. The unreachable state that
+// starts a join lists none (after `while (true)` without `break`, for example), and without this a `return`
+// in the dead code reported the out parameters as unassigned.
+void ProjectMethodBodyModel::assumeOutParametersAssignedInDeadCode(OwnershipFlowSnapshot& probe) const
+{
+    for (std::size_t parameterOrdinal = 0; parameterOrdinal < currentCallableParameterCount_; ++parameterOrdinal)
+    {
+        probe.assignedOutParameters.insert(parameterOrdinal);
+    }
+}
+
 void ProjectMethodBodyModel::restoreAssignedLocals(const OwnershipFlowSnapshot& state)
 {
     // C7: a snapshot cannot say anything about a local that did not exist when it was taken, and

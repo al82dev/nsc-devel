@@ -193,7 +193,7 @@ LLVMTypeRef OopLlvmImplementation::createDeclaredFunctionType(
                 const char* target = LLVMGetTarget(module_);
                 if (!target || !std::string_view(target).starts_with(kCppTargetTriple))
                 {
-                    error = "SysV small record requires the validated Windows x64 target";
+                    error = "SysV small record requires the validated x86-64 Linux target";
                     return nullptr;
                 }
                 if (interop::abi_plan::isSysVSmallRecordsRoundTrip(*function.cppAbiPlan, function.cAbiName))
@@ -548,7 +548,7 @@ bool OopLlvmImplementation::declareFunction(
                         (convention == 0U || convention == 79U)) continue; // llvm::CallingConv::C, Win64
                     widest = std::max(widest, laneBits * current->widthOrCount);
                 }
-                const target::CpuFeatureLevel level = target::selectedWindowsX64CpuFeatureLevel();
+                const target::CpuFeatureLevel level = target::selectedCpuFeatureLevel();
                 const std::uint64_t available = level == target::CpuFeatureLevel::X86_64_V4 ? 512U :
                     level == target::CpuFeatureLevel::X86_64_V3 ? 256U : 128U;
                 if (widest > available)

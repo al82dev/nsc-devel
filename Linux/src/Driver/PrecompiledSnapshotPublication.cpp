@@ -36,12 +36,12 @@ std::vector<compilation::LibraryReference> referenceLibraries(
     libraryPath.replace_extension(".lib");
     std::vector<compilation::LibraryReference> references = {
         {libraryPath, metadataPath, {}, compilation::PrecompiledProductSidecarCodec::pathForMetadata(metadataPath)}};
-    std::set<std::string> seen = {foldedPathKey(metadataPath)};
+    std::set<std::string> seen = {pathKey(metadataPath)};
     for (const compilation::Project &project : graph.projects())
     {
         for (const compilation::LibraryReference &reference : project.libraryReferences())
         {
-            if (seen.insert(foldedPathKey(reference.metadataPath)).second)
+            if (seen.insert(pathKey(reference.metadataPath)).second)
                 references.push_back(reference);
         }
     }

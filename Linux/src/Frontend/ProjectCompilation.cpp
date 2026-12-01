@@ -1144,8 +1144,6 @@ std::vector<std::shared_ptr<const parser::KnownTypeNameSet>> parserTypeIndexesBy
         auto canonical = std::filesystem::weakly_canonical(path, error);
         if (error) canonical = std::filesystem::absolute(path).lexically_normal();
         auto key = utf8Path(canonical);
-        std::transform(key.begin(), key.end(), key.begin(),
-                       [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
         return key;
     };
     std::unordered_map<std::string, std::size_t> projectByPath;
@@ -2654,8 +2652,6 @@ bool ProjectCompilation::addPrecompiledProjects(std::string& loadError)
     descriptors.reserve(precompiledModules_.size());
     const auto pathKey = [](const std::filesystem::path& path) {
         auto key = utf8Path(std::filesystem::absolute(path).lexically_normal());
-        std::transform(key.begin(), key.end(), key.begin(),
-                       [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
         return key;
     };
     for (const PrecompiledSyntaxModule& module : precompiledModules_)

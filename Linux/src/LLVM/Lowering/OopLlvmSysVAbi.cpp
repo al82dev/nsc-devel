@@ -321,7 +321,7 @@ bool OopLlvmImplementation::sysvClassifyRecord(
     LLVMTypeRef vector = simdCarrierVectorType(typeKey);
     if (vector != nullptr)
     {
-        const target::CpuFeatureLevel level = target::selectedWindowsX64CpuFeatureLevel();
+        const target::CpuFeatureLevel level = target::selectedCpuFeatureLevel();
         bool inRegister = value.size == 16U;
         if (value.size == 32U)
         {

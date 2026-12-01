@@ -7,7 +7,7 @@
 
 namespace nativesharp::language
 {
-std::string canonicalWindowsModuleIdentity(std::string_view package, std::string_view module)
+std::string canonicalModuleIdentity(std::string_view package, std::string_view module)
 {
     std::string result = std::string(package) + "::" + std::string(module);
     for (char& value : result)

@@ -137,7 +137,7 @@ std::string smartPointerContractManifest()
 {
     std::string result = "NSSMARTPTR " + std::to_string(kSmartPointerContractMajor) + "." +
         std::to_string(kSmartPointerContractMinor) + "\n";
-    result += "target=x86_64-pc-windows-msvc\n";
+    result += "target=x86_64-unknown-linux-gnu\n";
     result += "ownership_basis=owned-T\n";
     result += "null_access=checked-failure\n";
     result += "count_overflow=reject-before-wrap\n";

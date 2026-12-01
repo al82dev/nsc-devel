@@ -8,10 +8,8 @@ project(
     DESCRIPTION "NativeSharp compiler"
     LANGUAGES C CXX)
 
-# NativeSharp is distributed as a standalone Windows x64 compiler. Keep the Microsoft C/C++
-# runtime inside every binary built by this project; in particular, nsc.exe must not require the
-# VC++ Redistributable on the destination machine. The qualified LLVM 23 static libraries use the
-# release static CRT even in developer configurations, so Debug keeps iterator ABI 0 as well.
+# NativeSharp is distributed as a standalone x86-64 Linux compiler: nsc is a static ELF executable with no
+# shared library dependencies (L6, L13).
 
 option(NSC_ENABLE_CPP_INTEROP "Enable integration with Clang for C and C++ interoperability" OFF)
 option(NSC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
@@ -22,7 +20,7 @@ option(NSC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 set(NSC_NSLINK_EXECUTABLE "" CACHE FILEPATH
     "NSLink executable used by generated NativeSharp build products")
 set(NSC_NSLINK_ROOT "" CACHE PATH
-    "NSLink source or installation root used to locate nslink.exe")
+    "NSLink source or installation root used to locate nslink")
 if(NSC_NSLINK_EXECUTABLE STREQUAL "" AND DEFINED ENV{NSC_LINKER})
     set(NSC_NSLINK_EXECUTABLE "$ENV{NSC_LINKER}" CACHE FILEPATH
         "NSLink executable used by generated NativeSharp build products" FORCE)
@@ -33,7 +31,7 @@ if(NSC_NSLINK_EXECUTABLE STREQUAL "" AND DEFINED ENV{NSLINK_EXE})
 endif()
 if(NSC_NSLINK_ROOT STREQUAL "" AND DEFINED ENV{NSLINK_ROOT})
     set(NSC_NSLINK_ROOT "$ENV{NSLINK_ROOT}" CACHE PATH
-        "NSLink source or installation root used to locate nslink.exe" FORCE)
+        "NSLink source or installation root used to locate nslink" FORCE)
 endif()
 if(NSC_NSLINK_EXECUTABLE STREQUAL "")
     get_filename_component(NSC_WORKSPACE_ROOT "${CMAKE_SOURCE_DIR}" DIRECTORY)
@@ -62,14 +60,14 @@ set(NSC_DEFAULT_TARGET "linux-x64")
 set(NSC_PLATFORM_BOX "Linux")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlatformLinux.cmake")
 set(NSC_HOST_LINKAGE "STATIC" CACHE STRING
-    "LLVM linkage for nsc.exe: STATIC (distributable) or DYNAMIC (development only)")
+    "LLVM linkage for nsc: STATIC (distributable) or DYNAMIC (development only)")
 set_property(CACHE NSC_HOST_LINKAGE PROPERTY STRINGS STATIC DYNAMIC)
 string(TOUPPER "${NSC_HOST_LINKAGE}" NSC_HOST_LINKAGE)
 if(NOT NSC_HOST_LINKAGE MATCHES "^(STATIC|DYNAMIC)$")
     message(FATAL_ERROR "NSC_HOST_LINKAGE must be STATIC or DYNAMIC")
 endif()
 set(NSC_HOST_OPTIMIZATION "O2" CACHE STRING
-    "Optimization used to build the native nsc.exe host: O0, O1, O2 or O3")
+    "Optimization used to build the native nsc host: O0, O1, O2 or O3")
 set_property(CACHE NSC_HOST_OPTIMIZATION PROPERTY STRINGS O0 O1 O2 O3)
 string(TOUPPER "${NSC_HOST_OPTIMIZATION}" NSC_HOST_OPTIMIZATION)
 if(NOT NSC_HOST_OPTIMIZATION MATCHES "^O[0-3]$")
@@ -135,9 +133,9 @@ message(STATUS
     "NativeSharp compiler line: ${NSC_COMPILER_RELEASE_VERSION}; "
     "stable identity: ${NSC_COMPILER_VERSION_BASE}+build.<timestamp>.<id>")
 
-# NSC305-C06. Object-cache compatibility is not the identity of one nsc.exe build. The executable
+# NSC305-C06. Object-cache compatibility is not the identity of one nsc build. The executable
 # id intentionally changes on every construction, while this digest changes only when the source
-# boundary capable of changing MIR, LLVM lowering, target policy or COFF emission changes. The
+# boundary capable of changing MIR, LLVM lowering, target policy or ELF emission changes. The
 # object key still adds LLVM version, target, policy, optimization/debug mode and exact MIR/IR.
 set(NSC_CODEGEN_IDENTITY_TEMPLATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include/nativesharp/LLVM/CodegenIdentity.h.in")
@@ -187,10 +185,9 @@ message(STATUS "NativeSharp codegen cache identity: ${NSC_CODEGEN_CACHE_IDENTITY
 #
 #   build/bin/    -- nsc (el compilador). Unico ejecutable "de producto" de este proyecto.
 #   build/lib/    -- las librerias estaticas internas (incluidas nsc_basic, nsc_compilation,
-#                    nsc_target, nsc_frontend, nsc_language_service, backend y driver) -- .a en
-#                    Linux/macOS, .lib en Windows/MSVC. Estas variables tambien cubren
-#                    CMAKE_LIBRARY_OUTPUT_DIRECTORY (.so/.dll si alguna vez se agrega una
-#                    libreria compartida) e IMPORTED_IMPLIB en Windows.
+#                    nsc_target, nsc_frontend, nsc_language_service, backend y driver), archivos
+#                    .a. Estas variables tambien cubren CMAKE_LIBRARY_OUTPUT_DIRECTORY (.so si
+#                    alguna vez se agrega una libreria compartida).
 #
 # CMAKE_ARCHIVE_OUTPUT_DIRECTORY / CMAKE_LIBRARY_OUTPUT_DIRECTORY se fijan UNA sola vez aqui,
 # antes de cualquier add_library(), y aplican a todas sin excepcion -- no hay split como con los
@@ -254,7 +251,6 @@ add_library(nsc_compilation STATIC
     src/Language/MemoryModel.cpp
     src/Language/LanguageSurface.cpp
     src/Language/OwnershipSemantics.cpp
-    src/Language/ReleaseSemantics.cpp
     src/Language/SmartPointerSemantics.cpp
     src/Language/SumTypeSemantics.cpp
     src/Language/TraitSemantics.cpp
@@ -689,7 +685,6 @@ add_library(nsc_precompiled STATIC
     src/Compilation/PrecompiledSurfaceReachability.cpp
     src/Driver/PrecompiledSurface/ContractMaterialization.cpp
     src/Driver/PrecompiledSurface/MetadataSourceMapping.cpp
-    src/Driver/PrecompiledSurface/PathKeyCaseFolding.cpp
     src/Driver/PrecompiledSurface/PrecompiledSourceGeneration.cpp
     src/Driver/PrecompiledSurface/PrecompiledSurfaceAdapters.cpp
     src/Driver/PublicSurfaceBuilder.cpp
@@ -727,8 +722,8 @@ target_link_libraries(nsc_language_service PUBLIC nsc_frontend PRIVATE nsc_basic
 target_compile_features(nsc_language_service PUBLIC cxx_std_20)
 nsc_enable_warnings(nsc_language_service)
 
-# Build-tree contract consumed by the separate A:\nsc-lsp repository. The language server links
-# the facade statically; only nsc-lsp.exe is installed in the final NativeSharp distribution.
+# Build-tree contract consumed by the separate nsc-lsp repository. The language server links
+# the facade statically; only nsc-lsp is installed in the final NativeSharp distribution.
 set_target_properties(nsc_language_service PROPERTIES EXPORT_NAME LanguageService)
 set_target_properties(nsc_precompiled PROPERTIES EXPORT_NAME Precompiled)
 set_target_properties(nsc_frontend PROPERTIES EXPORT_NAME Frontend)
@@ -745,9 +740,9 @@ export(TARGETS
     NAMESPACE NativeSharp::
     FILE "${CMAKE_CURRENT_BINARY_DIR}/NativeSharpLanguageServiceTargets.cmake")
 
-# Delivery 18: LLVM is a real backend dependency. The distributed Windows compiler links the
-# qualified LLVM component archives and their compression dependencies statically; LLVM-C.dll is
-# deliberately not a supported fallback there.
+# Delivery 18: LLVM is a real backend dependency. The distributed compiler links the qualified LLVM
+# component archives and their compression dependencies statically; a shared LLVM library is
+# deliberately not a supported fallback.
 
 # ES: La familia de LLVM contra la que se compila nsc. Se acepta cualquier version menor o de parche
 # de esta version mayor (23.0, 23.1, ...). Pasar a otra familia de LLVM es cambiar este valor.
@@ -817,7 +812,7 @@ if(LLVM_FOUND)
         target_include_directories(nsc_cpp_interop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
         target_include_directories(nsc_cpp_interop SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
         target_link_libraries(nsc_cpp_interop PRIVATE nsc_compilation clangTooling clangCodeGen clangUnifiedSymbolResolution)
-        # LLVM and Clang built without RTTI provide no type information. Outside MSVC, the sources that
+        # LLVM and Clang built without RTTI provide no type information. The sources that
         # derive from their classes are compiled without RTTI too, so they do not reference it.
         if(NOT LLVM_ENABLE_RTTI)
             set_source_files_properties(src/Interop/Cpp/ClangCancellationFileSystem.cpp
@@ -850,8 +845,7 @@ if(LLVM_FOUND)
         lto
         X86
         X86Disassembler
-        MCDisassembler
-        AArch64)
+        MCDisassembler)
     list(APPEND NSC_LLVM_LINK_LIBRARIES ${NSC_LLVM_COMPONENT_LIBS})
 else()
     if(NSC_ENABLE_CPP_INTEROP)
@@ -873,7 +867,6 @@ add_library(nsc_llvm STATIC
     src/LLVM/CompilationArtifactCache.cpp
     src/LLVM/DebugInformationKind.cpp
     src/LLVM/FloatingPointMode.cpp
-    src/LLVM/Internal/ArtifactCacheFilesystemPath.cpp
     src/LLVM/Internal/CacheEntryLock.cpp
     src/LLVM/Internal/CachePruneIndex.cpp
     src/LLVM/Internal/CachePruneMeasurement.cpp
@@ -1204,32 +1197,30 @@ foreach(_nsc_install_path IN LISTS NSC_INSTALLATION_EXPECTED_PATHS)
 endforeach()
 
 # "--deploy": instala el compilador ya construido en la ruta de instalacion elegida (p. ej.
-# C:\native-sharp), junto con la stdlib modular de NativeSharp y las bibliotecas internas que
+# /opt/native-sharp), junto con la stdlib modular de NativeSharp y las bibliotecas internas que
 # forman parte de la distribucion. Desde 1.0, nsc tambien produce y consume bibliotecas
-# precompiladas mediante LibraryReference (.lib + .nsmeta y, para SharedLibrary, .dll); este
+# precompiladas mediante LibraryReference (lib<nombre>.a o lib<nombre>.so + .nsmeta, L15); este
 # install conserva los modulos distribuidos como fuente hasta que su empaquetado oficial migre a
 # esos productos -- ver
 # claude/05_metodo_de_trabajo_y_archivo_historico.md, "Convencion: el zip incremental siempre
 # incluye lib/ completo" para el porque. Por eso esas fuentes necesitan viajar junto al ejecutable, no solo
-# el .exe solo, para que un proyecto pueda referenciarlas sin tener el repo entero al lado.
+# el ejecutable solo, para que un proyecto pueda referenciarlas sin tener el repo entero al lado.
 #
 # Uso, DESPUES de un build normal (cmake -B build -S . ... && cmake --build build --config
 # Release -j):
-#   cmake --install build --config Release --prefix C:\native-sharp
+#   cmake --install build --config Release --prefix /opt/native-sharp
 #
-# Deja <prefix>\bin\nsc.exe y <prefix>\lib\NativeSharp.Core\..., <prefix>\lib\
-# NativeSharp.Core.Threading\..., etc. -- exactamente la forma que ya esperan como fallback fijo
-# los build.bat de examples/tutorial_NN_*/ con sus rutas configuradas.
+# Deja <prefix>/bin/nsc y <prefix>/lib/NativeSharp.Core/..., <prefix>/lib/
+# NativeSharp.Core.Threading/..., etc.
 #
-# RPATH (solo relevante en Linux/macOS -- PE/COFF de Windows no tiene concepto de RPATH, MSVC
-# resuelve DLLs por orden de busqueda/PATH, asi que este bloque entero es un no-op ahi): por
+# RPATH: por
 # defecto `cmake --install` intenta REESCRIBIR el RPATH del binario instalado (de la ruta de
 # build a otra cosa), y en este sandbox esa reescritura choca con un quirk de CMake al comparar
 # el RPATH que arma en base a LLVM_LIBRARY_DIRS contra el que el linker realmente grabo en el
 # binario. Se le pide a CMake CONSERVAR el mismo RPATH que ya usa el binario de build (apunta a
 # LLVM_LIBRARY_DIRS, la carpeta que `find_package(LLVM CONFIG)` ya resolvio arriba, sea cual sea
 # en la maquina que compile) en vez de reescribirlo -- ademas de evitar el quirk, es lo correcto:
-# el binario instalado en Linux/macOS sigue necesitando encontrar la misma libLLVM del sistema.
+# el binario instalado sigue necesitando encontrar la misma libLLVM del sistema si se enlaza DYNAMIC.
 set_target_properties(nsc PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "${LLVM_LIBRARY_DIRS}")

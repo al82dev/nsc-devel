@@ -248,3 +248,15 @@ C and called later: exit 128 + 13), at O0-O3, dynamic and static.
 values to the same Foundation categories as on Windows; the public API keeps its names. The Linux layer of
 NativeSharp.System is written over POSIX with Linux names: `Kernel32`, `NtDll` and `BCrypt` leave the Linux copy, and
 random numbers come from `getrandom`. The packages that carry `NativeError` follow it.
+
+## L20 (2026-12-01, provisional) Linux behavior of the project commands and paths
+
+Taken as the most common Linux choice while removing Windows leftovers (owner order of 2026-12-01):
+- Paths and file names are case-sensitive: path keys, glob patterns (`Compile Include`), reserved folders and
+  extensions compare exactly; a backslash is part of a name.
+- `nsc restore` without a source reads `$XDG_DATA_HOME/NativeSharp/packages` (`~/.local/share/NativeSharp/packages`
+  when unset); a convention package is one library (`lib<name>.a` or `lib<name>.so`; `.lib` is still read) and
+  one `.nsmeta`; an installed standard package lives in `packages/<package>/<version>/linux-x64/<level>`.
+- `nsc new sharedlib` creates a `SharedLibrary` project; `nsc run` starts the program in its folder and reports
+  128 + the signal number when a signal ends it, as a shell does.
+- Generated C headers accept only x86-64 Linux and export with `__attribute__((visibility("default")))`.

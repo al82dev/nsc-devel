@@ -79,16 +79,16 @@ LLVMMetadataRef createDebugFile(
     std::span<const DebugPrefixMap> debugPrefixMaps,
     std::span<const std::string> sourceChecksums,
     std::unordered_map<std::uint32_t, LLVMMetadataRef>& debugFiles,
-    std::unordered_map<std::uint32_t, unsigned>& debugCodeViewFileNumbers,
+    std::unordered_map<std::uint32_t, unsigned>& debugFileNumbers,
     SourceLocation location);
 
-unsigned debugCodeViewFileNumberFor(
+unsigned debugFileNumberFor(
     LLVMDIBuilderRef debugBuilder,
     const source::SourceManager* sourceManager,
     std::span<const DebugPrefixMap> debugPrefixMaps,
     std::span<const std::string> sourceChecksums,
     std::unordered_map<std::uint32_t, LLVMMetadataRef>& debugFiles,
-    std::unordered_map<std::uint32_t, unsigned>& debugCodeViewFileNumbers,
+    std::unordered_map<std::uint32_t, unsigned>& debugFileNumbers,
     SourceLocation location);
 
 bool emitGlobalDebugInfo(

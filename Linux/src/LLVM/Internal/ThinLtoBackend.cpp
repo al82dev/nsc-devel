@@ -27,8 +27,7 @@
 #include "llvm/LTO/LTO.h"
 #include "llvm/Object/Archive.h"
 #include "llvm/Object/Binary.h"
-#include "llvm/Object/COFF.h"
-#include "llvm/Object/COFFImportFile.h"
+#include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Object/IRObjectFile.h"
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Support/CachePruning.h"
@@ -51,18 +50,15 @@
 #include <utility>
 
 #include <fstream>
-#if defined(_WIN32)
-#include <process.h>
-#endif
 
 // The backend cache helpers only serve the LLVM ThinLTO path. / Solo los usa la ruta ThinLTO de LLVM.
 #if !defined(NSC_THINLTO_UNAVAILABLE)
 namespace
 {
-// EN: LKF-437: a backend cache entry is a raw COFF object for x64. An entry that is empty, truncated or
-//     not an AMD64 (or bigobj) COFF object is a miss, not a hit copied into the link.
-// ES: LKF-437: una entrada del caché de backends es un objeto COFF crudo de x64. Una entrada vacía,
-//     truncada o que no es un objeto COFF AMD64 (o bigobj) es un fallo, no un acierto copiado al enlace.
+// EN: LKF-437: a backend cache entry is a raw x86-64 ELF object. An entry that is empty, truncated or not
+//     such an object (ThinLtoTargetFormat) is a miss, not a hit copied into the link.
+// ES: LKF-437: una entrada del caché de backends es un objeto ELF x86-64 crudo. Una entrada vacía, truncada o
+//     que no es ese objeto (ThinLtoTargetFormat) es un fallo, no un acierto copiado al enlace.
 bool usableCachedThinLtoObject(const std::filesystem::path& entry)
 {
     std::ifstream stream(entry, std::ios::binary);
@@ -176,8 +172,8 @@ unsigned levelNumber(LlvmOptimizationLevel level) noexcept
     return 0;
 }
 
-// The code generation level LlvmTargetMachine::createWindowsX64 uses for `level`.
-// El nivel de generacion de codigo que usa LlvmTargetMachine::createWindowsX64 para `level`.
+// The code generation level LlvmTargetMachine::createDefaultX64 uses for `level`.
+// El nivel de generacion de codigo que usa LlvmTargetMachine::createDefaultX64 para `level`.
 llvm::CodeGenOptLevel codeGenerationLevel(LlvmOptimizationLevel level) noexcept
 {
     switch (level)
@@ -199,7 +195,7 @@ std::vector<std::string> splitFeatures(const std::string& features)
     return result;
 }
 
-// Appends the undefined symbols of one COFF object. Agrega los simbolos indefinidos de un objeto COFF.
+// Appends the undefined symbols of one object. Agrega los simbolos indefinidos de un objeto.
 bool appendUndefinedSymbols(
     const llvm::object::ObjectFile& object,
     std::vector<std::string>& symbols,
@@ -320,11 +316,16 @@ bool ThinLtoBackend::requiresLldForStaticInput(
             found = true;
             return true;
         }
-        if (const auto* object = llvm::dyn_cast<llvm::object::COFFObjectFile>(&input))
+        // An ELF object with thread-local storage: a TLS symbol or a `.tdata`/`.tbss` section.
+        if (const auto* object = llvm::dyn_cast<llvm::object::ELFObjectFileBase>(&input))
         {
-            std::vector<std::string> symbols;
-            if (!appendUndefinedSymbols(*object, symbols, error)) return false;
-            if (std::find(symbols.begin(), symbols.end(), "_tls_index") != symbols.end()) found = true;
+            for (const llvm::object::ELFSymbolRef symbol : object->symbols())
+            {
+                if (symbol.getELFType() == llvm::ELF::STT_TLS)
+                {
+                    found = true;
+                }
+            }
             for (const llvm::object::SectionRef& section : object->sections())
             {
                 auto name = section.getName();
@@ -333,11 +334,17 @@ bool ThinLtoBackend::requiresLldForStaticInput(
                     error = llvm::toString(name.takeError());
                     return false;
                 }
-                if (*name == ".tls" || name->starts_with(".tls$")) found = true;
+                if (*name == ".tdata" || *name == ".tbss")
+                {
+                    found = true;
+                }
+                if (name->starts_with(".tdata.") || name->starts_with(".tbss."))
+                {
+                    found = true;
+                }
             }
             return true;
         }
-        if (llvm::isa<llvm::object::COFFImportFile>(&input)) return true;
         error = "unsupported input format while inspecting TLS in '" + thinLtoPathUtf8(file) + "'";
         return false;
     };
@@ -411,10 +418,10 @@ bool ThinLtoBackend::findMissingLinkSymbols(
     std::unordered_set<std::string> referenced;
     std::vector<llvm::object::OwningBinary<llvm::object::Binary>> archives;
     std::vector<std::filesystem::path> archivePaths;
-    // EN: Item 1.9. Any symbolic file counts, COFF objects and the bitcode objects NSC generates for C/C++ inline
-    //     code alike; reading only COFF reported symbols that a bitcode object defines as missing.
-    // ES: Item 1.9. Cuenta cualquier archivo simbolico, objetos COFF y los objetos bitcode que NSC genera para el
-    //     codigo inline C/C++; leer solo COFF informaba como ausentes simbolos que define un objeto bitcode.
+    // EN: Item 1.9. Any symbolic file counts, ELF objects and the bitcode objects NSC generates for C/C++ inline
+    //     code alike; reading only native objects reported symbols that a bitcode object defines as missing.
+    // ES: Item 1.9. Cuenta cualquier archivo simbolico, objetos ELF y los objetos bitcode que NSC genera para el
+    //     codigo inline C/C++; leer solo objetos nativos informaba como ausentes simbolos que define un bitcode.
     const auto addDefined = [&](const llvm::object::Binary& binary) {
         const auto* object = llvm::dyn_cast<llvm::object::SymbolicFile>(&binary);
         if (object == nullptr) return true;

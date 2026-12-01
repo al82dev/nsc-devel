@@ -23,13 +23,6 @@
 // EN: T08-D19 template dependencies are NativeSharp surface, needed with or without C/C++ interoperability.
 // ES: Las dependencias de plantilla de T08-D19 son superficie NativeSharp, necesarias con o sin interop C/C++.
 #include "../Interop/Internal/TemplateDependencyMembers.h"
-#if defined(_WIN32)
-#include "ProductContractLock.h"
-#include "nativesharp/Frontend/ClassImplicitLifecycleProof.h"
-#include "nativesharp/Frontend/ClassReceiverContractManifest.h"
-#include <algorithm>
-#include <fstream>
-#endif
 
 namespace nativesharp::driver
 {
@@ -803,13 +796,13 @@ bool stageCppStaticDependencies(const frontend::ProjectCompilation &compilation,
     std::unordered_set<std::string> reserved;
     for (const auto &path : {publication.destination, publication.headerDestination, publication.metadataDestination,
                              publication.productSidecarDestination, publication.thinLtoSidecarDestination})
-        reserved.insert(foldedPathKey(outputDirectory / path.filename()));
+        reserved.insert(pathKey(outputDirectory / path.filename()));
     std::unordered_set<std::string> stagedNames;
     std::vector<std::filesystem::path> staged;
     const auto stageArtifact = [&](const std::filesystem::path &source, std::uint64_t expectedSize,
                                    const basic::Sha256Digest &expectedDigest) {
         const auto destination = outputDirectory / source.filename();
-        const auto key = foldedPathKey(destination);
+        const auto key = pathKey(destination);
         if (reserved.contains(key))
         {
             error = "C/C++ binary dependency conflicts with a NativeSharp product: " + destination.string();

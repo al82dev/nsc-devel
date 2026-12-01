@@ -54,7 +54,7 @@ std::optional<std::filesystem::path> findCoreLibrary(
     std::optional<std::filesystem::path> result;
     for (std::filesystem::directory_iterator it(packageRoot, ec), end; !ec && it != end; it.increment(ec))
     {
-        const auto candidate = it->path() / "windows-x64" / std::string(llvm_backend::llvmOptimizationLevelName(level));
+        const auto candidate = it->path() / "linux-x64" / std::string(llvm_backend::llvmOptimizationLevelName(level));
         if (!valid(candidate)) continue;
         if (result.has_value())
         {

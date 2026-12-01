@@ -11,7 +11,7 @@ ModuleCompatibility classifyModuleCompatibility(
     const BinaryModuleContract& consumer) noexcept
 {
     if (!producer.structurallyValid || !consumer.structurallyValid ||
-        producer.target != "windows-x64" || consumer.target != "windows-x64")
+        producer.target != "x86_64-unknown-linux-gnu" || consumer.target != "x86_64-unknown-linux-gnu")
         return ModuleCompatibility::Rejected;
     if (producer.abiFingerprint == consumer.abiFingerprint)
         return ModuleCompatibility::Direct;

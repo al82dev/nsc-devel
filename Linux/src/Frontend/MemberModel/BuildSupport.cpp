@@ -379,9 +379,9 @@ void ProjectMemberModel::validateImportedCIdentities(
     //     foreign entry point cannot both be right, and picking either one silently would
     //     miscompile every call site of the other.
     //   * SAME symbol, DIFFERENT libraries -> legal, and the member is flagged
-    //     `importRequiresRuntimeBinding`. PE/COFF import libraries key an import by its symbol
-    //     NAME, so two libraries claiming one name cannot both be resolved statically -- that
-    //     import binds at first call through LoadLibrary/GetProcAddress instead (see
+    //     `importRequiresRuntimeBinding`. The link resolves an import by its symbol NAME, so two
+    //     libraries claiming one name cannot both be resolved statically -- that import binds at
+    //     first call through dlopen/dlsym instead (see
     //     ProjectOopLlvmLowerer::defineRuntimeBoundImports). The static-by-name path is untouched
     //     for every import whose name only one library claims, which is all of them in practice.
     //

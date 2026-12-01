@@ -13,9 +13,9 @@ bool validateRepresentation(const RepresentationContract& contract, std::string&
 {
     error.clear();
     if (contract.packing.has_value() && (!powerOfTwo(*contract.packing) || *contract.packing > 16))
-    { error = "packing must be a power of two no larger than 16 on Windows x64"; return false; }
+    { error = "packing must be a power of two no larger than 16 on x86-64 Linux"; return false; }
     if (contract.alignment.has_value() && (!powerOfTwo(*contract.alignment) || *contract.alignment > 16))
-    { error = "alignment must be a power of two no larger than 16 on Windows x64"; return false; }
+    { error = "alignment must be a power of two no larger than 16 on x86-64 Linux"; return false; }
     if (contract.representation == Representation::Transparent && contract.nonZeroFields != 1)
     { error = "repr(transparent) requires exactly one non-zero-sized field"; return false; }
     if (contract.representation == Representation::Transparent && contract.packing.has_value())
@@ -50,14 +50,6 @@ bool pointerContractImplicitlyAssignable(
         (!target.hasProvenance || source.hasProvenance) &&
         source.knownAlignment >= target.knownAlignment &&
         source.addressSpace == target.addressSpace;
-}
-
-bool callingConventionSupportedOnWindowsX64(
-    AbiCallingConvention convention,
-    bool variadic) noexcept
-{
-    if (variadic) return convention == AbiCallingConvention::Cdecl || convention == AbiCallingConvention::Win64;
-    return true;
 }
 
 bool unsafeOperationRequiresContext(UnsafeOperation) noexcept { return true; }

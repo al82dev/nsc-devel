@@ -28,19 +28,11 @@ EnvironmentOverride::~EnvironmentOverride()
 
 void EnvironmentOverride::set(const std::string &value)
 {
-#if defined(_WIN32)
-    _putenv_s(name_.c_str(), value.c_str());
-#else
     setenv(name_.c_str(), value.c_str(), 1);
-#endif
 }
 
 void EnvironmentOverride::clear()
 {
-#if defined(_WIN32)
-    _putenv_s(name_.c_str(), "");
-#else
     unsetenv(name_.c_str());
-#endif
 }
 } // namespace nativesharp::driver

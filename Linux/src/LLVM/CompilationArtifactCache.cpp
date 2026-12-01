@@ -1,7 +1,6 @@
 #include "nativesharp/LLVM/CompilationArtifactCache.h"
 
 #include "../Frontend/Cache/CacheEntryStore.h"
-#include "Internal/ArtifactCacheFilesystemPath.h"
 #include "Internal/CacheEntryLock.h"
 #include "Internal/CachePruneIndex.h"
 #include "Internal/CachePruneEntry.h"
@@ -46,9 +45,9 @@ std::filesystem::path entryLockPath(std::filesystem::path path)
 thread_local const CompilationArtifactCache* activeCache = nullptr;
 std::atomic<unsigned long long> temporaryOrdinal = 0;
 frontend::internal::CacheEntryStore objectEntryStore(
-    temporaryOrdinal, "NSCOBJ 1", "artifact-cache", "artifact-cache", false, true);
+    temporaryOrdinal, "NSCOBJ 1", "artifact-cache", "artifact-cache");
 frontend::internal::CacheEntryStore codePartitionEntryStore(
-    temporaryOrdinal, "NSCPART 1", "code-partition", "artifact-cache", false, true);
+    temporaryOrdinal, "NSCPART 1", "code-partition", "artifact-cache");
 
 std::filesystem::path objectDirectory(
     const std::filesystem::path& root,
@@ -110,10 +109,10 @@ void quarantineInvalidEntry(
         quarantine / (std::string(key) + "." + suffix + ".obj");
     filesystemError.clear();
     std::filesystem::rename(
-        cacheFilesystemPath(metadata), cacheFilesystemPath(quarantinedMetadata), filesystemError);
+        metadata, quarantinedMetadata, filesystemError);
     filesystemError.clear();
     std::filesystem::rename(
-        cacheFilesystemPath(object), cacheFilesystemPath(quarantinedObject), filesystemError);
+        object, quarantinedObject, filesystemError);
 }
 
 void quarantineInvalidCodePartitionPlan(
@@ -130,13 +129,13 @@ void quarantineInvalidCodePartitionPlan(
         temporaryOrdinal.fetch_add(1, std::memory_order_relaxed));
     filesystemError.clear();
     std::filesystem::rename(
-        cacheFilesystemPath(metadata), cacheFilesystemPath(
-            quarantine / (std::string(key) + "." + suffix + ".partition.meta")),
+        metadata, 
+            quarantine / (std::string(key) + "." + suffix + ".partition.meta"),
         filesystemError);
     filesystemError.clear();
     std::filesystem::rename(
-        cacheFilesystemPath(payload), cacheFilesystemPath(
-            quarantine / (std::string(key) + "." + suffix + ".partition.plan")),
+        payload, 
+            quarantine / (std::string(key) + "." + suffix + ".partition.plan"),
         filesystemError);
 }
 
@@ -147,11 +146,11 @@ bool cacheEntryFilesAvailable(
 {
     std::error_code filesystemError;
     if (!std::filesystem::is_regular_file(
-            cacheFilesystemPath(cachedObject), filesystemError) || filesystemError)
+            cachedObject, filesystemError) || filesystemError)
         return false;
     filesystemError.clear();
     if (std::filesystem::is_regular_file(
-            cacheFilesystemPath(cachedMetadata), filesystemError) && !filesystemError)
+            cachedMetadata, filesystemError) && !filesystemError)
         return true;
     if (reason != nullptr) *reason = CacheMissReason::IncompletePublication;
     return false;
@@ -174,7 +173,7 @@ bool publishObjectEntry(
     if (!entryLock.acquire(entryLockPath(cachedObject), error)) return false;
     const std::filesystem::path temporaryObject =
         objectEntryStore.temporarySibling(cachedObject);
-    std::filesystem::copy_file(cacheFilesystemPath(source), cacheFilesystemPath(temporaryObject),
+    std::filesystem::copy_file(source, temporaryObject,
         std::filesystem::copy_options::overwrite_existing, filesystemError);
     if (filesystemError)
     {
@@ -182,11 +181,11 @@ bool publishObjectEntry(
             filesystemError.message();
         return false;
     }
-    std::filesystem::remove(cacheFilesystemPath(cachedMetadata), filesystemError);
+    std::filesystem::remove(cachedMetadata, filesystemError);
     if (filesystemError)
     {
         std::error_code ignored;
-        std::filesystem::remove(cacheFilesystemPath(temporaryObject), ignored);
+        std::filesystem::remove(temporaryObject, ignored);
         error = "cannot invalidate artifact-cache metadata '" + cachePathText(cachedMetadata) +
             "': " + filesystemError.message();
         return false;
@@ -212,7 +211,7 @@ bool publishCodePartitionEntry(
     const std::filesystem::path temporary =
         codePartitionEntryStore.temporarySibling(payloadFile);
     {
-        std::ofstream stream(cacheFilesystemPath(temporary), std::ios::binary | std::ios::trunc);
+        std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
         if (!stream)
         {
             error = "cannot open code-partition payload temporary '" + cachePathText(temporary) + "'";
@@ -222,16 +221,16 @@ bool publishCodePartitionEntry(
         if (!stream)
         {
             std::error_code ignored;
-            std::filesystem::remove(cacheFilesystemPath(temporary), ignored);
+            std::filesystem::remove(temporary, ignored);
             error = "cannot write code-partition payload '" + cachePathText(temporary) + "'";
             return false;
         }
     }
-    std::filesystem::remove(cacheFilesystemPath(metadataFile), filesystemError);
+    std::filesystem::remove(metadataFile, filesystemError);
     if (filesystemError)
     {
         std::error_code ignored;
-        std::filesystem::remove(cacheFilesystemPath(temporary), ignored);
+        std::filesystem::remove(temporary, ignored);
         error = "cannot invalidate code-partition metadata '" + cachePathText(metadataFile) +
             "': " + filesystemError.message();
         return false;
@@ -260,7 +259,7 @@ void recordPrunePublication(
     record.size = size;
     std::error_code filesystemError;
     record.publication = std::filesystem::last_write_time(
-        cacheFilesystemPath(metadata), filesystemError);
+        metadata, filesystemError);
     std::string ignored;
     if (!filesystemError && index.appendPublication(record, ignored)) return;
     index.markStale(ignored);
@@ -344,7 +343,7 @@ bool restoreObjectEntry(
     basic::Sha256Digest digest{};
     std::uintmax_t size = 0;
     std::string hashError;
-    if (!basic::sha256File(cacheFilesystemPath(cachedObject), digest, size, hashError)) return true;
+    if (!basic::sha256File(cachedObject, digest, size, hashError)) return true;
     if (size != metadata.size || basic::sha256Hex(digest) != metadata.digest)
     {
         if (reason != nullptr) *reason = CacheMissReason::Corruption;
@@ -354,7 +353,7 @@ bool restoreObjectEntry(
     }
 
     std::filesystem::copy_file(
-        cacheFilesystemPath(cachedObject), cacheFilesystemPath(destination),
+        cachedObject, destination,
         std::filesystem::copy_options::overwrite_existing,
         filesystemError);
     if (filesystemError)
@@ -392,7 +391,7 @@ bool restoreCodePartitionEntry(
         return true;
     }
     const std::uintmax_t size =
-        std::filesystem::file_size(cacheFilesystemPath(payloadFile), filesystemError);
+        std::filesystem::file_size(payloadFile, filesystemError);
     if (filesystemError || size != metadata.size ||
         size > std::numeric_limits<std::size_t>::max())
     {
@@ -400,7 +399,7 @@ bool restoreCodePartitionEntry(
         quarantined = true;
         return true;
     }
-    std::ifstream stream(cacheFilesystemPath(payloadFile), std::ios::binary);
+    std::ifstream stream(payloadFile, std::ios::binary);
     payload.resize(static_cast<std::size_t>(size));
     if (!stream.read(payload.data(), static_cast<std::streamsize>(size)))
     {
@@ -624,7 +623,7 @@ bool CompilationArtifactCache::storeObject(
     }
     basic::Sha256Digest digest{};
     std::uintmax_t size = 0;
-    if (!basic::sha256File(cacheFilesystemPath(source), digest, size, error)) return false;
+    if (!basic::sha256File(source, digest, size, error)) return false;
 
     const std::filesystem::path directory = objectDirectory(root_, key);
     std::error_code filesystemError;
@@ -664,7 +663,7 @@ bool CompilationArtifactCache::restoreCodePartitionPlan(
     const std::filesystem::path metadataFile = codePartitionMetadataPath(root_, key);
     std::error_code filesystemError;
     if (!std::filesystem::is_regular_file(
-            cacheFilesystemPath(payloadFile), filesystemError) || filesystemError)
+            payloadFile, filesystemError) || filesystemError)
         return true;
 
     bool quarantined = false;

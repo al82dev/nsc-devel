@@ -130,7 +130,7 @@ bool verifyInstallation(const std::filesystem::path &prefix,
     return false;
   }
 
-  if (!requireRegularFile(prefix, {"bin/nsc.exe", "compiler executable"},
+  if (!requireRegularFile(prefix, {"bin/nsc", "compiler executable"},
                           error)) {
     return false;
   }

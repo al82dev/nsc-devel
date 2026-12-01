@@ -14,9 +14,6 @@ std::optional<MemoryOrder> decodeMemoryOrder(std::uint64_t value) noexcept;
 bool validMemoryOrder(AtomicOperation operation, MemoryOrder order) noexcept;
 bool validCompareExchangeOrders(MemoryOrder success, MemoryOrder failure) noexcept;
 DataRaceBehavior dataRaceBehavior() noexcept;
-bool atomicAccessIsLockFreeWindowsX64(
-    std::uint32_t bitWidth,
-    bool naturallyAligned) noexcept;
 bool volatileProvidesSynchronization() noexcept;
 bool volatileAccessMayTear(
     std::uint32_t bitWidth,

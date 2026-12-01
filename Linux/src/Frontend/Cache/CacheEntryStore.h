@@ -17,9 +17,7 @@ public:
         std::atomic<unsigned long long>& temporaryOrdinal,
         std::string_view metadataHeader,
         std::string_view metadataLabel,
-        std::string_view publicationLabel,
-        bool writeThrough,
-        bool extendedWindowsPaths) noexcept;
+        std::string_view publicationLabel) noexcept;
 
     static bool validKey(std::string_view key) noexcept;
 
@@ -37,13 +35,9 @@ public:
         std::string& error) const;
 
 private:
-    std::filesystem::path filesystemPath(const std::filesystem::path& path) const;
-
     std::atomic<unsigned long long>& temporaryOrdinal_;
     std::string_view metadataHeader_;
     std::string_view metadataLabel_;
     std::string_view publicationLabel_;
-    bool writeThrough_;
-    bool extendedWindowsPaths_;
 };
 }

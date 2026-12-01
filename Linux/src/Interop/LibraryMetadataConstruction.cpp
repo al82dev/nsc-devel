@@ -3507,7 +3507,7 @@ bool initializeMetadataModel(
     }
     rootProjectOrdinalValue = *rootOrdinal;
     metadata = {};
-    metadata.targetId = kWindowsX64Target;
+    metadata.targetId = kLinuxX64Target;
     metadata.pointerSize = kPointerSize;
     metadata.pointerAlignment = kPointerAlignment;
     metadata.languageFeatureFlags = kMetadataLanguageFeatureMask;

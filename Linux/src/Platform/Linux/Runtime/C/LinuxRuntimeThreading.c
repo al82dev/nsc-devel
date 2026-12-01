@@ -20,7 +20,7 @@
 #include <time.h>
 #include <unistd.h>
 
-// INFINITE of the Win64 wait functions.
+// "wait forever" value of the runtime wait functions.
 #define NSRT_INFINITE_TIMEOUT 0xFFFFFFFFu
 
 typedef void (*NsrtStaticThreadStart)(void);
@@ -101,7 +101,7 @@ static void nsrt_sleep_nanoseconds(int64_t nanoseconds)
     }
 }
 
-// Sleep(0) gives up the rest of the time slice and Sleep(INFINITE) never returns.
+// A sleep of 0 gives up the rest of the time slice and a sleep of the "wait forever" value never returns.
 void __nativesharp_thread_sleep(int32_t milliseconds)
 {
     uint32_t duration = (uint32_t)milliseconds;

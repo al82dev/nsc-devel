@@ -39,7 +39,7 @@ bool tupleConversionExists(
     return true;
 }
 
-std::optional<AggregateLayout> computeWindowsX64AggregateLayout(
+std::optional<AggregateLayout> computeAggregateLayout(
     std::span<const AggregateFieldLayout> fields) noexcept
 {
     AggregateLayout result;
@@ -64,13 +64,6 @@ std::optional<AggregateLayout> computeWindowsX64AggregateLayout(
     if (!finalSize.has_value()) return std::nullopt;
     result.size = *finalSize;
     return result;
-}
-
-WindowsX64AggregateReturn classifyWindowsX64AggregateReturn(std::size_t size) noexcept
-{
-    return size == 1 || size == 2 || size == 4 || size == 8
-        ? WindowsX64AggregateReturn::DirectInteger
-        : WindowsX64AggregateReturn::IndirectSRet;
 }
 
 bool validateDeconstructionBindings(

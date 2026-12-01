@@ -78,10 +78,10 @@ std::vector<RuntimeCapability> runtimeCapabilities()
     futures.status = statusFor(futures);
 
     RuntimeCapability timeZones{
-        "E035", "windows-time-zones", RuntimeCapabilityStatus::Missing, {}, {}};
+        "E035", "time-zones", RuntimeCapabilityStatus::Missing, {}, {}};
     if (hasSymbol("__nativesharp_clock_query_system_filetime"))
-        timeZones.evidence.push_back("raw Windows system FILETIME hook");
-    timeZones.missing = {"Windows time-zone database/version", "UTC/local conversion",
+        timeZones.evidence.push_back("raw system clock hook (100 ns ticks since 1601)");
+    timeZones.missing = {"time-zone database/version", "UTC/local conversion",
         "DST ambiguity and invalid-time policy", "versioned rule lookup"};
     timeZones.status = statusFor(timeZones);
 
@@ -92,7 +92,7 @@ std::vector<RuntimeCapability> runtimeCapabilities()
 std::string runtimeCapabilityReport()
 {
     std::string result = "NativeSharp runtime capability report v1\n";
-    result += "target: x86_64-pc-windows-msvc\n";
+    result += "target: x86_64-unknown-linux-gnu\n";
     result += "runtime-abi-fingerprint: " + runtimeAbiContractFingerprintHex() + "\n";
     for (const RuntimeCapability& capability : runtimeCapabilities())
     {

@@ -170,14 +170,14 @@ LLVMMetadataRef OopLlvmImplementation::debugFile(SourceLocation location)
 {
         return createDebugFile(
             debugBuilder_, sourceManager_, debugPrefixMaps_, sourceChecksums_, debugFiles_,
-            debugCodeViewFileNumbers_, location);
+            debugFileNumbers_, location);
     }
 
-unsigned OopLlvmImplementation::debugCodeViewFileNumber(SourceLocation location)
+unsigned OopLlvmImplementation::debugFileNumber(SourceLocation location)
 {
-        return debugCodeViewFileNumberFor(
+        return debugFileNumberFor(
             debugBuilder_, sourceManager_, debugPrefixMaps_, sourceChecksums_, debugFiles_,
-            debugCodeViewFileNumbers_, location);
+            debugFileNumbers_, location);
     }
 
 LLVMMetadataRef OopLlvmImplementation::createDebugSubprogram(const frontend::ProjectOopMirFunction& function)
@@ -739,9 +739,9 @@ LLVMMetadataRef OopLlvmImplementation::debugNativeHandleType()
         if (const auto cached = debugTypes_.find(std::string(cacheKey));
             cached != debugTypes_.end())
             return cached->second;
-        static constexpr std::string_view pointeeName = "NativeSharp.Win32.HANDLE";
-        static constexpr std::string_view pointerName = "HANDLE";
-        static constexpr std::string_view uniqueId = "nativesharp:debug:win32-handle";
+        static constexpr std::string_view pointeeName = "NativeSharp.NativeHandleObject";
+        static constexpr std::string_view pointerName = "NativeHandle";
+        static constexpr std::string_view uniqueId = "nativesharp:debug:native-handle";
         LLVMMetadataRef pointee = LLVMDIBuilderCreateStructType(
             debugBuilder_, debugCompileUnit_, pointeeName.data(), pointeeName.size(),
             nullptr, 0, 0, 8, LLVMDIFlagArtificial, nullptr, nullptr, 0, 0, nullptr,

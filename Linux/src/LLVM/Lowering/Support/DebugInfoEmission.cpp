@@ -115,7 +115,7 @@ LLVMMetadataRef createDebugFile(
     std::span<const DebugPrefixMap> debugPrefixMaps,
     std::span<const std::string> sourceChecksums,
     std::unordered_map<std::uint32_t, LLVMMetadataRef>& debugFiles,
-    std::unordered_map<std::uint32_t, unsigned>& debugCodeViewFileNumbers,
+    std::unordered_map<std::uint32_t, unsigned>& debugFileNumbers,
     SourceLocation location)
 {
     if (debugBuilder == nullptr || sourceManager == nullptr || !location.isValid())
@@ -151,30 +151,30 @@ LLVMMetadataRef createDebugFile(
     if (file != nullptr)
     {
         debugFiles.emplace(fileKey, file);
-        debugCodeViewFileNumbers.emplace(
-            fileKey, static_cast<unsigned>(debugCodeViewFileNumbers.size() + 1));
+        debugFileNumbers.emplace(
+            fileKey, static_cast<unsigned>(debugFileNumbers.size() + 1));
     }
     return file;
 }
 
 // NSC305-L03. Resolves the CodeView file number for a location (moved out of the lowerer).
-unsigned debugCodeViewFileNumberFor(
+unsigned debugFileNumberFor(
     LLVMDIBuilderRef debugBuilder,
     const source::SourceManager* sourceManager,
     std::span<const DebugPrefixMap> debugPrefixMaps,
     std::span<const std::string> sourceChecksums,
     std::unordered_map<std::uint32_t, LLVMMetadataRef>& debugFiles,
-    std::unordered_map<std::uint32_t, unsigned>& debugCodeViewFileNumbers,
+    std::unordered_map<std::uint32_t, unsigned>& debugFileNumbers,
     SourceLocation location)
 {
     if (debugBuilder == nullptr || !location.isValid()) return 0;
     const std::uint32_t fileKey = location.fileId().value();
     if (debugFiles.find(fileKey) == debugFiles.end() &&
         createDebugFile(debugBuilder, sourceManager, debugPrefixMaps, sourceChecksums, debugFiles,
-                        debugCodeViewFileNumbers, location) == nullptr)
+                        debugFileNumbers, location) == nullptr)
         return 0;
-    const auto found = debugCodeViewFileNumbers.find(fileKey);
-    return found == debugCodeViewFileNumbers.end() ? 0 : found->second;
+    const auto found = debugFileNumbers.find(fileKey);
+    return found == debugFileNumbers.end() ? 0 : found->second;
 }
 
 // NSC305-L03. Emits the debug metadata for a static field (moved out of the lowerer's

@@ -276,7 +276,7 @@ bool ProjectMethodBodyModel::validateFunctionPointerCast(
     // it get a real diagnostic here instead of a backend crash:
     //
     //   extern C delegate <-> nint/nuint      address in, address out
-    //   extern C delegate <-> T* / void*      the GetProcAddress shape
+    //   extern C delegate <-> T* / void*      the dlsym shape
     //   extern C delegate <-> extern C delegate   explicit reinterpret between
     //                                             two foreign signatures
     //

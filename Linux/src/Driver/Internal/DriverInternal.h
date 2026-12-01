@@ -8,9 +8,7 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
                                       const frontend::ProjectOopMirModel &mir,
                                       llvm_backend::ProjectOopObjectBundle &bundle,
                                       llvm_backend::LlvmOptimizationLevel level, std::string &error);
-std::string foldedPathKey(const std::filesystem::path &path);
-std::wstring upperCasePathText(std::wstring text);
-std::string foldedName(std::string value);
+std::string pathKey(const std::filesystem::path &path);
 std::string escapedStringLiteral(std::string_view value);
 bool sourceTypeForMetadataKey(std::string typeKey, std::string &sourceType, std::string &error);
 bool sourceTypeForMetadataKey(const interop::LibraryMetadata &metadata, const std::string &typeKey,

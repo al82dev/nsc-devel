@@ -98,7 +98,7 @@ void parameterAbiContract(std::string& output, const LibraryMetadataParameter& p
 
 std::string canonicalModule(std::string_view module)
 {
-    return language::canonicalWindowsModuleIdentity({}, module);
+    return language::canonicalModuleIdentity({}, module);
 }
 
 std::string canonicalGenericSource(std::string_view source)

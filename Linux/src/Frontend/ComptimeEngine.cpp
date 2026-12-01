@@ -338,26 +338,6 @@ bool readCapabilityInput(
         return true;
     }
 
-#if defined(_WIN32)
-    char* value = nullptr;
-    std::size_t valueLength = 0;
-    const errno_t environmentError = _dupenv_s(&value, &valueLength, identity.c_str());
-    if (environmentError != 0 || value == nullptr)
-    {
-        error = "declared comptime environment variable is unset: '" + identity + "'";
-        return false;
-    }
-    const std::size_t length = valueLength == 0 ? 0 : valueLength - 1;
-    if (length > limit)
-    {
-        std::free(value);
-        error = std::string(budgetExceeded);
-        return false;
-    }
-    content.assign(value, length);
-    std::free(value);
-    return true;
-#else
     const char* value = std::getenv(identity.c_str());
     if (value == nullptr)
     {
@@ -372,7 +352,6 @@ bool readCapabilityInput(
     }
     content = environmentValue;
     return true;
-#endif
 }
 
 // Only call-shaped identifiers need function-source cache dependencies.

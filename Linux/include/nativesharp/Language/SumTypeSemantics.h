@@ -17,7 +17,7 @@
 
 namespace nativesharp::language
 {
-std::optional<VariantLayout> computeWindowsX64VariantLayout(
+std::optional<VariantLayout> computeVariantLayout(
     std::span<const VariantCase> cases) noexcept;
 
 bool orPatternBindingsCompatible(

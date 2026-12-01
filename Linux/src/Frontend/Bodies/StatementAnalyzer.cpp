@@ -1184,6 +1184,7 @@ void ProjectMethodBodyModel::processBlockStatement(
             restoreAfterStatement->discardReplayObservationsAfter = arrayReferenceReplayObservations_.size();
         OwnershipFlowSnapshot probeState = *restoreAfterStatement;
         probeState.reachable = true;
+        assumeOutParametersAssignedInDeadCode(probeState);
         probeState.discardReplayObservationsAfter.reset();
         restoreOwnershipFlow(probeState);
     }

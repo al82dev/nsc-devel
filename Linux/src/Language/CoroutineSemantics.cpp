@@ -742,7 +742,7 @@ std::string concurrencyContractManifest()
 {
     std::string result = "NSCONCURRENCY " + std::to_string(kConcurrencyContractMajor) + "." +
         std::to_string(kConcurrencyContractMinor) + "\n";
-    result += "target=x86_64-pc-windows-msvc\n";
+    result += "target=x86_64-unknown-linux-gnu\n";
     result += "scheduler=explicit-job-system-only\n";
     result += "parallel-policy=caller-supplied-job-system+threshold+cancel\n";
     result += "future-start=lazy\n";

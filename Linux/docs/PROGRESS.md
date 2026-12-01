@@ -408,7 +408,7 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 | (done 2026-11-30) Static executables only (L9) | `Platform/Linux/Linker/LinuxExecutableBuilder`, `LinuxStaticToolchain` | PIE with `PT_INTERP`, `Scrt1.o`, `crtbeginS.o`/`crtendS.o`, C library of the system; static as an option | 2 |
 | (pdb done 2026-11-30) Companion `.lib` import library and `.pdb` of a product | `src/Driver/ArtifactPublisher.cpp` | none: a `.so` is linked directly; debug information stays in the ELF file (DWARF) | 2, 5 |
 | `--emit-project-oop-dll`, OutputType values of Windows | `src/Driver/*`, `src/Compilation/ProjectLoader.cpp` | `.nsproj` output types with Linux names: executable (PIE or static), shared library `.so`, static library `.a` | 2, 3 |
-| Product file names `.lib` (packages and `LibraryReference`) | driver, product cache, library metadata | `lib<name>.a` and `lib<name>.so`; references to `.lib` stay readable until the library phase (L7 on hold) | 2 (provisional) |
+| Product file names `.lib` (packages and `LibraryReference`) | driver, product cache, library metadata, the libraries' build scripts | `lib<name>.a` and `lib<name>.so`; references to `.lib` stay readable while the libraries are published under that name (open, see "Windows-shaped leftovers", 2026-12-01) | 2 (provisional) |
 | MSVC runtime DLLs copied next to programs, PE runtime and DLL names checked | `src/Driver/RuntimeClosurePackaging`, `LibraryReferenceValidation`, `DriverLibraryCommands`, `--validate-system-imports` | `DT_NEEDED`, `DT_RUNPATH` `$ORIGIN`; the system C++ library | 3, 4 |
 | C runtime startup and TLS aliases of the Windows CRT | `src/Driver/DriverArtifactGeneration.cpp` | the startup objects of the system C runtime | 2 |
 | PE TLS import directory rewriting of DLLs | `src/Compilation/Internal/RuntimeTlsImportDirectory` | removed (ELF TLS needs no rewriting) | 4 |
@@ -421,8 +421,8 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 | (done 2026-11-30) No debug information: the `CodeView` module flag made the ELF backend emit no DWARF | `src/LLVM/Lowering/Support/DebugInfoEmission.cpp` | `Dwarf Version` 5 module flag | 5 |
 | `dllimport` declarations of Win32 functions (`GetModuleHandleExA/W`, `GetModuleFileNameW`, `LoadLibraryExW`, `GetProcAddress`, `MultiByteToWideChar`, `GetFileAttributesW`, activation contexts) for C++ DLL TLS | `src/LLVM/Lowering/OopLlvmCalls.cpp` | removed with the MSVC interop; `dlopen`/`dlsym` for run-time loading | 3, 4 |
 | (done 2026-11-30) Reserved names of Win32 and the Windows CRT (`ExitProcess`, `GetProcessHeap`, `HeapAlloc`, `TlsAlloc`, `RaiseException`, `__chkstk`, `__C_specific_handler`, ...) | `src/Frontend/MemberModel/BuildAndDeclaration.cpp` | the symbols of the Linux runtime and of the C runtime startup | 5 |
-| Runtime symbol names taken from the Windows runtime builder | `src/Runtime/WindowsRuntimeBuilder.cpp` (still built), frontend and lowering | a Linux runtime contract (`Platform/Linux/Runtime`) | 5 |
-| Target named Windows x64 (`TargetInfo::WindowsX64`, `selectedWindowsX64CpuFeatureLevel`, `target=x86_64-pc-windows-msvc` in language manifests) | `src/Target`, `src/Language` | the `x86_64-unknown-linux-gnu` target | 5 |
+| (builder done) Runtime symbol names taken from the Windows runtime builder | frontend and lowering | a Linux runtime contract (`Platform/Linux/Runtime`); the names shared with the libraries stay (see "Windows-shaped leftovers") | 5 |
+| (done 2026-12-01) Target named Windows x64 (`TargetInfo::WindowsX64`, `selectedWindowsX64CpuFeatureLevel`, `target=x86_64-pc-windows-msvc` in language manifests) | `src/Target`, `src/Language` | the `x86_64-unknown-linux-gnu` target | 5 |
 | Internal calling convention shaped like Win64 (records of 1, 2, 4, 8 bytes by value) with System V adapters at C boundaries (L10) | `src/LLVM/Lowering` | kept as NativeSharp's own convention inside an image (provisional); every boundary that leaves the image (C imports and exports, `.so` exports, callbacks, C pointers) is System V | 3 |
 
 ### C and C++ interop
@@ -512,6 +512,58 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
   - [I] The limit is separate from `--artifact-cache-max-mb` (objects and partitions); there is no command-line
     option for it.
 
+## Session 2026-12-01 (3): Windows-shaped leftovers in the compiler
+
+Owner order: remove or replace what still has the shape of Windows in `Linux/` (src, include, CMake, tests, docs).
+Choices taken as the most common Linux behavior are in DECISIONS.md L20.
+- [V] Compiler fix (found by the libraries work): an `out` parameter was reported as unassigned at an unreachable
+  `return` after `while (true)`. Dead code is analyzed in a reachable probe that started from the empty state of
+  the unreachable join; the probe now counts every out parameter as assigned
+  (`assumeOutParametersAssignedInDeadCode`). Test `linux.diagnostic.out-loop` (a reachable exit after a `break`
+  is still reported).
+- [V] Removed: every `#if defined(_WIN32)` branch of `src`/`include` (30 files: Win32 file, process, lock, path and
+  error-code code, `\\?\` extended paths, `classifyWindowsOutputError`), the unused `ProductContractLock.h`, the
+  unused release-freeze contracts (`ReleaseSemantics`, `Win64AbiFreezeManifest`), the unused Windows x64 helpers of
+  the language contracts, `TargetInfo::WindowsX64`/`WindowsArm64`, `OperatingSystem::Windows`,
+  `ObjectFormat::COFF`, `Architecture::Arm64`, the Windows target machines and the AArch64 backend, and the
+  `upperCasePathText` folding.
+- [V] Paths are case-sensitive: `foldedPathKey` is `pathKey` (normalized spelling, no folding) and the other path
+  keys of the project graph, sources, inputs, metadata repository, implicit projects, debug prefix map and glob
+  patterns no longer lower-case; reserved folders (`bin`, `obj`) and extensions compare exactly.
+- [V] Identity strings name `x86_64-unknown-linux-gnu` (language, numeric, optimization, runtime ABI and capability
+  manifests, the object cache key, the restore lock); the selected CPU level is `selectedCpuFeatureLevel`.
+- [V] Generated C headers: `#error` unless `__linux__` and `__x86_64__`, `NS_API` is
+  `__attribute__((visibility("default")))` for a shared library, and the ABI line names System V.
+- [V] `nsc run` runs the program (`posix_spawn` in its folder, 128 + signal for a signal), `nsc new sharedlib`
+  replaces `dll`, the convention package of `nsc restore` is one `.a` or `.so` (`.lib` still read) and one
+  `.nsmeta` without a `.dll` runtime, the default package source is `$XDG_DATA_HOME/NativeSharp/packages`
+  (`~/.local/share/...`), `NSC_LINKER` names `ld.lld`, the installed layout is `bin/nsc`, and the standard
+  package folder is `linux-x64`.
+- [V] Cache temporaries carry the process id (it was 0 on Linux, so two nsc processes could share a temporary
+  name); inline assembly marks the System V callee-saved registers (it marked the Windows x64 set, with rsi, rdi
+  and xmm6-15); diagnostics and help name Linux, libraries and shared libraries instead of DLLs and Windows x64.
+
+- [V] `lib-144` left the expected failures: the Linux copy of the case no longer writes `\` paths (libraries
+  work), so its WILL_FAIL encoded Windows behavior. ctest 280/280 (a run that overlapped a concurrent library
+  build reran its 93 failures, all missing library files: 95/95), `ctest -C Long` 281/281 (lib-362 855 s).
+
+### Windows-shaped leftovers (open)
+- `.lib` is still the name of NativeSharp static archives in the libraries' build scripts and the regression and
+  test projects (`NativeSharpCore.lib`); the compiler reads it next to `lib<name>.a`/`.so`. Renaming is a change of
+  the libraries repository (its build script and every project's `LibraryReference`).
+- Runtime contract names shared with the libraries (`__nativesharp_wait_for_handle_timeout`, `..._event_*`,
+  `__nativesharp_clock_query_system_filetime`, the Core operation kinds named after Win32 calls such as
+  `ProcessGetCurrentProcessIdRaw`): renaming them changes the Core library sources.
+- Language rules kept for the owner: `win64` (`ms_abi`) stays a calling convention of the language; import
+  identity compares `extern C from` library names case-insensitively (`upperAsciiText`); module identities are
+  case-insensitive (`canonicalModuleIdentity`); `extern C from "<lib>"` keeps its syntax.
+- NativeSharp's own aggregate convention inside an image keeps its Win64 shape (L10); the Clang plan validators
+  for `regcall`, `intel_ocl_bicc` and `preserve_none` are still named `isRegCallWin64...` (about 300 uses).
+- The metadata format keeps its target id 1 (`kLinuxX64Target`) and `platformImports` (format change).
+- Comments that describe Windows history in live code (CodeView, PE, SEH, `kernel32`/`user32` scenarios, MSVC
+  header notes in the C/C++ sessions) and the bilingual history notes; `selfhost/`, `tools/*.ps1`, `sdk/win64` and
+  `lib/NativeSharp.Win32.Compiler` (Windows self-host inputs outside the swept folders).
+
 ## Next
 
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
@@ -526,6 +578,7 @@ two language changes approved, L18 corrected (the callback rule follows where th
 2. Done: callback exceptions by the origin of the type (L18 corrected).
 3. `lib-188` with the Linux TLS layer, as a Linux copy in `nativesharp-libraries/Linux/`.
 4. Done: pruning of `cpp-pch` (size limit, least recently used first).
-5. Sweep `Linux/` and `nativesharp-libraries/Linux/` for Windows-shaped leftovers (Win32 names, HANDLE, Windows
-   codes, backslash paths) and remove or replace them.
+5. Sweep `Linux/` (compiler done 2026-12-01, list of what is left in "Windows-shaped leftovers") and
+   `nativesharp-libraries/Linux/` for Windows-shaped leftovers (Win32 names, HANDLE, Windows codes, backslash paths)
+   and remove or replace them.
 6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

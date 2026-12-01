@@ -58,10 +58,10 @@ bool verifyMetadataEnvelope(
     const LibraryMetadata& metadata,
     std::string& error)
 {
-    if (metadata.targetId != kWindowsX64Target)
+    if (metadata.targetId != kLinuxX64Target)
     {
         error = "metadata target ABI mismatch: target id expected " +
-            std::to_string(kWindowsX64Target) + ", found " +
+            std::to_string(kLinuxX64Target) + ", found " +
             std::to_string(metadata.targetId);
         return false;
     }
@@ -276,7 +276,7 @@ bool verifyMetadataTypeTraitContract(
          type.traitObjectWordCount != 1U))
     {
         error = "metadata trait '" + type.fullyQualifiedName +
-            "' has an invalid Windows x64 dyn representation";
+            "' has an invalid x86-64 dyn representation";
         return false;
     }
     if (!verifyMetadataTraitMethodContract(type, isTrait, error)) return false;

@@ -93,7 +93,7 @@ private:
 
     LLVMMetadataRef debugFile(SourceLocation location);
 
-    unsigned debugCodeViewFileNumber(SourceLocation location);
+    unsigned debugFileNumber(SourceLocation location);
 
     LLVMMetadataRef createDebugSubprogram(const frontend::ProjectOopMirFunction& function);
 
@@ -618,32 +618,29 @@ private:
 
     // C1.2 "import identity". A NUL-terminated byte array in the module, for the two strings a
     // runtime-bound import needs: its library name and its external symbol name. Deliberately not
-    // the NativeSharp string-literal shape (length + bytes) -- LoadLibraryA/GetProcAddress want a
-    // plain C string and nothing else.
+    // the NativeSharp string-literal shape (length + bytes) -- dlopen/dlsym want a plain C string
+    // and nothing else.
     LLVMValueRef cStringGlobal(std::string_view text, std::string_view stem);
 
     // C1.2 "import identity": the body of an import whose C symbol name is claimed by more than
     // one library.
     //
-    // WHY A BODY AT ALL. A PE import table has exactly one slot per (import library, symbol
-    // NAME), and an import library names its symbol after the C symbol. So `a.dll!Init` and
-    // `b.dll!Init` cannot both be resolved statically: the two would be the same linker symbol.
+    // WHY A BODY AT ALL. The link resolves an import by its symbol NAME, so `liba.so!Init` and
+    // `libb.so!Init` cannot both be resolved statically: the two would be the same linker symbol.
     // MEASURED before this existed -- declaring both produced two LLVM functions asking to be
     // called `Init`, LLVM renamed the second to `Init.1`, and lld ended the build with
-    // "undefined symbol: Init.1". The general fix is to stop asking the STATIC import machinery
-    // to distinguish two identities it cannot express, and bind that import the way Windows
-    // itself binds an ambiguous name: by library handle at run time.
+    // "undefined symbol: Init.1". The general fix is to stop asking the STATIC link to
+    // distinguish two identities it cannot express, and bind that import by library handle at
+    // run time (dlopen/dlsym).
     //
     // WHAT IT COSTS, AND WHO PAYS IT. Only the colliding imports get this. Every import whose
     // name a single library claims -- which is every import in a normal project -- still resolves
-    // statically by name through the import library, exactly as the certified user32/kernel32
-    // scenarios do, with the same PE import directory. The cache global means the LoadLibrary/
-    // GetProcAddress pair runs at most once per import per process.
+    // statically by name at link time. The cache global means the dlopen/dlsym pair runs at most
+    // once per import per process.
     //
     // The forwarding call reuses the function's OWN prototype verbatim, which is what keeps this
-    // ABI-correct for free: since Stage 40.2 that prototype already IS the Win64 C ABI for every
-    // C-expressible type (sret returns, indirect aggregate parameters and all), so forwarding
-    // every parameter unchanged forwards the ABI unchanged.
+    // ABI-correct: the System V adapter of the import (L10) is applied to the bound pointer as to
+    // any C function pointer, so forwarding every parameter unchanged forwards the ABI unchanged.
     bool defineRuntimeBoundImport(
         const frontend::ProjectOopMirFunction& function, std::string& error);
 
@@ -3319,10 +3316,10 @@ private:
             LLVMCreateEnumAttribute(context_, inregKind, 0));
     }
 
-    // Win64 aggregate ABI (ground truth: clang for x86_64-pc-windows-msvc). True for a struct
-    // whose size is not 1/2/4/8 -- the sizes that travel directly as integers. Everything else
-    // (3 bytes included) is passed as a pointer to a caller-owned per-call copy and returned
-    // through a leading sret pointer.
+    // NativeSharp's own aggregate convention inside an image (L10). True for a struct whose size
+    // is not 1/2/4/8 -- the sizes that travel directly as integers. Everything else (3 bytes
+    // included) is passed as a pointer to a caller-owned per-call copy and returned through a
+    // leading sret pointer. Every `extern C` boundary adapts it to System V (OopLlvmSysVAbi.cpp).
     bool isIndirectStructTypeKey(std::string_view typeKey) const noexcept;
 
     unsigned structAlignmentFor(std::string_view typeKey) const noexcept;
@@ -3511,7 +3508,7 @@ private:
     LLVMDIBuilderRef debugBuilder_ = nullptr;
     LLVMMetadataRef debugCompileUnit_ = nullptr;
     std::unordered_map<std::uint32_t, LLVMMetadataRef> debugFiles_;
-    std::unordered_map<std::uint32_t, unsigned> debugCodeViewFileNumbers_;
+    std::unordered_map<std::uint32_t, unsigned> debugFileNumbers_;
     std::unordered_map<std::string, LLVMMetadataRef> debugTypes_;
     std::unordered_map<std::string, LLVMMetadataRef> debugPointeeTypes_;
     std::unordered_set<std::size_t> debugDeclaredLocals_;
@@ -3804,10 +3801,10 @@ private:
     std::unordered_set<std::string> definedRuntimeBoundImports_;
     std::unordered_map<std::string, LLVMValueRef> cStringGlobals_;
     std::size_t cStringSequence_ = 0;
-    LLVMValueRef loadLibraryFunction_ = nullptr;
-    LLVMTypeRef loadLibraryFunctionType_ = nullptr;
-    LLVMValueRef getProcAddressFunction_ = nullptr;
-    LLVMTypeRef getProcAddressFunctionType_ = nullptr;
+    LLVMValueRef libraryOpenFunction_ = nullptr;
+    LLVMTypeRef libraryOpenFunctionType_ = nullptr;
+    LLVMValueRef librarySymbolFunction_ = nullptr;
+    LLVMTypeRef librarySymbolFunctionType_ = nullptr;
     // C1.3 "callback exception boundary": one guard thunk per target function, cached by the
     // target's mangled name -- two `extern C delegate` conversions of the same method must yield
     // the SAME address, or delegate equality and host-side identity checks would break.

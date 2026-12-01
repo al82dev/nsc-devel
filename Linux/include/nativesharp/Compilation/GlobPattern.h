@@ -20,7 +20,6 @@ public:
 private:
     static std::vector<std::string> split(std::string_view value);
     static bool matchSegment(std::string_view pattern, std::string_view value);
-    static char fold(char value) noexcept;
     void validate();
 
     std::string pattern_;

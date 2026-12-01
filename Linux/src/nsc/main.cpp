@@ -22,12 +22,6 @@
 #include <string_view>
 #include <vector>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
-
 namespace
 {
 using nsc_internal::TeeBuffer;
@@ -35,14 +29,8 @@ using nsc_internal::CompilerRunConfiguration;
 
 bool automaticErrorLogEnabled()
 {
-#if defined(_WIN32)
-    char value[2]{};
-    const DWORD length = GetEnvironmentVariableA("NSC_NO_ERROR_LOG", value, sizeof(value));
-    return length != 1U || value[0] != '1';
-#else
     const char* value = std::getenv("NSC_NO_ERROR_LOG");
     return value == nullptr || std::string(value) != "1";
-#endif
 }
 
 std::string jsonEscape(std::string_view value)
@@ -325,69 +313,6 @@ bool validateCompilerRunConfiguration(const CompilerRunConfiguration& configurat
     return false;
 }
 
-#if defined(_WIN32)
-void reportLlvmTraceFailure(
-    const nativesharp::llvm_backend::LlvmTraceChildResult& child,
-    const nativesharp::llvm_backend::LlvmProcessTraceLog& trace)
-{
-    if (child.exitCode == 0 || trace.passLog.empty()) return;
-    nativesharp::llvm_backend::LlvmOptimizationObservation observation;
-    observation.captureVerified = trace.framingObserved && trace.framingComplete;
-    observation.llvmStandardErrorCaptured = trace.llvmStandardErrorCaptured;
-    observation.capturedBytes = trace.capturedBytes;
-    nativesharp::llvm_backend::observeLlvmPassLog(trace.passLog, observation);
-    if (observation.lastObservedPass.empty()) return;
-    std::cerr << nativesharp::driver::compilerText(
-                     "nsc: LLVM optimization trace: last observed pass '",
-                     "nsc: traza de optimización LLVM: último pase observado '")
-              << observation.lastObservedPass << "'";
-    if (!observation.lastObservedUnit.empty())
-    {
-        std::cerr << nativesharp::driver::compilerText(
-                         "; last observed function/unit '",
-                         "; última función/unidad observada '")
-                  << observation.lastObservedUnit << "'";
-    }
-    std::cerr << "; " << observation.observedPassCount
-              << nativesharp::driver::compilerText(" passes observed\n", " pases observados\n");
-}
-
-std::optional<int> superviseLlvmTrace(
-    const std::span<const std::string_view> arguments,
-    const bool traceWorker)
-{
-    if (traceWorker)
-    {
-        nativesharp::llvm_backend::setLlvmProcessTraceActive(true);
-        return std::nullopt;
-    }
-    if (!nativesharp::llvm_backend::llvmProcessTraceRequired(arguments)) return std::nullopt;
-    nativesharp::llvm_backend::LlvmTraceChildResult child;
-    if (nativesharp::llvm_backend::runCurrentExecutableWithCapturedStandardError(
-            nativesharp::llvm_backend::kLlvmTraceWorkerArgument, child))
-    {
-        const auto trace = nativesharp::llvm_backend::splitLlvmProcessTrace(child.standardError);
-        std::cerr << trace.diagnostics;
-        if (!child.launchError.empty())
-        {
-            std::cerr << nativesharp::driver::compilerText(
-                             "nsc: warning: LLVM trace supervisor could not read its child: ",
-                             "nsc: advertencia: el supervisor de trazas LLVM no pudo leer su proceso hijo: ")
-                      << child.launchError << '\n';
-        }
-        reportLlvmTraceFailure(child, trace);
-        return static_cast<int>(child.exitCode);
-    }
-    // Observar no puede crear una forma nueva de impedir la compilacion. Si ni siquiera se
-    // pudo crear el hijo, se ejecuta el driver localmente y se conserva la causa en stderr.
-    std::cerr << nativesharp::driver::compilerText(
-                     "nsc: warning: LLVM trace supervisor unavailable: ",
-                     "nsc: advertencia: el supervisor de trazas LLVM no está disponible: ")
-              << child.launchError << '\n';
-    return std::nullopt;
-}
-#endif
-
 nativesharp::ExitCode executeObservedCompiler(
     const CompilerRunConfiguration& configuration,
     const bool traceWorker,
@@ -507,13 +432,8 @@ int runCompiler(int argc, char** argv)
     addImplicitCompilerOptions(configuration);
     if (!validateCompilerRunConfiguration(configuration))
         return static_cast<int>(nativesharp::ExitCode::CommandLineError);
-#if defined(_WIN32)
-    if (const std::optional<int> supervised = superviseLlvmTrace(configuration.arguments, traceWorker))
-        return *supervised;
-#else
     nativesharp::llvm_backend::setLlvmProcessTraceActive(
         nativesharp::llvm_backend::llvmProcessTraceRequired(configuration.arguments));
-#endif
     std::ostringstream capturedOutput;
     std::ostringstream capturedError;
     nativesharp::driver::ProgressFormat consoleProgressFormat = nativesharp::driver::ProgressFormat::Text;
@@ -544,44 +464,8 @@ int runCompiler(int argc, char** argv)
 }
 }
 
-#ifdef _WIN32
-std::string utf8Argument(std::wstring_view argument)
-{
-    if (argument.empty()) return {};
-    const int required = WideCharToMultiByte(
-        CP_UTF8, WC_ERR_INVALID_CHARS, argument.data(), static_cast<int>(argument.size()),
-        nullptr, 0, nullptr, nullptr);
-    if (required <= 0) throw std::runtime_error("could not convert a command-line argument to UTF-8");
-    std::string converted(static_cast<std::size_t>(required), '\0');
-    if (WideCharToMultiByte(
-            CP_UTF8, WC_ERR_INVALID_CHARS, argument.data(), static_cast<int>(argument.size()),
-            converted.data(), required, nullptr, nullptr) != required)
-        throw std::runtime_error("could not convert a command-line argument to UTF-8");
-    return converted;
-}
-
-int wmain(int argc, wchar_t** argv)
-{
-    return nativesharp::driver::runWithCrashBoundary(
-        [&]()
-        {
-            std::vector<std::string> utf8Arguments;
-            utf8Arguments.reserve(static_cast<std::size_t>(argc));
-            for (int index = 0; index < argc; ++index)
-                utf8Arguments.push_back(utf8Argument(argv[index]));
-
-            std::vector<char*> argumentPointers;
-            argumentPointers.reserve(utf8Arguments.size());
-            for (std::string& argument : utf8Arguments)
-                argumentPointers.push_back(argument.data());
-            return runCompiler(argc, argumentPointers.data());
-        },
-        std::cerr);
-}
-#else
 int main(int argc, char** argv)
 {
     return nativesharp::driver::runWithCrashBoundary(
         [&]() { return runCompiler(argc, argv); }, std::cerr);
 }
-#endif

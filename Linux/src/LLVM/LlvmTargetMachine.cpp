@@ -17,7 +17,6 @@ namespace nativesharp::llvm_backend
 namespace
 {
 std::once_flag gX86Initialization;
-std::once_flag gAArch64Initialization;
 
 void initializeX86Backend()
 {
@@ -27,15 +26,6 @@ void initializeX86Backend()
     llvm_api::LLVMInitializeX86AsmParser();
     llvm_api::LLVMInitializeX86AsmPrinter();
     llvm_api::LLVMInitializeX86Disassembler();
-}
-
-void initializeAArch64Backend()
-{
-    llvm_api::LLVMInitializeAArch64TargetInfo();
-    llvm_api::LLVMInitializeAArch64Target();
-    llvm_api::LLVMInitializeAArch64TargetMC();
-    llvm_api::LLVMInitializeAArch64AsmParser();
-    llvm_api::LLVMInitializeAArch64AsmPrinter();
 }
 
 llvm_api::LLVMCodeGenOptLevel codeGenerationLevel(LlvmOptimizationLevel level)
@@ -82,49 +72,23 @@ LlvmTargetMachine::~LlvmTargetMachine()
     }
 }
 
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(std::string& error)
-{
-    return createWindowsX64(LlvmOptimizationLevel::O0, error);
-}
-
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(
-    LlvmOptimizationLevel level,
-    std::string& error)
-{
-    // EN: T19-036. The CPU level the compilation selected (CpuLevel); the base target when none.
-    // ES: T19-036. El nivel de CPU que eligio la compilacion (CpuLevel); el destino base si no hay.
-    const target::CpuFeatureLevel selected = target::selectedWindowsX64CpuFeatureLevel();
-    if (selected != target::CpuFeatureLevel::Baseline)
-        return createWindows(target::TargetInfo::WindowsX64(selected, selected), level, error);
-    return createWindows(target::TargetInfo::WindowsX64(), level, error);
-}
-
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsX64(
-    LlvmOptimizationLevel level,
-    target::CpuFeatureLevel preferred,
-    target::CpuFeatureLevel available,
-    std::string& error)
-{
-    return createWindows(target::TargetInfo::WindowsX64(preferred, available), level, error);
-}
-
 std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createDefaultX64(std::string& error)
 {
     return createDefaultX64(LlvmOptimizationLevel::O0, error);
 }
 
-// EN: Same selection as createWindowsX64, over the default target. createWindows builds the machine of any
-//     TargetInfo from its triple, CPU and features.
-// ES: La misma seleccion que createWindowsX64, sobre el destino por defecto. createWindows construye la maquina
-//     de cualquier TargetInfo a partir de su triple, CPU y features.
+// EN: T19-036. The CPU level the compilation selected (CpuLevel); the base target when none. createForTarget
+//     builds the machine of a TargetInfo from its triple, CPU and features.
+// ES: T19-036. El nivel de CPU que eligio la compilacion (CpuLevel); el destino base si no hay. createForTarget
+//     construye la maquina de un TargetInfo a partir de su triple, CPU y features.
 std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createDefaultX64(
     LlvmOptimizationLevel level,
     std::string& error)
 {
-    const target::CpuFeatureLevel selected = target::selectedWindowsX64CpuFeatureLevel();
+    const target::CpuFeatureLevel selected = target::selectedCpuFeatureLevel();
     if (selected != target::CpuFeatureLevel::Baseline)
-        return createWindows(target::TargetInfo::DefaultX64(selected, selected), level, error);
-    return createWindows(target::TargetInfo::DefaultX64(), level, error);
+        return createForTarget(target::TargetInfo::DefaultX64(selected, selected), level, error);
+    return createForTarget(target::TargetInfo::DefaultX64(), level, error);
 }
 
 std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createDefaultX64(
@@ -133,22 +97,10 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createDefaultX64(
     target::CpuFeatureLevel available,
     std::string& error)
 {
-    return createWindows(target::TargetInfo::DefaultX64(preferred, available), level, error);
+    return createForTarget(target::TargetInfo::DefaultX64(preferred, available), level, error);
 }
 
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsArm64(std::string& error)
-{
-    return createWindowsArm64(LlvmOptimizationLevel::O0, error);
-}
-
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindowsArm64(
-    LlvmOptimizationLevel level,
-    std::string& error)
-{
-    return createWindows(target::TargetInfo::WindowsArm64(), level, error);
-}
-
-std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
+std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createForTarget(
     const target::TargetInfo& targetInfo,
     LlvmOptimizationLevel level,
     std::string& error)
@@ -156,15 +108,12 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
     error.clear();
     if (llvmOptimizationLevelName(level).empty())
     {
-        error = "unsupported LLVM optimization level for Windows " +
-            std::string(targetInfo.architectureName()) + " TargetMachine";
+        error = "unsupported LLVM optimization level for the " +
+            std::string(targetInfo.llvmTriple()) + " TargetMachine";
         return nullptr;
     }
 
-    if (targetInfo.architecture() == target::Architecture::Arm64)
-        std::call_once(gAArch64Initialization, initializeAArch64Backend);
-    else
-        std::call_once(gX86Initialization, initializeX86Backend);
+    std::call_once(gX86Initialization, initializeX86Backend);
     const std::string triple(targetInfo.llvmTriple());
 
     llvm_api::LLVMTargetRef target = nullptr;
@@ -172,7 +121,7 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
     if (llvm_api::LLVMGetTargetFromTriple(triple.c_str(), &target, &message) != 0 || target == nullptr)
     {
         error = message != nullptr ? message :
-            "LLVM could not resolve the Windows " + std::string(targetInfo.architectureName()) + " target";
+            "LLVM could not resolve the " + std::string(targetInfo.llvmTriple()) + " target";
         if (message != nullptr)
         {
             llvm_api::LLVMDisposeMessage(message);
@@ -198,8 +147,8 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
         llvm_api::LLVMCodeModelDefault);
     if (machine == nullptr)
     {
-        error = "LLVMCreateTargetMachine failed for Windows " +
-            std::string(targetInfo.architectureName());
+        error = "LLVMCreateTargetMachine failed for " +
+            std::string(targetInfo.llvmTriple());
         return nullptr;
     }
     TargetCodeGeneration::configureMachine(machine);
@@ -208,8 +157,8 @@ std::unique_ptr<LlvmTargetMachine> LlvmTargetMachine::createWindows(
     if (targetData == nullptr)
     {
         llvm_api::LLVMDisposeTargetMachine(machine);
-        error = "LLVMCreateTargetDataLayout failed for Windows " +
-            std::string(targetInfo.architectureName());
+        error = "LLVMCreateTargetDataLayout failed for " +
+            std::string(targetInfo.llvmTriple());
         return nullptr;
     }
 

@@ -123,7 +123,7 @@ bool GlobPattern::matchSegment(std::string_view pattern, std::string_view value)
                     (valueIndex < value.size() && match(patternIndex, valueIndex + 1));
             }
             else if (valueIndex < value.size() &&
-                (pattern[patternIndex] == '?' || fold(pattern[patternIndex]) == fold(value[valueIndex])))
+                (pattern[patternIndex] == '?' || pattern[patternIndex] == value[valueIndex]))
             {
                 result = match(patternIndex + 1, valueIndex + 1);
             }
@@ -131,11 +131,6 @@ bool GlobPattern::matchSegment(std::string_view pattern, std::string_view value)
             return result;
         };
     return match(0, 0);
-}
-
-char GlobPattern::fold(char value) noexcept
-{
-    return static_cast<char>(std::tolower(static_cast<unsigned char>(value)));
 }
 
 void GlobPattern::validate()

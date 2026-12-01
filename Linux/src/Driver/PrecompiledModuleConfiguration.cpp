@@ -37,9 +37,9 @@ std::optional<compilation::CompilationInputManifest> loadCompilationInputManifes
 {
     if (activeExecutionScope != nullptr &&
         activeExecutionScope->preparedInputManifest != nullptr &&
-        foldedPathKey(
+        pathKey(
             activeExecutionScope->preparedInputManifest->projectGraph().rootProjectFile()) ==
-            foldedPathKey(projectFile))
+            pathKey(projectFile))
     {
         compilation::CompilationInputManifest manifest =
             std::move(*activeExecutionScope->preparedInputManifest);
@@ -322,7 +322,7 @@ bool lookupCompilationBundle(
     for (const auto& project : closedGraph.projects())
     {
         if (project.cppLibraryReferences().empty()) continue;
-        const auto owner = std::make_pair(foldedPathKey(project.projectFile()),
+        const auto owner = std::make_pair(pathKey(project.projectFile()),
                                           project.cppLibraryReferences().size());
         if (std::find(cppSessionOwners.begin(), cppSessionOwners.end(), owner) == cppSessionOwners.end())
             cppInputsComplete = false;
@@ -479,7 +479,7 @@ bool configurePrecompiledModules(
         {
             for (const auto& group : std::get<interop::CppGraphSessions>(opened).projects)
             {
-                const auto owner = foldedPathKey(group.projectFile);
+                const auto owner = pathKey(group.projectFile);
                 cppSessionOwners.emplace_back(owner, group.sessions.size());
                 for (std::size_t index = 0; index < group.sessions.size(); ++index)
                 {

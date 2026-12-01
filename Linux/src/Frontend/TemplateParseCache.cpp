@@ -26,7 +26,7 @@ std::atomic<unsigned long long> temporaryOrdinal = 0;
 //     energía es un fallo de caché. La bandera write-through forzaba una barrera de durabilidad en cada publicación
 //     del corpus y de la sintaxis.
 internal::CacheEntryStore templateEntryStore(
-    temporaryOrdinal, "NSCTPL 1", "template-cache", "template-cache", false, false);
+    temporaryOrdinal, "NSCTPL 1", "template-cache", "template-cache");
 
 std::filesystem::path entryDirectory(
     const std::filesystem::path& root,

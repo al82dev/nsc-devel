@@ -8,7 +8,7 @@ void printHelpUsagePart1(std::ostream &output)
 {
     output << '\n'
            << compilerText("Usage:\n", "Uso:\n")
-           << "  nsc new <console|classlib|dll> -n <name> [-o <directory>] [--force]\n"
+           << "  nsc new <console|classlib|sharedlib> -n <name> [-o <directory>] [--force]\n"
            << "  nsc restore [file.nsproj] [--force|--locked-mode|--verify] [--source <directory>]\n"
            << "  nsc build [file.nsproj] [-c Debug|Release] [-O0|-O1|-O2|-O3] "
               "[-g0|-gline-tables-only|-g] [-flto[=full|thin|none]] [-j <jobs>] [--linker NSLink|LLD] [--no-restore] "
@@ -223,7 +223,8 @@ void printHelpSpanishPart1(std::ostream &output)
               "el código de salida.\n"
            << "--llvm-pass-trace habilita la traza completa y costosa de pases LLVM.\n"
            << "-j N limita los trabajos; --reserve-cores=N conserva capacidad del equipo.\n"
-           << "Los proyectos EXE/LIB/DLL usan por defecto obj/nativesharp/artifact-cache (2 GiB).\n"
+           << "Los proyectos ejecutables y de bibliotecas (.a, .so) usan por defecto "
+              "obj/nativesharp/artifact-cache (2 GiB).\n"
            << "--artifact-cache=<directorio-absoluto> reemplaza esa raíz; --no-artifact-cache la deshabilita.\n"
            << "--artifact-cache-max-mb=N cambia el límite y expulsa primero publicaciones antiguas completas.\n"
            << "--library-reference-root <directorio-absoluto> resuelve referencias de biblioteca desde una raíz "
@@ -235,7 +236,7 @@ void printHelpSpanishPart1(std::ostream &output)
               "sin ellos se conservan los mínimos normativos 64 y 16384.\n"
            << "--profile=debug selecciona O0 con depuración completa; --profile=release selecciona O2 con "
               "tablas de líneas.\n"
-           << "NSC_LINKER selecciona NSLink o lld-link; NSC_LLVM_LIB selecciona el bibliotecario estático.\n"
+           << "NSC_LINKER selecciona NSLink (nslink) o LLD (ld.lld).\n"
            << "Este ejecutable pertenece a NativeSharp; "
               "la documentación se distribuye por separado.\n";
 }
@@ -276,7 +277,7 @@ void printHelpEnglishPart1(std::ostream &output)
               "diagnostics for optimized builds.\n"
            << "-j N (or -jN) caps compiler jobs; --reserve-cores=N keeps host capacity free. "
               "Use --print-job-policy to inspect the effective value.\n"
-           << "Project EXE/LIB/DLL builds default to obj/nativesharp/artifact-cache (2 GiB).\n"
+           << "Executable and library (.a, .so) project builds default to obj/nativesharp/artifact-cache (2 GiB).\n"
            << "--artifact-cache=<absolute-directory> replaces that root; --no-artifact-cache disables it.\n"
            << "--artifact-cache-max-mb=N changes the bound and evicts complete oldest publications first.\n"
            << "--library-reference-root <absolute-directory> resolves relative LibraryReference "
@@ -288,9 +289,8 @@ void printHelpEnglishPart1(std::ostream &output)
            << "--profile=debug selects O0 with full debug information; --profile=release selects "
               "O2 with line tables. Explicit -O and -g flags override profile defaults.\n"
            << "Debug flags -g0, -gline-tables-only and -g are independent from "
-              "optimization and apply to project OOP object, executable, library and DLL emission.\n"
-           << "NSC_LINKER selects NSLink or lld-link; NSC_LLVM_LIB independently "
-              "selects the static librarian.\n"
+              "optimization and apply to project OOP object, executable, static library and shared library emission.\n"
+           << "NSC_LINKER selects NSLink (nslink) or LLD (ld.lld).\n"
            << "Stage 37 semantics remain preserved: static members, deterministic "
               "initialization, const and readonly.\n"
            << "Recovered Stage 35 adds abstract/sealed classes and methods plus "
@@ -304,11 +304,10 @@ void printHelpEnglishPart2(std::ostream &output)
               "Stage 42 delegates/events; "
            << "Stage 43 lambdas/closures; and Stage 44 AOT generics by "
               "monomorphization. "
-           << "Stage 45 adds native Win64 exceptions, cleanup/finally/using, RTTI "
-              "catches, and PE EH closure. "
-           << "Stage 46 adds static COFF .lib and PE32+ DLL + import-library "
-              "products; "
-           << "Stage 47 adds stable Windows x64 export extern C host ABI thunks; "
+           << "Stage 45 adds native exceptions (Itanium unwinding on Linux), cleanup/finally/using and RTTI "
+              "catches. "
+           << "Stage 46 adds static archive (.a) and shared library (.so) products; "
+           << "Stage 47 adds stable System V export extern C host ABI thunks; "
            << "Stage 48.1 adds deterministic generated C/C++ host headers from the "
               "semantic ABI model; "
            << "Stage 48.2 adds library metadata (.nsmeta) with self-verification. "
@@ -333,7 +332,7 @@ void printHelpEnglishPart2(std::ostream &output)
               "do-while and "
            << "switch/case. "
            << "The 1.0 library gates add component-level ABI diagnostics and "
-              "standalone metadata/archive/DLL artifact verification. "
+              "standalone metadata/archive/shared library artifact verification. "
            << "This executable belongs to NativeSharp; "
               "documentation is distributed separately.\n";
 }

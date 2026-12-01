@@ -4,7 +4,6 @@ namespace nativesharp::target
 {
 enum class OperatingSystem
 {
-    Windows,
     Linux
 };
 }

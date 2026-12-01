@@ -162,14 +162,6 @@ std::filesystem::path pathFromUtf8(std::string_view value)
 std::string pathKey(const std::filesystem::path& path)
 {
     std::string key = displayPathUtf8(path);
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
     return key;
 }
 
@@ -1052,8 +1044,7 @@ bool isReservedDirectory(const std::filesystem::path& path)
 {
     const auto encoded = path.filename().generic_u8string();
     const std::string name(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    return equalsFolded(name, "bin") || equalsFolded(name, "obj") ||
-        equalsFolded(name, ".git") || equalsFolded(name, ".nsc");
+    return name == "bin" || name == "obj" || name == ".git" || name == ".nsc";
 }
 
 bool matchesAny(const std::vector<GlobPattern>& patterns, const std::filesystem::path& path)
@@ -1180,18 +1171,6 @@ ProjectLoadOptions effectiveLoadOptions(const ProjectLoadOptions& options)
     {
         return effectiveOptions;
     }
-#if defined(_WIN32)
-    char* environmentRoot = nullptr;
-    std::size_t environmentRootLength = 0;
-    if (_dupenv_s(&environmentRoot, &environmentRootLength, "NS_LIB_ROOT") == 0 &&
-        environmentRoot != nullptr && *environmentRoot != '\0')
-    {
-        const std::filesystem::path root{environmentRoot};
-        if (root.is_absolute())
-            effectiveOptions.libraryReferenceFallbackRoot = root.lexically_normal();
-    }
-    std::free(environmentRoot);
-#else
     const char* environmentRoot = std::getenv("NS_LIB_ROOT");
     if (environmentRoot != nullptr && *environmentRoot != '\0')
     {
@@ -1199,7 +1178,6 @@ ProjectLoadOptions effectiveLoadOptions(const ProjectLoadOptions& options)
         if (root.is_absolute())
             effectiveOptions.libraryReferenceFallbackRoot = root.lexically_normal();
     }
-#endif
     return effectiveOptions;
 }
 
@@ -1506,7 +1484,7 @@ std::optional<std::filesystem::path> standardPackageArtifactImpl(
     std::optional<std::filesystem::path> result;
     for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
     {
-        const auto directory = it->path() / "windows-x64" / options.standardPackageOptimization;
+        const auto directory = it->path() / "linux-x64" / options.standardPackageOptimization;
         std::error_code fileError;
         if (!std::filesystem::is_regular_file(directory / (stem + ".lib"), fileError) ||
             !std::filesystem::is_regular_file(directory / (stem + ".nsmeta"), fileError)) continue;
@@ -1575,7 +1553,7 @@ bool loadLibraryArtifact(
     {
         return true;
     }
-    if (equalsFolded(library.extension().string(), ".lib"))
+    if (library.extension() == ".lib")
     {
         return true;
     }
@@ -1644,7 +1622,7 @@ bool loadMetadataArtifact(
         error = "LibraryReference metadata does not exist: '" + displayPathUtf8(unresolvedMetadata) + "'";
         return false;
     }
-    if (equalsFolded(metadata.extension().string(), ".nsmeta")) return true;
+    if (metadata.extension() == ".nsmeta") return true;
     error = "LibraryReference Metadata must refer to a .nsmeta file: '" + displayPathUtf8(metadata) + "'";
     return false;
 }

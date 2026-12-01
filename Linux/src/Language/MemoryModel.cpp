@@ -51,14 +51,6 @@ DataRaceBehavior dataRaceBehavior() noexcept
     return DataRaceBehavior::UndefinedBehavior;
 }
 
-bool atomicAccessIsLockFreeWindowsX64(
-    std::uint32_t bitWidth,
-    bool naturallyAligned) noexcept
-{
-    return naturallyAligned &&
-        (bitWidth == 8U || bitWidth == 16U || bitWidth == 32U || bitWidth == 64U);
-}
-
 bool volatileProvidesSynchronization() noexcept
 {
     return false;
@@ -75,7 +67,7 @@ std::string memoryModelManifest()
 {
     return
         "NSMEMORY\n"
-        "target=x86_64-pc-windows-msvc\n"
+        "target=x86_64-unknown-linux-gnu\n"
         "data-race=undefined-behavior\n"
         "atomic-load=relaxed|acquire|seq-cst\n"
         "atomic-store=relaxed|release|seq-cst\n"

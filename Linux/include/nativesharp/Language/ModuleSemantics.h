@@ -16,7 +16,7 @@
 
 namespace nativesharp::language
 {
-std::string canonicalWindowsModuleIdentity(std::string_view package, std::string_view module);
+std::string canonicalModuleIdentity(std::string_view package, std::string_view module);
 
 bool moduleGraphResolvable(std::span<const ModuleDependency> dependencies, std::string& error);
 

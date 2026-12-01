@@ -196,7 +196,7 @@ void ProjectNameLookup::reportUnsupportedGlobalDeclarations(
                         diagnostics::DiagnosticSeverity::Error,
                         child->range(),
                         "an 'extern C' import outside a class is not supported in NativeSharp; "
-                        "declare it in a class: extern C from \"<library>.dll\" { ... }");
+                        "declare it in a class: extern C from \"<library>\" { ... }");
                 else if (globalNamespace && child->kind() == ast::AstNodeKind::GlobalVariableDeclaration)
                     diagnostics.report(
                         diagnostics::DiagnosticId::ExpectedDeclaration,

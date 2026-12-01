@@ -94,7 +94,7 @@ static_assert(findIntegerType("builtin:sbyte") != nullptr &&
     "ID 89: sbyte es el unico entero de 8 bits con signo");
 static_assert(findIntegerType("builtin:nint") != nullptr &&
                   findIntegerType("builtin:nint")->width == 64,
-    "nint mide 64 bits en Windows x64");
+    "nint mide 64 bits en Linux x86-64");
 static_assert(findIntegerType("builtin:bool") == nullptr,
     "bool NO es un entero incorporado a efectos de promocion ni de evaluacion de constantes");
 }

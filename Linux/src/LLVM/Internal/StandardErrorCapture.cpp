@@ -1,6 +1,5 @@
 #include "StandardErrorCapture.h"
 
-#if !defined(_WIN32)
 #include <cstdio>
 #include <fcntl.h>
 #include <fstream>
@@ -53,4 +52,3 @@ void StandardErrorCapture::remove() const
     std::remove(path_.c_str());
 }
 }
-#endif

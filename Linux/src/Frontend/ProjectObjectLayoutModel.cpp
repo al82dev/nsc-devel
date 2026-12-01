@@ -492,7 +492,7 @@ std::optional<language::AggregateLayout> ProjectObjectLayoutModel::tupleLayoutFo
             static_cast<std::size_t>(layout->first),
             static_cast<std::size_t>(layout->second)});
     }
-    return language::computeWindowsX64AggregateLayout(fields);
+    return language::computeAggregateLayout(fields);
 }
 
 bool ProjectObjectLayoutModel::isBuilt() const noexcept
@@ -586,7 +586,7 @@ std::optional<TypeLayout> ProjectObjectLayoutModel::layoutTypeSyntax(
                 diagnostics::DiagnosticId::InvalidArrayCount,
                 diagnostics::DiagnosticSeverity::Error,
                 modifier.range,
-                "field array layout overflows the Windows x64 object-size model");
+                "field array layout overflows the x86-64 object-size model");
             return std::nullopt;
         }
         current = TypeLayout{array->size, array->alignment};
@@ -758,7 +758,7 @@ std::optional<TypeLayout> ProjectObjectLayoutModel::layoutFutureType(
             diagnostics::DiagnosticId::InvalidType,
             diagnostics::DiagnosticSeverity::Error,
             useRange,
-            "future field layout overflows the Windows x64 object-size model for '" + typeKey + "'");
+            "future field layout overflows the x86-64 object-size model for '" + typeKey + "'");
         return std::nullopt;
     }
     return TypeLayout{frame->first, frame->second};
@@ -1334,7 +1334,7 @@ bool ProjectObjectLayoutModel::buildStructLayout(
             diagnostics::DiagnosticId::InvalidType,
             diagnostics::DiagnosticSeverity::Error,
             useRange,
-            "struct layout overflows the Windows x64 value-size model for '" +
+            "struct layout overflows the x86-64 value-size model for '" +
                 type.identity.fullyQualifiedName() + "'");
         namedLayoutStates_[typeOrdinal] = NamedLayoutState::Failed;
         return false;
@@ -1532,7 +1532,7 @@ bool ProjectObjectLayoutModel::finalizeClassLayout(
             diagnostics::DiagnosticId::InvalidType,
             diagnostics::DiagnosticSeverity::Error,
             type.range,
-            "class object layout overflows the Windows x64 object-size model for '" +
+            "class object layout overflows the x86-64 object-size model for '" +
                 type.identity.fullyQualifiedName() + "'");
         return false;
     }
@@ -1669,7 +1669,7 @@ bool ProjectObjectLayoutModel::buildPromotedFieldLayouts(
                         diagnostics::DiagnosticId::InvalidType,
                         diagnostics::DiagnosticSeverity::Error,
                         alias.range,
-                        "promoted anonymous member offset overflows the Windows x64 layout model");
+                        "promoted anonymous member offset overflows the x86-64 layout model");
                     return false;
                 }
                 offset = *combined;

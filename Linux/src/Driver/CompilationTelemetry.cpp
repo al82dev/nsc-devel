@@ -12,13 +12,6 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <Windows.h>
-#include <Psapi.h>
-#endif
-
 namespace nativesharp::driver
 {
 namespace
@@ -179,13 +172,6 @@ bool parseProgressFormat(std::string_view value, ProgressFormat& format) noexcep
 
 std::uint64_t currentProcessPeakWorkingSetBytes() noexcept
 {
-#if defined(_WIN32)
-    PROCESS_MEMORY_COUNTERS counters{};
-    counters.cb = sizeof(counters);
-    if (K32GetProcessMemoryInfo(
-            GetCurrentProcess(), &counters, static_cast<DWORD>(sizeof(counters))) != 0)
-        return static_cast<std::uint64_t>(counters.PeakWorkingSetSize);
-#endif
     return 0;
 }
 

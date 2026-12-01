@@ -50,7 +50,7 @@ std::uint32_t llvmOptimizationPipelineVersion(LlvmOptimizationLevel level) noexc
 std::string llvmOptimizationContractManifest()
 {
     std::string result = "NSOPTIMIZATION 1.0\n";
-    result += "target=windows-x64\n";
+    result += "target=x86_64-unknown-linux-gnu\n";
     result += "abi-policy=stable-across-levels\n";
     result += "observable-behavior=equivalent-unless-explicit-fast-contract\n";
     result += "cache-key=pipeline-name-and-version\n";

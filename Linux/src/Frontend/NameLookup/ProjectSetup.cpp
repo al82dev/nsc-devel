@@ -42,14 +42,6 @@ std::string pathKey(const std::filesystem::path& path)
 
     const auto encoded = canonical.generic_u8string();
     std::string key(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    std::transform(
-        key.begin(),
-        key.end(),
-        key.begin(),
-        [](unsigned char value)
-        {
-            return static_cast<char>(std::tolower(value));
-        });
     return key;
 }
 

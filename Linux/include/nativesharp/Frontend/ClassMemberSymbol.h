@@ -160,17 +160,16 @@ struct ClassMemberSymbol final
     bool isExportedC = false;
     // Item 331. The declaration has one or more fixed C parameters followed by `...`.
     bool isVariadic = false;
-    // Interop Foundation: true for a function declared inside `extern C from "<dll>" { ... }` --
-    // a body-less static member whose C symbol is `name` and whose import library is derived
-    // from `importDllName` at link time. The compiler knows no API by name; only this shape.
+    // Interop Foundation: true for a function declared inside `extern C from "<library>" { ... }` --
+    // a body-less static member whose C symbol is `name`, resolved by the link against the
+    // library named by `importDllName`. The compiler knows no API by name; only this shape.
     bool isImportedC = false;
     std::string importDllName;
     // C1.2 "import identity": set when this import's C symbol name is claimed by MORE THAN ONE
-    // library in the project (`a.dll!Init` and `b.dll!Init`). A PE import library keys an import
-    // by its symbol NAME, so one name cannot be resolved statically against two DLLs -- this
-    // import binds at first call through LoadLibrary/GetProcAddress instead, and is deliberately
-    // left OUT of the import-library plan. False for every import whose name only one library
-    // claims, which leaves the certified static-by-name path exactly as it was.
+    // library in the project (`liba.so!Init` and `libb.so!Init`). The link resolves an import by
+    // its symbol NAME, so one name cannot be resolved statically against two libraries -- this
+    // import binds at first call through dlopen/dlsym instead. False for every import whose name
+    // only one library claims, which leaves the static-by-name path exactly as it was.
     bool importRequiresRuntimeBinding = false;
     std::string cAbiName;
     bool isCompilerGenerated = false;

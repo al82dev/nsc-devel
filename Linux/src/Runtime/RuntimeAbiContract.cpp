@@ -198,7 +198,7 @@ std::string runtimeAbiContractManifest()
     std::string result = "NSRUNTIMEABI " + std::to_string(kRuntimeAbiMajor) + "." +
         std::to_string(kRuntimeAbiMinor) + "\n";
     result += "symbol_set=" + std::to_string(kRuntimeSymbolSetVersion) + "\n";
-    result += "target=x86_64-pc-windows-msvc\n";
+    result += "target=x86_64-unknown-linux-gnu\n";
     result += "pointer_model=llvm-opaque\n";
     result += "calling_convention=win64-c\n";
     for (const RuntimeAbiSymbol& symbol : kRuntimeAbiSymbols)

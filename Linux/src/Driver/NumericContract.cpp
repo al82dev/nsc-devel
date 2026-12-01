@@ -19,7 +19,7 @@ std::string numericContractPayload(const llvm_backend::FloatingPointState& state
     const bool deterministic = state.mode == llvm_backend::FloatingPointMode::Deterministic ||
         state.mode == llvm_backend::FloatingPointMode::Strict;
     std::string result = "NSNUMERIC 1.0\n";
-    result += "target=windows-x64\n";
+    result += "target=x86_64-unknown-linux-gnu\n";
     result += "integer-representation=twos-complement\n";
     result += "integer-default-overflow=wrapping\n";
     result += "integer-llvm-no-wrap-flags=forbidden\n";

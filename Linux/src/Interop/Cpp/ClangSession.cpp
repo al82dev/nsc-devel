@@ -6194,16 +6194,17 @@ public:
         auto& context = ast_->getASTContext();
         const std::set<std::string> wanted(symbols.begin(), symbols.end());
         llvm::LLVMContext llvmContext;
-        // EN: T17-008. With -g the inline definitions carry CodeView, as Clang emits them with /Z7, so the
+        // EN: T17-008. With -g the inline definitions carry DWARF 5, as Clang emits them with -g, so the
         //     debugger steps into the C++ code NSC emits from the header.
-        // ES: T17-008. Con -g las definiciones inline llevan CodeView, como las emite Clang con /Z7, asi que el
+        // ES: T17-008. Con -g las definiciones inline llevan DWARF 5, como las emite Clang con -g, asi que el
         //     depurador entra en el codigo C++ que NSC emite desde el encabezado.
         clang::CodeGenOptions codeGenOptions = ast_->getCodeGenOpts();
         if (debugInformation != CppDebugInformation::None)
         {
             codeGenOptions.setDebugInfo(debugInformation == CppDebugInformation::Full
                 ? llvm::codegenoptions::FullDebugInfo : llvm::codegenoptions::DebugLineTablesOnly);
-            codeGenOptions.EmitCodeView = true;
+            codeGenOptions.EmitCodeView = false;
+            codeGenOptions.DwarfVersion = 5;
             codeGenOptions.DebugColumnInfo = true;
         }
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.inline",

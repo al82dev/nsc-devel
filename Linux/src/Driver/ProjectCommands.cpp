@@ -50,11 +50,10 @@
 #include <variant>
 #include <vector>
 
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
-#include <process.h>
-#endif
+#include <cerrno>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace nativesharp::driver
 {
@@ -281,7 +280,8 @@ ExitCode runNew(std::span<const std::string_view> raw, std::ostream& output, std
     CommonArguments parsed = stripOutputFormat(raw);
     CommandOutput result{parsed.json, "new", {}};
     if (parsed.values.size() < 2U)
-        return result.failure(error, "usage: nsc new <console|classlib|dll> -n <name> [-o <directory>] [--force]");
+        return result.failure(error,
+            "usage: nsc new <console|classlib|sharedlib> -n <name> [-o <directory>] [--force]");
     const std::string kind(parsed.values[1]);
     std::string name;
     std::optional<fs::path> directory;
@@ -300,8 +300,8 @@ ExitCode runNew(std::span<const std::string_view> raw, std::ostream& output, std
     std::string outputType;
     if (kind == "console") outputType = "Exe";
     else if (kind == "classlib") outputType = "StaticLibrary";
-    else if (kind == "dll") outputType = "SharedLibrary";
-    else return result.failure(error, "template must be console, classlib, or dll");
+    else if (kind == "sharedlib") outputType = "SharedLibrary";
+    else return result.failure(error, "template must be console, classlib, or sharedlib");
     std::error_code fileError;
     fs::path root = directory.value_or(fs::current_path() / name);
     root = fs::absolute(root, fileError).lexically_normal();
@@ -466,6 +466,22 @@ std::optional<fs::path> packageManifest(const fs::path& root)
     return std::nullopt;
 }
 
+// A NativeSharp library on Linux is a static archive (`lib<name>.a`) or a shared library (`lib<name>.so`); `.lib`
+// archives stay readable while the libraries are still published under that name.
+bool isConventionPackageLibrary(const fs::path& path)
+{
+    const fs::path extension = path.extension();
+    if (extension == ".a")
+    {
+        return true;
+    }
+    if (extension == ".so")
+    {
+        return true;
+    }
+    return extension == ".lib";
+}
+
 bool looksLikeConventionPackage(const fs::path& root)
 {
     std::error_code error;
@@ -474,7 +490,7 @@ bool looksLikeConventionPackage(const fs::path& root)
     for (fs::directory_iterator iterator(root, error), end; iterator != end && !error; iterator.increment(error))
     {
         if (!iterator->is_regular_file(error)) continue;
-        if (iterator->path().extension() == ".lib") library = true;
+        if (isConventionPackageLibrary(iterator->path())) library = true;
         if (iterator->path().extension() == ".nsmeta") metadata = true;
     }
     return !error && library && metadata;
@@ -489,8 +505,10 @@ bool resolvePackage(const PackageRequest& request, const std::optional<fs::path>
     if (!request.source.empty()) source = request.source;
     else if (sourceOverride.has_value()) source = *sourceOverride;
     else if (const std::optional<std::string> environment = environmentValue("NSC_PACKAGE_ROOT")) source = *environment;
-    else if (const std::optional<std::string> local = environmentValue("LOCALAPPDATA"))
-        source = fs::path(*local) / "NativeSharp" / "packages";
+    else if (const std::optional<std::string> data = environmentValue("XDG_DATA_HOME"))
+        source = fs::path(*data) / "NativeSharp" / "packages";
+    else if (const std::optional<std::string> home = environmentValue("HOME"))
+        source = fs::path(*home) / ".local" / "share" / "NativeSharp" / "packages";
     else { error = "package source is not configured; use --source or NSC_PACKAGE_ROOT"; return false; }
     std::error_code fileError;
     source = fs::absolute(source, fileError).lexically_normal();
@@ -555,26 +573,23 @@ bool resolvePackage(const PackageRequest& request, const std::optional<fs::path>
     {
         std::vector<fs::path> libraries;
         std::vector<fs::path> metadata;
-        std::vector<fs::path> runtimes;
         for (fs::directory_iterator iterator(source, fileError), end; iterator != end && !fileError;
              iterator.increment(fileError))
         {
             if (!iterator->is_regular_file()) continue;
             const std::string extension = iterator->path().extension().string();
-            if (extension == ".lib") libraries.push_back(iterator->path().filename());
+            if (isConventionPackageLibrary(iterator->path())) libraries.push_back(iterator->path().filename());
             else if (extension == ".nsmeta") metadata.push_back(iterator->path().filename());
-            else if (extension == ".dll") runtimes.push_back(iterator->path().filename());
         }
         if (fileError) { error = "cannot enumerate package source: " + fileError.message(); return false; }
-        if (libraries.size() != 1U || metadata.size() != 1U || runtimes.size() > 1U)
-        { error = "convention package requires exactly one .lib, one .nsmeta, and at most one .dll"; return false; }
+        if (libraries.size() != 1U || metadata.size() != 1U)
+        { error = "convention package requires exactly one library (.a or .so) and one .nsmeta"; return false; }
         if (!appendArtifact(package, "library", libraries.front(), destinationBase, error) ||
             !appendArtifact(package, "metadata", metadata.front(), destinationBase, error)) return false;
         if (!appendOptionalProductSidecar(
                 package, metadata.front(), destinationBase, error)) return false;
-        if (!runtimes.empty() && !appendArtifact(package, "runtime", runtimes.front(), destinationBase, error))
-            return false;
-        if (runtimes.empty() && !appendOptionalThinLtoSidecar(package, libraries.front(), destinationBase, error))
+        if (libraries.front().extension() != ".so" &&
+            !appendOptionalThinLtoSidecar(package, libraries.front(), destinationBase, error))
             return false;
     }
     return true;
@@ -603,7 +618,7 @@ std::string renderLock(const RestorePlan& plan, const fs::path& project)
     }
     if (!plan.packages.empty()) stream << '\n';
     stream << "  ],\n  \"project\": \"" << jsonEscape(project.filename().string())
-           << "\",\n  \"schemaVersion\": 1,\n  \"target\": \"x86_64-pc-windows-msvc\"\n}\n";
+           << "\",\n  \"schemaVersion\": 1,\n  \"target\": \"" << kCppTargetTriple << "\"\n}\n";
     return stream.str();
 }
 
@@ -651,11 +666,7 @@ bool verifyPlan(const RestorePlan& plan, std::size_t& verified, std::string& err
 bool materialize(const RestorePlan& plan, std::size_t& copied, fs::path& publishedBackup, std::string& error)
 {
     const fs::path parent = plan.root.parent_path();
-#if defined(_WIN32)
-    const std::string token = std::to_string(_getpid());
-#else
     const std::string token = "transaction";
-#endif
     const fs::path staging = parent / ("packages.stage." + token);
     const fs::path backup = parent / ("packages.backup." + token);
     std::error_code fileError;
@@ -873,11 +884,7 @@ bool makeGeneratedProject(const fs::path& project, const RestorePlan& plan, fs::
     }
     references << "  </ItemGroup>\n";
     if (any) xml.insert(closing, references.str());
-#if defined(_WIN32)
-    const std::string token = std::to_string(_getpid());
-#else
     const std::string token = "generated";
-#endif
     generated = project.parent_path() / (".nspm." + project.stem().string() + "." + token + ".nsproj");
     return atomicWrite(generated, xml, error);
 }
@@ -1010,11 +1017,7 @@ bool publishContentDirectory(const fs::path& projectRoot, const fs::path& output
         return false;
     }
 
-#if defined(_WIN32)
-    const std::string token = std::to_string(_getpid());
-#else
     const std::string token = "content";
-#endif
     const fs::path destination = outputDirectory / "Content";
     const fs::path staging = outputDirectory / (".nspm.Content.stage." + token);
     const fs::path backup = outputDirectory / (".nspm.Content.backup." + token);
@@ -1451,7 +1454,7 @@ bool resolveBuildSettings(
         std::string name = fs::path(*configured).filename().string();
         std::transform(name.begin(), name.end(), name.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        lldConfigured = name == "lld-link" || name == "lld-link.exe";
+        lldConfigured = name == "ld.lld";
     }
     linker = options.linker.value_or(lldConfigured ? std::string("LLD") : sidecar.build.linker);
     if (linker != "NSLink" && linker != "LLD")
@@ -1461,7 +1464,7 @@ bool resolveBuildSettings(
     }
     if (configuredLinker && (linker == "LLD") != lldConfigured)
     {
-        message = "project linker selection conflicts with NSC_LINKER; configure lld-link explicitly for LLD";
+        message = "project linker selection conflicts with NSC_LINKER; configure ld.lld explicitly for LLD";
         return false;
     }
     linkTimeOptimization = options.linkTimeOptimization.value_or(sidecar.build.linkTimeOptimization);
@@ -1564,7 +1567,7 @@ ExitCode loadBuildClosure(
         "--precompiled-only rejected source ProjectReference module '" +
             sourceDependency.moduleName() + "' at '" +
             pathText(sourceDependency.projectFile()) +
-            "'; publish and reference its .lib + .nsmeta closure",
+            "'; publish and reference its library + .nsmeta closure",
         ExitCode::CompilationError);
 }
 
@@ -1903,68 +1906,63 @@ ExitCode runBuild(std::span<const std::string_view> raw, std::ostream& output, s
     return executeBuild(options, parsed.json, executor, output, error, nullptr);
 }
 
-#if defined(_WIN32)
-std::wstring quoteWindows(std::wstring_view value)
+// Runs the built program in its own folder with the arguments after `--` and waits for it. A program ended by a
+// signal reports 128 + the signal number, as a shell does.
+bool launchProgram(const fs::path& executable, const std::vector<std::string>& arguments, int& exitCode,
+                   std::string& error)
 {
-    if (value.find_first_of(L" \t\"") == std::wstring_view::npos) return std::wstring(value);
-    std::wstring result(1, L'"');
-    std::size_t slashes = 0;
-    for (wchar_t character : value)
+    const std::string program = executable.string();
+    std::vector<std::string> values;
+    values.reserve(arguments.size() + 1U);
+    values.push_back(program);
+    values.insert(values.end(), arguments.begin(), arguments.end());
+    std::vector<char*> argv;
+    argv.reserve(values.size() + 1U);
+    for (std::string& value : values)
     {
-        if (character == L'\\') { ++slashes; continue; }
-        if (character == L'"')
-        {
-            result.append(slashes * 2U + 1U, L'\\');
-            result.push_back(L'"');
-            slashes = 0;
-            continue;
-        }
-        result.append(slashes, L'\\'); slashes = 0; result.push_back(character);
+        argv.push_back(value.data());
     }
-    result.append(slashes * 2U, L'\\');
-    result.push_back(L'"');
-    return result;
-}
-
-bool launch(const fs::path &executable, const std::vector<std::string> &arguments, unsigned long &exitCode,
-            std::string &error)
-{
-    std::wstring command = quoteWindows(executable.wstring());
-    for (const std::string& argument : arguments)
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions) != 0)
     {
-        if (argument.empty())
-        {
-            command += L" \"\"";
-            continue;
-        }
-        const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, argument.data(),
-                                             static_cast<int>(argument.size()), nullptr, 0);
-        if (size <= 0) { error = "program argument is not valid UTF-8"; return false; }
-        std::wstring wide(static_cast<std::size_t>(size), L'\0');
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, argument.data(), static_cast<int>(argument.size()),
-                            wide.data(), size);
-        command.push_back(L' ');
-        command += quoteWindows(wide);
+        error = "cannot prepare the program launch";
+        return false;
     }
-    std::vector<wchar_t> mutableCommand(command.begin(), command.end());
-    mutableCommand.push_back(L'\0');
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    const std::wstring directory = executable.parent_path().wstring();
-    if (!CreateProcessW(executable.c_str(), mutableCommand.data(), nullptr, nullptr, TRUE, 0, nullptr,
-                        directory.c_str(), &startup, &process))
-    { error = "cannot launch program (Windows error " + std::to_string(GetLastError()) + ")"; return false; }
-    CloseHandle(process.hThread);
-    WaitForSingleObject(process.hProcess, INFINITE);
-    DWORD code = 0;
-    const BOOL obtained = GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hProcess);
-    if (!obtained) { error = "cannot read program exit code"; return false; }
-    exitCode = code;
+    const std::string directory = executable.parent_path().string();
+    if (!directory.empty() && posix_spawn_file_actions_addchdir_np(&actions, directory.c_str()) != 0)
+    {
+        posix_spawn_file_actions_destroy(&actions);
+        error = "cannot prepare the program folder";
+        return false;
+    }
+    pid_t child = 0;
+    const int spawned = posix_spawn(&child, program.c_str(), &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (spawned != 0)
+    {
+        error = "cannot launch program: " + std::system_category().message(spawned);
+        return false;
+    }
+    int status = 0;
+    pid_t waited = -1;
+    do
+    {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited < 0)
+    {
+        error = "cannot read program exit code";
+        return false;
+    }
+    if (WIFSIGNALED(status))
+    {
+        exitCode = 128 + WTERMSIG(status);
+        return true;
+    }
+    exitCode = WEXITSTATUS(status);
     return true;
 }
-#endif
 
 ExitCode runRun(std::span<const std::string_view> raw, std::ostream& output, std::ostream& error,
                 const PreparedDriverExecutor& executor)
@@ -1982,20 +1980,16 @@ ExitCode runRun(std::span<const std::string_view> raw, std::ostream& output, std
     const ExitCode code = executeBuild(options, parsed.json, executor, buildOutput, error, &built);
     if (code != ExitCode::Success) return code;
     if (!built.executable) return result.failure(error, "nsc run requires an executable project");
-#if defined(_WIN32)
-    unsigned long processExit = 0;
+    int processExit = 0;
     if (!parsed.json) output << buildOutput.str();
-    if (!launch(built.artifact, options.programArguments, processExit, message))
+    if (!launchProgram(built.artifact, options.programArguments, processExit, message))
         return result.failure(error, message, ExitCode::CompilationError);
     result.project = built.project;
-    if (processExit != 0U)
+    if (processExit != 0)
         return result.failure(error, "program exited with code " + std::to_string(processExit),
                               ExitCode::CompilationError);
     return result.success(output, "Program exited with code 0",
         "\"artifact\":\"" + jsonEscape(pathText(built.artifact)) + "\",\"programExitCode\":0");
-#else
-    return result.failure(error, "nsc run is currently supported on Windows only");
-#endif
 }
 
 ExitCode runClean(std::span<const std::string_view> raw, std::ostream& output, std::ostream& error)

@@ -29,7 +29,6 @@ bool pointerContractImplicitlyAssignable(
     const PointerContract& source,
     const PointerContract& target) noexcept;
 
-bool callingConventionSupportedOnWindowsX64(AbiCallingConvention convention, bool variadic) noexcept;
 
 bool unsafeOperationRequiresContext(UnsafeOperation operation) noexcept;
 bool unsafeBlockTooBroad(std::size_t statementCount, bool hasReason) noexcept;

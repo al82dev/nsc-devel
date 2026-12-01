@@ -21,9 +21,9 @@ class LlvmTargetMachine;
 /// EN: Intraproject ThinLTO over the code units of one generation (optimization part 2, item 44).
 ///     Every unit runs the ThinLTO pre-link pipeline and is written as bitcode with its module
 ///     summary; run() then lets LLVM build the combined index, choose the cross-unit imports and
-///     run one post-link backend per unit in parallel, writing one native COFF object per unit.
-///     Every defined symbol stays visible to native objects (the runtime, libraries and DLL
-///     exports may reference any of them), so nothing is internalized; the gain is cross-unit
+///     run one post-link backend per unit in parallel, writing one native ELF object per unit.
+///     Every defined symbol stays visible to native objects (the runtime, libraries and shared
+///     library exports may reference any of them), so nothing is internalized; the gain is cross-unit
 ///     importing and inlining. Thread safety: addModule() is safe from several threads for
 ///     distinct ordinals; run() is called once, after every addModule(). Since item 50 a final
 ///     link passes the symbols native objects need (setPreservedSymbols) and the rest is
@@ -32,8 +32,8 @@ class LlvmTargetMachine;
 ///     Cada unidad pasa por el pipeline de pre-enlace de ThinLTO y se escribe como bitcode con su
 ///     resumen de modulo; run() deja que LLVM arme el indice combinado, elija los imports entre
 ///     unidades y ejecute un backend de post-enlace por unidad en paralelo, escribiendo un objeto
-///     COFF nativo por unidad. Todo simbolo definido sigue visible para los objetos nativos (el
-///     runtime, las bibliotecas y los exports de DLL pueden usar cualquiera), asi que nada se
+///     ELF nativo por unidad. Todo simbolo definido sigue visible para los objetos nativos (el
+///     runtime, las bibliotecas y los exports de bibliotecas compartidas pueden usar cualquiera), asi que nada se
 ///     internaliza; la ganancia es importar e inlinear entre unidades. Hilos: addModule() es seguro
 ///     desde varios hilos con ordinales distintos; run() se llama una vez, despues de todos. Desde
 ///     el punto 50 un enlace final pasa los simbolos que necesitan los objetos nativos
@@ -114,10 +114,10 @@ public:
     ///     llamada todo simbolo definido queda visible, como necesita una biblioteca estatica.
     void setPreservedSymbols(std::vector<std::string> symbols);
 
-    /// EN: Appends to `symbols` every undefined symbol of the COFF object or archive `file`: what a
+    /// EN: Appends to `symbols` every undefined symbol of the ELF object or archive `file`: what a
     ///     native input of the link may need from the program. Returns false with `error` when the
     ///     file, or one member of it, cannot be read.
-    /// ES: Agrega a `symbols` cada simbolo indefinido del objeto o archivo COFF `file`: lo que una
+    /// ES: Agrega a `symbols` cada simbolo indefinido del objeto o archivo ELF `file`: lo que una
     ///     entrada nativa del enlace puede necesitar del programa. Devuelve false con `error` cuando no
     ///     se puede leer el archivo o uno de sus miembros.
     static bool collectUndefinedSymbols(

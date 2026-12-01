@@ -662,11 +662,11 @@ bool OopLlvmImplementation::defineRuntimeBoundImport(
         enterBlock(bindBlock);
         LLVMValueRef loadArguments[] = {libraryName};
         LLVMValueRef moduleHandle = LLVMBuildCall2(
-            builder_, loadLibraryFunctionType_, loadLibraryFunction_, loadArguments, 1,
+            builder_, libraryOpenFunctionType_, libraryOpenFunction_, loadArguments, 1,
             "import.module");
         LLVMValueRef procArguments[] = {moduleHandle, symbolName};
         LLVMValueRef address = LLVMBuildCall2(
-            builder_, getProcAddressFunctionType_, getProcAddressFunction_, procArguments, 2,
+            builder_, librarySymbolFunctionType_, librarySymbolFunction_, procArguments, 2,
             "import.address");
         LLVMBuildStore(builder_, address, cache);
         LLVMBuildBr(builder_, callBlock);
@@ -692,20 +692,20 @@ bool OopLlvmImplementation::defineRuntimeBoundImport(
 
 bool OopLlvmImplementation::ensureRuntimeImportBindingFunctions(std::string& error)
 {
-        if (loadLibraryFunction_ != nullptr) return true;
+        if (libraryOpenFunction_ != nullptr) return true;
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
-        LLVMTypeRef loadLibraryParameters[] = {ptr};
-        loadLibraryFunctionType_ = LLVMFunctionType(ptr, loadLibraryParameters, 1, 0);
+        LLVMTypeRef libraryOpenParameters[] = {ptr};
+        libraryOpenFunctionType_ = LLVMFunctionType(ptr, libraryOpenParameters, 1, 0);
         // The Linux runtime loads the library with the dynamic loader (dlopen) and looks the symbol up (dlsym).
-        loadLibraryFunction_ = LLVMAddFunction(module_, "__nsrt_library_open", loadLibraryFunctionType_);
-        LLVMTypeRef getProcAddressParameters[] = {ptr, ptr};
-        getProcAddressFunctionType_ = LLVMFunctionType(ptr, getProcAddressParameters, 2, 0);
-        getProcAddressFunction_ =
-            LLVMAddFunction(module_, "__nsrt_library_symbol", getProcAddressFunctionType_);
-        if (loadLibraryFunction_ == nullptr || getProcAddressFunction_ == nullptr)
+        libraryOpenFunction_ = LLVMAddFunction(module_, "__nsrt_library_open", libraryOpenFunctionType_);
+        LLVMTypeRef librarySymbolParameters[] = {ptr, ptr};
+        librarySymbolFunctionType_ = LLVMFunctionType(ptr, librarySymbolParameters, 2, 0);
+        librarySymbolFunction_ =
+            LLVMAddFunction(module_, "__nsrt_library_symbol", librarySymbolFunctionType_);
+        if (libraryOpenFunction_ == nullptr || librarySymbolFunction_ == nullptr)
             return fail(error, "C1.2 failed to declare the runtime import-binding entry points");
-        applyFunctionAttribute(loadLibraryFunction_, "nounwind");
-        applyFunctionAttribute(getProcAddressFunction_, "nounwind");
+        applyFunctionAttribute(libraryOpenFunction_, "nounwind");
+        applyFunctionAttribute(librarySymbolFunction_, "nounwind");
         return true;
     }
 

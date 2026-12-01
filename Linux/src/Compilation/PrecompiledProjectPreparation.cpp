@@ -12,9 +12,6 @@
 #include "PrecompiledSurfaceReachability.h"
 
 #include "../Driver/Internal/DriverInternal.h"
-#if defined(_WIN32)
-#include "../Driver/ProductContractLock.h"
-#endif
 #include "../Frontend/Cache/SyntaxProductCacheCodec.h"
 
 #include <algorithm>
@@ -770,8 +767,8 @@ bool loadExplicitMetadata(
             {
                 LoadedMetadata& prior = loaded[existing->second];
                 if (prior.metadata->abiFingerprint != metadata->abiFingerprint ||
-                    driver::foldedPathKey(prior.metadataPath) !=
-                        driver::foldedPathKey(reference.metadataPath))
+                    driver::pathKey(prior.metadataPath) !=
+                        driver::pathKey(reference.metadataPath))
                 {
                     error = "precompiled module '" + metadata->moduleName +
                         "' was explicitly referenced with incompatible artifacts '" +
@@ -779,7 +776,7 @@ bool loadExplicitMetadata(
                         reference.metadataPath.generic_string() + "'";
                     return false;
                 }
-                if (driver::foldedPathKey(prior.libraryPath) != driver::foldedPathKey(reference.libraryPath) ||
+                if (driver::pathKey(prior.libraryPath) != driver::pathKey(reference.libraryPath) ||
                     prior.staticLibrary != reference.runtimePath.empty()) prior.ambiguousLibrary = true;
                 continue;
             }
@@ -807,8 +804,8 @@ bool resolveBinaryReference(
     std::vector<std::filesystem::path> roots = {
         parentMetadataPath.parent_path()};
     if (loadOptions.libraryReferenceRoot.has_value() &&
-        driver::foldedPathKey(*loadOptions.libraryReferenceRoot) !=
-            driver::foldedPathKey(roots.front()))
+        driver::pathKey(*loadOptions.libraryReferenceRoot) !=
+            driver::pathKey(roots.front()))
     {
         roots.push_back(*loadOptions.libraryReferenceRoot);
     }
@@ -817,8 +814,8 @@ bool resolveBinaryReference(
             roots,
             [&](const std::filesystem::path& root)
             {
-                return driver::foldedPathKey(root) ==
-                    driver::foldedPathKey(
+                return driver::pathKey(root) ==
+                    driver::pathKey(
                         *loadOptions.libraryReferenceFallbackRoot);
             }))
     {
@@ -964,7 +961,7 @@ bool appendResolvedBinaryDependency(
     if (existing != loadedByModule.end())
     {
         LoadedMetadata& prior = loaded[existing->second];
-        if (driver::foldedPathKey(prior.libraryPath) != driver::foldedPathKey(resolved.libraryPath) ||
+        if (driver::pathKey(prior.libraryPath) != driver::pathKey(resolved.libraryPath) ||
             prior.staticLibrary != resolved.runtimePath.empty()) prior.ambiguousLibrary = true;
         return true;
     }
@@ -976,7 +973,7 @@ bool appendResolvedBinaryDependency(
         resolved.productSidecarPath,
         resolved.libraryPath,
         resolved.runtimePath.empty()});
-    discoveredByOwner[driver::foldedPathKey(parentOwner)].push_back(
+    discoveredByOwner[driver::pathKey(parentOwner)].push_back(
         std::move(resolved));
     return true;
 }
@@ -1108,14 +1105,14 @@ bool applyGraphClosure(
     for (const Project& project : graph.projects())
     {
         if (discoveredByOwner.contains(
-                driver::foldedPathKey(project.projectFile())))
+                driver::pathKey(project.projectFile())))
         {
             closureOwners.push_back(project.projectFile());
         }
     }
     for (const std::filesystem::path& owner : closureOwners)
     {
-        const auto additions = discoveredByOwner.find(driver::foldedPathKey(owner));
+        const auto additions = discoveredByOwner.find(driver::pathKey(owner));
         if (!graph.addLibraryReferences(owner, additions->second, error))
         {
             return false;
@@ -1142,55 +1139,6 @@ void guardReceiverProducts(std::vector<LoadedMetadata>& loaded, frontend::Projec
         std::string guardedLibraryDigest;
         std::string guardedMetadataDigest;
         std::string guardedThinLtoDigest;
-#if defined(_WIN32)
-        if (entry.staticLibrary && !entry.ambiguousLibrary && !entry.libraryPath.empty())
-        {
-            std::filesystem::path receiverPath = entry.libraryPath;
-            receiverPath += ".nsreceiver";
-            std::error_code ec;
-            if (std::filesystem::is_regular_file(receiverPath, ec) && !ec)
-            {
-                auto guard = std::make_shared<contract_lock_prototype::ProductLock>();
-                if (guard->acquireReader(entry.libraryPath))
-                {
-                    auto artifacts = std::make_shared<contract_lock_prototype::ProductArtifactGuard>();
-                    std::vector<std::filesystem::path> artifactPaths{entry.libraryPath, entry.metadataPath, receiverPath};
-                    std::filesystem::path thinSidecar = entry.libraryPath;
-                    thinSidecar.replace_extension(".nsthinlto");
-                    if (compilation.receiverRequiresThinLtoSidecar()) artifactPaths.push_back(thinSidecar);
-                    if (artifacts->acquire(artifactPaths))
-                    {
-                        const auto contract = frontend::readReceiverContractManifest(receiverPath);
-                        std::string ignoredError;
-                        const auto* metadata = compilation.libraryMetadataRepository().load(entry.metadataPath, ignoredError);
-                        if (contract.has_value() && metadata != nullptr &&
-                            metadata->contentDigest() == contract->metadataDigest &&
-                            frontend::verifyReceiverManifestPair(contract, entry.libraryPath, entry.metadataPath) ==
-                                frontend::ReceiverManifestPairStatus::MatchedBytes)
-                        {
-                            basic::Sha256Digest sidecarDigest{};
-                            std::uintmax_t sidecarSize = 0;
-                            basic::Sha256Digest thinDigest{};
-                            std::uintmax_t thinSize = 0;
-                            const bool thinMatched = !compilation.receiverRequiresThinLtoSidecar() ||
-                                basic::sha256File(thinSidecar, thinDigest, thinSize, ignoredError);
-                            if (thinMatched && basic::sha256File(receiverPath, sidecarDigest, sidecarSize, ignoredError))
-                            {
-                                guardedContractDigest = basic::sha256Hex(sidecarDigest);
-                                guardedLibraryDigest = basic::sha256Hex(contract->libraryDigest);
-                                guardedMetadataDigest = basic::sha256Hex(contract->metadataDigest);
-                                if (compilation.receiverRequiresThinLtoSidecar())
-                                    guardedThinLtoDigest = basic::sha256Hex(thinDigest);
-                                entry.receiverContractGuarded = true;
-                                compilation.retainReceiverProductGuard(std::move(guard));
-                                compilation.retainReceiverProductGuard(std::move(artifacts));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-#endif
         appendCacheIdentityField(identity, entry.metadata->moduleName);
         appendCacheIdentityField(identity, entry.receiverContractGuarded ? "guarded" : "unknown");
         appendCacheIdentityField(identity, guardedContractDigest);

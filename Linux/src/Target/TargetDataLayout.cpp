@@ -6,25 +6,9 @@
 
 namespace nativesharp::target
 {
-TargetDataLayout TargetDataLayout::WindowsX64()
-{
-    return TargetDataLayout();
-}
-
-TargetDataLayout TargetDataLayout::WindowsArm64()
-{
-    // Windows ARM64 is LLP64 just like Windows x64: the language-visible scalar, pointer and
-    // natural aggregate layouts represented by this class are identical. Calling convention
-    // classification remains the responsibility of the target backend.
-    return TargetDataLayout();
-}
-
 TargetDataLayout TargetDataLayout::LinuxX64()
 {
-    // EN: NativeSharp builtin types have fixed sizes and alignments, so the layouts this class represents are
-    //     the same as on Windows x64.
-    // ES: Los tipos predefinidos de NativeSharp tienen tamanos y alineaciones fijos, asi que los layouts que
-    //     representa esta clase son los mismos que en Windows x64.
+    // NativeSharp builtin types have fixed sizes and alignments; this class gives them for x86-64 Linux.
     return TargetDataLayout();
 }
 

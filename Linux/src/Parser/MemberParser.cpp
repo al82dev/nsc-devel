@@ -786,7 +786,7 @@ ast::AstNode* Parser::parseExternCMemberImportBlock(
             diagnostics::DiagnosticId::ExpectedToken,
             diagnostics::DiagnosticSeverity::Error,
             current().range(),
-            "extern C from requires a DLL name string, e.g. extern C from \"user32.dll\"");
+            "extern C from requires a library name string, e.g. extern C from \"libc.so.6\"");
     }
     ast::AstNode* block = arena_.make<ast::AstNode>(
         ast::AstNodeKind::ExternCDeclaration, tokenRangeFrom(state.beginIndex));
