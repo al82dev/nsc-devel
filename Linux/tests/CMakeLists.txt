@@ -308,6 +308,16 @@ foreach(_nsc_tests_program IN LISTS _nsc_tests_programs)
                 --cache "${_nsc_tests_cache}" --level ${_nsc_tests_level})
         set_tests_properties(linux.library-test.${_nsc_tests_name}.${_nsc_tests_level} PROPERTIES TIMEOUT 2400
             FIXTURES_REQUIRED linux-libraries-${_nsc_tests_level} LABELS "linux;libraries;library-test")
+        # EN: The terminal test of ConsoleUtils drives the program in a pseudo-terminal and reads the terminal mode
+        #     after starting it (driver.py of the libraries checkout), so under load the program may change the mode
+        #     first and the comparison fails. It runs alone until the driver reads the mode before starting the
+        #     program (library phase).
+        # ES: La prueba de terminal de ConsoleUtils maneja el programa en una pseudoterminal y lee el modo despues de
+        #     arrancarlo, asi que con carga el programa puede cambiarlo antes y la comparacion falla. Corre sola hasta
+        #     que el driver lea el modo antes de arrancar el programa (fase de bibliotecas).
+        if(_nsc_tests_name STREQUAL "NativeSharp.ConsoleUtils.Exit")
+            set_tests_properties(linux.library-test.${_nsc_tests_name}.${_nsc_tests_level} PROPERTIES RUN_SERIAL TRUE)
+        endif()
     endforeach()
 endforeach()
 

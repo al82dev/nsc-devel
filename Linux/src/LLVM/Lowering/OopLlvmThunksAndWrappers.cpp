@@ -5,7 +5,6 @@
 #include "nativesharp/Interop/CppScalarTypeMapping.h"
 #include "nativesharp/Interop/CppVariadicAbiValidation.h"
 #include "nativesharp/Language/CallableSemantics.h"
-#include "../Internal/CppDllExportHelper.h"
 #include "../Internal/DropCase.h"
 #include "../Internal/OopLlvmDirectCFunction.h"
 #include "../Internal/LlvmExpressionFrame.h"
@@ -594,20 +593,6 @@ bool OopLlvmImplementation::defineRuntimeBoundImport(
         if (libraryName == nullptr || symbolName == nullptr)
         {
             return fail(error, "C1.2 failed to materialize the import identity strings");
-        }
-        if (function.mangledName.starts_with("__nsc_cpp_tls_import_"))
-        {
-            currentFunction_ = importFunction;
-            blockCounter_ = 0;
-            enterBlock(appendBlock("import.entry"));
-            LLVMTypeRef arguments[] = {ptr, ptr};
-            LLVMTypeRef helperType = LLVMFunctionType(ptr, arguments, 2, 0);
-            LLVMValueRef values[] = {libraryName, symbolName};
-            LLVMValueRef target = LLVMBuildCall2(builder_, helperType,
-                cppDllTlsExportHelper(context_, module_), values, 2, "import.address");
-            if (!emitGuard(LLVMBuildICmp(builder_, LLVMIntNE, target, LLVMConstNull(ptr), "import.bound"),
-                           LlvmTrapReason::ImportBindingFailure, "import.binding", error)) return false;
-            return emitRuntimeBoundForwarding(function, importFunction, importType, target, error);
         }
         if (!ensureRuntimeImportBindingFunctions(error)) return false;
         LLVMValueRef cache = LLVMAddGlobal(module_, ptr, (function.mangledName + "__address").c_str());

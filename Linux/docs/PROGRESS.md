@@ -246,6 +246,11 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   `pty.fork()`, when the program may already have switched to raw mode, so `before` is the raw mode and the final
   comparison fails although the program restored the terminal. Library phase: read the mode before starting the
   program.
+  The test runs alone (`RUN_SERIAL`) until then.
+- [V] MSVC interop removed so far: the lowering no longer emits Win32 module loading, activation contexts or DLL
+  thread-local helpers (`cppDllTlsExportHelper`, `cppDllTlsAddressHelper`, the on-demand TLS guard) nor the
+  `__nsc_cpp_tls_import_` paths; a C or C++ `thread_local` is an ordinary TLS global on Linux (checked by
+  `linux.cheaders.ownlib`).
 
 ### 4. System libraries with a header in /usr/include and a library in /usr/lib/x86_64-linux-gnu (inventory)
 | Area | Header | Shared | Static |
@@ -379,12 +384,16 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 
 ## Next
 
-1. Owner specification, point 3: C++ with the Itanium ABI against the system C++ standard library (classes,
-   inheritance, virtual functions, `std::string`, `std::vector`, exceptions across the boundary, L14), then remove
-   the MSVC interop from `Linux/` (with it the C++ DLL helpers of `OopLlvmCalls.cpp`, the C++ runtime alias and
-   staging code of `RuntimeClosurePackaging.cpp` and the PE checks of C++ import runtimes).
-2. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-3. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
+1. Owner specification, point 3 (rest): remove what is left of the MSVC interop from `Linux/`: the DLL runtime
+   identities and aliases of C/C++ imports (`cppDllRuntimeIdentity`, `cppTlsRuntimeIdentity`, `CppTlsDllAlias.h`,
+   `HirBuildCoordinator.cpp`), the C++ runtime staging of `RuntimeClosurePackaging.cpp` and
+   `DriverArtifactGeneration.cpp`, the PE checks of C++ import runtimes (`LibraryReferenceValidation.cpp`), the
+   `dllImport` fields of the C/C++ declarations and metadata, `VolatileMode="Microsoft"` and
+   `cppSessionUsesMsvcDllRuntime`.
+2. Build time of programs that include `<string>`/`<vector>` (about 35 s at every level).
+3. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+4. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
    dynamic mode; the runtime of a `LibraryReference` and the library commands checked as ELF shared libraries,
-   after which `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`.
-4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+   after which `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`; the terminal test
+   driver of ConsoleUtils reads the terminal mode before starting the program.
+5. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
