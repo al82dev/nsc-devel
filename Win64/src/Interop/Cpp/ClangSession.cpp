@@ -48,10 +48,13 @@
 #include <llvm/Support/VirtualFileSystem.h>
 #include <llvm/Demangle/Demangle.h>
 #include <llvm/Support/raw_ostream.h>
+#include <llvm/Support/Process.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <iterator>
@@ -67,6 +70,24 @@ namespace nativesharp::interop
 {
 namespace
 {
+// TR1: NSC_TRACE_CPP_EMIT=1 writes each step of the C++ definitions NSC asks Clang to emit to stderr, flushed at
+//     once, so a crash inside Clang's code generator is located at the definition being emitted.
+bool cppEmissionTraced()
+{
+    static const bool traced = [] {
+        const auto value = llvm::sys::Process::GetEnv("NSC_TRACE_CPP_EMIT");
+        return value.has_value() && !value->empty() && *value != "0";
+    }();
+    return traced;
+}
+
+void traceCppEmission(const std::string& text)
+{
+    if (!cppEmissionTraced()) return;
+    std::fprintf(stderr, "-- NSC cpp-emit: %s\n", text.c_str());
+    std::fflush(stderr);
+}
+
 std::optional<std::string> declarationUsr(const clang::Decl* declaration)
 {
     if (!declaration) return std::nullopt;
@@ -4845,6 +4866,7 @@ public:
         emitted.clear();
         std::lock_guard lock(mutex_);
         if (!ast_ || source_.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return {};
+        traceCppEmission("member adapters of " + inputPath_);
         std::set<std::string> wanted;
         for (const auto& symbol : symbols)
             if (std::string_view(symbol).starts_with(cppMemberThunkPrefix)) wanted.insert(symbol);
@@ -6829,6 +6851,8 @@ public:
         emitted.clear();
         std::lock_guard lock(mutex_);
         if (!ast_ || symbols.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
+        traceCppEmission("inline definitions of " + inputPath_ + ": " + std::to_string(symbols.size()) +
+            " requested");
         clearEarlierErrorsLocked();
         const auto emissionDiagnostics = diagnostics_.size();
         auto& context = ast_->getASTContext();
@@ -7066,6 +7090,7 @@ public:
                 {
                     const auto errorsBefore = engine.getNumErrors();
                     const auto diagnosticsBefore = diagnostics_.size();
+                    traceCppEmission("instantiate " + name);
                     sema.InstantiateFunctionDefinition(function->getLocation(), function, true, false, true);
                     sema.PerformPendingInstantiations();
                     if (engine.getNumErrors() > errorsBefore)
@@ -7083,9 +7108,11 @@ public:
                          variable && variable->isStaticDataMember() &&
                          variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation)
                 {
+                    traceCppEmission("instantiate variable " + name);
                     sema.InstantiateVariableDefinition(variable->getLocation(), variable, true, false, true);
                     instantiated = true;
                 }
+            traceCppEmission("pending instantiations");
             if (instantiated) sema.PerformPendingInstantiations();
             std::erase_if(selected, [&](const auto& entry) { return failed.contains(entry.first.getDecl()); });
             if (selected.empty()) return std::nullopt;
@@ -7093,6 +7120,7 @@ public:
         for (auto& [declaration, name] : selected)
         {
             auto* decl = const_cast<clang::Decl*>(declaration.getDecl());
+            traceCppEmission("emit " + name);
             // A special member defaulted on its first declaration has no body until Sema defines it.
             if (auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(decl);
                 method && method->isExplicitlyDefaulted() && !method->doesThisDeclarationHaveABody() &&
@@ -7142,9 +7170,13 @@ public:
             walk(*context.getTranslationUnitDecl());
             std::set<const clang::Decl*> streamed;
             for (const auto& [declaration, name] : selected) streamed.insert(declaration.getDecl());
+            traceCppEmission("closure of " + std::to_string(closure.size()) + " deferred definitions");
             for (auto* decl : closure)
-                if (streamed.insert(decl).second && !generator->HandleTopLevelDecl(clang::DeclGroupRef(decl)))
-                    return std::nullopt;
+            {
+                if (!streamed.insert(decl).second) continue;
+                if (cppEmissionTraced()) traceCppEmission("defer " + declarationNameForDiagnostic(*decl));
+                if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return std::nullopt;
+            }
         }
         // EN: X2. The specializations of function templates that are never defined (std's `_Returns_exactly<T>()`,
         //     named only in unevaluated contexts) have no definition anywhere; an emitted body calling one (the
@@ -7179,8 +7211,10 @@ public:
             };
             scan(*context.getTranslationUnitDecl());
         }
+        traceCppEmission("generate the translation unit");
         generator->HandleTranslationUnit(context);
         auto module = generator->ReleaseModule();
+        traceCppEmission("translation unit generated");
         if (!module)
         {
             recordModuleFailureLocked(selected, emissionDiagnostics,
