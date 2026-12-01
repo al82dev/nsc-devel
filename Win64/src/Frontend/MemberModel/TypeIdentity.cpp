@@ -508,7 +508,29 @@ struct ArrayCountNames
     std::map<std::string, const ast::AstNode*, std::less<>> literalSimple;
     std::set<std::string, std::less<>> literalAmbiguous;
     std::map<std::string, const ast::AstNode*, std::less<>> literalQualified;
+    // AC1: an array dimension inside a type that names one of that type's own constants, with its value. Several
+    //     types may declare a constant of the same name with different values, which leaves the simple name
+    //     ambiguous project-wide; inside the type the name is its own constant.
+    std::unordered_map<const ast::AstNode*, std::uint64_t> scopedDimensions;
 };
+
+// AC1: records each array dimension of `type` (and of the type arguments, element types and function return
+//     types it contains) that names one of `constants`.
+void recordScopedDimensions(const ast::TypeSyntax* type, const std::map<std::string, std::uint64_t>& constants,
+    std::unordered_map<const ast::AstNode*, std::uint64_t>& dimensions)
+{
+    if (type == nullptr) return;
+    for (const ast::TypeModifierSyntax& modifier : type->modifiers())
+    {
+        const ast::AstNode* count = modifier.arrayCount;
+        if (count == nullptr || count->kind() != ast::AstNodeKind::IdentifierExpression) continue;
+        const auto constant = constants.find(std::string(count->text()));
+        if (constant != constants.end()) dimensions.emplace(count, constant->second);
+    }
+    for (const ast::TypeSyntax* argument : type->typeArguments())
+        recordScopedDimensions(argument, constants, dimensions);
+    recordScopedDimensions(type->functionReturnType(), constants, dimensions);
+}
 
 bool literalDefaultSyntax(const ast::AstNode* node)
 {
@@ -540,6 +562,8 @@ std::optional<std::uint64_t> namedArrayCount(const ast::AstNode* expression)
 {
     const ArrayCountNames* names = installedArrayCountNames.load(std::memory_order_acquire);
     if (names == nullptr) return std::nullopt;
+    if (const auto scoped = names->scopedDimensions.find(expression); scoped != names->scopedDimensions.end())
+        return scoped->second;
     if (expression->kind() == ast::AstNodeKind::IdentifierExpression)
     {
         if (names->ambiguous.contains(expression->text())) return std::nullopt;
@@ -629,6 +653,34 @@ void ProjectMemberModel::installConstantArrayCountNames(const ProjectNameLookup&
         // The previous table may still be read by a concurrent evaluation; it is intentionally kept.
         // La tabla anterior aun puede leerla una evaluacion concurrente; se conserva a proposito.
         names = next;
+    }
+    // AC1: inside a type, an array dimension that names one of the type's own constants takes that constant's
+    //     value, whatever other types declare under the same name. Nested types are walked as their own scope.
+    std::unordered_set<const ast::AstNode*> typeSyntaxes;
+    for (const auto& type : nameLookup.namedTypes())
+        if (type.syntax != nullptr) typeSyntaxes.insert(type.syntax);
+    for (const auto& type : nameLookup.namedTypes())
+    {
+        if (type.syntax == nullptr) continue;
+        std::map<std::string, std::uint64_t> constants;
+        for (const ast::AstNode* member : type.syntax->children())
+        {
+            if (member == nullptr || member->kind() != ast::AstNodeKind::FieldDeclaration ||
+                !member->hasModifier(lexer::TokenKind::KwConst) || member->first() == nullptr) continue;
+            if (const auto value = evaluateConstantArrayCount(member->first()))
+                constants.emplace(std::string(member->text()), *value);
+        }
+        if (constants.empty()) continue;
+        std::vector<const ast::AstNode*> pending{type.syntax};
+        while (!pending.empty())
+        {
+            const ast::AstNode* node = pending.back();
+            pending.pop_back();
+            if (node == nullptr || (node != type.syntax && typeSyntaxes.contains(node))) continue;
+            recordScopedDimensions(node->typeSyntax(), constants, names->scopedDimensions);
+            for (const ast::AstNode* child : {node->first(), node->second(), node->third()}) pending.push_back(child);
+            for (const ast::AstNode* child : node->children()) pending.push_back(child);
+        }
     }
     installedArrayCountNames.store(names, std::memory_order_release);
 }
