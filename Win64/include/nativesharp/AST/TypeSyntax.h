@@ -41,6 +41,8 @@ public:
     // `using PDWORD = uint*;` used as `PDWORD*` becomes `uint**` and not `uint*` twice over.
     void setBaseTokenKind(lexer::TokenKind kind) noexcept;
     void prependModifiers(const std::vector<TypeModifierSyntax>& modifiers);
+    // FA1: removes the modifier written next to the base name (`*` in `F*[4]`), which an alias expansion absorbs.
+    void removeFirstModifier();
 
     OwnershipQualifierSyntaxKind ownershipQualifier() const noexcept;
     void setOwnershipQualifier(OwnershipQualifierSyntaxKind qualifier) noexcept;
