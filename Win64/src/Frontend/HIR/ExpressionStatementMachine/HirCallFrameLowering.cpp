@@ -253,6 +253,8 @@ bool ProjectOopHirModel::initializeOrdinaryCallFrame(
     if (binding == nullptr || !binding->selectedMemberOrdinal.has_value())
     {
         error = "Stage 34 requires a resolved Stage 27 method call";
+        // CL1: the call that has no resolved method is reported at its source location.
+        lastErrorRange_ = frame.syntax->range();
         return false;
     }
     OrdinaryCallFrameState call;
