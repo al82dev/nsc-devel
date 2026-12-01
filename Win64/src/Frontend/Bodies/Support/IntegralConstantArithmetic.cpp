@@ -201,6 +201,46 @@ std::optional<Stage37ConstantValue> evaluateStage37Constant(
     std::size_t context,
     std::unordered_set<std::size_t>& evaluatingFields);
 
+// MC1: a name that selects a C/C++ constant (an object-like macro, an enumerator or a C++ constant) is a value
+//     known at compile time, so it can initialize a const field as a NativeSharp constant does. The same constant
+//     reached through several references is accepted when every one gives the same type and value.
+std::optional<Stage37ConstantValue> evaluateStage37ImportedConstant(
+    const ProjectMethodBodyModel& model,
+    const ast::AstNode* node)
+{
+    const ProjectNamespaceFunctionModel* functions = model.namespaceFunctionModel();
+    const NamespaceStateReferenceBinding* reference =
+        functions != nullptr ? functions->stateReferenceBinding(node) : nullptr;
+    if (reference == nullptr || reference->candidateStateOrdinals.empty()) return std::nullopt;
+    const NamespaceStateSymbol* selected = nullptr;
+    for (const std::size_t ordinal : reference->candidateStateOrdinals)
+    {
+        if (ordinal >= functions->states().size()) return std::nullopt;
+        const NamespaceStateSymbol& candidate = functions->states()[ordinal];
+        if (!candidate.isConst || !candidate.isCppEnumConstant || !candidate.cppImportError.empty())
+            return std::nullopt;
+        if (selected != nullptr && (selected->declaredTypeKey != candidate.declaredTypeKey ||
+            selected->initializerKind != candidate.initializerKind ||
+            selected->integerValue != candidate.integerValue || selected->booleanValue != candidate.booleanValue ||
+            selected->floatingValue != candidate.floatingValue)) return std::nullopt;
+        selected = &candidate;
+    }
+    const NamespaceStateSymbol& state = *selected;
+    switch (state.initializerKind)
+    {
+        case NamespaceStateInitializerKind::Integer:
+            return Stage37ConstantValue{Stage37ConstantKind::Integer, state.declaredTypeKey,
+                normalizeIntegral(state.integerValue, state.declaredTypeKey), 0.0, false};
+        case NamespaceStateInitializerKind::Floating:
+            return Stage37ConstantValue{Stage37ConstantKind::Floating, state.declaredTypeKey, 0,
+                normalizeFloatingConstant(state.floatingValue, state.declaredTypeKey), false};
+        case NamespaceStateInitializerKind::Boolean:
+            return Stage37ConstantValue{Stage37ConstantKind::Boolean, "builtin:bool", 0, 0.0, state.booleanValue};
+        default:
+            return std::nullopt;
+    }
+}
+
 std::optional<Stage37ConstantValue> evaluateStage37Identifier(
     const ProjectMethodBodyModel& model,
     const ProjectMemberModel* memberModel,
@@ -209,7 +249,9 @@ std::optional<Stage37ConstantValue> evaluateStage37Identifier(
     std::unordered_set<std::size_t>& evaluatingFields)
 {
     const MethodNameBinding* binding = model.nameBinding(node, context);
-    if (binding == nullptr || binding->candidateMemberOrdinals.empty()) return std::nullopt;
+    if (binding == nullptr || binding->candidateMemberOrdinals.empty() ||
+        binding->kind == MethodNameBindingKind::NamespaceState)
+        return evaluateStage37ImportedConstant(model, node);
     const std::size_t ordinal = binding->candidateMemberOrdinals.front();
     if (ordinal >= memberModel->members().size()) return std::nullopt;
     const ClassMemberSymbol& field = memberModel->members()[ordinal];

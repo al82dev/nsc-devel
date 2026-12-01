@@ -4552,39 +4552,56 @@ std::optional<std::string> cMacroConstantSpelling(const ast::AstNode* node,
     return text + ")";
 }
 
+// MC1: the integer constants Clang gave each session for a spelling, so a dimension written many times is evaluated
+//     once.
+using MacroDimensionCache =
+    std::map<std::pair<const interop::CppInteropSession*, std::string>, std::optional<std::pair<std::uint64_t, bool>>>;
+
 // EN: C2-04. An array dimension that calls a function-like macro (`byte[LZ4_COMPRESSBOUND(64)]`) needs a constant,
 //     not the runtime wrapper of the macro: Clang evaluates the expansion as an integer constant expression of the
 //     header's language and the dimension takes that value. A dimension Clang does not accept stays as written.
 // ES: C2-04. Una dimension de arreglo que llama a una macro de funcion necesita una constante, no el envoltorio de
 //     ejecucion de la macro: Clang evalua la expansion como expresion constante entera del lenguaje del encabezado y
 //     la dimension toma ese valor. Una dimension que Clang no acepta queda como esta escrita.
+// MC1: an array dimension that names a C/C++ constant (an object-like macro such as `T[MAX_ITEMS]`, an enumerator
+//     or a C++ constant) that the program does not declare itself takes the value Clang gives it, as a dimension that
+//     calls a function-like macro does. `declaredNames` keeps NativeSharp's own names out.
 void evaluateMacroArrayDimensions(ast::TypeSyntax* type, ast::AstArena& arena,
-    const std::set<std::string, std::less<>>& functionMacros,
-    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions)
+    const std::set<std::string, std::less<>>& functionMacros, const std::set<std::string, std::less<>>& declaredNames,
+    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions, MacroDimensionCache& cache)
 {
     if (!type) return;
     for (std::size_t index = 0; index < type->modifiers().size(); ++index)
     {
         const ast::AstNode* count = type->modifiers()[index].arrayCount;
-        if (!count || count->kind() != ast::AstNodeKind::CallExpression) continue;
+        if (!count) continue;
+        const bool namedConstant = count->kind() == ast::AstNodeKind::IdentifierExpression &&
+            !declaredNames.contains(count->text());
+        if (count->kind() != ast::AstNodeKind::CallExpression && !namedConstant) continue;
         const auto spelling = cMacroConstantSpelling(count, functionMacros);
         if (!spelling) continue;
         for (const auto& session : sessions)
-            if (session)
-                if (const auto value = session->evaluateIntegerConstantExpression(*spelling))
-                {
-                    auto* literal = arena.make<ast::AstNode>(ast::AstNodeKind::IntegerLiteralExpression, count->range());
-                    literal->setTokenKind(lexer::TokenKind::IntegerLiteral);
-                    literal->setText(value->second ? std::to_string(static_cast<std::int64_t>(value->first))
-                                                   : std::to_string(value->first));
-                    literal->setIntegerValue(value->first);
-                    type->setArrayCount(index, literal);
-                    break;
-                }
+        {
+            if (!session) continue;
+            auto cached = cache.find({session.get(), *spelling});
+            if (cached == cache.end())
+                cached = cache.emplace(std::make_pair(session.get(), *spelling),
+                                       session->evaluateIntegerConstantExpression(*spelling)).first;
+            if (const auto& value = cached->second)
+            {
+                auto* literal = arena.make<ast::AstNode>(ast::AstNodeKind::IntegerLiteralExpression, count->range());
+                literal->setTokenKind(lexer::TokenKind::IntegerLiteral);
+                literal->setText(value->second ? std::to_string(static_cast<std::int64_t>(value->first))
+                                               : std::to_string(value->first));
+                literal->setIntegerValue(value->first);
+                type->setArrayCount(index, literal);
+                break;
+            }
+        }
     }
     for (ast::TypeSyntax* argument : type->typeArguments())
-        evaluateMacroArrayDimensions(argument, arena, functionMacros, sessions);
-    evaluateMacroArrayDimensions(type->functionReturnType(), arena, functionMacros, sessions);
+        evaluateMacroArrayDimensions(argument, arena, functionMacros, declaredNames, sessions, cache);
+    evaluateMacroArrayDimensions(type->functionReturnType(), arena, functionMacros, declaredNames, sessions, cache);
 }
 
 // EN: X4-04. A C++ variable template specialization written as a value is spelled in C++ (`lib.sz<long>` is
@@ -4926,15 +4943,19 @@ void synthesizeDefaultArgumentOverloads(ast::AstNode& container, ast::AstArena& 
 }
 
 void evaluateMacroArrayDimensionsInTree(ast::AstNode& node, ast::AstArena& arena,
-    const std::set<std::string, std::less<>>& functionMacros,
-    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions, std::set<const ast::AstNode*>& visited)
+    const std::set<std::string, std::less<>>& functionMacros, const std::set<std::string, std::less<>>& declaredNames,
+    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions, MacroDimensionCache& cache,
+    std::set<const ast::AstNode*>& visited)
 {
     if (!visited.insert(&node).second) return;
-    evaluateMacroArrayDimensions(const_cast<ast::TypeSyntax*>(node.typeSyntax()), arena, functionMacros, sessions);
+    evaluateMacroArrayDimensions(const_cast<ast::TypeSyntax*>(node.typeSyntax()), arena, functionMacros,
+                                 declaredNames, sessions, cache);
     for (ast::AstNode* child : {node.first(), node.second(), node.third()})
-        if (child) evaluateMacroArrayDimensionsInTree(*child, arena, functionMacros, sessions, visited);
+        if (child)
+            evaluateMacroArrayDimensionsInTree(*child, arena, functionMacros, declaredNames, sessions, cache, visited);
     for (ast::AstNode* child : node.children())
-        if (child) evaluateMacroArrayDimensionsInTree(*child, arena, functionMacros, sessions, visited);
+        if (child)
+            evaluateMacroArrayDimensionsInTree(*child, arena, functionMacros, declaredNames, sessions, cache, visited);
 }
 
 std::vector<MisplacedArgumentList> expandCppArgumentListMacros(ast::AstNode& root, ast::AstArena& arena,
@@ -5489,6 +5510,11 @@ bool ProjectCompilation::parseSyntaxUnits(
     std::set<std::string, std::less<>> defaultConstantNames;
     for (const auto& unit : units_)
         if (unit && unit->syntaxTree()) collectDefaultConstantNames(*unit->syntaxTree(), defaultConstantNames);
+    // MC1: the names the program declares itself are never read as C/C++ constants in an array dimension.
+    std::set<std::string, std::less<>> declaredArrayNames;
+    for (const auto& unit : units_)
+        if (unit && unit->syntaxTree()) collectDeclaredNames(*unit->syntaxTree(), declaredArrayNames);
+    MacroDimensionCache macroDimensions;
     for (auto& unit : units_)
     {
         if (!unit || !unit->syntaxTree()) continue;
@@ -5505,18 +5531,21 @@ bool ProjectCompilation::parseSyntaxUnits(
             evaluateVariableTemplatesInTree(*unit->syntaxTree(), unit->arena(), *unit, group.sessions, visited);
             break;
         }
-        if (const auto macros = cppFunctionMacros_.find(unit->projectOrdinal()); macros != cppFunctionMacros_.end())
-            for (const auto& group : cppProjectSessions_)
-            {
-                std::error_code ec;
-                if (!std::filesystem::equivalent(group.projectFile,
-                        projectGraph_->projects()[unit->projectOrdinal()].projectFile(), ec) || ec)
-                    continue;
-                std::set<const ast::AstNode*> visited;
-                evaluateMacroArrayDimensionsInTree(*unit->syntaxTree(), unit->arena(), macros->second, group.sessions,
-                                                   visited);
-                break;
-            }
+        // MC1: every unit of a project with C/C++ references, also when no function-like macro is imported.
+        for (const auto& group : cppProjectSessions_)
+        {
+            std::error_code ec;
+            if (!std::filesystem::equivalent(group.projectFile,
+                    projectGraph_->projects()[unit->projectOrdinal()].projectFile(), ec) || ec)
+                continue;
+            static const std::set<std::string, std::less<>> noFunctionMacros;
+            const auto macros = cppFunctionMacros_.find(unit->projectOrdinal());
+            std::set<const ast::AstNode*> visited;
+            evaluateMacroArrayDimensionsInTree(*unit->syntaxTree(), unit->arena(),
+                macros != cppFunctionMacros_.end() ? macros->second : noFunctionMacros, declaredArrayNames,
+                group.sessions, macroDimensions, visited);
+            break;
+        }
         if (const auto braces = cppBraceInitializerMacros_.find(unit->projectOrdinal());
             braces != cppBraceInitializerMacros_.end())
         {

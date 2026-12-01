@@ -646,6 +646,12 @@ public:
     {
         return genericConstraintModel_;
     }
+    // MC1: the namespace function model the bodies were bound against (null before the build); the constant
+    //     evaluator reads the C/C++ constants a name selects from it.
+    const ProjectNamespaceFunctionModel* namespaceFunctionModel() const noexcept
+    {
+        return namespaceFunctionModel_;
+    }
     // NS304-T08-F04: resolves a callable ordinal to a class member or a namespace-callable adapter.
     const ClassMemberSymbol* callableSymbol(std::size_t ordinal) const noexcept;
     // EN: Freeze C-13: true when `errorTypeKey` is caught by one of `handlers` (catch types,
