@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup><Name>NativeSharpCoreIOReference</Name><OutputType>Library</OutputType></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../nativesharp-libraries/stdlib/NativeSharp.Core.IO/NativeSharp.Core.IO.Sources.nsproj" />
+    <ProjectReference Include="../../../nativesharp-libraries/Linux/stdlib/NativeSharp.Core.IO/NativeSharp.Core.IO.Sources.nsproj" />
   </ItemGroup>
 </Project>

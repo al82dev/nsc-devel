@@ -1,0 +1,14 @@
+{
+  "id": "nsc.dump-cfg-features",
+  "component": "cfg",
+  "kind": "dump",
+  "sources": ["cfg_features.ns"],
+  "arguments": ["--dump-cfg", "{source:0}"],
+  "optimization": "O0",
+  "expected": {
+    "exit_code": 0,
+    "stdout": {"mode": "regex", "text": "[unreachable]"}
+  },
+  "tags": ["integration", "cfg", "dump"],
+  "requires": []
+}

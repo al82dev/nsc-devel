@@ -1,0 +1,1 @@
+<Project><PropertyGroup><Name>ShortLivedRebind</Name></PropertyGroup><ItemGroup><Compile Include="Main.ns" /></ItemGroup></Project>

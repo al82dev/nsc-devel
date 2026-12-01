@@ -1,0 +1,1 @@
+<Project><PropertyGroup><Name>AmbiguousArgument</Name></PropertyGroup><ItemGroup><Compile Include="Main.ns" /></ItemGroup></Project>

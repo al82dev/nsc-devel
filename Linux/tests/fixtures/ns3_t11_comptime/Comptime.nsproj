@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Name>NS3T11Comptime</Name>
+
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.ns" />
+  </ItemGroup>
+</Project>

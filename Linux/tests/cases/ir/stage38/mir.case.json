@@ -1,0 +1,15 @@
+{
+  "id": "nsc.stage38.mir-dump",
+  "component": "mir",
+  "kind": "project",
+  "project": "Stage38App.nsproj",
+  "working_files": ["PropertiesIndexersOperators.ns"],
+  "arguments": ["--dump-project-oop-mir", "{project}"],
+  "optimization": "O0",
+  "expected": {
+    "exit_code": 0,
+    "stdout": {"mode": "contains", "text": "op_Addition"}
+  },
+  "tags": ["project", "legacy-parity", "mir"],
+  "requires": []
+}

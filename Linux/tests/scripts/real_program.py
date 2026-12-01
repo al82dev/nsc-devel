@@ -1,7 +1,8 @@
 """A whole program built from start to end on linux-x64: as a PIE and statically linked, at O0-O3. The project is
-read from its folder and never changed; the program checks itself and passes when it exits with 0.
+read from its folder and never changed; the program checks itself and passes when it exits with the expected code
+(0 unless --expected-exit says otherwise).
 
-Usage: real_program.py --nsc <nsc> --project <nsproj> --stdlib <stdlib O0 folder> --work <folder>
+Usage: real_program.py --nsc <nsc> --project <nsproj> --stdlib <stdlib O0 folder> --work <folder> [--expected-exit N]
 """
 
 import argparse
@@ -16,6 +17,7 @@ def main():
     parser.add_argument("--project", required=True)
     parser.add_argument("--stdlib", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--expected-exit", type=int, default=0)
     arguments = parser.parse_args()
     work = linux_test_support.fresh_directory(arguments.work)
     failures = []
@@ -32,7 +34,7 @@ def main():
             code, output = linux_test_support.run([str(program)], cwd=work, timeout=120)
             code = linux_test_support.exit_code(code)
             print("%s %s exit=%s" % (mode, level, code))
-            if code != 0:
+            if code != arguments.expected_exit:
                 failures.append("%s %s exit %s:\n%s" % (mode, level, code, output[-1500:]))
     for failure in failures:
         print(failure)

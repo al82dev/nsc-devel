@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup><Name>Stage54_5SyncPrimitives</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <LibraryReference Include="NativeSharpCoreThreading.lib" Metadata="NativeSharpCoreThreading.nsmeta" />
+  </ItemGroup>
+</Project>

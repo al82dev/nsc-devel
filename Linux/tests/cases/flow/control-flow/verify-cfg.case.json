@@ -1,0 +1,14 @@
+{
+  "id": "nsc.verify-cfg",
+  "component": "cfg",
+  "kind": "semantic",
+  "sources": ["control_flow.ns"],
+  "arguments": ["--verify-cfg", "{source:0}"],
+  "optimization": "O0",
+  "expected": {
+    "exit_code": 0,
+    "stdout": {"mode": "contains", "text": "CFG verification: ok"}
+  },
+  "tags": ["integration", "cfg", "verification"],
+  "requires": []
+}

@@ -1,0 +1,14 @@
+{
+  "id": "nsc.invalid.bool-condition",
+  "component": "diagnostics",
+  "kind": "semantic",
+  "sources": ["bool_condition.ns"],
+  "arguments": ["--check", "{source:0}"],
+  "optimization": "O0",
+  "expected": {
+    "exit_code": 1,
+    "stderr": {"mode": "contains", "text": "if condition must have type bool"}
+  },
+  "tags": ["integration", "negative"],
+  "requires": []
+}

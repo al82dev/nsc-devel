@@ -1,0 +1,12 @@
+{
+  "id": "nsc.stage40.hir-dump",
+  "component": "hir",
+  "kind": "project",
+  "project": "Stage40App.nsproj",
+  "working_files": ["Main.ns"],
+  "arguments": ["--dump-project-oop-hir", "{project}"],
+  "optimization": "O0",
+  "expected": {"exit_code": 0, "stdout": {"mode": "contains", "text": "local-address"}},
+  "tags": ["project", "legacy-parity", "hir"],
+  "requires": []
+}

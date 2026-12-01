@@ -1,0 +1,66 @@
+namespace Demo;
+
+public abstract class Device
+{
+    protected int Id;
+
+    public Device(int id)
+    {
+        Id = id;
+    }
+
+    public abstract int Read();
+
+    ~Device()
+    {
+        Id = 0;
+    }
+}
+
+public class Sensor : Device
+{
+    private int Value;
+
+    public Sensor(int id, int value) : base(id)
+    {
+        Value = value;
+    }
+
+    public sealed override int Read()
+    {
+        return Id + Value;
+    }
+
+    ~Sensor()
+    {
+        Value = 0;
+    }
+}
+
+public sealed class FixedSensor : Sensor
+{
+    public FixedSensor(int id, int value) : base(id, value)
+    {
+    }
+}
+
+public class Harness
+{
+    public static int Run()
+    {
+        raii Device device = new Sensor(7, 35);
+        int value = device.Read();
+        return value;
+    }
+
+    // EN: Explicit delete through the abstract base keeps descriptor-driven destruction. A local
+    //     initialized by `new` is a RAII owner, so the deleted reference is a parameter.
+    // ES: Un delete explícito por la base abstracta conserva la destrucción por descriptor. Un local
+    //     inicializado con `new` es dueño RAII, así que la referencia borrada es un parámetro.
+    public static int Destroy(Device device)
+    {
+        int value = device.Read();
+        delete device;
+        return value;
+    }
+}

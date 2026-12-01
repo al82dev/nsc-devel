@@ -1,0 +1,11 @@
+{
+  "id": "nsc.integration.dominance-features",
+  "component": "dominance",
+  "kind": "compile-only",
+  "sources": ["dominance_features.ns"],
+  "arguments": ["--check", "{source:0}"],
+  "optimization": "O0",
+  "expected": {"exit_code": 0},
+  "tags": ["integration", "dominance"],
+  "requires": []
+}

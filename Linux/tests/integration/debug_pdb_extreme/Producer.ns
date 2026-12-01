@@ -1,0 +1,254 @@
+namespace DebugExtreme
+{
+    using NativeSharp.Core.Numerics;
+    using NativeSharp.Core.Diagnostics;
+    public delegate int Transform(int value);
+    public extern C delegate int NativeTransform(int value);
+    public extern C delegate int ComStackMethod(void* self, int baseline);
+
+    public class StackProblem : NativeSharp.Core.Exception
+    {
+    }
+
+    public interface ICounter
+    {
+        int Read();
+    }
+
+    public interface IStackCounter
+    {
+        int CaptureDepth(int baseline);
+    }
+
+    public struct RawComStackInterface
+    {
+        public nint* VTable;
+        public int Marker;
+    }
+
+    public struct Pair
+    {
+        public int Left;
+        public int Right;
+
+        public int Sum()
+        {
+            return this.Left + this.Right;
+        }
+    }
+
+    public struct PlacementCell
+    {
+        public int Value;
+
+        public PlacementCell(int value)
+        {
+            Value = value;
+        }
+    }
+
+    public class Box<T>
+    {
+        public T Value;
+
+        public Box(T value)
+        {
+            Value = value;
+        }
+
+        public T Read()
+        {
+            return Value;
+        }
+    }
+
+    public class Counter : ICounter
+    {
+        private int Value;
+
+        public Counter(int value)
+        {
+            Value = value;
+        }
+
+        public int Read()
+        {
+            return Value;
+        }
+
+        ~Counter()
+        {
+            Value = 0;
+        }
+    }
+
+    public class StackCounter : IStackCounter
+    {
+        public int CaptureDepth(int baseline)
+        {
+            return Debug.CaptureStackFrameCount() - baseline;
+        }
+    }
+
+    public static class ProducerApi
+    {
+        public static int Increment(int value)
+        {
+            return value + 1;
+        }
+
+        public static int CaptureCallbackFrames(int baseline)
+        {
+            return Debug.CaptureStackFrameCount() - baseline;
+        }
+
+        public static int InspectCallbackStack(int baseline)
+        {
+            NativeTransform callback = CaptureCallbackFrames;
+            int additionalFrames = callback(baseline);
+            if (additionalFrames <= 0)
+            {
+                return 1;
+            }
+            return 0;
+        }
+
+        public static int ThrowFromProducer(int value) throws StackProblem
+        {
+            if (value == 21)
+            {
+                throw new StackProblem();
+            }
+            return value;
+        }
+
+        public static int InspectSehStack(int baseline)
+        {
+            int result = 0;
+            try
+            {
+                result = ThrowFromProducer(21);
+            }
+            catch (StackProblem problem)
+            {
+                int caughtFrames = Debug.CaptureStackFrameCount();
+                if (caughtFrames <= baseline)
+                {
+                    return 1;
+                }
+                result = 21;
+            }
+            finally
+            {
+                result = result + 0;
+            }
+            return result - 21;
+        }
+
+        public static int CaptureComFrames(void* self, int baseline)
+        {
+            RawComStackInterface* instance = (RawComStackInterface*)self;
+            int additionalFrames = Debug.CaptureStackFrameCount() - baseline;
+            return additionalFrames + instance->Marker;
+        }
+
+        public static int InspectComStack(int baseline)
+        {
+            nint* table = stackalloc nint[1];
+            ComStackMethod implementation = CaptureComFrames;
+            table[0] = (nint)implementation;
+            RawComStackInterface instance;
+            instance.VTable = table;
+            instance.Marker = 0;
+            ComStackMethod method = (ComStackMethod)instance.VTable[0];
+            int additionalFrames = method(&instance, baseline);
+            if (additionalFrames <= 0)
+            {
+                return 1;
+            }
+            return 0;
+        }
+
+        public static int InspectInterfaceStack(borrowed IStackCounter counter, int baseline)
+        {
+            int additionalFrames = counter.CaptureDepth(baseline);
+            if (additionalFrames <= 0)
+            {
+                return 1;
+            }
+            return 0;
+        }
+
+        public static int InspectClosureStack(int baseline)
+        {
+            int capturedBaseline = baseline;
+            raii Transform closure = ignored => Debug.CaptureStackFrameCount() - capturedBaseline;
+            int additionalFrames = closure(0);
+            if (additionalFrames <= 0)
+            {
+                return 1;
+            }
+            return 0;
+        }
+
+        public static int Invoke(Transform transform, int value)
+        {
+            int transformed = transform(value);
+            return transformed;
+        }
+
+        public static Pair MakePair(int left, int right)
+        {
+            Pair pair;
+            pair.Left = left;
+            pair.Right = right;
+            return pair;
+        }
+
+        public static int ReadInterface(borrowed ICounter counter)
+        {
+            return counter.Read();
+        }
+
+        public static int ReadBox(Box<int> box)
+        {
+            return box.Read();
+        }
+
+        public static int Consume(owned Counter counter)
+        {
+            return counter.Read();
+        }
+
+        public static int InspectSimd()
+        {
+            Float32x4 simdVector = new Float32x4(1.0F, 2.0F, 3.0F, 4.0F);
+            Float32x4x4 simdMatrix;
+            simdMatrix.C0 = simdVector;
+            simdMatrix.C1 = simdVector;
+            simdMatrix.C2 = simdVector;
+            simdMatrix.C3 = simdVector;
+            return (int)simdMatrix.C3.X - 1;
+        }
+
+        public static int InspectCallables()
+        {
+            Transform managedDelegate = Increment;
+            NativeTransform functionPointer = Increment;
+            nint nativeHandle = 0;
+            int managedResult = managedDelegate(20);
+            int nativeResult = functionPointer(20);
+            delete managedDelegate;
+            return managedResult - nativeResult + (int)nativeHandle;
+        }
+
+        public static int InspectStorage(int rows, int columns)
+        {
+            int[rows, columns] vlaValues;
+            vlaValues[1, 1] = 21;
+            PlacementCell* cellStorage = stackalloc PlacementCell[1];
+            PlacementCell* placedCell = new (cellStorage) PlacementCell(21);
+            return vlaValues[1, 1] - placedCell->Value;
+        }
+    }
+}

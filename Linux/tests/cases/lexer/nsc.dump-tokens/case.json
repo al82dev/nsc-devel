@@ -1,0 +1,18 @@
+{
+  "id": "nsc.dump-tokens",
+  "component": "lexer",
+  "kind": "lex",
+  "sources": ["full_frontend.ns"],
+  "arguments": ["--dump-tokens", "{source:0}"],
+  "optimization": "O0",
+  "expected": {
+    "exit_code": 0,
+    "stdout": {
+      "mode": "contains",
+      "text": "Identifier \"C\""
+    },
+    "stderr": ""
+  },
+  "tags": ["integration", "tokens"],
+  "requires": []
+}

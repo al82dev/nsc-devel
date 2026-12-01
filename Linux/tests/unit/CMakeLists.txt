@@ -1,0 +1,370 @@
+set(
+    NSC_TEST_COMPILER_BUILD_DIR
+    "${CMAKE_BINARY_DIR}"
+    CACHE PATH "Build tree containing the selected nsc.exe and generated runtime artifacts")
+
+set(
+    NSC_TRANSITIONAL_GENERATED_DIR
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/transitional-legacy")
+execute_process(
+    COMMAND
+        "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tools/generate_transitional_unit_adapters.py"
+        --registry "${CMAKE_CURRENT_SOURCE_DIR}/transitional_legacy_units.tsv"
+        --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
+        --output-root "${NSC_TRANSITIONAL_GENERATED_DIR}"
+    RESULT_VARIABLE NSC_TRANSITIONAL_GENERATOR_RESULT
+    OUTPUT_VARIABLE NSC_TRANSITIONAL_GENERATOR_OUTPUT
+    ERROR_VARIABLE NSC_TRANSITIONAL_GENERATOR_ERROR)
+if(NOT NSC_TRANSITIONAL_GENERATOR_RESULT EQUAL 0)
+    message(FATAL_ERROR
+        "Failed to generate transitional legacy unit adapters:\n"
+        "${NSC_TRANSITIONAL_GENERATOR_OUTPUT}${NSC_TRANSITIONAL_GENERATOR_ERROR}")
+endif()
+include("${NSC_TRANSITIONAL_GENERATED_DIR}/TransitionalLegacySources.cmake")
+
+# Four historical host-interoperability owners launch GNU-style Clang drivers.
+# Preserve the exact definitions their former standalone targets received.
+if(NOT NSC_TEST_CLANG_EXECUTABLE)
+    find_program(NSC_TEST_CLANG_EXECUTABLE
+        NAMES clang clang.exe
+        HINTS "${LLVM_TOOLS_BINARY_DIR}" "C:/clang-llvm/bin"
+        REQUIRED)
+endif()
+if(NOT NSC_TEST_CLANGXX_EXECUTABLE)
+    find_program(NSC_TEST_CLANGXX_EXECUTABLE
+        NAMES clang++ clang++.exe
+        HINTS "${LLVM_TOOLS_BINARY_DIR}" "C:/clang-llvm/bin"
+        REQUIRED)
+endif()
+
+add_executable(
+    nsc_unit_tests
+    consolidated/main.cpp
+    consolidated/TestRegistry.cpp
+    modules/TransitionalLegacyUnitTests.cpp
+    ${NSC_TRANSITIONAL_ADAPTER_SOURCES}
+    modules/ArgumentLegacyUnitTests.cpp
+    argument_legacy_adapters/LlvmOptimizationAdapter.cpp
+    argument_legacy_adapters/NativeSharpE046SmartPointerAdapter.cpp
+    argument_legacy_adapters/NativeSharpT10CoroutineAdapter.cpp
+    argument_legacy_adapters/Stage46NativeLibrariesAdapter.cpp
+    modules/BackendUnitTests.cpp
+    backend_adapters/ForceInlineModifierAdapter.cpp
+    backend_adapters/InliningModifierAdapter.cpp
+    backend_adapters/IntegratedAssemblyGrammarAdapter.cpp
+    backend_adapters/Item336SdkTargetSelectionAdapter.cpp
+    backend_adapters/Item346ConsumerTargetAdapter.cpp
+    backend_adapters/Item363CpuFeatureSelectionAdapter.cpp
+    backend_adapters/Item366RoundingControlAdapter.cpp
+    backend_adapters/Item376WorkerFloatingPointInitializationAdapter.cpp
+    backend_adapters/Item395MirLayoutAbiAdapter.cpp
+    backend_adapters/Item399LlvmBackendEncapsulationAdapter.cpp
+    backend_adapters/LlvmCodeGenerationAdapter.cpp
+    backend_adapters/LlvmLoweringAdapter.cpp
+    backend_adapters/NamespaceFunctionLlvmAdapter.cpp
+    backend_adapters/NamespaceStateModelAdapter.cpp
+    backend_adapters/NativeSharpP08P10ExplainAdapter.cpp
+    backend_adapters/NativeSharpT13AbiAdapter.cpp
+    backend_adapters/NativeSharpT13BitFieldIntegerAdapter.cpp
+    backend_adapters/NativeSharpT13CallingConventionAdapter.cpp
+    backend_adapters/NativeSharpT13PortableSimdAdapter.cpp
+    backend_adapters/NativeSharpT13RepresentationAdapter.cpp
+    backend_adapters/NativeSharpT14FloatingPointSemanticsAdapter.cpp
+    backend_adapters/NativeSharpT15DebugSemanticsAdapter.cpp
+    backend_adapters/NativeSharpT17Win64AbiFreezeAdapter.cpp
+    backend_adapters/Stage45CleanupScopeAdapter.cpp
+    backend_adapters/Stage45LlvmCleanupFuncletAdapter.cpp
+    backend_adapters/Stage45LlvmWin64EhBasicAdapter.cpp
+    backend_adapters/Stage45TypedCatchRttiAdapter.cpp
+    backend_adapters/Stage61CompilerHardeningAdapter.cpp
+    backend_adapters/StructInterfaceInliningAdapter.cpp
+    backend_adapters/TargetDataLayoutAdapter.cpp
+    modules/BasicUnitTests.cpp
+    modules/DiagnosticsUnitTests.cpp
+    modules/LexerUnitTests.cpp
+    modules/NumericUnitTests.cpp
+    modules/ParserUnitTests.cpp
+    modules/ProjectDriverMetadataUnitTests.cpp
+    project_driver_metadata_adapters/PrecompiledLegacyLanguageLabelAdapter.cpp
+    project_driver_metadata_adapters/CompilerIdentityCommandAdapter.cpp
+    project_driver_metadata_adapters/CompilationArtifactCacheAdapter.cpp
+    project_driver_metadata_adapters/CompilationGraphSchedulerAdapter.cpp
+    project_driver_metadata_adapters/CompilationWorkerPoolAdapter.cpp
+    project_driver_metadata_adapters/Item311InterlockedApiAdapter.cpp
+    project_driver_metadata_adapters/Item312ReferenceLocalsAdapter.cpp
+    project_driver_metadata_adapters/Item313ReferenceReturnsAdapter.cpp
+    project_driver_metadata_adapters/Item314ReferenceIndexersAdapter.cpp
+    project_driver_metadata_adapters/Item318PlacementConstructionLoweringAdapter.cpp
+    project_driver_metadata_adapters/Item319ExplicitObjectDestructionAdapter.cpp
+    project_driver_metadata_adapters/Item321NoHeapContextAdapter.cpp
+    project_driver_metadata_adapters/Item324AnonymousStructAdapter.cpp
+    project_driver_metadata_adapters/Item325AnonymousUnionAdapter.cpp
+    project_driver_metadata_adapters/Item326AnonymousMemberPromotionAdapter.cpp
+    project_driver_metadata_adapters/Item328MsvcBitFieldLayoutAdapter.cpp
+    project_driver_metadata_adapters/Item364FloatingPointModeAdapter.cpp
+    project_driver_metadata_adapters/Item365FmaContractPolicyAdapter.cpp
+    project_driver_metadata_adapters/Item367DenormalControlAdapter.cpp
+    project_driver_metadata_adapters/Item369DeterministicMathAdapter.cpp
+    project_driver_metadata_adapters/Item393CompatibilityMatrixAdapter.cpp
+    project_driver_metadata_adapters/Item402BreakingChangeLedgerAdapter.cpp
+    project_driver_metadata_adapters/Item403MigrationGuideAdapter.cpp
+    project_driver_metadata_adapters/Item404ReleaseCandidateFreezeAdapter.cpp
+    project_driver_metadata_adapters/Item405FinalCompatibilityAdapter.cpp
+    project_driver_metadata_adapters/Item406FinalBaselineContractAdapter.cpp
+    project_driver_metadata_adapters/Item407OfficialPromotionAdapter.cpp
+    project_driver_metadata_adapters/LanguageServiceIdentityAdapter.cpp
+    project_driver_metadata_adapters/LibraryMetadataMergerAdapter.cpp
+    project_driver_metadata_adapters/LibraryMetadataHeaderToleranceAdapter.cpp
+    project_driver_metadata_adapters/NamespaceFunctionMetadataAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01GeneralizedInitializerAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01NamedArgumentAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01NullAwareOperatorAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01RangeIndexAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01StaticInterpolationAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01TypedParameterPackAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT01WithExpressionAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT02AggregateSpreadAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT02DeconstructionAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT02NativeRecordAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT02PromotedFieldAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT02TupleLiteralAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT03CUnionAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT03ConditionalPatternAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT03ExhaustiveMatchAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT03FundamentalPatternAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT03PatternGuardAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT03TaggedVariantAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT04BidirectionalInferenceAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT04SpecializationAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT05AssociatedItemAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT05ExtensionMethodAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT05ImplCoherenceAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT05OpaqueResultAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT06DropGlueAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT06PinningAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12ApiFingerprintAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12AvailabilityAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12ExportedGenericOwnershipAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12ImportAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12ReexportAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12SemanticModuleAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT12VisibilityAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT14NumericContractAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT15InteractionMatrixAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT15PerformanceBudgetAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT15WholeProgramCorpusAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT16MigrationAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT17BilingualSpecAuditAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT17ConformanceRcAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT17OfficialPromotionAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT17ReleaseCandidatesAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT17SemanticFreezeAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT17SyntaxFreezeAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT29ProceduralErgonomicsAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT33PackageCoherenceAdapter.cpp
+    project_driver_metadata_adapters/NativeSharpT34LongPathPublicationAdapter.cpp
+    project_driver_metadata_adapters/PrecompiledMemberIdentityIndexAdapter.cpp
+    project_driver_metadata_adapters/ProjectCallableWaveDriverAdapter.cpp
+    project_driver_metadata_adapters/ProjectCommandsAdapter.cpp
+    project_driver_metadata_adapters/ProjectConstructionModelAdapter.cpp
+    project_driver_metadata_adapters/ProjectGraphAdapter.cpp
+    project_driver_metadata_adapters/ProjectLoadSessionAdapter.cpp
+    project_driver_metadata_adapters/ProjectLoaderAdapter.cpp
+    project_driver_metadata_adapters/ProjectMemberModelAdapter.cpp
+    project_driver_metadata_adapters/ProjectMethodBodyModelAdapter.cpp
+    project_driver_metadata_adapters/ProjectObjectLayoutModelAdapter.cpp
+    project_driver_metadata_adapters/Stage48_2CrossModuleCallableIdentityAdapter.cpp
+    project_driver_metadata_adapters/Stage50_9MetadataHostCompatibilityAdapter.cpp
+    project_driver_metadata_adapters/Stage66E9E10ReleaseContractAdapter.cpp
+    project_driver_metadata_adapters/Stage68SimdAdapter.cpp
+    project_driver_metadata_adapters/Stage69MigrationBaselineAdapter.cpp
+    modules/RuntimeLinkerInteropUnitTests.cpp
+    runtime_linker_interop_adapters/Item309AtomicInt64Adapter.cpp
+    runtime_linker_interop_adapters/Item310AtomicPointerAdapter.cpp
+    runtime_linker_interop_adapters/Item315UnifiedEscapeAnalysisAdapter.cpp
+    runtime_linker_interop_adapters/Item323StackClassEscapeAnalysisAdapter.cpp
+    runtime_linker_interop_adapters/Item368ThreadFloatingPointStateAdapter.cpp
+    runtime_linker_interop_adapters/Item400RuntimeAbiContractAdapter.cpp
+    runtime_linker_interop_adapters/Item401IndependentWindowsRuntimeAdapter.cpp
+    runtime_linker_interop_adapters/NamespaceFunctionCAbiAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpE012E031LibrarySurfaceAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpE032E035CapabilityAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpE036E044ScientificSurfaceAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT04TypeAliasAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT06EscapeSummaryAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT10MemoryModelAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT10ReferenceCountAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT12ModuleAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT13FfiContractAdapter.cpp
+    runtime_linker_interop_adapters/NativeSharpT30ConsoleInputAdapter.cpp
+    runtime_linker_interop_adapters/ProjectTypeConversionAdapter.cpp
+    runtime_linker_interop_adapters/Stage45NativeExceptionRuntimeAdapter.cpp
+    runtime_linker_interop_adapters/Stage48_2ExternalTemplateTypeQualificationAdapter.cpp
+    runtime_linker_interop_adapters/Stage50_2OwnershipTypeSystemAdapter.cpp
+    runtime_linker_interop_adapters/Stage50_7BorrowEscapeAnalysisAdapter.cpp
+    runtime_linker_interop_adapters/Stage52_4OwnedCleanupRuntimeAdapter.cpp
+    runtime_linker_interop_adapters/Stage62ToolchainContractAdapter.cpp
+    runtime_linker_interop_adapters/WindowsLinkerAdapter.cpp
+    runtime_linker_interop_adapters/WindowsRuntimeAdapter.cpp
+    adapters/ClassDeclarationAdapter.cpp
+    adapters/ClassMemberSyntaxAdapter.cpp
+    adapters/ConstructorSyntaxAdapter.cpp
+    adapters/Item317PlacementConstructionSyntaxAdapter.cpp
+    adapters/Item327BitFieldSyntaxAdapter.cpp
+    adapters/NamespaceSyntaxAdapter.cpp
+    adapters/NativeSharpT01ExpressionAdapter.cpp
+    adapters/NativeSharpT02AggregateAdapter.cpp
+    adapters/ParserAdapter.cpp
+    adapters/Stage45ExceptionsSyntaxAdapter.cpp
+    adapters/Stage50_1OwnershipSyntaxAdapter.cpp
+    modules/SemanticUnitTests.cpp
+    semantic_adapters/Cc1CorrectnessAdapter.cpp
+    semantic_adapters/GenericAliasAdapter.cpp
+    semantic_adapters/GenericInferenceAdapter.cpp
+    semantic_adapters/GenericInliningAdapter.cpp
+    semantic_adapters/Item316ReferenceLifetimeAnalysisAdapter.cpp
+    semantic_adapters/Item320ObjectStorageOwnershipAdapter.cpp
+    semantic_adapters/Item386ComptimeSandboxAdapter.cpp
+    semantic_adapters/InliningPolicyAdapter.cpp
+    semantic_adapters/NamespaceFunctionGenericAdapter.cpp
+    semantic_adapters/NativeSharpT00ConstitutionAdapter.cpp
+    semantic_adapters/NativeSharpT03SumTypeAdapter.cpp
+    semantic_adapters/NativeSharpT04ConstGenericAdapter.cpp
+    semantic_adapters/NativeSharpT04GenericPackAdapter.cpp
+    semantic_adapters/NativeSharpT04GenericResourceLimitAdapter.cpp
+    semantic_adapters/NativeSharpT04GenericAdapter.cpp
+    semantic_adapters/NativeSharpT05OperatorTraitAdapter.cpp
+    semantic_adapters/NativeSharpT05TraitDeclarationAdapter.cpp
+    semantic_adapters/NativeSharpT05TraitObjectAdapter.cpp
+    semantic_adapters/NativeSharpT05TraitAdapter.cpp
+    semantic_adapters/NativeSharpT06LifetimeParameterAdapter.cpp
+    semantic_adapters/NativeSharpT06OwnershipAdapter.cpp
+    semantic_adapters/NativeSharpT06ReborrowSplitAdapter.cpp
+    semantic_adapters/NativeSharpT08ClosureCaptureAdapter.cpp
+    semantic_adapters/NativeSharpT08GenericLambdaAdapter.cpp
+    semantic_adapters/NativeSharpT08MethodValueAdapter.cpp
+    semantic_adapters/NativeSharpT09ComprehensionAdapter.cpp
+    semantic_adapters/NativeSharpT09ForeachProtocolAdapter.cpp
+    semantic_adapters/NativeSharpT09LazyRangeAdapter.cpp
+    semantic_adapters/NativeSharpT10AwaitProtocolAdapter.cpp
+    semantic_adapters/NativeSharpT10SendSyncAdapter.cpp
+    semantic_adapters/NativeSharpT11ComptimeBudgetAdapter.cpp
+    semantic_adapters/NativeSharpT11ComptimeCapabilitiesAdapter.cpp
+    semantic_adapters/NativeSharpT11DeriveAdapter.cpp
+    semantic_adapters/NativeSharpT11HygienicMacrosAdapter.cpp
+    semantic_adapters/NativeSharpT11TypedIntrospectionAdapter.cpp
+    semantic_adapters/NativeSharpT11UserAttributesAdapter.cpp
+    semantic_adapters/NativeSharpT13PointerQualifierAdapter.cpp
+    semantic_adapters/NativeSharpT13UnsafeAuditingAdapter.cpp
+    semantic_adapters/NativeSharpT14ConstevalAdapter.cpp
+    semantic_adapters/NativeSharpT14NumericAdapter.cpp
+    semantic_adapters/NativeSharpT14NumericConversionAdapter.cpp
+    semantic_adapters/NativeSharpT14OverflowPolicyAdapter.cpp
+    semantic_adapters/NativeSharpT14StrongNumericAdapter.cpp
+    semantic_adapters/NativeSharpT16CompatibilityAdapter.cpp
+    semantic_adapters/NativeSharpT17ReleaseAdapter.cpp
+    semantic_adapters/NativeSharpT31ArrayBorrowAdapter.cpp
+    semantic_adapters/ProjectNameLookupAdapter.cpp
+    semantic_adapters/ProjectCallableAnalysisResultAdapter.cpp
+    semantic_adapters/ProjectCallableBindingIndexAdapter.cpp
+    semantic_adapters/ProjectCallableWaveReducerAdapter.cpp
+    semantic_adapters/ProjectCallableWaveSchedulerAdapter.cpp
+    semantic_adapters/SemanticAdapter.cpp
+    semantic_adapters/Stage45ExceptionSemaAdapter.cpp
+    semantic_adapters/Stage49RaiiMoveSemanticsAdapter.cpp
+    semantic_adapters/Stage50_10OwnershipExamplesDocumentationAdapter.cpp
+    semantic_adapters/Stage50_3OwnedParametersReturnsAdapter.cpp
+    semantic_adapters/Stage50_4BorrowedParametersAdapter.cpp
+    semantic_adapters/Stage50_5LocalBorrowsLifetimesAdapter.cpp
+    semantic_adapters/Stage50_8OwnershipIrLoweringAdapter.cpp
+    semantic_adapters/Stage52_5ForeachSemanticGapsAdapter.cpp
+    semantic_adapters/Stage58ViewLifetimesAdapter.cpp
+    semantic_adapters/Stage59ClosedGenericMemberAdapter.cpp
+    modules/FlowUnitTests.cpp
+    flow_adapters/CfgAdapter.cpp
+    flow_adapters/CfgVerifierAdapter.cpp
+    flow_adapters/Stage45HirExceptionalCfgAdapter.cpp
+    flow_adapters/Stage45MirExceptionalCfgAdapter.cpp
+    flow_adapters/Stage50_6OwnershipControlFlowAdapter.cpp
+    flow_adapters/Stage56C7DefiniteAssignmentAdapter.cpp
+    flow_adapters/DominanceAdapter.cpp
+    flow_adapters/DominanceVerifierAdapter.cpp
+    flow_adapters/NativeSharpT09IterationBorrowAdapter.cpp
+    flow_adapters/NativeSharpT13CrossModuleLifetimeAdapter.cpp
+    flow_adapters/Stage50_11OwnershipExecutionAdapter.cpp
+    flow_adapters/PartialClassAggregationAdapter.cpp
+    flow_adapters/SsaAdapter.cpp
+    flow_adapters/SsaVerifierAdapter.cpp
+    modules/IrUnitTests.cpp
+    hir_mir_pass_adapters/ConstantFolderAdapter.cpp
+    hir_mir_pass_adapters/HirAdapter.cpp
+    hir_mir_pass_adapters/HirVerifierAdapter.cpp
+    hir_mir_pass_adapters/Item394StageBoundaryVerifierAdapter.cpp
+    hir_mir_pass_adapters/Item396MirOwnershipCleanupAdapter.cpp
+    hir_mir_pass_adapters/Item397MirExceptionFlowAdapter.cpp
+    hir_mir_pass_adapters/Item398MirGenericsInterfacesAdapter.cpp
+    hir_mir_pass_adapters/MirAdapter.cpp
+    hir_mir_pass_adapters/MirVerifierAdapter.cpp
+    hir_mir_pass_adapters/NamespaceFunctionHirAdapter.cpp
+    hir_mir_pass_adapters/NamespaceFunctionMirAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT08TailCallAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT09RangeEvaluationAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT09SynchronousGeneratorAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT10AsyncFunctionAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT10AsyncGeneratorAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT10CancellationAdapter.cpp
+    hir_mir_pass_adapters/NativeSharpT10TaskScopeAdapter.cpp
+    hir_mir_pass_adapters/OptimizationPassesAdapter.cpp
+    hir_mir_pass_adapters/OptimizationVerifierAdapter.cpp
+    hir_mir_pass_adapters/PassManagerAdapter.cpp
+    hir_mir_pass_adapters/Stage44GenericsMonomorphizationAdapter.cpp
+    hir_mir_pass_adapters/Stage52_1GenericCollectionsAdditionsAdapter.cpp
+    hir_mir_pass_adapters/Stage52GenericCollectionsCompilerFixesAdapter.cpp
+    modules/SourceUnitTests.cpp)
+
+# Stage 46 historically received the compiler built by the same CMake tree.
+# Keep that definition source-local so unrelated consolidated owners do not
+# acquire a compile-time dependency they never had.
+set_source_files_properties(
+    argument_legacy_adapters/Stage46NativeLibrariesAdapter.cpp
+    PROPERTIES
+        COMPILE_DEFINITIONS "NSC_TEST_NSC_EXECUTABLE=\"$<TARGET_FILE:nsc>\"")
+
+target_include_directories(
+    nsc_unit_tests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${NSC_TRANSITIONAL_GENERATED_DIR}")
+target_compile_features(nsc_unit_tests PRIVATE cxx_std_20)
+target_compile_definitions(
+    nsc_unit_tests
+    PRIVATE
+        NSC_BINARY_DIR="${NSC_TEST_COMPILER_BUILD_DIR}"
+        NSC_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+        NSC_TEST_O0_ONLY=1
+        NSC_TEST_CASES_DIR="${CMAKE_SOURCE_DIR}/tests/cases"
+        NSC_TEST_CLANG_EXECUTABLE="${NSC_TEST_CLANG_EXECUTABLE}"
+        NSC_TEST_CLANGXX_EXECUTABLE="${NSC_TEST_CLANGXX_EXECUTABLE}"
+        NSC_TOOLCHAIN_CONTRACT_PATH="${NSC_TEST_COMPILER_BUILD_DIR}/generated/NativeSharpToolchain.contract")
+target_link_libraries(
+    nsc_unit_tests
+    PRIVATE
+        nsc_basic
+        nsc_compilation
+        nsc_driver
+        nsc_frontend
+        nsc_language_service
+        nsc_linker
+        nsc_llvm
+        nsc_runtime
+        nsc_target)
+nsc_enable_warnings(nsc_unit_tests)
+
+add_test(NAME nsc.unit.consolidated COMMAND nsc_unit_tests --all)
+
+if(NSC_TEST_INFRASTRUCTURE_V2)
+    set_property(
+        TEST nsc.unit.consolidated
+        PROPERTY ENVIRONMENT "${NSC_TEST_V2_ENVIRONMENT}")
+endif()

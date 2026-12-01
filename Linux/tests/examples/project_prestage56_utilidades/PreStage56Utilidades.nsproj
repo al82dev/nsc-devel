@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup><Name>PreStage56Utilidades</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <LibraryReference Include="NativeSharpCoreIO.lib" Metadata="NativeSharpCoreIO.nsmeta" />
+    <LibraryReference Include="NativeSharpCoreThreading.lib" Metadata="NativeSharpCoreThreading.nsmeta" />
+  </ItemGroup>
+</Project>

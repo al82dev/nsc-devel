@@ -1,0 +1,1 @@
+<Project><PropertyGroup><Name>CallDiscard</Name></PropertyGroup><ItemGroup><Compile Include="Main.ns" /></ItemGroup></Project>

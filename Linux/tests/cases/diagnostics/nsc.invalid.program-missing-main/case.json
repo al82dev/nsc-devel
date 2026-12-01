@@ -1,0 +1,17 @@
+{
+  "id": "nsc.invalid.program-missing-main",
+  "component": "diagnostics",
+  "kind": "compile-only",
+  "sources": ["library_unit.ns"],
+  "arguments": ["{source:0}"],
+  "optimization": "O0",
+  "expected": {
+    "exit_code": 1,
+    "stderr": {
+      "mode": "contains",
+      "text": "OOP executable requires exactly one int Main()"
+    }
+  },
+  "tags": ["integration", "negative"],
+  "requires": []
+}

@@ -1260,3 +1260,10 @@ if(NSC_LINUX_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+# EN: Linux copy of the compiler suite of the Windows tree, for the parity measurement (tests/CompilerSuite.cmake).
+# ES: Copia Linux de la suite del compilador del arbol de Windows, para medir la paridad (tests/CompilerSuite.cmake).
+option(NSC_COMPILER_SUITE_TESTS "Register the Linux copy of the compiler suite (ctest -C Parity)" ON)
+if(NSC_LINUX_TESTS AND NSC_COMPILER_SUITE_TESTS)
+    include(tests/CompilerSuite.cmake)
+endif()
