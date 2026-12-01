@@ -62,9 +62,11 @@ bool OopLlvmImplementation::defineCallbackGuardThunks(std::string& error, bool d
         const auto visit = [&](const frontend::ProjectOopMirNode* node, auto&& self) -> void
         {
             if (node == nullptr) return;
+            collectCppUnwindCallbacks(*node);
             if ((node->kind == frontend::ProjectOopMirNodeKind::DelegateCreate ||
                  node->kind == frontend::ProjectOopMirNodeKind::LambdaCreate) &&
-                isExternCDelegateType(node->typeKey) && !node->calleeName.empty())
+                isExternCDelegateType(node->typeKey) && !node->calleeName.empty() &&
+                !cppUnwindCallbacks_.contains(node))
             {
                 // EN: T08-D18: a C function converted to a C pointer is its own address; it gets no thunk.
                 // ES: T08-D18: una funcion C convertida a puntero C es su propia direccion; no recibe thunk.
@@ -392,10 +394,23 @@ bool OopLlvmImplementation::defineCallbackGuardThunkBody(
                 thunk, function, vectorCall, internalSretReturn, externalSretReturn,
                 forwarded, internalSretSlot, error)) return false;
         const bool internalReturnsVoid = internalSretReturn || function.returnTypeKey == "builtin:void";
-        LLVMValueRef result = LLVMBuildInvoke2(
-            builder_, target.functionType, target.function,
-            forwarded.empty() ? nullptr : forwarded.data(), static_cast<unsigned>(forwarded.size()),
-            returnBlock, unwindBlock, internalReturnsVoid ? "" : "boundary.result");
+        LLVMValueRef result = nullptr;
+        if (callbackGuardCppUnwind_)
+        {
+            // L18: a NativeSharp exception leaves through this frame into the C++ frames that called it.
+            result = LLVMBuildCall2(
+                builder_, target.functionType, target.function,
+                forwarded.empty() ? nullptr : forwarded.data(), static_cast<unsigned>(forwarded.size()),
+                internalReturnsVoid ? "" : "boundary.result");
+            LLVMBuildBr(builder_, returnBlock);
+        }
+        else
+        {
+            result = LLVMBuildInvoke2(
+                builder_, target.functionType, target.function,
+                forwarded.empty() ? nullptr : forwarded.data(), static_cast<unsigned>(forwarded.size()),
+                returnBlock, unwindBlock, internalReturnsVoid ? "" : "boundary.result");
+        }
         if (result == nullptr)
         {
             restore();
@@ -442,6 +457,14 @@ bool OopLlvmImplementation::defineCallbackGuardThunkBody(
         else if (!vectorCall && !function.referenceReturn && function.returnTypeKey == interop::kCppHalfTypeKey)
             LLVMBuildRet(builder_, halfFromCarrier(result));
         else LLVMBuildRet(builder_, result);
+        if (callbackGuardCppUnwind_)
+        {
+            // The unwind block has no predecessor here.
+            enterBlock(unwindBlock);
+            LLVMBuildUnreachable(builder_);
+            restore();
+            return true;
+        }
         enterBlock(unwindBlock);
         if (!emitCallbackBoundaryHandler(error))
         {
@@ -466,7 +489,8 @@ LLVMValueRef OopLlvmImplementation::callbackGuardThunk(
             if (const auto bitInt = language::parseFunctionTypeIdentity(sysvTypeKey);
                 bitInt && (bitInt->resultBitIntWidth != 0U || !bitInt->parameterBitIntWidths.empty()))
                 return bitIntCallbackThunk(targetName, sysvTypeKey, defineBody, error);
-        const std::string cacheKey = targetName + (vectorCall ? "|vectorcall" : sysvCall ? "|sysv" : "|c");
+        const std::string cacheKey = targetName + (vectorCall ? "|vectorcall" : sysvCall ? "|sysv" : "|c") +
+            callbackBoundaryVariant();
         const auto cached = callbackGuardThunks_.find(cacheKey);
         if (cached != callbackGuardThunks_.end()) return cached->second.function;
         const auto found = functions_.find(targetName);
@@ -504,8 +528,12 @@ LLVMValueRef OopLlvmImplementation::callbackGuardThunk(
             *mirFunction, vectorCall, internalSretReturn, externalSretReturn,
             vectorReturnType, externalReturnType, error);
         if (thunkType == nullptr) return nullptr;
-        const std::string thunkName = targetName +
-            (vectorCall ? "__vectorcall_boundary" : sysvCall ? "__sysv_boundary" : "__c_boundary");
+        std::string thunkName = targetName;
+        if (callbackGuardCppUnwind_)
+        {
+            thunkName += "__cpp";
+        }
+        thunkName += vectorCall ? "__vectorcall_boundary" : sysvCall ? "__sysv_boundary" : "__c_boundary";
         LLVMValueRef thunk = LLVMAddFunction(module_, thunkName.c_str(), thunkType);
         if (thunk == nullptr)
         {
@@ -551,6 +579,72 @@ LLVMValueRef OopLlvmImplementation::callbackGuardThunk(
         callbackGuardThunks_[cacheKey] = FunctionInfo{thunk, thunkType, subprogram};
         return thunk;
     }
+
+std::string OopLlvmImplementation::callbackBoundaryVariant() const
+{
+    if (callbackGuardCppUnwind_)
+    {
+        return "|cpp";
+    }
+    return {};
+}
+
+// L18: a callback converted in the argument list of a call to a function with C++ linkage is called by C++ code, so
+// a NativeSharp exception it throws unwinds the C++ frames. A function with C linkage keeps the terminating boundary.
+void OopLlvmImplementation::collectCppUnwindCallbacks(const frontend::ProjectOopMirNode& call)
+{
+    if (call.kind != frontend::ProjectOopMirNodeKind::DirectStaticCall &&
+        call.kind != frontend::ProjectOopMirNodeKind::DirectInstanceCall)
+    {
+        return;
+    }
+    const frontend::ProjectOopMirFunction* callee = findCallbackMirFunction(call.calleeName);
+    if (callee == nullptr)
+    {
+        return;
+    }
+    if (!callee->isCppExternal && !callee->isImportedC)
+    {
+        return;
+    }
+    // A C++ name is an Itanium mangled name; a function with C linkage keeps its plain name.
+    const bool cppLinkage = callee->cAbiName.starts_with("_Z") || callee->mangledName.starts_with("_Z");
+    if (!cppLinkage)
+    {
+        return;
+    }
+    for (const auto& child : call.children)
+    {
+        const frontend::ProjectOopMirNode* argument = child.get();
+        const frontend::ProjectOopMirNode* conversion = nullptr;
+        while (argument != nullptr && argument->kind == frontend::ProjectOopMirNodeKind::Convert &&
+               argument->children.size() == 1)
+        {
+            conversion = argument;
+            argument = argument->children.front().get();
+        }
+        if (argument == nullptr)
+        {
+            continue;
+        }
+        if (argument->kind != frontend::ProjectOopMirNodeKind::DelegateCreate &&
+            argument->kind != frontend::ProjectOopMirNodeKind::LambdaCreate)
+        {
+            continue;
+        }
+        if (isExternCDelegateType(argument->typeKey))
+        {
+            cppUnwindCallbacks_.insert(argument);
+            continue;
+        }
+        const std::optional<language::AnonymousLambdaType> lambdaType =
+            language::parseAnonymousLambdaTypeIdentity(argument->typeKey);
+        if (conversion != nullptr && lambdaType.has_value())
+        {
+            cppUnwindLambdas_.insert(language::anonymousLambdaGeneratedName(*lambdaType));
+        }
+    }
+}
 
 LLVMValueRef OopLlvmImplementation::cStringGlobal(std::string_view text, std::string_view stem)
 {
@@ -773,7 +867,7 @@ LLVMValueRef OopLlvmImplementation::sysvPlannedCallbackThunk(
         const std::string& targetName, std::string_view typeKey, bool defineBody, std::string& error)
 {
         using namespace interop::abi_plan;
-        const std::string cacheKey = targetName + "|sysv-plan|" + std::string(typeKey);
+        const std::string cacheKey = targetName + "|sysv-plan|" + std::string(typeKey) + callbackBoundaryVariant();
         if (const auto cached = callbackGuardThunks_.find(cacheKey); cached != callbackGuardThunks_.end())
             return cached->second.function;
         const auto signature = language::parseFunctionTypeIdentity(typeKey);
@@ -942,7 +1036,12 @@ LLVMValueRef OopLlvmImplementation::sysvPlannedCallbackThunk(
             return failValue(error, "sysv_abi callback physical parameter count is invalid");
         LLVMTypeRef thunkType = LLVMFunctionType(returnType, physicalTypes.empty() ? nullptr : physicalTypes.data(),
             static_cast<unsigned>(physicalTypes.size()), 0);
-        const std::string thunkName = targetName + "__sysv_boundary";
+        std::string thunkName = targetName;
+        if (callbackGuardCppUnwind_)
+        {
+            thunkName += "__cpp";
+        }
+        thunkName += "__sysv_boundary";
         LLVMValueRef thunk = LLVMAddFunction(module_, thunkName.c_str(), thunkType);
         if (!thunk) return failValue(error, "failed to declare the sysv_abi callback boundary for " + targetName);
         LLVMSetFunctionCallConv(thunk, LLVMX8664SysVCallConv);
@@ -1083,7 +1182,7 @@ LLVMValueRef OopLlvmImplementation::bitIntCallbackThunk(
             suffix += "_" + std::to_string(index < signature->parameterBitIntWidths.size()
                 ? signature->parameterBitIntWidths[index] : 0U);
         suffix += "_r" + std::to_string(signature->resultBitIntWidth);
-        const std::string cacheKey = targetName + "|bitint|" + suffix;
+        const std::string cacheKey = targetName + "|bitint|" + suffix + callbackBoundaryVariant();
         if (const auto cached = callbackGuardThunks_.find(cacheKey); cached != callbackGuardThunks_.end())
             return cached->second.function;
         LLVMValueRef boundary = callbackGuardThunk(targetName, error, false, defineBody, false);
@@ -1126,7 +1225,12 @@ LLVMValueRef OopLlvmImplementation::bitIntCallbackThunk(
         const unsigned hidden = wideResult ? 1U : 0U;
         LLVMTypeRef thunkType = LLVMFunctionType(returnType, parameterTypes.empty() ? nullptr : parameterTypes.data(),
             count + hidden, 0);
-        const std::string thunkName = targetName + "__c_boundary" + suffix;
+        std::string thunkName = targetName;
+        if (callbackGuardCppUnwind_)
+        {
+            thunkName += "__cpp";
+        }
+        thunkName += "__c_boundary" + suffix;
         LLVMValueRef thunk = LLVMGetNamedFunction(module_, thunkName.c_str());
         if (thunk == nullptr) thunk = LLVMAddFunction(module_, thunkName.c_str(), thunkType);
         applyUwtableAttribute(thunk);

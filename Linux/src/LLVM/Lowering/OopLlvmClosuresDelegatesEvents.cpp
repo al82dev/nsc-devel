@@ -698,6 +698,13 @@ LLVMValueRef OopLlvmImplementation::lowerLambdaCreate(const frontend::ProjectOop
         {
             if (!node->children.empty())
                 return failValue(error, "E11 extern C lambda reached LLVM with captured state");
+            struct CppUnwindScope
+            {
+                bool& flag;
+                bool saved;
+                ~CppUnwindScope() { flag = saved; }
+            } cppUnwindScope{callbackGuardCppUnwind_, callbackGuardCppUnwind_};
+            callbackGuardCppUnwind_ = cppUnwindCallbacks_.contains(node);
             return sysvCallbackPointer(callbackGuardThunk(
                 node->calleeName, error, isVectorCallDelegateType(node->typeKey), true,
                 isSysVDelegateType(node->typeKey), node->typeKey), node->calleeName, node->typeKey, error);
@@ -818,6 +825,13 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateCreate(const frontend::ProjectO
             //     codigo C no lanza excepciones NativeSharp, asi que no necesita frontera de callback.
             if (directCFunctionAddress(imported) && !imported->importRequiresRuntimeBinding)
                 return sysvExternalAddress(found->second.function);
+            struct CppUnwindScope
+            {
+                bool& flag;
+                bool saved;
+                ~CppUnwindScope() { flag = saved; }
+            } cppUnwindScope{callbackGuardCppUnwind_, callbackGuardCppUnwind_};
+            callbackGuardCppUnwind_ = cppUnwindCallbacks_.contains(node);
             // C1.3 "callback exception boundary": what C receives is the GUARD THUNK's address,
             // not the target's. The thunk has the target's exact signature -- which is already the
             // Win64 C ABI -- so nothing about the call changes for the host; what changes is that

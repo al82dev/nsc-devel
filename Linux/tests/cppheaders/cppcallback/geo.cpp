@@ -7,6 +7,7 @@ namespace geo
 namespace
 {
 int released = 0;
+int entered = 0;
 
 struct Guard
 {
@@ -55,4 +56,24 @@ int guarded_call(int (*step)(int), int value)
 }
 
 int guards_released() { return released; }
+
+int rethrow_call(int (*step)(int), int value)
+{
+    try
+    {
+        return step(value);
+    }
+    catch (...)
+    {
+        ++entered;
+        throw;
+    }
+}
+
+int handlers_entered() { return entered; }
+}
+
+extern "C" int c_guarded_call(int (*step)(int), int value)
+{
+    return step(value);
 }

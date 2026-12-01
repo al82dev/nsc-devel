@@ -254,6 +254,40 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   `__nsc_cpp_tls_import_` paths; a C or C++ `thread_local` is an ordinary TLS global on Linux (checked by
   `linux.cheaders.ownlib`).
 
+### Owner decisions of 2026-12-01: rest of the MSVC interop, build time, C++ boundaries
+- [V] `13392d37f`: the Windows DLL runtime interop of C and C++ libraries left `Linux/`: the `Runtime` and
+  `RuntimeTls` attributes of `CppLibraryReference`, the runtime identities and TLS DLL aliases, the runtime closure
+  staging and its PE checks, the `dllimport` flag of C/C++ declarations, `VolatileMode="Microsoft"`, the MSVC
+  runtime library option, the MSVC include roots and runtime libraries (about 2000 lines). ctest 259/260 before the
+  commit (the one failure was the C++ boundary test changed for the next point).
+- [I] Dead under the Itanium ABI but still in the code: the `getCXXABI().isMicrosoft()` branches of `ClangSession`
+  and the by-value direct path (X2-05), the on-demand TLS initialization model (`cppTlsOnDemand`), and the optional
+  `microsoftVolatileSemantics` fields (always unset now). Next item.
+- [V] Build time with C++ headers, measured on `cppheaders/cpplib` (`<string>`, `<vector>`, O0):
+  - before: 44 s for every build, first or second, with or without changes. The time was not Clang (5 parses,
+    1.2 s in all) but two lookups of nsc: every record query walked the whole translation unit printing the
+    canonical type of every class template specialization, and every function projection rebuilt the index of all
+    record groups.
+  - after: an index of the records by qualified name per session, kept until Clang completes a record or adds a
+    specialization (it listens to the AST); the records snapshot kept while the AST does not change; the record
+    group index built once per projection run. An edited program builds in 8-11 s (the machine varies by half
+    during the day); an unchanged one in 1.2 s (compilation bundle hit), against 0.2-0.3 s for a program without
+    C++.
+  - [I] Not reached: an edited program in under 3 s. What is left is the analysis nsc makes of the C++ session for
+    every build (the records snapshot of all the standard library records, the function, instance method and
+    lifetime providers, the macro values); Clang's parsing is 1.2 s. A precompiled header would save at most that
+    part. Reaching the goal needs that analysis cached on disk (key: headers, flags, compiler build) so an edit of
+    the NativeSharp sources does not repeat it.
+- [V] L18 changed: a NativeSharp exception thrown by a callback passed to a function with C++ linkage unwinds the C++
+  frames (their destructors run, a C++ catch-all handler sees it and may rethrow it) and reaches the NativeSharp
+  `catch` that waits for it; the boundary thunk of such a callback (`<target>__cpp__c_boundary`) calls the target
+  without a handler. A callback passed to a function with C linkage keeps the terminating boundary (128 + 13).
+  Tests `linux.cppheaders.cppcallback` (destructor, rethrowing catch-all) and `linux.cppheaders.cboundary`
+  (`extern "C"` function of a C++ library) at O0-O3, PIE and static.
+  - [I] The callback is recognized where it is converted in the argument list of the C++ call. A C callback stored
+    first (in a variable or a record field) and handed to C++ later, and a method that implements an abstract C++
+    interface (X3-04 adapters), keep the terminating boundary.
+
 ### 4. System libraries with a header in /usr/include and a library in /usr/lib/x86_64-linux-gnu (inventory)
 | Area | Header | Shared | Static |
 |---|---|---|---|
@@ -390,18 +424,13 @@ Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dy
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
 
-1. Remove what is left of the MSVC interop from `Linux/`: the DLL runtime identities and aliases of C/C++ imports
-   (`cppDllRuntimeIdentity`, `cppTlsRuntimeIdentity`, `CppTlsDllAlias.h`, `HirBuildCoordinator.cpp`), the C++
-   runtime staging of `RuntimeClosurePackaging.cpp` and `DriverArtifactGeneration.cpp`, the PE checks of C++ import
-   runtimes (`LibraryReferenceValidation.cpp`), the `dllImport` fields of the C/C++ declarations and metadata,
-   `VolatileMode="Microsoft"` and `cppSessionUsesMsvcDllRuntime`.
-2. Build time with C++ headers: cache the header analysis (precompiled; key: headers, flags, compiler version).
-   Goal: the second build of a program with `<string>`/`<vector>` under 3 s. Measure before and after.
-3. NativeSharp exceptions across C++ frames (L18 changed), tested at O0-O3, dynamic and static; `extern C`
-   boundaries keep the termination.
-4. Library phase in `nativesharp-libraries/Linux/` (L7): platform layer of each package over POSIX with Linux
+1. Remove the dead Microsoft C++ ABI branches (`isMicrosoft()`, X2-05 by-value direct path), `cppTlsOnDemand` and
+   the `microsoftVolatileSemantics` fields.
+2. Build time with C++ headers: cache on disk the analysis of the C++ session (key: headers, flags, compiler build)
+   so an edited program with `<string>`/`<vector>` builds in under 3 s (now 8-11 s; unchanged 1.2 s).
+3. Library phase in `nativesharp-libraries/Linux/` (L7): platform layer of each package over POSIX with Linux
    names; Diagnostics with its own stack walk (then drop `libunwind.a` from dynamic mode); TLS in Net and Transfer
    (L8); the ConsoleUtils terminal driver reads the terminal mode before starting the program; the
    `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/` (library-reference runtimes
    checked as ELF). Tests in ctest at O0-O3, dynamic and static.
-5. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

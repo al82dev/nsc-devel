@@ -508,6 +508,10 @@ private:
     LLVMValueRef sysvCallbackPointer(LLVMValueRef thunk, const std::string& calleeName,
         std::string_view delegateTypeKey, std::string& error);
 
+    // The boundary suffix of the thunk names and cache keys: C++ boundaries are separate thunks.
+    std::string callbackBoundaryVariant() const;
+    // Records the callback conversions that are arguments of calls to functions with C++ linkage.
+    void collectCppUnwindCallbacks(const frontend::ProjectOopMirNode& call);
     LLVMValueRef callbackGuardThunk(
         const std::string& targetName,
         std::string& error,
@@ -3814,6 +3818,12 @@ private:
     // C5-07: the callback boundary being built is sysv_abi, whose 128-bit integers are LLVM's direct `i128` (not the
     //     Win64 address and XMM0). / El limite de callback en construccion es sysv_abi.
     bool callbackGuardSysV_ = false;
+    // The callback boundary being built lets a NativeSharp exception unwind the C++ frames that called it (L18).
+    bool callbackGuardCppUnwind_ = false;
+    // The callback conversions passed straight to a function with C++ linkage, and the anonymous lambdas converted
+    // there: their boundaries let a NativeSharp exception unwind the C++ caller.
+    std::unordered_set<const frontend::ProjectOopMirNode*> cppUnwindCallbacks_;
+    std::unordered_set<std::string> cppUnwindLambdas_;
     LLVMValueRef currentFunction_ = nullptr;
     const frontend::ProjectOopMirFunction* currentMirFunction_ = nullptr;
     // EN: Freeze C-02: resume state of the poll/MoveNext being defined (inactive otherwise).

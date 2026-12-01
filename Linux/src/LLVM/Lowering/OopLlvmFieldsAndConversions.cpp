@@ -287,6 +287,14 @@ LLVMValueRef OopLlvmImplementation::convert(
                 !language::functionTypesAssignable(
                     language::lambdaSignatureForTarget(lambdaType->signature, *targetFunction), *targetFunction))
                 return failValue(error, "invalid T08-F02 anonymous lambda function-pointer conversion");
+            struct CppUnwindScope
+            {
+                bool& flag;
+                bool saved;
+                ~CppUnwindScope() { flag = saved; }
+            } cppUnwindScope{callbackGuardCppUnwind_, callbackGuardCppUnwind_};
+            callbackGuardCppUnwind_ =
+                cppUnwindLambdas_.contains(language::anonymousLambdaGeneratedName(*lambdaType));
             return callbackGuardThunk(
                 language::anonymousLambdaGeneratedName(*lambdaType), error,
                 targetFunction->callingConvention == language::CallingConvention::VectorCall, true,

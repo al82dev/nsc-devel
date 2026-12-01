@@ -218,5 +218,7 @@ waits above them, is never caught by NativeSharp (L14), and otherwise ends the p
 does. A NativeSharp exception thrown by a callback that C code called (`extern C` boundary) ends the process at the
 callback boundary (exit code 128 + 13). Changed by the owner (2026-12-01): a NativeSharp exception thrown by a
 callback that C++ code called unwinds the C++ frames, running their destructors (a C++ `catch(...)` can see it), and
-reaches the NativeSharp `catch` that waits for it. Members of internal types of the C++ standard library
+reaches the NativeSharp `catch` that waits for it. A callback counts as called by C++ when it is converted in the
+argument list of a call to a function with C++ linkage (an Itanium mangled name); its boundary thunk calls the target
+without a handler, so the exception leaves through it. Members of internal types of the C++ standard library
 that NativeSharp cannot represent (128-bit integers) are left out of the member model instead of failing the build.

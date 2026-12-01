@@ -1,7 +1,7 @@
 using NativeSharp.Core;
 
-// A NativeSharp exception never unwinds C or C++ frames: thrown by a callback that C++ code called, it ends the
-// process at the callback boundary (exit code 128 + 13) before any C++ frame runs a destructor.
+// A NativeSharp exception thrown by a callback that C++ code called unwinds the C++ frames, running their destructors
+// (a C++ catch-all handler sees it and rethrows it), and reaches the NativeSharp catch that waits for it.
 public static class Program
 {
     public static int Fail(int value) throws InvalidOperationException
@@ -11,14 +11,40 @@ public static class Program
 
     public static int Main()
     {
+        int caught = 0;
         try
         {
             geo.guarded_call(Fail, 1);
+            Console.WriteLine("FAIL the callback returned");
         }
         catch (InvalidOperationException error)
         {
-            Console.WriteLine("FAIL the exception crossed the C++ frames");
+            caught = caught + 1;
         }
+        if (geo.guards_released() != 1)
+        {
+            Console.WriteLine("FAIL the C++ destructor did not run");
+            return 1;
+        }
+        try
+        {
+            geo.rethrow_call(Fail, 2);
+            Console.WriteLine("FAIL the callback returned");
+        }
+        catch (InvalidOperationException error)
+        {
+            caught = caught + 1;
+        }
+        if (geo.handlers_entered() != 1)
+        {
+            Console.WriteLine("FAIL the C++ catch-all handler did not see the exception");
+            return 2;
+        }
+        if (caught != 2)
+        {
+            return 3;
+        }
+        Console.WriteLine("callbacks unwound the C++ frames");
         return 0;
     }
 }

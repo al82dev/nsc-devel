@@ -44,4 +44,10 @@ int checked(int value);
 // ran so far.
 int guarded_call(int (*step)(int), int value);
 int guards_released();
+// Calls `step` inside a catch-all handler that counts what it sees and rethrows it.
+int rethrow_call(int (*step)(int), int value);
+int handlers_entered();
 }
+
+// A C boundary in a C++ library: `step` is called from a function with C linkage.
+extern "C" int c_guarded_call(int (*step)(int), int value);

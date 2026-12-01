@@ -1,0 +1,24 @@
+using NativeSharp.Core;
+
+// A NativeSharp exception never unwinds a function with C linkage: thrown by a callback that an `extern "C"` function
+// of a C++ library called, it ends the process at the callback boundary (exit code 128 + 13).
+public static class Program
+{
+    public static int Fail(int value) throws InvalidOperationException
+    {
+        throw new InvalidOperationException("from NativeSharp");
+    }
+
+    public static int Main()
+    {
+        try
+        {
+            c_guarded_call(Fail, 1);
+        }
+        catch (InvalidOperationException error)
+        {
+            Console.WriteLine("FAIL the exception crossed a C boundary");
+        }
+        return 0;
+    }
+}
