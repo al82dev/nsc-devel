@@ -224,6 +224,23 @@ NativeSharp class implements, comes from a C++ header, a NativeSharp exception c
 from a C header, it ends the process. This covers callbacks stored in variables or fields and methods that implement
 an abstract C++ interface. Members of internal types of the C++ standard library
 that NativeSharp cannot represent (128-bit integers) are left out of the member model instead of failing the build.
+Implementation of the correction (2026-12-01): a C function pointer type is identified by its structure, so a type
+of a C++ header and the same type of a C header are one NativeSharp type and stay assignable to each other (the
+type identity does not change). The compiler records, per program, the function pointer types that the declarations
+of each language use: imported functions by the language of the reference whose session declares them (an
+`extern "C"` function of a C++ header is a C++ declaration), and fields and methods of imported records by the
+language of the session that observed the record; parameter and result types of those function types count too.
+A conversion to a type that a C++ header declares and no C header does (into a local, a field, a record field, an
+argument or a result) gets the boundary `<target>__cpp__c_boundary`, which lets the exception through; any other
+extern C function pointer type, including the `extern C delegate` types that NativeSharp declares, keeps the
+terminating boundary. Choices taken here: an `extern "C"` declaration inside a C++ header is C++ (the rule follows
+the header, not the linkage); a type that both a C and a C++ header of the same program declare keeps the
+terminating boundary (it is also a C type, and terminating is the safe choice; owner may decide otherwise); a type
+known only from a precompiled C catalog is C. A method that implements an abstract C++ interface (always from a C++
+header) is called by the Clang adapter through `<method>__cpp__c_boundary`. Checked by `linux.cppheaders.cppcallback`
+(direct, local, static field, C++ record field, returned), `linux.cppheaders.cboundary` (`extern "C"` functions of a
+C++ header, direct and kept by C++), `linux.cppheaders.cppinterface` and `linux.cheaders.cboundary` (C type kept by
+C and called later: exit 128 + 13), at O0-O3, dynamic and static.
 
 ## L19 (2026-12-01, owner decision) NativeError and the System platform layer on Linux
 

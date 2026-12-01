@@ -1,0 +1,68 @@
+using NativeSharp.Core;
+
+// L18: a NativeSharp class implements an abstract interface of a C++ header. A NativeSharp exception thrown by its
+// method, which C++ calls through the interface, unwinds the C++ frames (their destructors run, a C++ catch-all
+// handler sees it and rethrows it) and reaches the NativeSharp catch that waits for it.
+public class Failing : visitor.Visitor
+{
+    public int visit(int value) throws InvalidOperationException
+    {
+        throw new InvalidOperationException("from NativeSharp");
+    }
+}
+
+public class Doubling : visitor.Visitor
+{
+    public int visit(int value)
+    {
+        return value * 2;
+    }
+}
+
+public static class Program
+{
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        int caught = 0;
+        var doubling = new Doubling();
+        failures = failures + Check(visitor.walk((visitor.Visitor*)doubling, 21) == 42, "a method that returns");
+        var failing = new Failing();
+        try
+        {
+            visitor.walk((visitor.Visitor*)failing, 1);
+            Console.WriteLine("FAIL the method returned");
+        }
+        catch (InvalidOperationException error)
+        {
+            caught = caught + 1;
+        }
+        failures = failures + Check(visitor.guards_released() == 2, "destructor of the C++ caller");
+        try
+        {
+            visitor.rethrow_walk((visitor.Visitor*)failing, 2);
+            Console.WriteLine("FAIL the method returned");
+        }
+        catch (InvalidOperationException error)
+        {
+            caught = caught + 1;
+        }
+        failures = failures + Check(visitor.handlers_entered() == 1, "catch-all handler of the C++ caller");
+        failures = failures + Check(caught == 2, "NativeSharp catches");
+        if (failures == 0)
+        {
+            Console.WriteLine("interface methods unwound the C++ frames");
+        }
+        return failures;
+    }
+}

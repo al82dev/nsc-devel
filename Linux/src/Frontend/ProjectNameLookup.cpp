@@ -2,6 +2,7 @@
 #include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "Internal/LookupEnvironment.h"
 #include "Internal/ProjectNameLookupFrame.h"
+#include "CppCallbackTypeOrigins.h"
 
 #include "nativesharp/Frontend/QualifiedNameLadder.h"
 
@@ -366,6 +367,20 @@ void ProjectNameLookup::setCppNativeMirrorTypes(std::set<std::string, std::less<
 bool ProjectNameLookup::isCppNativeMirrorType(std::string_view identityKey) const
 {
     return cppNativeMirrorTypes_.contains(identityKey) && indexes_->typeOrdinalForIdentity(identityKey).has_value();
+}
+
+void ProjectNameLookup::setCppCallbackTypes(std::set<std::string, std::less<>> typeKeys)
+{
+    cppCallbackTypes_ = std::move(typeKeys);
+}
+
+bool ProjectNameLookup::isCppCallbackType(std::string_view typeKey) const
+{
+    if (cppCallbackTypes_.empty())
+    {
+        return false;
+    }
+    return cppCallbackTypes_.contains(cppCallbackTypeKey(typeKey));
 }
 
 bool ProjectNameLookup::cppTrivialValueEligible(std::size_t typeOrdinal) const noexcept

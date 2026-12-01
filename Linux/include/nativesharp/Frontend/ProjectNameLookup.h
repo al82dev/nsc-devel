@@ -237,6 +237,12 @@ public:
     // ES: T13-007. Los structs NativeSharp que una sesion C++ refleja para un argumento de plantilla, por clave.
     void setCppNativeMirrorTypes(std::set<std::string, std::less<>> identityKeys);
     bool isCppNativeMirrorType(std::string_view identityKey) const;
+    // EN: L18. The C function pointer types a C++ header declares and no C header does (CppCallbackTypeOrigins); a
+    //     NativeSharp exception thrown by a callback of such a type crosses the C++ frames that call it.
+    // ES: L18. Los tipos de puntero a funcion C que declara un encabezado C++ y ningun encabezado C; una excepcion
+    //     NativeSharp lanzada por un callback de ese tipo atraviesa los frames C++ que lo llaman.
+    void setCppCallbackTypes(std::set<std::string, std::less<>> typeKeys);
+    bool isCppCallbackType(std::string_view typeKey) const;
     std::span<const std::size_t> typeOrdinalsForName(std::string_view name) const;
     bool hasTypeIndex() const noexcept;
     // NS304-T08-F05: trait-impl parts whose target is an external type (the module owns the trait,
@@ -282,6 +288,7 @@ public:
 
 private:
     std::set<std::string, std::less<>> cppNativeMirrorTypes_;
+    std::set<std::string, std::less<>> cppCallbackTypes_;
     friend struct ProjectOopHirModelTestAccess;
 
     enum class Stage : std::uint8_t;

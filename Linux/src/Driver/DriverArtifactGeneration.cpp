@@ -455,7 +455,9 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                                 implementation = &function;
                     }
                     if (!implementation) continue;
-                    request.methods.emplace_back(name, implementation->mangledName + "__c_boundary");
+                    // L18: the boundary that lets a NativeSharp exception cross the C++ frames. / El limite que
+                    //     deja pasar una excepcion NativeSharp por los frames C++.
+                    request.methods.emplace_back(name, implementation->mangledName + "__cpp__c_boundary");
                     request.methodParameterSpellings.push_back(cpp.cppParameterSpellings);
                 }
             std::string reason = "no Clang session declares the interface";

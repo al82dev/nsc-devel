@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>CppInterface</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="visitor.h" Language="C++" Standard="c++20" Library="libvisitor.so" />
+  </ItemGroup>
+</Project>

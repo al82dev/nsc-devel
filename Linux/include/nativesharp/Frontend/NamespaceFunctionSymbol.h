@@ -7,6 +7,7 @@
 #include "nativesharp/Interop/CppType.h"
 #include "nativesharp/Interop/CppAbiPlan.h"
 #include "nativesharp/Interop/CppSessionDiagnostic.h"
+#include "nativesharp/Interop/CppSessionOptions.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -117,5 +118,8 @@ struct NamespaceFunctionSymbol final
     std::string cppOwnedRelease;
     // X2-05: its call constructs the result in the destination. / Su llamada construye el resultado en el destino.
     bool cppFactoryConstruction = false;
+    // L18: the language of the reference whose header declares this imported function (its C or C++ session); empty
+    //     when unknown, as for a function restored from a precompiled catalog.
+    std::optional<interop::CppLanguageMode> cppHeaderLanguage{};
 };
 }

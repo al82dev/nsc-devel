@@ -1,7 +1,8 @@
 using NativeSharp.Core;
 
-// A NativeSharp exception never unwinds a function with C linkage: thrown by a callback that an `extern "C"` function
-// of a C++ library called, it ends the process at the callback boundary (exit code 128 + 13).
+// L18: the rule follows where the type comes from. A function pointer type declared by a C++ header is a C++ type
+// even when the functions that take it have C linkage (`extern "C"`), so a NativeSharp exception thrown by such a
+// callback unwinds the C++ frames of those functions and reaches the NativeSharp catch that waits for it.
 public static class Program
 {
     public static int Fail(int value) throws InvalidOperationException
@@ -9,16 +10,47 @@ public static class Program
         throw new InvalidOperationException("from NativeSharp");
     }
 
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
     public static int Main()
     {
+        int failures = 0;
+        int caught = 0;
         try
         {
-            c_guarded_call(Fail, 1);
+            linkage_guarded_call(Fail, 1);
+            Console.WriteLine("FAIL the direct callback returned");
         }
         catch (InvalidOperationException error)
         {
-            Console.WriteLine("FAIL the exception crossed a C boundary");
+            caught = caught + 1;
         }
-        return 0;
+        failures = failures + Check(linkage_guards_released() == 1, "destructor of an extern C function");
+        linkage_step step = Fail;
+        linkage_store(step);
+        try
+        {
+            linkage_run(2);
+            Console.WriteLine("FAIL the stored callback returned");
+        }
+        catch (InvalidOperationException error)
+        {
+            caught = caught + 1;
+        }
+        failures = failures + Check(linkage_handlers_entered() == 1, "catch-all handler of an extern C function");
+        failures = failures + Check(caught == 2, "NativeSharp catches");
+        if (failures == 0)
+        {
+            Console.WriteLine("callbacks of a C++ header type unwound extern C frames");
+        }
+        return failures;
     }
 }

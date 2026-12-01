@@ -1,0 +1,27 @@
+using NativeSharp.Core;
+
+// L18: the function pointer type comes from a C header, so a NativeSharp exception never unwinds the C frames that
+// call a callback of that type: kept in a local, handed to C and called later, the callback ends the process at its
+// boundary (exit code 128 + 13) instead of reaching the NativeSharp catch.
+public static class Program
+{
+    public static int Fail(int value) throws InvalidOperationException
+    {
+        throw new InvalidOperationException("from NativeSharp");
+    }
+
+    public static int Main()
+    {
+        cstep_fn step = Fail;
+        cstep_store(step);
+        try
+        {
+            cstep_run(1);
+        }
+        catch (InvalidOperationException error)
+        {
+            Console.WriteLine("FAIL the exception crossed a C frame");
+        }
+        return 0;
+    }
+}

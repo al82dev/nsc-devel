@@ -3,6 +3,7 @@
 #include "nativesharp/Frontend/PrecompiledTemplateSources.h"
 #include "Cache/CachePayloadReader.h"
 #include "Cache/CachePayloadWriter.h"
+#include "CppCallbackTypeOrigins.h"
 #include "Cache/SyntaxProductCacheCodec.h"
 #include "Internal/ProjectPhaseTimer.h"
 #include "Internal/IndexShadowCheckSwitch.h"
@@ -1591,6 +1592,9 @@ bool ProjectCompilation::buildNamespaceFunctions(std::string& loadError)
 {
     const auto reconciledTypeKeys = nameLookup_->reconciledCppTypeKeys();
     if (!buildNamespaceFunctionModel(loadError)) return false;
+    // L18: the C function pointer types of the C++ headers, for the callback boundaries of the lowering.
+    nameLookup_->setCppCallbackTypes(
+        collectCppCallbackTypeKeys(namespaceFunctionModel_->functions(), *memberModel_, *nameLookup_));
     std::vector<PrecompiledNamespaceFunctionIdentity> precompiledNamespaceFunctions;
     for (const PrecompiledSyntaxModule& module : precompiledModules_)
     {

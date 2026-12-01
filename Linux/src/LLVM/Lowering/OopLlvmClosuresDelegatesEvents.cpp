@@ -704,7 +704,7 @@ LLVMValueRef OopLlvmImplementation::lowerLambdaCreate(const frontend::ProjectOop
                 bool saved;
                 ~CppUnwindScope() { flag = saved; }
             } cppUnwindScope{callbackGuardCppUnwind_, callbackGuardCppUnwind_};
-            callbackGuardCppUnwind_ = cppUnwindCallbacks_.contains(node);
+            callbackGuardCppUnwind_ = nameLookup_.isCppCallbackType(node->typeKey);
             return sysvCallbackPointer(callbackGuardThunk(
                 node->calleeName, error, isVectorCallDelegateType(node->typeKey), true,
                 isSysVDelegateType(node->typeKey), node->typeKey), node->calleeName, node->typeKey, error);
@@ -831,7 +831,7 @@ LLVMValueRef OopLlvmImplementation::lowerDelegateCreate(const frontend::ProjectO
                 bool saved;
                 ~CppUnwindScope() { flag = saved; }
             } cppUnwindScope{callbackGuardCppUnwind_, callbackGuardCppUnwind_};
-            callbackGuardCppUnwind_ = cppUnwindCallbacks_.contains(node);
+            callbackGuardCppUnwind_ = nameLookup_.isCppCallbackType(node->typeKey);
             // C1.3 "callback exception boundary": what C receives is the GUARD THUNK's address,
             // not the target's. The thunk has the target's exact signature -- which is already the
             // Win64 C ABI -- so nothing about the call changes for the host; what changes is that

@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>CBoundary</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="cstep.h" Language="C" Standard="c17" Library="libcstep.so" />
+  </ItemGroup>
+</Project>

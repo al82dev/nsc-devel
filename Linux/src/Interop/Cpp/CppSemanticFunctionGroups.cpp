@@ -651,9 +651,15 @@ static bool provideCppSemanticFunctionsImpl(
         for (auto& entry : entries)
             if (std::holds_alternative<CppSemanticFunctionFailure>(entry.projection) &&
                 entry.projectOrdinal < graph.projects().size())
+            {
                 entry.projection = projectCppSemanticFunctionWithRecords(
                     entry.declaration, entry.projectOrdinal, graph.projects()[entry.projectOrdinal].moduleName(), groups, lookup,
                     &indexes);
+                if (auto* symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&entry.projection))
+                {
+                    symbol->cppHeaderLanguage = entry.language;
+                }
+            }
     }
     auto selection = selectCppSemanticDemands(entries, demands, true);
     if (const auto* failure = std::get_if<CppSemanticDemandFailure>(&selection))

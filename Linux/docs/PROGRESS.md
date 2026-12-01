@@ -284,9 +284,18 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   without a handler. A callback passed to a function with C linkage keeps the terminating boundary (128 + 13).
   Tests `linux.cppheaders.cppcallback` (destructor, rethrowing catch-all) and `linux.cppheaders.cboundary`
   (`extern "C"` function of a C++ library) at O0-O3, PIE and static.
-  - [I] The callback is recognized where it is converted in the argument list of the C++ call. A C callback stored
-    first (in a variable or a record field) and handed to C++ later, and a method that implements an abstract C++
-    interface (X3-04 adapters), keep the terminating boundary.
+  - [V] Replaced by the correction below (the type decides, not the call).
+- [V] L18 corrected: the callback boundary follows where the function pointer type comes from. The frontend records
+  the C function pointer types that the declarations of C++ references use and no C reference does
+  (`CppCallbackTypeOrigins`, kept in the name lookup); every conversion to such a type gets the boundary that lets
+  the exception through, wherever the callback goes (local, static field, record field, argument, result); C types,
+  types of both languages and NativeSharp `extern C delegate` types terminate (128 + 13). Methods that implement an
+  abstract C++ interface are called through `<method>__cpp__c_boundary`. An `extern "C"` function of a C++ header
+  uses C++ types. Tests `linux.cppheaders.cppcallback`, `linux.cppheaders.cboundary` (now crossing),
+  `linux.cppheaders.cppinterface`, `linux.cheaders.cboundary` at O0-O3, dynamic and static. DECISIONS L18.
+  - [I] Not covered: a C++ typedef of a function pointer that no function, method or record field of the header
+    uses (only NativeSharp code names it) is not recorded and keeps the terminating boundary; C++ globals of function
+    pointer type are not inspected either (their type is almost always used by a function of the header).
 
 - [V] `f398de8bd`: interop paths that still followed Windows x64 rules, found with probes against the system C
   compiler: C++ methods, static methods and constructors with records by value (System V adapter, hidden result
@@ -506,9 +515,7 @@ two language changes approved, L18 corrected (the callback rule follows where th
 
 1. NativeSharp.System: Linux platform layer over POSIX with Linux names (L19); then the packages that depend on
    NativeError.
-2. Callback exceptions by the origin of the type (L18 corrected): C++ function pointer types and abstract C++
-   interfaces let the exception through, C types terminate; stored callbacks and interface implementations
-   included; tests O0-O3, dynamic and static.
+2. Done: callback exceptions by the origin of the type (L18 corrected).
 3. `lib-188` with the Linux TLS layer, as a Linux copy in `nativesharp-libraries/Linux/`.
 4. Pruning of `cpp-pch`: a size limit, least recently used first.
 5. Sweep `Linux/` and `nativesharp-libraries/Linux/` for Windows-shaped leftovers (Win32 names, HANDLE, Windows

@@ -287,8 +287,7 @@ LLVMValueRef OopLlvmImplementation::convert(
                 bool saved;
                 ~CppUnwindScope() { flag = saved; }
             } cppUnwindScope{callbackGuardCppUnwind_, callbackGuardCppUnwind_};
-            callbackGuardCppUnwind_ =
-                cppUnwindLambdas_.contains(language::anonymousLambdaGeneratedName(*lambdaType));
+            callbackGuardCppUnwind_ = nameLookup_.isCppCallbackType(target);
             return callbackGuardThunk(
                 language::anonymousLambdaGeneratedName(*lambdaType), error,
                 targetFunction->callingConvention == language::CallingConvention::VectorCall, true,

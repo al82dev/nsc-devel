@@ -1,50 +1,97 @@
 using NativeSharp.Core;
 
-// A NativeSharp exception thrown by a callback that C++ code called unwinds the C++ frames, running their destructors
-// (a C++ catch-all handler sees it and rethrows it), and reaches the NativeSharp catch that waits for it.
+// L18: the function pointer type comes from a C++ header, so a NativeSharp exception thrown by a callback of that
+// type unwinds the C++ frames that call it (their destructors run, a C++ catch-all handler sees it and rethrows it)
+// and reaches the NativeSharp catch that waits for it, however the callback reached C++: passed directly, kept in a
+// local, a static field or a record field of the header, or returned by a method.
 public static class Program
 {
+    private static relay.Step saved;
+
     public static int Fail(int value) throws InvalidOperationException
     {
         throw new InvalidOperationException("from NativeSharp");
     }
 
+    private static relay.Step Choose()
+    {
+        return Fail;
+    }
+
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
     public static int Main()
     {
+        int failures = 0;
         int caught = 0;
         try
         {
-            geo.guarded_call(Fail, 1);
-            Console.WriteLine("FAIL the callback returned");
+            relay.guarded_call(Fail, 1);
+            Console.WriteLine("FAIL the direct callback returned");
         }
         catch (InvalidOperationException error)
         {
             caught = caught + 1;
         }
-        if (geo.guards_released() != 1)
-        {
-            Console.WriteLine("FAIL the C++ destructor did not run");
-            return 1;
-        }
+        failures = failures + Check(relay.guards_released() == 1, "destructor of a direct callback");
+        relay.Step local = Fail;
         try
         {
-            geo.rethrow_call(Fail, 2);
-            Console.WriteLine("FAIL the callback returned");
+            relay.guarded_call(local, 2);
+            Console.WriteLine("FAIL the stored callback returned");
         }
         catch (InvalidOperationException error)
         {
             caught = caught + 1;
         }
-        if (geo.handlers_entered() != 1)
+        failures = failures + Check(relay.guards_released() == 2, "destructor of a callback kept in a local");
+        saved = Fail;
+        try
         {
-            Console.WriteLine("FAIL the C++ catch-all handler did not see the exception");
-            return 2;
+            relay.rethrow_call(saved, 3);
+            Console.WriteLine("FAIL the static field callback returned");
         }
-        if (caught != 2)
+        catch (InvalidOperationException error)
         {
-            return 3;
+            caught = caught + 1;
         }
-        Console.WriteLine("callbacks unwound the C++ frames");
-        return 0;
+        failures = failures + Check(relay.handlers_entered() == 1, "catch-all handler of a static field callback");
+        relay.Holder holder;
+        holder.step = Fail;
+        holder.value = 4;
+        try
+        {
+            relay.run_holder(ref holder);
+            Console.WriteLine("FAIL the record field callback returned");
+        }
+        catch (InvalidOperationException error)
+        {
+            caught = caught + 1;
+        }
+        failures = failures + Check(relay.guards_released() == 3, "destructor of a record field callback");
+        try
+        {
+            relay.guarded_call(Choose(), 5);
+            Console.WriteLine("FAIL the returned callback returned");
+        }
+        catch (InvalidOperationException error)
+        {
+            caught = caught + 1;
+        }
+        failures = failures + Check(relay.guards_released() == 4, "destructor of a returned callback");
+        failures = failures + Check(caught == 5, "NativeSharp catches");
+        if (failures == 0)
+        {
+            Console.WriteLine("callbacks of the C++ type unwound the C++ frames");
+        }
+        return failures;
     }
 }

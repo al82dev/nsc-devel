@@ -2253,7 +2253,11 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
                 // EN: T08-D13b. The function keeps its reference's volatile mode.
                 // ES: T08-D13b. La funcion conserva el modo volatile de su referencia.
                 if (auto* symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&projection))
+                {
                     symbol->cppVolatileModeKnown = volatileModeKnown;
+                    // L18: the language of the header that declares it. / El lenguaje del encabezado que la declara.
+                    symbol->cppHeaderLanguage = options.language;
+                }
                 // EN: R1 (D6). The contracts of the reference for this function.
                 // ES: R1 (D6). Los contratos de la referencia para esta funcion.
                 const auto& references = graph.projects()[*owner].cppLibraryReferences();
@@ -2286,7 +2290,7 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
                         else if (contract.kind == K::Transfer) parameter.cppTransfer = true;
                     }
                 result.push_back({group.projectFile, index, *owner, options.targetTriple,
-                                  std::move(declaration), std::move(projection)});
+                                  std::move(declaration), std::move(projection), options.language});
             }
             // R1: a contract must name an imported function. / Un contrato debe nombrar una funcion importada.
             const auto& references = graph.projects()[*owner].cppLibraryReferences();

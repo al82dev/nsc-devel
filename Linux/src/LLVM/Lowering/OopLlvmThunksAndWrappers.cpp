@@ -58,24 +58,24 @@ bool OopLlvmImplementation::defineFunctions(std::string& error)
 
 bool OopLlvmImplementation::defineCallbackGuardThunks(std::string& error, bool defineBodies)
 {
-        std::vector<std::tuple<std::string, bool, bool, std::string>> targets;
+        // Target, vectorcall, sysv_abi, type key, and whether the boundary lets the exception cross C++ frames (L18).
+        std::vector<std::tuple<std::string, bool, bool, std::string, bool>> targets;
         const auto visit = [&](const frontend::ProjectOopMirNode* node, auto&& self) -> void
         {
             if (node == nullptr) return;
-            collectCppUnwindCallbacks(*node);
             if ((node->kind == frontend::ProjectOopMirNodeKind::DelegateCreate ||
                  node->kind == frontend::ProjectOopMirNodeKind::LambdaCreate) &&
                 isExternCDelegateType(node->typeKey) && !node->calleeName.empty() &&
-                !cppUnwindCallbacks_.contains(node))
+                !nameLookup_.isCppCallbackType(node->typeKey))
             {
                 // EN: T08-D18: a C function converted to a C pointer is its own address; it gets no thunk.
                 // ES: T08-D18: una funcion C convertida a puntero C es su propia direccion; no recibe thunk.
                 const auto* imported = findCallbackMirFunction(node->calleeName);
                 if (node->kind == frontend::ProjectOopMirNodeKind::DelegateCreate &&
                     directCFunctionAddress(imported)) return;
-                const std::tuple<std::string, bool, bool, std::string> target = {
+                const std::tuple<std::string, bool, bool, std::string, bool> target = {
                     node->calleeName, isVectorCallDelegateType(node->typeKey), isSysVDelegateType(node->typeKey),
-                    node->typeKey};
+                    node->typeKey, false};
                 if (std::find(targets.begin(), targets.end(), target) == targets.end())
                     targets.push_back(target);
             }
@@ -101,9 +101,11 @@ bool OopLlvmImplementation::defineCallbackGuardThunks(std::string& error, bool d
             }
             const frontend::ProjectOopMirFunction& function = functions[ordinal];
             // EN: X3-04. A method that implements an abstract C++ interface is called by the C++ adapter through its
-            //     C boundary (`<method>__c_boundary`), which takes the receiver first and guards NativeSharp errors.
+            //     C boundary (`<method>__cpp__c_boundary`), which takes the receiver first. The interface comes from a
+            //     C++ header, so a NativeSharp exception crosses the C++ frames that called the method (L18).
             // ES: X3-04. Un metodo que implementa una interfaz C++ abstracta lo llama el adaptador C++ por su limite
-            //     C, que toma primero el receptor y protege los errores de NativeSharp.
+            //     C, que toma primero el receptor. La interfaz viene de un encabezado C++, asi que una excepcion
+            //     NativeSharp atraviesa los frames C++ que llamaron al metodo (L18).
             if (!function.namespaceFunctionOrdinal && !function.isStatic && memberModel_ != nullptr &&
                 function.memberOrdinal < memberModel_->members().size())
             {
@@ -123,8 +125,8 @@ bool OopLlvmImplementation::defineCallbackGuardThunks(std::string& error, bool d
                         std::find(interface->cppInterfaceMethods.begin(), interface->cppInterfaceMethods.end(),
                                   method.name) != interface->cppInterfaceMethods.end())
                     {
-                        const std::tuple<std::string, bool, bool, std::string> target = {
-                            function.mangledName, false, false, std::string()};
+                        const std::tuple<std::string, bool, bool, std::string, bool> target = {
+                            function.mangledName, false, false, std::string(), true};
                         if (std::find(targets.begin(), targets.end(), target) == targets.end())
                             targets.push_back(target);
                     }
@@ -139,9 +141,16 @@ bool OopLlvmImplementation::defineCallbackGuardThunks(std::string& error, bool d
             for (const frontend::ProjectOopMirFieldInitializer& initializer : mirModel_.fieldInitializers())
                 visit(initializer.value.get(), visit);
         }
-        for (const auto& [target, vectorCall, sysvCall, typeKey] : targets)
+        for (const auto& [target, vectorCall, sysvCall, typeKey, cppUnwind] : targets)
         {
-            if (callbackGuardThunk(target, error, vectorCall, defineBodies, sysvCall, typeKey) == nullptr) return false;
+            const bool savedCppUnwind = callbackGuardCppUnwind_;
+            callbackGuardCppUnwind_ = cppUnwind;
+            LLVMValueRef thunk = callbackGuardThunk(target, error, vectorCall, defineBodies, sysvCall, typeKey);
+            callbackGuardCppUnwind_ = savedCppUnwind;
+            if (thunk == nullptr)
+            {
+                return false;
+            }
         }
         return true;
     }
@@ -587,63 +596,6 @@ std::string OopLlvmImplementation::callbackBoundaryVariant() const
         return "|cpp";
     }
     return {};
-}
-
-// L18: a callback converted in the argument list of a call to a function with C++ linkage is called by C++ code, so
-// a NativeSharp exception it throws unwinds the C++ frames. A function with C linkage keeps the terminating boundary.
-void OopLlvmImplementation::collectCppUnwindCallbacks(const frontend::ProjectOopMirNode& call)
-{
-    if (call.kind != frontend::ProjectOopMirNodeKind::DirectStaticCall &&
-        call.kind != frontend::ProjectOopMirNodeKind::DirectInstanceCall)
-    {
-        return;
-    }
-    const frontend::ProjectOopMirFunction* callee = findCallbackMirFunction(call.calleeName);
-    if (callee == nullptr)
-    {
-        return;
-    }
-    if (!callee->isCppExternal && !callee->isImportedC)
-    {
-        return;
-    }
-    // A C++ name is an Itanium mangled name; a function with C linkage keeps its plain name.
-    const bool cppLinkage = callee->cAbiName.starts_with("_Z") || callee->mangledName.starts_with("_Z");
-    if (!cppLinkage)
-    {
-        return;
-    }
-    for (const auto& child : call.children)
-    {
-        const frontend::ProjectOopMirNode* argument = child.get();
-        const frontend::ProjectOopMirNode* conversion = nullptr;
-        while (argument != nullptr && argument->kind == frontend::ProjectOopMirNodeKind::Convert &&
-               argument->children.size() == 1)
-        {
-            conversion = argument;
-            argument = argument->children.front().get();
-        }
-        if (argument == nullptr)
-        {
-            continue;
-        }
-        if (argument->kind != frontend::ProjectOopMirNodeKind::DelegateCreate &&
-            argument->kind != frontend::ProjectOopMirNodeKind::LambdaCreate)
-        {
-            continue;
-        }
-        if (isExternCDelegateType(argument->typeKey))
-        {
-            cppUnwindCallbacks_.insert(argument);
-            continue;
-        }
-        const std::optional<language::AnonymousLambdaType> lambdaType =
-            language::parseAnonymousLambdaTypeIdentity(argument->typeKey);
-        if (conversion != nullptr && lambdaType.has_value())
-        {
-            cppUnwindLambdas_.insert(language::anonymousLambdaGeneratedName(*lambdaType));
-        }
-    }
 }
 
 LLVMValueRef OopLlvmImplementation::cStringGlobal(std::string_view text, std::string_view stem)

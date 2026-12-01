@@ -37,6 +37,8 @@ struct CppSemanticInventoryEntry
     std::string targetTriple;
     CppFunctionDeclaration declaration;
     CppSemanticFunctionResult projection;
+    // L18: the language of the session that declares the function. / El lenguaje de la sesion que la declara.
+    CppLanguageMode language = CppLanguageMode::Cpp;
 };
 
 struct CppSemanticInventoryFailure
