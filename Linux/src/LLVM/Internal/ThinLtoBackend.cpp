@@ -372,14 +372,12 @@ bool ThinLtoBackend::requiresLldForStaticInput(
 
 namespace
 {
-// The qualified C++ name of a Microsoft decorated function symbol (`A::one`), empty for any other symbol.
-// El nombre calificado C++ de un simbolo de funcion decorado por Microsoft (`A::one`), vacio en otro caso.
+// The qualified C++ name of an Itanium mangled function symbol (`A::one`), empty for any other symbol.
+// El nombre calificado C++ de un simbolo de funcion decorado segun Itanium (`A::one`), vacio en otro caso.
 std::string cppQualifiedFunctionName(llvm::StringRef symbol)
 {
-    if (!symbol.starts_with("?")) return {};
-    char* text = llvm::microsoftDemangle(std::string_view(symbol.data(), symbol.size()), nullptr, nullptr,
-        llvm::MSDemangleFlags(llvm::MSDF_NoCallingConvention | llvm::MSDF_NoReturnType |
-                              llvm::MSDF_NoAccessSpecifier | llvm::MSDF_NoMemberType));
+    if (!symbol.starts_with("_Z")) return {};
+    char* text = llvm::itaniumDemangle(std::string_view(symbol.data(), symbol.size()));
     if (text == nullptr) return {};
     std::string result(text);
     std::free(text);

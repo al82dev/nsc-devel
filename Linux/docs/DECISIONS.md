@@ -204,3 +204,14 @@ most common on Linux:
   pointer is rejected, because it would reinterpret the string object.
 - A static executable links the static archive next to each shared library it references (`libz.so` ->
   `libz.a`), as `-static` does; the dependencies of a static archive are listed as further `<Library>` elements.
+
+## L18 (2026-11-30, provisional) C++ libraries on Linux
+
+A `CppLibraryReference` with `Language="C++"` is compiled for the Itanium C++ ABI against the system C++ standard
+library: Clang gives the mangled names, record layouts and virtual tables, `const T&` parameters are `in T`
+arguments, and every program links the system C++ standard library as needed (its archive in a static executable).
+A C++ exception that reaches NativeSharp frames runs their cleanups and `finally` blocks only when a C++ handler
+waits above them, is never caught by NativeSharp (L14), and otherwise ends the process as an uncaught C++ exception
+does. A NativeSharp exception never unwinds C or C++ frames: thrown by a callback that C or C++ code called, it ends
+the process at the callback boundary (exit code 128 + 13). Members of internal types of the C++ standard library
+that NativeSharp cannot represent (128-bit integers) are left out of the member model instead of failing the build.

@@ -1,11 +1,12 @@
-"""C headers on linux-x64 (cheaders/<case>): a NativeSharp project that uses a C library through its headers, by the
-C names, built and run at O0, O1, O2 and O3 as a PIE and as a static executable. A case whose static archives are
+"""C and C++ headers on linux-x64 (<suite>/<case>, suite cheaders or cppheaders): a NativeSharp project that uses a
+C or C++ library through its headers, built and run at O0, O1, O2 and O3 as a PIE and as a static executable. A case whose static archives are
 not all installed lists that in a file named `dynamic-only` (its reason), and runs as a PIE only. A case with a
-`prepare.py` builds its own C library first (python3 prepare.py <clang> <case folder> <output folder>). The program
-passes when it exits with 0.
+`prepare.py` builds its own library first (python3 prepare.py <clang> <case folder> <output folder>). The program
+passes when it exits with the code of `expected-exit` (0 without the file) and its output contains the text of
+`expected-text`, when the case has one.
 
 Usage: cheaders.py --nsc <nsc> --cc <clang> --stdlib <stdlib O0 folder> --work <folder> --case <case>
-                   [--levels O0 O1 O2 O3]
+                   [--suite cheaders|cppheaders] [--levels O0 O1 O2 O3]
 """
 
 import argparse
@@ -15,7 +16,7 @@ import sys
 
 import linux_test_support
 
-HERE = pathlib.Path(__file__).resolve().parent.parent / "cheaders"
+TESTS = pathlib.Path(__file__).resolve().parent.parent
 
 
 def link_stdlib(stdlib, folder):
@@ -32,9 +33,16 @@ def main():
     parser.add_argument("--stdlib", required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--case", required=True)
+    parser.add_argument("--suite", default="cheaders", choices=["cheaders", "cppheaders"])
     parser.add_argument("--levels", nargs="+", default=["O0", "O1", "O2", "O3"])
     arguments = parser.parse_args()
-    case = HERE / arguments.case
+    case = TESTS / arguments.suite / arguments.case
+    expected_exit = 0
+    if (case / "expected-exit").is_file():
+        expected_exit = int((case / "expected-exit").read_text().split()[0])
+    expected_text = ""
+    if (case / "expected-text").is_file():
+        expected_text = (case / "expected-text").read_text().strip()
     projects = sorted(case.glob("*.nsproj"))
     if len(projects) != 1:
         print("FAIL the case needs exactly one project")
@@ -70,8 +78,10 @@ def main():
             code = linux_test_support.exit_code(code)
             lines = output.strip().splitlines()
             print("%s %s exit=%s %s" % (mode, level, code, lines[-1] if lines else ""))
-            if code != 0:
-                failures.append("%s %s exit %s:\n%s" % (mode, level, code, output[-1500:]))
+            if code != expected_exit:
+                failures.append("%s %s exit %s, expected %s:\n%s" % (mode, level, code, expected_exit, output[-1500:]))
+            elif expected_text and expected_text not in output:
+                failures.append("%s %s output lacks '%s':\n%s" % (mode, level, expected_text, output[-1500:]))
     for failure in failures:
         print(failure)
     return 1 if failures else 0

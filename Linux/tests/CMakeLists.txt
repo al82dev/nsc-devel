@@ -188,6 +188,17 @@ set_tests_properties(linux.diagnostic.string-literal-cast PROPERTIES TIMEOUT 600
 
 # C headers (cheaders/<case>): NativeSharp projects that use C libraries through their headers by the C names, at
 # O0-O3, as a PIE and statically (a case with a `dynamic-only` file only as a PIE).
+# C++ headers (cppheaders/<case>): a C++ library of the case built with the configured Clang against the system C++
+# standard library (Itanium ABI), used by its header at O0-O3, as a PIE and statically.
+foreach(_nsc_tests_case IN ITEMS cpplib cppcallback)
+    add_test(NAME linux.cppheaders.${_nsc_tests_case}
+        COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cheaders.py" --nsc $<TARGET_FILE:nsc>
+            --cc "${NSC_TEST_C_COMPILER}" --stdlib "${_nsc_tests_work}/stdlib-O0" --suite cppheaders
+            --work "${_nsc_tests_work}/cppheaders-${_nsc_tests_case}" --case ${_nsc_tests_case})
+    set_tests_properties(linux.cppheaders.${_nsc_tests_case} PROPERTIES TIMEOUT 3600
+        FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;cppheaders")
+endforeach()
+
 foreach(_nsc_tests_case IN ITEMS libc posix ownlib compression crypto database xml regex terminal)
     add_test(NAME linux.cheaders.${_nsc_tests_case}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/cheaders.py" --nsc $<TARGET_FILE:nsc>

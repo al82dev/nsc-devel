@@ -231,7 +231,21 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
 - [I] Ignored `obj/` caches remain inside the libraries checkout from earlier runs; nothing in the suite writes
   there now.
 
-### 3. C++ with the Itanium ABI - not started (after 2)
+### 3. C++ with the Itanium ABI - working, MSVC interop still to remove
+- [V] An own C++ library (classes, inheritance, virtual functions, a base class reference, std::string,
+  std::vector) used by its header at O0-O3, PIE and static (`linux.cppheaders.cpplib`); a C++ exception that no
+  frame catches ends the process with SIGABRT and the C++ runtime message; a NativeSharp exception thrown by a
+  callback that C++ called ends the process at the callback boundary (`linux.cppheaders.cppcallback`). L18.
+- [V] Fixed: Microsoft mangling assumptions (`?` prefix, `_purecall`, `??3@`, the identifier filter of mangled
+  symbols, the demangler of missing symbol reports) now follow the Itanium ABI; the link adds the system C++
+  standard library as needed.
+- [I] A build that includes `<string>` and `<vector>` takes about 35 s at every level (the session analyses the
+  standard headers each time); to look at.
+- [I] `linux.library-test.NativeSharp.ConsoleUtils.Exit.O3` failed once under `ctest -j8`: its driver
+  (`Linux/tests/NativeSharp.ConsoleUtils.Exit/driver.py` of the libraries checkout) reads the terminal mode after
+  `pty.fork()`, when the program may already have switched to raw mode, so `before` is the raw mode and the final
+  comparison fails although the program restored the terminal. Library phase: read the mode before starting the
+  program.
 
 ### 4. System libraries with a header in /usr/include and a library in /usr/lib/x86_64-linux-gnu (inventory)
 | Area | Header | Shared | Static |

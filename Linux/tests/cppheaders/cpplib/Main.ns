@@ -1,0 +1,52 @@
+using NativeSharp.Core;
+
+// Uses a C++ library through its header: classes, inheritance and virtual functions, the system C++ standard
+// library (std::string, std::vector), and a C++ exception that reaches NativeSharp frames (L14).
+public static class Program
+{
+    private static int Check(bool condition, string label)
+    {
+        if (condition)
+        {
+            return 0;
+        }
+        Console.WriteLine("FAIL " + label);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        int failures = 0;
+        failures = failures + Check(geo.twice(21) == 42, "function");
+        geo.Square square = new geo.Square(6);
+        failures = failures + Check(square.area() == 36 && square.sides() == 4, "virtual functions");
+        failures = failures + Check(geo.area_of(in square) == 36, "base class reference");
+        geo.Counter counter = new geo.Counter();
+        counter.next();
+        failures = failures + Check(counter.next() == 2, "class state");
+        std.string who = new std.string("linux");
+        std.string text = geo.greet(in who);
+        failures = failures + Check(text.size() == 11UL, "std::string");
+        std.vector<int> lengths = new std.vector<int>();
+        lengths.push_back(3);
+        lengths.push_back(4);
+        failures = failures + Check(geo.total_area(in lengths) == 25, "std::vector");
+        Console.WriteLine("failures " + failures.ToString());
+        if (failures != 0)
+        {
+            return failures;
+        }
+        // A C++ exception that no frame catches: the finally block runs only when a handler exists, so the process
+        // ends as an uncaught C++ exception does (SIGABRT), and NativeSharp never catches it.
+        try
+        {
+            geo.checked(-1);
+            Console.WriteLine("FAIL the C++ exception was not raised");
+        }
+        catch
+        {
+            Console.WriteLine("FAIL NativeSharp caught a C++ exception");
+        }
+        return 0;
+    }
+}

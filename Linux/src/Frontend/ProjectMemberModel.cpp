@@ -366,15 +366,27 @@ bool ProjectMemberModel::setExperimentalCppLifetimeMethods(
             (!method.parameterPointeeReadonly.empty() && method.parameterPointeeReadonly.size() != method.parameterTypeKeys.size()) ||
             (!method.parameterPassKinds.empty() && method.parameterPassKinds.size() != method.parameterTypeKeys.size()))
         { error = "invalid experimental C++ lifetime method"; return false; }
-        // T11-006: scalars, pointers, enums and trivial records by value, and ref/in references.
+        // T11-006: scalars, pointers, enums and trivial records by value, and ref/in references. A constructor with
+        //     another parameter type (a 128-bit integer of an internal type of the system C++ standard library, for
+        //     instance) cannot be called from NativeSharp and is left out of the member model.
+        bool representable = true;
         for (std::size_t index = 0; index < method.parameterTypeKeys.size(); ++index)
         {
             const auto& parameter = method.parameterTypeKeys[index];
             const auto passKind = method.parameterPassKinds.empty() ? ParameterPassKind::Value
                                                                      : method.parameterPassKinds[index];
-            if (!experimentalCppCallableType(parameter, false, true) ||
-                (passKind != ParameterPassKind::Value && !parameter.ends_with('*')))
-            { error = "invalid C++ lifetime parameter type '" + parameter + "' of " + method.ownerIdentityKey; return false; }
+            if (!experimentalCppCallableType(parameter, false, true))
+            {
+                representable = false;
+            }
+            if (passKind != ParameterPassKind::Value && !parameter.ends_with('*'))
+            {
+                representable = false;
+            }
+        }
+        if (!representable)
+        {
+            continue;
         }
         auto signatureTypes = method.parameterTypeKeys;
         if (signatureTypes.size() == 1 && !method.parameterPointeeReadonly.empty() &&
@@ -526,21 +538,24 @@ bool ProjectMemberModel::setExperimentalCppStaticFields(
     if (built_) { error = "C++ static fields must be configured before building members"; return false; }
     std::set<std::pair<std::string, std::string>> identities;
     std::map<std::string, const CppImportedStaticField*> symbols;
+    std::vector<CppImportedStaticField> kept;
     for (const auto& field : fields)
     {
         // T10-006: an imported enum or record, or a fixed array, has no scalar width; build() checks its type.
         const bool aggregate = (field.typeKey.starts_with("type:") && !field.typeKey.ends_with('*')) ||
             field.typeKey.ends_with(']');
         if (field.ownerIdentityKey.empty() || field.name.empty() || field.externalSymbol.empty() ||
-            (!experimentalCppFieldBytes(field.typeKey) && !aggregate) ||
             (field.pointeeReadonly && !field.typeKey.ends_with('*')))
         { error = "invalid experimental C++ static field"; return false; }
+        // A static member whose type NativeSharp cannot hold (an internal type of the system C++ standard library)
+        // stays out of the member model.
+        if (!experimentalCppFieldBytes(field.typeKey) && !aggregate) continue;
         // T19-036: a verified shared symbol is the same storage under two owners. / El mismo almacenamiento.
         const auto [symbol, inserted] = symbols.emplace(field.externalSymbol, &field);
         // Item 9.8: a C++ mangled symbol names one entity; a derived record reaches its base's static member.
         //     / Un simbolo C++ decorado nombra una entidad; un derivado alcanza el miembro static de su base.
         const bool sharedSymbol = (symbol->second->sharedExternalSymbolVerified && field.sharedExternalSymbolVerified) ||
-            field.externalSymbol.starts_with('?');
+            field.externalSymbol.starts_with("_Z");
         if (!identities.emplace(field.ownerIdentityKey, field.name).second || (!inserted &&
             (!sharedSymbol ||
              symbol->second->ownerIdentityKey == field.ownerIdentityKey || symbol->second->name != field.name ||
@@ -550,8 +565,9 @@ bool ProjectMemberModel::setExperimentalCppStaticFields(
              symbol->second->tlsOnDemand != field.tlsOnDemand ||
              symbol->second->referenceStorage != field.referenceStorage)))
         { error = "duplicate C++ static field name or symbol"; return false; }
+        kept.push_back(field);
     }
-    experimentalCppStaticFields_ = std::move(fields);
+    experimentalCppStaticFields_ = std::move(kept);
     error.clear();
     return true;
 }

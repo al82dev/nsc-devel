@@ -5202,15 +5202,16 @@ public:
         if (!function || function->isDeclaration()) { error = "Clang did not emit the bind function"; return std::nullopt; }
         function->setLinkage(llvm::GlobalValue::WeakODRLinkage);
         if (!function->hasComdat()) function->setComdat(module->getOrInsertComdat(bind));
-        // The vtables of the abstract bases, which the adapter's constructor installs for an instant, point at the C
-        // runtime's `_purecall`; a private trap stands for it. / Las vtables de las bases abstractas apuntan al
-        // `_purecall` del runtime de C; lo sustituye una trampa privada.
+        // The vtables of the abstract bases, which the adapter's constructor installs for an instant, point at the
+        // C++ runtime's `__cxa_pure_virtual`; a private trap stands for it. / Las vtables de las bases abstractas
+        // apuntan al `__cxa_pure_virtual` del runtime de C++; lo sustituye una trampa privada.
         // The same for the `operator delete` of a virtual destructor's deleting variant: C++ must not delete a
         // NativeSharp object. / Lo mismo para el `operator delete` del destructor virtual de borrado.
         std::vector<llvm::Function*> runtime;
         for (auto& candidate : *module)
             if (candidate.isDeclaration() &&
-                (candidate.getName() == "_purecall" || candidate.getName().starts_with("??3@")))
+                (candidate.getName() == "__cxa_pure_virtual" || candidate.getName() == "_ZdlPv" ||
+                 candidate.getName() == "_ZdlPvm"))
                 runtime.push_back(&candidate);
         for (std::size_t index = 0; index < runtime.size(); ++index)
         {
@@ -6283,15 +6284,14 @@ public:
         std::vector<std::pair<clang::GlobalDecl, std::string>> selected;
         std::set<std::string> seen;
         std::map<std::string, llvm::APSInt> inClassConstants;
-        // Microsoft names of plain identifiers start with "?name@" and C names are the identifier itself;
-        // only declarations with one of those identifiers are mangled, unless an operator or special name is asked.
+        // C names are the identifier itself; only declarations with one of those identifiers are mangled. An Itanium
+        // C++ name (`_Z...`) asks for every declaration.
         std::set<std::string> identifiers;
         bool anyOther = false;
         for (const auto& symbol : symbols)
         {
-            if (symbol.size() > 1 && symbol[0] == '?' && symbol[1] != '?')
-                identifiers.insert(symbol.substr(1, symbol.find('@') - 1));
-            else if (!symbol.empty() && symbol[0] != '?') identifiers.insert(symbol);
+            if (symbol.starts_with("_Z")) anyOther = true;
+            else if (!symbol.empty()) identifiers.insert(symbol);
             else anyOther = true;
         }
         const auto consider = [&](clang::GlobalDecl declaration) {

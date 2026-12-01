@@ -27,10 +27,14 @@ constexpr std::array<std::string_view, 5> kStaticLibcFiles = {"crt1.o", "crti.o"
 constexpr std::array<std::string_view, 3> kCompilerRtFiles = {
     "clang_rt.crtbegin.o", "clang_rt.crtend.o", "libclang_rt.builtins.a"};
 constexpr std::array<std::string_view, 1> kUnwindFiles = {"libunwind.a"};
+// The system C++ standard library, linked only where a program uses it (C++ references): its archive for a static
+// executable, the shared library (as needed) for a dynamic one.
+constexpr std::array<std::string_view, 1> kStaticCppFiles = {"libstdc++.a"};
 // Dynamic executables and shared libraries: the C library of the system and the startup files of a PIE.
 constexpr std::array<std::string_view, 6> kDynamicLibcFiles = {
     "Scrt1.o", "crti.o", "crtn.o", "libc.so", "libc_nonshared.a", "libm.so"};
-constexpr std::array<std::string_view, 4> kGccFiles = {"crtbeginS.o", "crtendS.o", "libgcc.a", "libgcc_s.so"};
+constexpr std::array<std::string_view, 5> kGccFiles = {
+    "crtbeginS.o", "crtendS.o", "libgcc.a", "libgcc_s.so", "libstdc++.so"};
 constexpr const char* kProgramInterpreter = "/lib64/ld-linux-x86-64.so.2";
 // Shared libraries are looked up next to the program or library that needs them first (DT_RUNPATH).
 constexpr const char* kOriginRunPath = "$ORIGIN";
@@ -131,6 +135,10 @@ bool LinuxToolchain::locate(LinuxLinkMode mode, std::string& error)
     {
         return false;
     }
+    if (!checkFiles(gccDirectory_, kStaticCppFiles, "NSC_LINUX_GCC_DIRECTORY", error))
+    {
+        return false;
+    }
     return checkFiles(unwindDirectory_, kUnwindFiles, "NSC_LINUX_UNWIND_DIRECTORY", error);
 }
 
@@ -151,6 +159,7 @@ void LinuxToolchain::appendDynamicEnd(std::vector<std::string>& arguments) const
     arguments.push_back("-L" + gccDirectory_.string());
     arguments.push_back("-L" + libcDirectory_.string());
     arguments.push_back("--as-needed");
+    arguments.push_back("-lstdc++");
     arguments.push_back("-lm");
     arguments.push_back("--no-as-needed");
     arguments.push_back("-lgcc");
@@ -182,6 +191,7 @@ void LinuxToolchain::appendStaticStart(std::vector<std::string>& arguments) cons
 void LinuxToolchain::appendStaticEnd(std::vector<std::string>& arguments) const
 {
     arguments.push_back("--start-group");
+    arguments.push_back((gccDirectory_ / "libstdc++.a").string());
     arguments.push_back((libcDirectory_ / "libc.a").string());
     arguments.push_back((libcDirectory_ / "libm.a").string());
     arguments.push_back((compilerRtDirectory_ / "libclang_rt.builtins.a").string());
@@ -270,6 +280,7 @@ std::vector<std::filesystem::path> LinuxToolchain::inputFiles(LinuxLinkMode mode
     }
     appendFiles(files, libcDirectory_, kStaticLibcFiles);
     appendFiles(files, compilerRtDirectory_, kCompilerRtFiles);
+    appendFiles(files, gccDirectory_, kStaticCppFiles);
     appendFiles(files, unwindDirectory_, kUnwindFiles);
     return files;
 }

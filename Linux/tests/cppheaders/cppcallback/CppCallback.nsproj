@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>CppCallback</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Main.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <CppLibraryReference Header="geo.h" Language="C++" Standard="c++20" Library="libgeo.so" />
+  </ItemGroup>
+</Project>

@@ -1279,7 +1279,7 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
             evaluated.memberOrdinal < namespaceFunctionModel_->functions().size()
         ? &namespaceFunctionModel_->functions()[evaluated.memberOrdinal] : nullptr;
     const bool importedFunction = cFunction != nullptr && cFunction->cppReturnType.has_value();
-    const bool cLinkage = candidate.isImportedC || (importedFunction && !cFunction->mangledName.starts_with('?'));
+    const bool cLinkage = candidate.isImportedC || (importedFunction && !cFunction->mangledName.starts_with("_Z"));
     if (!conversion.exists() && !packElement && (candidate.isImportedC || candidate.isCppExternal || importedFunction))
         conversion = classifyCFrontierConversion(arguments[argumentOrdinal], parameter, conversionTarget, cLinkage);
     // EN: T2. D3 keeps C's conversions to C linkage; a C++ function converts an arithmetic argument with C++'s own
@@ -7218,7 +7218,7 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     const MethodParameterSymbol& parameter = candidate.parameters[parameterOrdinal];
     // Items 3.2 and 3.3: the C conversions at a C/C++ boundary. / Las conversiones C en una frontera C/C++.
     const bool cLinkage =
-        candidate.isImportedC || (candidate.isCppExternal && !candidate.cppExternalSymbol.starts_with('?'));
+        candidate.isImportedC || (candidate.isCppExternal && !candidate.cppExternalSymbol.starts_with("_Z"));
     if (!conversion.exists() && !packElement && (candidate.isImportedC || candidate.isCppExternal))
         conversion = classifyCFrontierConversion(argument, parameter, conversionTarget, cLinkage);
     // EN: T2. As for a C++ namespace function, a C++ method converts an arithmetic argument with C++'s standard
