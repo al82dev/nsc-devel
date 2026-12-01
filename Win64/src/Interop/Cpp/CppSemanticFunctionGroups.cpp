@@ -58,9 +58,10 @@ std::variant<std::vector<std::size_t>, CppSignatureEnumFailure> selectCppDemande
     std::set<std::size_t> selectedFunctions;
     for (const auto& demand : demands)
     {
-        for (const auto& group : demand.candidates.groups)
+        for (const auto& group : demand.candidates->groups)
             selectedFunctions.insert(group.inventoryIndices.begin(), group.inventoryIndices.end());
-        selectedFunctions.insert(demand.candidates.unprojectedIndices.begin(), demand.candidates.unprojectedIndices.end());
+        selectedFunctions.insert(demand.candidates->unprojectedIndices.begin(),
+                                 demand.candidates->unprojectedIndices.end());
         if (demand.deferredConflict)
         {
             selectedFunctions.insert(demand.deferredConflict->firstIndex);
@@ -442,6 +443,15 @@ CppSemanticDemandSelection selectCppSemanticDemands(
         for (auto& i : groups.unprojectedIndices) i = indices[i];
         return grouped;
     };
+    // PF2: Demands come from call sites, so one project and qualified name is reached by many of them. Each
+    //     pair is looked up once, and every demand that reaches it shares that lookup's candidates.
+    struct SharedLookup
+    {
+        std::shared_ptr<const CppSemanticFunctionGroups> groups;
+        std::optional<CppSemanticFunctionGroupFailure> conflict;
+    };
+    std::map<std::pair<std::size_t, std::string>, SharedLookup> lookups;
+    const auto noCandidates = std::make_shared<const CppSemanticFunctionGroups>();
     std::vector<CppSemanticDemandCandidates> result;
     for (std::size_t index = 0; index < demands.size(); ++index)
     {
@@ -456,16 +466,27 @@ CppSemanticDemandSelection selectCppSemanticDemands(
                 for (const char c : ns) qualified += c == '.' ? "::" : std::string(1, c);
                 if (!qualified.empty()) qualified += "::";
                 qualified += demand.lookupName;
-                auto selection = lookup(project, qualified);
-                if (auto* conflict = std::get_if<CppSemanticFunctionGroupFailure>(&selection))
+                auto cached = lookups.find({project, qualified});
+                if (cached == lookups.end())
                 {
-                    if (!deferConflicts) return CppSemanticDemandFailure{index, std::move(*conflict)};
-                    result.push_back({index, project, ns, {}, std::move(*conflict)});
+                    auto selection = lookup(project, qualified);
+                    SharedLookup shared;
+                    if (auto* conflict = std::get_if<CppSemanticFunctionGroupFailure>(&selection))
+                        shared.conflict = std::move(*conflict);
+                    else
+                        shared.groups = std::make_shared<const CppSemanticFunctionGroups>(
+                            std::move(std::get<CppSemanticFunctionGroups>(selection)));
+                    cached = lookups.emplace(std::make_pair(project, qualified), std::move(shared)).first;
+                }
+                const auto& shared = cached->second;
+                if (shared.conflict)
+                {
+                    if (!deferConflicts) return CppSemanticDemandFailure{index, *shared.conflict};
+                    result.push_back({index, project, ns, noCandidates, *shared.conflict});
                     continue;
                 }
-                auto& candidates = std::get<CppSemanticFunctionGroups>(selection);
-                if (!candidates.groups.empty() || !candidates.unprojectedIndices.empty())
-                    result.push_back({index, project, ns, std::move(candidates), std::nullopt});
+                if (!shared.groups->groups.empty() || !shared.groups->unprojectedIndices.empty())
+                    result.push_back({index, project, ns, shared.groups, std::nullopt});
             }
         }
     }
@@ -508,7 +529,7 @@ bool captureCppTemplateFunctionCandidates(const compilation::ProjectGraph& graph
     std::vector<metadata_detail::CDependencyFunctionSnapshot> result;
     std::set<std::tuple<std::size_t, std::size_t, std::string>> seen;
     for (const auto& candidate : candidates)
-        for (const auto& group : candidate.selection.candidates.groups)
+        for (const auto& group : candidate.selection.candidates->groups)
             for (const auto index : group.inventoryIndices)
             {
                 if (index >= inventory.size()) { error = "C function candidate index is invalid"; return false; }
@@ -547,11 +568,23 @@ bool captureCppTemplateFunctionCandidates(const compilation::ProjectGraph& graph
     return true;
 }
 
+// PF2: A deferred candidate exists per call site, and many call sites reach one inventory declaration; they
+//     share one copy of it instead of each holding its own.
+static std::shared_ptr<const CppFunctionDeclaration> sharedCppDeclaration(
+    std::span<const CppSemanticInventoryEntry> entries, std::size_t index,
+    std::map<std::size_t, std::shared_ptr<const CppFunctionDeclaration>>& shared)
+{
+    auto& declaration = shared[index];
+    if (!declaration) declaration = std::make_shared<const CppFunctionDeclaration>(entries[index].declaration);
+    return declaration;
+}
+
 CppDeferredFunctionResult materializeCppDeferredFunctions(
     std::span<const CppSemanticInventoryEntry> entries,
     std::span<const frontend::CppFunctionDemand> demands,
     std::span<const CppSemanticDemandCandidates> selections)
 {
+    std::map<std::size_t, std::shared_ptr<const CppFunctionDeclaration>> sharedDeclarations;
     std::vector<CppDeferredFunctionCandidate> result;
     for (std::size_t i = 0; i < selections.size(); ++i)
     {
@@ -575,7 +608,7 @@ CppDeferredFunctionResult materializeCppDeferredFunctions(
             if (conflict.firstIndex >= entries.size() || conflict.conflictingIndex >= entries.size() ||
                 conflict.message.empty() || entries[conflict.firstIndex].projectOrdinal != selection.projectOrdinal ||
                 entries[conflict.conflictingIndex].projectOrdinal != selection.projectOrdinal ||
-                !selection.candidates.groups.empty() || !selection.candidates.unprojectedIndices.empty())
+                !selection.candidates->groups.empty() || !selection.candidates->unprojectedIndices.empty())
                 return CppDeferredFunctionFailure{i, "invalid deferred C/C++ conflict"};
             const auto anchor = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) {
                 return entry.projectOrdinal == selection.projectOrdinal && entry.declaration.qualifiedName == qualified;
@@ -602,12 +635,14 @@ CppDeferredFunctionResult materializeCppDeferredFunctions(
                 const auto& source = entries[sourceIndex];
                 origins.push_back({source.projectOrdinal, source.referenceIndex, source.projectFile, source.declaration});
             }
+            const auto anchorIndex = static_cast<std::size_t>(anchor - entries.begin());
             result.push_back({demand.syntax, demand.directCall, demand.projectOrdinal, anchor->projectOrdinal,
-                anchor->referenceIndex, anchor->projectFile, anchor->declaration,
+                anchor->referenceIndex, anchor->projectFile,
+                sharedCppDeclaration(entries, anchorIndex, sharedDeclarations),
                 "conflicting C/C++ declarations: " + conflict.message, std::move(origins)});
             continue;
         }
-        for (const auto entryIndex : selection.candidates.unprojectedIndices)
+        for (const auto entryIndex : selection.candidates->unprojectedIndices)
         {
             if (entryIndex >= entries.size())
                 return CppDeferredFunctionFailure{i, "inventory index is out of range"};
@@ -617,7 +652,8 @@ CppDeferredFunctionResult materializeCppDeferredFunctions(
                 entry.declaration.qualifiedName != qualified)
                 return CppDeferredFunctionFailure{i, "inventory entry does not match the unprojected candidate"};
             result.push_back({demand.syntax, demand.directCall, demand.projectOrdinal, entry.projectOrdinal,
-                              entry.referenceIndex, entry.projectFile, entry.declaration, failure->message, {}});
+                              entry.referenceIndex, entry.projectFile,
+                              sharedCppDeclaration(entries, entryIndex, sharedDeclarations), failure->message, {}});
         }
     }
     return result;
@@ -717,9 +753,9 @@ static bool provideCppSemanticFunctionsImpl(
     std::vector<frontend::NamespaceFunctionSymbol> result;
     std::set<std::tuple<std::size_t, std::string, std::string>> seen;
     for (auto& match : matches)
-        for (auto& group : match.candidates.groups)
+        for (const auto& group : match.candidates->groups)
         {
-            auto& symbol = group.symbol;
+            const auto& symbol = group.symbol;
             if (!seen.emplace(symbol.projectOrdinal, symbol.namespaceName, symbol.mangledName).second) continue;
             // EN: X2-05. The hidden direct variant of a by-value adapter: the original symbol, which the call of
             //     a prvalue argument reaches (ProjectOopHirModel::ownCppTemporaries); no name lookup finds it.
@@ -738,7 +774,7 @@ static bool provideCppSemanticFunctionsImpl(
                 direct->cppAlternateNamespaces.clear();
                 direct->cppByValueDirect = true;
             }
-            result.push_back(std::move(symbol));
+            result.push_back(symbol);
             if (direct) result.push_back(std::move(*direct));
         }
     projected = std::move(result);

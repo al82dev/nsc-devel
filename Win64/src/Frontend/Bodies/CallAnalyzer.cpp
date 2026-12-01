@@ -5081,7 +5081,7 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
             }
             if (reference->qualified || !shadowed)
             {
-                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctions())
+                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctionsFor(expression))
                 {
                     if (!deferred.directCall || deferred.syntax != expression) continue;
                     // EN: T19-007. An overload that cannot take this many arguments is not a C++ candidate of the
@@ -5091,10 +5091,10 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                     //     llamada ([over.match.viable]), asi que no deja incompleto el conjunto (`std::min(a, b)` y
                     //     `std::min(std::initializer_list<T>)`).
                     const std::size_t written = expression->children().size();
-                    const auto& declared = deferred.declaration.parameters;
+                    const auto& declared = deferred.declaration->parameters;
                     const std::size_t required = static_cast<std::size_t>(std::count_if(declared.begin(),
                         declared.end(), [](const auto& parameter) { return !parameter.hasDefaultArgument; }));
-                    if (written < required || (!deferred.declaration.variadic && written > declared.size())) continue;
+                    if (written < required || (!deferred.declaration->variadic && written > declared.size())) continue;
                     for (const auto ordinal : reference->candidateFunctionOrdinals)
                     {
                         if (ordinal >= namespaceFunctionModel_->functions().size()) continue;
@@ -5104,7 +5104,7 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                             qualified += c == '.' ? "::" : std::string(1, c);
                         if (!qualified.empty()) qualified += "::";
                         qualified += function.name;
-                        if (qualified != deferred.declaration.qualifiedName) continue;
+                        if (qualified != deferred.declaration->qualifiedName) continue;
                         diagnostics.report(diagnostics::DiagnosticId::InvalidCall,
                             diagnostics::DiagnosticSeverity::Error, expression->range(),
                             "C/C++ overload set is incomplete for '" + reference->writtenName +
@@ -5135,7 +5135,7 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
             }
             if (!shadowed)
             {
-                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctions())
+                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctionsFor(expression))
                     if (deferred.directCall && deferred.syntax == expression &&
                         !deferred.conflictingOrigins.empty())
                     {
@@ -5148,15 +5148,15 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                 // Una función C/C++ que el encabezado declara pero cuya firma no tiene correspondencia en
                 // NativeSharp (por ejemplo, un formato flotante sin portador) sigue siendo desconocida;
                 // se dice por qué.
-                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctions())
+                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctionsFor(expression))
                     if (deferred.directCall && deferred.syntax == expression && deferred.conflictingOrigins.empty() &&
-                        !deferred.reason.empty() && deferred.declaration.name == name)
+                        !deferred.reason.empty() && deferred.declaration->name == name)
                     {
                         diagnostics.reportStructured(diagnostics::DiagnosticId::UnknownIdentifier,
                             diagnostics::DiagnosticSeverity::Error, expression->first()->range(),
                             "unknown identifier '" + name + "' in callable/initializer context: C/C++ function '" +
-                                deferred.declaration.qualifiedName + "' cannot be imported: " + deferred.reason,
-                            {}, cppDeclarationNotes(deferred.declaration));
+                                deferred.declaration->qualifiedName + "' cannot be imported: " + deferred.reason,
+                            {}, cppDeclarationNotes(*deferred.declaration));
                         return ExpressionResult{};
                     }
             }
@@ -5179,11 +5179,11 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                 std::string written;
                 for (auto segment = segments.rbegin(); segment != segments.rend(); ++segment)
                     written += (written.empty() ? "" : "::") + *segment;
-                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctions())
+                for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctionsFor(expression))
                 {
-                    const auto& qualified = deferred.declaration.qualifiedName;
+                    const auto& qualified = deferred.declaration->qualifiedName;
                     if (!deferred.directCall || deferred.syntax != expression || !deferred.conflictingOrigins.empty() ||
-                        deferred.reason.empty() || deferred.declaration.name != segments.front() ||
+                        deferred.reason.empty() || deferred.declaration->name != segments.front() ||
                         qualified.size() < written.size() ||
                         qualified.compare(qualified.size() - written.size(), written.size(), written) != 0 ||
                         (qualified.size() > written.size() &&
@@ -5193,7 +5193,7 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                         diagnostics::DiagnosticSeverity::Error, expression->first()->range(),
                         "unknown identifier '" + segments.back() + "' in callable/initializer context: C/C++ function '" +
                             qualified + "' cannot be imported: " + deferred.reason,
-                        {}, cppDeclarationNotes(deferred.declaration));
+                        {}, cppDeclarationNotes(*deferred.declaration));
                     return ExpressionResult{};
                 }
             }

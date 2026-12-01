@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -665,11 +666,17 @@ bool ProjectNamespaceFunctionModel::setCppDeferredFunctions(
     }
     for (const auto& function : functions)
         if (!function.syntax || function.reason.empty() || function.declarationProjectFile.empty() ||
-            function.declaration.qualifiedName.empty() || function.declaration.canonicalFunctionType.empty())
+            !function.declaration || function.declaration->qualifiedName.empty() ||
+            function.declaration->canonicalFunctionType.empty())
         {
             error = "incomplete deferred C/C++ function";
             return false;
         }
+    // PF2: There is a candidate per call site, and the bodies ask for the candidates of one call; they are kept
+    //     grouped by call syntax, in their original order within each call.
+    std::stable_sort(functions.begin(), functions.end(), [](const auto& left, const auto& right) {
+        return std::less<const ast::AstNode*>{}(left.syntax, right.syntax);
+    });
     cppDeferredFunctions_ = std::move(functions);
     error.clear();
     return true;
@@ -679,6 +686,18 @@ std::span<const interop::CppDeferredFunctionCandidate>
 ProjectNamespaceFunctionModel::cppDeferredFunctions() const noexcept
 {
     return cppDeferredFunctions_;
+}
+
+std::span<const interop::CppDeferredFunctionCandidate>
+ProjectNamespaceFunctionModel::cppDeferredFunctionsFor(const ast::AstNode* syntax) const noexcept
+{
+    const auto bySyntax = [](const interop::CppDeferredFunctionCandidate& candidate, const ast::AstNode* node) {
+        return std::less<const ast::AstNode*>{}(candidate.syntax, node);
+    };
+    const auto first = std::lower_bound(cppDeferredFunctions_.begin(), cppDeferredFunctions_.end(), syntax, bySyntax);
+    auto last = first;
+    while (last != cppDeferredFunctions_.end() && last->syntax == syntax) ++last;
+    return {first, last};
 }
 
 bool ProjectNamespaceFunctionModel::setCaptureCppFunctionDemands(bool enabled) noexcept

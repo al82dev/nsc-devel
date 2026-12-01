@@ -1098,19 +1098,19 @@ std::vector<std::string> ProjectMethodBodyModel::cppOperatorImportNotes(
 {
     std::vector<std::string> notes;
     if (namespaceFunctionModel_ != nullptr)
-        for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctions())
+        for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctionsFor(expression))
         {
-            const auto& name = deferred.declaration.name;
+            const auto& name = deferred.declaration->name;
             if (deferred.directCall || deferred.syntax != expression || deferred.reason.empty() ||
                 !name.starts_with("operator")) continue;
             std::string signature;
-            for (const auto& parameter : deferred.declaration.parameters)
+            for (const auto& parameter : deferred.declaration->parameters)
                 signature += (signature.empty() ? "" : ", ") + parameter.typeSpelling;
-            notes.push_back("C/C++ operator '" + deferred.declaration.qualifiedName + "(" + signature +
+            notes.push_back("C/C++ operator '" + deferred.declaration->qualifiedName + "(" + signature +
                 ")' cannot be imported: " + deferred.reason);
-            if (deferred.declaration.location)
-                notes.push_back("'" + deferred.declaration.qualifiedName + "' is declared at " +
-                    interop::describeCppSourcePoint(*deferred.declaration.location));
+            if (deferred.declaration->location)
+                notes.push_back("'" + deferred.declaration->qualifiedName + "' is declared at " +
+                    interop::describeCppSourcePoint(*deferred.declaration->location));
         }
     if (!notes.empty() || !includeMissing || nameLookup_ == nullptr) return notes;
     std::vector<std::string> cppOperands;
