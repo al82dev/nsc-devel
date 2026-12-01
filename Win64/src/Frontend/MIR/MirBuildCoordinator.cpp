@@ -917,8 +917,14 @@ bool ProjectOopMirModel::build(
     }
 
     if (!lowerFieldInitializers(hirModel, error)) return false;
-    if (!buildStaticFields(nameLookup, memberModel, hirModel, error)) return false;
+    // MC1: the namespace state fields, whose C/C++ constants carry their values, are known before the const fields
+    //     of types that read them are materialized; afterwards they return to their place after the type fields.
+    const std::size_t namespaceStateFieldsBegin = staticFields_.size();
     buildNamespaceStateFields(nameLookup, memberModel, namespaceFunctionModel);
+    const std::size_t namespaceStateFieldsEnd = staticFields_.size();
+    if (!buildStaticFields(nameLookup, memberModel, hirModel, error)) return false;
+    std::rotate(staticFields_.begin() + static_cast<std::ptrdiff_t>(namespaceStateFieldsBegin),
+                staticFields_.begin() + static_cast<std::ptrdiff_t>(namespaceStateFieldsEnd), staticFields_.end());
     interfaceIndexesBuilt_ = false;
     interfaceBindingIndexByImplementingType_.clear();
     interfaceBindingIndexByImplementingType_.resize(nameLookup.namedTypes().size());

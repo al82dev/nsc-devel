@@ -29,3 +29,9 @@ const int count = MAX_ITEMS;       // const field initializer must be a compile-
   C++ constants) gives their value when every candidate has the same type and value. A name bound to a namespace state
   no longer reaches the member path.
 - `ProjectMethodBodyModel::namespaceFunctionModel()` exposes the model the evaluator reads.
+- `src/Frontend/MIR/MirConstantEvaluator.cpp`: the MIR constant evaluator also reads a C/C++ constant through its
+  namespace state (`NamespaceStateValue`), from the static field that carries the state's value. Without it the
+  semantic check accepted `const int count = MAX_ITEMS;` and code generation then failed with "Stage 37 const
+  initializer validated semantically but could not be materialized as a native constant".
+- `src/Frontend/MIR/MirBuildCoordinator.cpp`: the namespace state fields are built before the const fields of types
+  are materialized, and are then moved back after the type fields, so the order of the static fields is unchanged.
