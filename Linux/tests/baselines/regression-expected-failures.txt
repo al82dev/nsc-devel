@@ -1,4 +1,3 @@
 # Regression cases expected to fail on Linux: "<case> <reason>". They are registered with WILL_FAIL and are not
 # changed.
 lib-144/Case.nsproj builds its file paths with a hard-coded '\' separator, a file name character on Linux, so the files land next to the folder it lists
-lib-188/Case.nsproj reads its certificate from the Windows ROOT certificate store, which Linux does not have (DECISIONS.md L8)

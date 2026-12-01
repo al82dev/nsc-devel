@@ -75,6 +75,7 @@ lib-183/Case.nsproj
 lib-184/Case.nsproj
 lib-186/Case.nsproj
 lib-187/Case.nsproj
+lib-188/Case.nsproj
 lib-197/Case.nsproj
 lib-202/Case.nsproj
 lib-214/Case.nsproj
