@@ -573,12 +573,19 @@ only by the owner (`LANGUAGE-CHANGES.md`).
 Owner decisions of 2026-12-01 (2): L19 (NativeError is errno; System over POSIX with Linux names, getrandom), the
 two language changes approved, L18 corrected (the callback rule follows where the type comes from).
 
-1. NativeSharp.System: Linux platform layer over POSIX with Linux names (L19); then the packages that depend on
-   NativeError.
-2. Done: callback exceptions by the origin of the type (L18 corrected).
-3. `lib-188` with the Linux TLS layer, as a Linux copy in `nativesharp-libraries/Linux/`.
-4. Done: pruning of `cpp-pch` (size limit, least recently used first).
-5. Sweep `Linux/` (compiler done 2026-12-01, list of what is left in "Windows-shaped leftovers") and
-   `nativesharp-libraries/Linux/` for Windows-shaped leftovers (Win32 names, HANDLE, Windows codes, backslash paths)
-   and remove or replace them.
-6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+Done 2026-12-01 (2): L19 System over POSIX (libraries `b7f976c`), callback boundary by type origin (`a2d6ca233`),
+lib-188 (`597ebf6`, `f0c349fd9`), cpp-pch pruning (`2e1b485cd`), Windows leftovers swept in both trees (`5c056ce28`,
+libraries `08842ce`), 28 ported regression cases in the baseline.
+
+1. Thirteen regression cases ported to Linux do not build: lib-043, 078, 095, 097-large, 100, 102, 142, 169, 189,
+   190, 191, 348, 382 (`NS3020 ... OfRange ... unknown escape contract`, "cannot prove that the referenced object is
+   still alive", "borrowed field view"); many unported Windows cases hit the same NS3020. Find whether these are
+   compiler bugs (the same cases built on Windows) and fix them, then add the cases to the baseline.
+2. Left by the sweep (see the session section): `.lib` names of NativeSharp static archives (libraries build script
+   and every project), runtime operation names shared with Core (`__nativesharp_wait_for_handle_timeout`,
+   `...filetime`), the cross-process cache lock (`CacheEntryLock` is in-process only), `isRegCallWin64` naming,
+   the stdlib `Process.Run` Windows command line rules and priority classes, ConsoleUtils `DrawCells` ignoring failed
+   writes and a resize before the first `ReadInput`.
+3. Owner decisions pending: the `win64` (`ms_abi`) calling convention keyword, case-insensitive `extern C from`
+   library names and module identities (language rules).
+4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
