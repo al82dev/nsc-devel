@@ -9310,6 +9310,17 @@ private:
                                         if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(item);
                                             variable && variable->getName() == "__nsc_result")
                                         {
+                                            // MB1: a C comparison or logical operation gives an int that is only
+                                            //     0 or 1; the wrapper returns it as a C bool first, so the macro
+                                            //     reads as a NativeSharp condition.
+                                            const auto* value = variable->getInit()
+                                                ? variable->getInit()->IgnoreParenImpCasts() : nullptr;
+                                            const auto* binary = llvm::dyn_cast_or_null<clang::BinaryOperator>(value);
+                                            const auto* unary = llvm::dyn_cast_or_null<clang::UnaryOperator>(value);
+                                            if ((binary && (binary->isComparisonOp() || binary->isLogicalOp())) ||
+                                                (unary && unary->getOpcode() == clang::UO_LNot))
+                                                forms.insert(forms.begin(), "\nstatic inline _Bool " + wrapper +
+                                                    "(" + parameterList + ")\n{ return " + call + "; }\n");
                                             const auto type = variable->getType().getCanonicalType()
                                                 .getUnqualifiedType();
                                             if (!type->isVoidType() && !type->isArrayType() &&
