@@ -56,5 +56,7 @@ struct ObjectConstructionBinding final
     // lea el binding final no tenga que volver a recorrer los candidatos evaluados.
     std::vector<ConstructorOwnershipTransfer> selectedOwnershipTransfers;
     std::vector<std::size_t> selectedFullExpressionBorrowArgumentOrdinals;
+    // HN1: a C++ record created on the heap; the expression is a pointer to it. / Creado en el heap.
+    bool cppHeap = false;
 };
 }

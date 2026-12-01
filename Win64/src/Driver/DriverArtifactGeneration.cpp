@@ -309,6 +309,10 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     if (compilation.memberModel())
         for (const auto& member : compilation.memberModel()->members())
             if (member.isCppExternal && !member.cppExternalSymbol.empty()) remaining.push_back(member.cppExternalSymbol);
+    // HN1: the heap adapters a lowered call names (no member names them). / Los adaptadores de heap que nombra una
+    //     llamada bajada.
+    for (const auto& name : called)
+        if (std::string_view(name).starts_with(interop::cppMemberThunkPrefix)) remaining.push_back(name);
     std::sort(remaining.begin(), remaining.end());
     remaining.erase(std::unique(remaining.begin(), remaining.end()), remaining.end());
     // EN: L-020/L-026. The imported model lists every C++ function and member of the referenced headers (thousands

@@ -44,5 +44,7 @@ struct ProjectConstructionSite final
     std::string enclosingErrorTypeKey;
     // X2-05: a call to a C++ factory function, bound to its factory constructor. / Una llamada a una fabrica C++.
     std::optional<std::size_t> factoryConstructorMemberOrdinal;
+    // HN1: `T* p = new T(...)` of a C++ record creates it on the heap. / Lo crea en el heap.
+    bool cppHeap = false;
 };
 }

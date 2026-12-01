@@ -1702,7 +1702,25 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup15(
                 "type:" + model_.nameLookup_->namedTypes()[*node->targetTypeOrdinal].identity.key());
             break;
         }
-        case ProjectOopHirNodeKind::Deallocation: result->kind = ProjectOopMirNodeKind::Deallocate; break;
+        case ProjectOopHirNodeKind::Deallocation:
+        {
+            result->kind = ProjectOopMirNodeKind::Deallocate;
+            // EN: HN1. `delete p` of a pointer to a C++ record is C++'s delete, through the record's delete adapter.
+            // ES: HN1. `delete p` de un puntero a un record C++ es el delete de C++, por el adaptador del record.
+            const std::string_view deleted(node->elementTypeKey);
+            if (model_.nameLookup_ != nullptr && !node->valueTypeNoOpDeletion && node->syntax != nullptr &&
+                node->syntax->kind() == ast::AstNodeKind::DeleteExpression && !node->syntax->flag() &&
+                deleted.starts_with("type:") && deleted.ends_with('*') &&
+                deleted.find('*') == deleted.size() - 1)
+            {
+                const auto ordinal = model_.nameLookup_->typeOrdinalForIdentity(
+                    deleted.substr(5, deleted.size() - 6));
+                const auto* record = ordinal ? model_.nameLookup_->cppImportedType(*ordinal) : nullptr;
+                if (record != nullptr && record->origin == CppImportedTypeOrigin::CppRecord && record->clangUsr)
+                    result->secondaryCalleeName = interop::cppHeapDeleteSymbol(*record->clangUsr);
+            }
+            break;
+        }
         case ProjectOopHirNodeKind::ObjectDestruction: result->kind = ProjectOopMirNodeKind::ObjectDestroy; break;
 
         case ProjectOopHirNodeKind::StaticFieldValue:
@@ -2281,6 +2299,37 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup22(
     {
         case ProjectOopHirNodeKind::ValueConstruction:
         {
+            // EN: HN1. A C++ object created on the heap is a call of the heap adapter of its constructor, with the
+            //     arguments lowered for that constructor; its result is the pointer.
+            // ES: HN1. Un objeto C++ creado en el heap es una llamada al adaptador de heap de su constructor, con los
+            //     argumentos bajados para ese constructor; su resultado es el puntero.
+            if (!node->targetTypeOrdinal.has_value() && node->typeKey.ends_with('*'))
+            {
+                const ClassMemberSymbol* constructor = model_.memberModel_ != nullptr && node->memberOrdinal &&
+                        *node->memberOrdinal < model_.memberModel_->members().size()
+                    ? &model_.memberModel_->members()[*node->memberOrdinal] : nullptr;
+                if (constructor == nullptr || !constructor->isCppExternal ||
+                    constructor->kind != ClassMemberKind::Constructor || constructor->cppExternalSymbol.empty() ||
+                    constructor->cppFactoryConstructor)
+                {
+                    error = "C++ heap construction requires a C++ constructor";
+                    return -1;
+                }
+                const ProjectOopHirFunction* function = model_.hirModel_->functionForMember(*node->memberOrdinal);
+                if (function == nullptr)
+                {
+                    error = "C++ heap construction constructor has no OOP HIR function";
+                    return -1;
+                }
+                result->kind = ProjectOopMirNodeKind::ValueConstruct;
+                result->immediate = 1;
+                result->alignment = 1;
+                result->calleeName = function->mangledName;
+                result->secondaryCalleeName = interop::cppHeapConstructSymbol(constructor->cppExternalSymbol);
+                result->memberOrdinal = node->memberOrdinal;
+                result->namespaceFunctionOrdinal = node->namespaceFunctionOrdinal;
+                break;
+            }
             // C6 "struct members": a struct has no allocation plan -- there is nothing to
             // allocate. Its size and alignment come straight from the value layout the object
             // layout model already computed for it, which is the same layout it crosses the C

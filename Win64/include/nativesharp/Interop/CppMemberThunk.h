@@ -115,6 +115,25 @@ inline std::string cppReturnThunkSymbol(std::string_view usr)
     return cppMemberThunkSymbol("#function#return", usr);
 }
 
+// EN: HN1. The adapter that creates a C++ object on the heap with a constructor: `T* f(T* unused, args...) { return new
+//     T(args...); }`, with the parameters of the constructor whose symbol (or adapter symbol) is given, so a call
+//     lowered for that constructor reaches it unchanged. Clang applies the class's operator new and alignment.
+// ES: HN1. El adaptador que crea un objeto C++ en el heap con un constructor, con los parametros del constructor cuyo
+//     simbolo (o simbolo de adaptador) se da, asi una llamada bajada para ese constructor lo alcanza sin cambios.
+inline std::string cppHeapConstructSymbol(std::string_view constructorSymbol)
+{
+    return cppMemberThunkSymbol("#heap-new", constructorSymbol);
+}
+
+// EN: HN1. The adapter `void f(T* p) { delete p; }` of a C++ record: the virtual deleting destructor and the class's
+//     operator delete are Clang's, so a pointer to a base deletes the most-derived object as C++ does.
+// ES: HN1. El adaptador `void f(T* p) { delete p; }` de un record C++: el destructor virtual que libera y el operator
+//     delete de la clase son de Clang, asi un puntero a una base borra el objeto mas derivado como en C++.
+inline std::string cppHeapDeleteSymbol(std::string_view recordUsr)
+{
+    return cppMemberThunkSymbol(std::string(recordUsr) + "#heap-delete", "");
+}
+
 // T19-006: the identity of that adapter as a declaration. / La identidad de ese adaptador como declaracion.
 inline std::string cppDefaultArgumentThunkUsr(std::string_view usr, std::size_t arity)
 {

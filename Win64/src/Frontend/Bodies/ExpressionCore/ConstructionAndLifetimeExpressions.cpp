@@ -319,12 +319,23 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                     result.valid = false;
                     break;
                 }
+                // EN: HN1. `new T(...)` of a C++ record that is the whole initializer or assignment source of a
+                //     pointer (`T* p = new T(...)`, `B* p = new D(...)`, `field = new T(...)`) creates the object on
+                //     the heap, as C++ does: the expression is a `T*`, and `delete p` destroys and frees it. Anywhere
+                //     else the creation is the C++ value, constructed in its destination.
+                // ES: HN1. `new T(...)` de un record C++ que es todo el inicializador o la fuente de asignacion de un
+                //     puntero crea el objeto en el heap, como C++: la expresion es un `T*` y `delete p` lo destruye y
+                //     libera. En cualquier otro lugar la creacion es el valor C++, construido en su destino.
+                const bool cppHeap = !targetTyped && objectOrdinal && cImported != nullptr &&
+                    cImported->origin == CppImportedTypeOrigin::CppRecord && expression == targetTypedSource_ &&
+                    activeTargetTypeKey_.ends_with('*');
                 ProjectConstructionSite site;
                 site.syntax = expression;
                 site.callableOrdinal = methodMemberOrdinal;
                 site.kind = ProjectConstructionSiteKind::Object;
                 site.targetTypeKey = objectType;
                 site.targetTypeOrdinal = objectOrdinal;
+                site.cppHeap = cppHeap;
                 site.argumentsTyped = true;
                 site.activeErrorHandlers = activeErrorHandlers();
                 site.enclosingErrorTypeKey = enclosingErrorTypeKey(methodMemberOrdinal);
@@ -404,6 +415,12 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                 recordConstructionSite(std::move(site));
                 result.typeKey = objectType;
                 result.valid = argumentsValid && !isErrorType(objectType);
+                // HN1: a pointer to the object, which `delete` releases; no owner is created. / Un puntero al objeto.
+                if (cppHeap)
+                {
+                    result.typeKey = objectType + "*";
+                    break;
+                }
                 // NSC-LIMIT-010: `new T(...)` sobre un tipo con almacenamiento propio produce un
                 // OWNER RECIEN CREADO. No se marca transferencia --no hay fuente con nombre-- sino
                 // el tercer estado, que solo relaja el contrato de un parametro `owned`. Un
