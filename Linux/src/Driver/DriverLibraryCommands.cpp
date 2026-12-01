@@ -1,4 +1,5 @@
 #include "Internal/DriverInternal.h"
+#include "nativesharp/Platform/Linux/Linker/ElfDynamicSymbols.h"
 
 namespace nativesharp::driver
 {
@@ -334,138 +335,36 @@ ExitCode Driver::diffLibraryAbi(std::string_view oldMetadataPath, std::string_vi
     return report.abiCompatible ? ExitCode::Success : ExitCode::CompilationError;
 }
 
-std::optional<ExitCode> verifyRuntimeArtifact(std::string_view runtimePath, const std::filesystem::path &runtimeFile,
-                                              const interop::LibraryMetadata &metadata,
-                                              std::span<const std::string> requiredSymbols,
-                                              std::size_t &runtimeExportCount, linker::PeExecutableInfo &runtimeInfo,
-                                              std::ostream &error)
-{
-    if (runtimePath.empty())
-        return std::nullopt;
-
-    linker::PeExecutableVerifier runtimeVerifier;
-    if (!runtimeVerifier.verifyDynamicLibrary(runtimeFile))
-    {
-        error << "nsc: error: runtime artifact '" << runtimeFile.generic_string()
-              << "' is not a valid PE DLL: " << runtimeVerifier.error() << '\n';
-        return ExitCode::CompilationError;
-    }
-    std::vector<std::string> actualExports = runtimeVerifier.info().exportedSymbols;
-    std::sort(actualExports.begin(), actualExports.end());
-    actualExports.erase(std::unique(actualExports.begin(), actualExports.end()), actualExports.end());
-    const std::vector<std::string> runtimeMissing = missingSymbols(requiredSymbols, actualExports);
-    const std::vector<std::string> runtimeUnexpected = missingSymbols(actualExports, requiredSymbols);
-    if (!runtimeMissing.empty() || !runtimeUnexpected.empty())
-    {
-        error << "nsc: error: runtime DLL export table does not match metadata module '" << metadata.moduleName << "'";
-        if (!runtimeMissing.empty())
-            error << "; missing " << runtimeMissing.size() << ": " << describeSymbols(runtimeMissing);
-        if (!runtimeUnexpected.empty())
-            error << "; unexpected " << runtimeUnexpected.size() << ": " << describeSymbols(runtimeUnexpected);
-        error << '\n';
-        return ExitCode::CompilationError;
-    }
-    runtimeExportCount = actualExports.size();
-    runtimeInfo = runtimeVerifier.info();
-    return std::nullopt;
-}
-
-std::optional<ExitCode> verifyPdbArtifact(std::string_view runtimePath, std::string_view pdbPath,
-                                          const std::filesystem::path &pdbFile,
-                                          const linker::PeExecutableInfo &runtimeInfo,
-                                          std::optional<linker::PdbInfo> &debugInfo, std::ostream &error)
-{
-    if (pdbPath.empty())
-        return std::nullopt;
-    if (runtimePath.empty())
-    {
-        error << "nsc: error: a PDB artifact requires its PE DLL artifact\n";
-        return ExitCode::CommandLineError;
-    }
-    if (!runtimeInfo.hasCodeViewRsds)
-    {
-        error << "nsc: error: runtime DLL has no RSDS CodeView record for PDB verification\n";
-        return ExitCode::CompilationError;
-    }
-    linker::PdbVerifier pdbVerifier;
-    if (!pdbVerifier.verify(pdbFile))
-    {
-        error << "nsc: error: PDB artifact '" << pdbFile.generic_string()
-              << "' is not a valid Microsoft PDB: " << pdbVerifier.error() << '\n';
-        return ExitCode::CompilationError;
-    }
-    const linker::PdbInfo &pdb = pdbVerifier.info();
-    if (pdb.guid != runtimeInfo.codeViewGuid || pdb.age != runtimeInfo.codeViewAge)
-    {
-        error << "nsc: error: PDB identity does not match the runtime DLL RSDS record\n";
-        return ExitCode::CompilationError;
-    }
-    if (std::filesystem::path(runtimeInfo.codeViewPdbFileName).filename() != pdbFile.filename() ||
-        std::filesystem::path(runtimeInfo.codeViewPdbFileName).has_parent_path())
-    {
-        error << "nsc: error: runtime DLL RSDS PDB name is not the portable matching basename: '"
-              << runtimeInfo.codeViewPdbFileName << "'\n";
-        return ExitCode::CompilationError;
-    }
-    if (!pdb.hasModuleRecords || !pdb.hasPublicSymbols || !pdb.hasSourceFiles || !pdb.hasSourceChecksums)
-    {
-        error << "nsc: error: PDB debug surface is incomplete; modules=" << pdb.hasModuleRecords
-              << ", publics=" << pdb.hasPublicSymbols << ", sources=" << pdb.hasSourceFiles
-              << ", checksums=" << pdb.hasSourceChecksums << '\n';
-        return ExitCode::CompilationError;
-    }
-    debugInfo = pdb;
-    return std::nullopt;
-}
-
 void printVerifiedLibraryArtifacts(const interop::LibraryMetadata &metadata, const std::filesystem::path &metadataFile,
-                                   const std::filesystem::path &libraryFile, std::string_view runtimePath,
-                                   const std::filesystem::path &runtimeFile, const std::filesystem::path &pdbFile,
+                                   const std::filesystem::path &libraryFile, bool sharedLibrary,
                                    const linker::TargetArchiveVerifier &archiveVerifier,
-                                   std::span<const std::string> requiredSymbols, std::size_t runtimeExportCount,
-                                   const linker::PeExecutableInfo &runtimeInfo,
-                                   const std::optional<linker::PdbInfo> &debugInfo, std::ostream &output)
+                                   std::span<const std::string> requiredSymbols, std::ostream &output)
 {
     output << "NativeSharp library artifacts: valid\n"
            << "module: " << metadata.moduleName << '\n'
            << "metadata: " << metadataFile.generic_string() << '\n'
-           << "library: " << libraryFile.generic_string() << '\n'
-           << "archive-members: " << archiveVerifier.info().memberCount << '\n'
-           << "archive-symbols: " << archiveVerifier.info().symbolNames.size() << '\n'
-           << "required-symbols: " << requiredSymbols.size() << '\n';
-    if (runtimePath.empty())
+           << "library: " << libraryFile.generic_string() << '\n';
+    if (sharedLibrary)
     {
-        output << "product-kind: static archive\n";
+        output << "product-kind: shared library\n"
+               << "library-exports: " << archiveVerifier.info().symbolNames.size() << '\n';
     }
     else
     {
-        output << "product-kind: DLL plus import archive\n"
-               << "runtime: " << runtimeFile.generic_string() << '\n'
-               << "runtime-exports: " << runtimeExportCount << '\n';
+        output << "product-kind: static archive\n"
+               << "archive-members: " << archiveVerifier.info().memberCount << '\n'
+               << "archive-symbols: " << archiveVerifier.info().symbolNames.size() << '\n';
     }
-    if (debugInfo.has_value())
-    {
-        output << "pdb: " << pdbFile.generic_string() << '\n'
-               << "pdb-age: " << debugInfo->age << '\n'
-               << "pdb-streams: " << debugInfo->streamCount << '\n'
-               << "pdb-modules: present\n"
-               << "pdb-public-symbols: present\n"
-               << "pdb-sources: present\n"
-               << "pdb-source-checksums: present\n"
-               << "rsds-pdb-name: " << runtimeInfo.codeViewPdbFileName << '\n';
-    }
-    output << "abi-fingerprint: " << interop::LibraryMetadataCodec::fingerprintHex(metadata.abiFingerprint) << '\n';
+    output << "required-symbols: " << requiredSymbols.size() << '\n'
+           << "abi-fingerprint: " << interop::LibraryMetadataCodec::fingerprintHex(metadata.abiFingerprint) << '\n';
     printMetadataAbiContract(metadata, output);
 }
 
 ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::string_view libraryPath,
-                                        std::string_view runtimePath, std::string_view pdbPath, std::ostream &output,
-                                        std::ostream &error)
+                                        std::ostream &output, std::ostream &error)
 {
     const std::filesystem::path metadataFile(metadataPath);
     const std::filesystem::path libraryFile(libraryPath);
-    const std::filesystem::path runtimeFile(runtimePath);
-    const std::filesystem::path pdbFile(pdbPath);
 
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata metadata;
@@ -480,12 +379,14 @@ ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::stri
         error << "nsc: error: incompatible metadata in library artifact set: " << detail << '\n';
         return ExitCode::CompilationError;
     }
+    // A static archive must hold x86-64 ELF objects; a shared library must be an x86-64 ELF shared object whose
+    // dynamic symbols include every symbol the metadata requires.
+    const bool sharedLibrary = linker::ElfDynamicSymbols::isSharedLibrary(libraryFile);
     linker::TargetArchiveVerifier archiveVerifier;
     if (!archiveVerifier.verify(libraryFile))
     {
-        error << "nsc: error: library artifact '" << libraryFile.generic_string()
-              << "' is not a valid " << archiveVerifier.formatName() << " archive: " << archiveVerifier.error()
-              << '\n';
+        error << "nsc: error: library artifact '" << libraryFile.generic_string() << "' is not a valid "
+              << (sharedLibrary ? "shared library" : "static archive") << ": " << archiveVerifier.error() << '\n';
         return ExitCode::CompilationError;
     }
 
@@ -499,30 +400,17 @@ ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::stri
         return ExitCode::CompilationError;
     }
 
-    std::size_t runtimeExportCount = 0;
-    linker::PeExecutableInfo runtimeInfo;
-    if (const std::optional<ExitCode> result = verifyRuntimeArtifact(
-            runtimePath, runtimeFile, metadata, requiredSymbols, runtimeExportCount, runtimeInfo, error))
-        return *result;
-
-    std::optional<linker::PdbInfo> debugInfo;
-    if (const std::optional<ExitCode> result =
-            verifyPdbArtifact(runtimePath, pdbPath, pdbFile, runtimeInfo, debugInfo, error))
-        return *result;
-
-    // Artifact integrity is independent from source reconstruction. Validate COFF and the
-    // optional runtime first so a syntax failure in generated public API does not hide a broken
-    // archive/export set (or falsely suggest that those layers were never examined).
+    // Artifact integrity is independent from source reconstruction. Validate the library first so a syntax failure
+    // in generated public API does not hide a broken archive or export set.
     if (!verifyPrecompiledPublicSource(metadata, detail))
     {
         error << "nsc: error: metadata public API cannot be materialized for a consumer: " << detail
-              << "\nphysical archive" << (runtimePath.empty() ? "" : " and runtime")
-              << " validated before source materialization\n";
+              << "\nlibrary validated before source materialization\n";
         return ExitCode::CompilationError;
     }
 
-    printVerifiedLibraryArtifacts(metadata, metadataFile, libraryFile, runtimePath, runtimeFile, pdbFile,
-                                  archiveVerifier, requiredSymbols, runtimeExportCount, runtimeInfo, debugInfo, output);
+    printVerifiedLibraryArtifacts(metadata, metadataFile, libraryFile, sharedLibrary, archiveVerifier,
+                                  requiredSymbols, output);
     return ExitCode::Success;
 }
 } // namespace nativesharp::driver

@@ -61,11 +61,6 @@ set(NSC_NSASM_EXECUTABLE "" CACHE FILEPATH
 set(NSC_DEFAULT_TARGET "linux-x64")
 set(NSC_PLATFORM_BOX "Linux")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlatformLinux.cmake")
-# EN: Common code still reads COFF objects and archives (Windows runtime library, DLL names of C/C++ import
-#     libraries), so their readers stay in the build until that code is removed.
-# ES: El codigo comun aun lee objetos y archivos COFF (biblioteca de runtime de Windows, nombres DLL de import
-#     libraries C/C++), asi que sus lectores siguen en el build hasta que se quite ese codigo.
-list(APPEND NSC_PLATFORM_LINKER_SOURCES src/Linker/CoffArchiveVerifier.cpp)
 set(NSC_HOST_LINKAGE "STATIC" CACHE STRING
     "LLVM linkage for nsc.exe: STATIC (distributable) or DYNAMIC (development only)")
 set_property(CACHE NSC_HOST_LINKAGE PROPERTY STRINGS STATIC DYNAMIC)
@@ -983,15 +978,10 @@ add_library(nsc_linker STATIC
     ${NSC_PLATFORM_LINKER_SOURCES}
     src/Linker/Internal/LinkToolIdentity.cpp
     src/Linker/Internal/ScopedTemporaryDirectory.cpp
-    src/Linker/Internal/TemporaryFiles.cpp
-    src/Linker/PeExecutableVerifier.cpp
-    src/Linker/PdbVerifier.cpp)
+    src/Linker/Internal/TemporaryFiles.cpp)
 
 target_include_directories(nsc_linker PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(nsc_linker PUBLIC nsc_runtime nsc_llvm)
-target_compile_definitions(nsc_linker PRIVATE
-    NSC_DEFAULT_WINDOWS_RUNTIME_LIBRARY="${CMAKE_INSTALL_PREFIX}/lib/nativesharp/runtime/NativeSharp.Runtime.Win32.lib"
-    NSC_DEFAULT_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY="${CMAKE_INSTALL_PREFIX}/sdk/win64/import-libraries")
 target_compile_features(nsc_linker PUBLIC cxx_std_20)
 nsc_enable_warnings(nsc_linker)
 

@@ -1,10 +1,7 @@
 #include "Internal/DriverInternal.h"
 #include "nativesharp/Interop/CppBinaryDependencies.h"
-#include "../Frontend/Internal/IndexShadowCheckSwitch.h"
-#include "../Frontend/Internal/IndexShadowMismatch.h"
+#include "nativesharp/Platform/Linux/Linker/ElfDynamicSymbols.h"
 
-#include <fstream>
-#include <iterator>
 #include <memory>
 
 namespace nativesharp::driver
@@ -84,81 +81,6 @@ bool precompiledReferenceRequiresLld(const compilation::LibraryReference &refere
     return false;
 }
 
-// EN: T08-D04. The Windows loader initializes the static TLS of a DLL (assigns _tls_index and copies the
-//     template) only when the image has an import directory; the descriptor table may hold only its null
-//     terminator. Without one, the DLL's own code reads index 0, the TLS block of the executable. NSC cannot
-//     repair a third-party image without changing it, so such a Runtime is rejected with the cause.
-// ES: T08-D04. El cargador de Windows inicializa el TLS estatico de una DLL (asigna _tls_index y copia la
-//     plantilla) solo si la imagen tiene directorio de importacion; basta la tabla con su terminador nulo. Sin
-//     el, el codigo de la DLL lee el indice 0, el bloque TLS del ejecutable. NSC no puede reparar una imagen de
-//     terceros sin modificarla, asi que ese Runtime se rechaza con la causa.
-static bool verifyRuntimeTlsInitialization(
-    const std::filesystem::path &runtime, const linker::PeExecutableInfo &info, std::string &error)
-{
-    if (info.tlsDirectoryRva == 0 || info.importDirectoryRva != 0) return true;
-    error = "runtime DLL '" + pathToUtf8(runtime) + "' has static thread-local storage but no import directory: "
-            "the Windows loader does not initialize the static TLS of such a DLL, so its thread-local variables "
-            "would use another module's storage; rebuild the DLL with an import directory";
-    return false;
-}
-
-void appendExternalImport(std::vector<linker::ExternalImportModule> &modules, const std::string &dllName,
-                          const std::string &symbol)
-{
-    auto module = std::ranges::find_if(modules, [&](const auto &candidate)
-                                       { return foldedName(candidate.dllName) == foldedName(dllName); });
-    if (module == modules.end())
-    {
-        modules.push_back(linker::ExternalImportModule{dllName, {}});
-        module = std::prev(modules.end());
-    }
-    if (std::ranges::find(module->symbols, symbol) == module->symbols.end())
-        module->symbols.push_back(symbol);
-}
-
-ExternalImportListBuilder::ExternalImportListBuilder(std::vector<linker::ExternalImportModule> &modules)
-    : modules_(modules)
-{
-    // emplace keeps the first module of a folded name, the one find_if would return.
-    symbolsByModule_.reserve(modules_.size());
-    for (std::size_t index = 0; index < modules_.size(); ++index)
-    {
-        moduleByFoldedName_.emplace(foldedName(modules_[index].dllName), index);
-        symbolsByModule_.emplace_back(modules_[index].symbols.begin(), modules_[index].symbols.end());
-    }
-}
-
-void ExternalImportListBuilder::append(const std::string &dllName, const std::string &symbol)
-{
-    if constexpr (frontend::internal::kIndexShadowCheckEnabled)
-    {
-        // The DLL index and the symbol sets must answer like appendExternalImport's scans.
-        const std::string foldedDll = foldedName(dllName);
-        const auto scannedModule = std::ranges::find_if(
-            modules_, [&](const auto &candidate) { return foldedName(candidate.dllName) == foldedDll; });
-        const auto indexedModule = moduleByFoldedName_.find(foldedDll);
-        const bool sameModule = indexedModule == moduleByFoldedName_.end()
-                                    ? scannedModule == modules_.end()
-                                    : scannedModule != modules_.end() &&
-                                          static_cast<std::size_t>(scannedModule - modules_.begin()) ==
-                                              indexedModule->second;
-        if (!sameModule)
-            frontend::internal::reportIndexShadowMismatch("ExternalImportListBuilder::append", dllName);
-        if (scannedModule != modules_.end() &&
-            (std::ranges::find(scannedModule->symbols, symbol) != scannedModule->symbols.end()) !=
-                symbolsByModule_[indexedModule->second].contains(symbol))
-            frontend::internal::reportIndexShadowMismatch("ExternalImportListBuilder::append", symbol);
-    }
-    const auto [module, inserted] = moduleByFoldedName_.emplace(foldedName(dllName), modules_.size());
-    if (inserted)
-    {
-        modules_.push_back(linker::ExternalImportModule{dllName, {}});
-        symbolsByModule_.emplace_back();
-    }
-    if (symbolsByModule_[module->second].insert(symbol).second)
-        modules_[module->second].symbols.push_back(symbol);
-}
-
 bool loadLibraryReferenceMetadata(const compilation::LibraryReference &reference,
                                    const compilation::LibraryMetadataRepository &repository,
                                   interop::LibraryMetadataCodec &metadataCodec,
@@ -169,7 +91,7 @@ bool loadLibraryReferenceMetadata(const compilation::LibraryReference &reference
     if (!archiveVerifier.verify(reference.libraryPath))
     {
         error = "precompiled library '" + reference.libraryPath.string() +
-                "' is not a valid " + std::string(archiveVerifier.formatName()) + " archive: " +
+                "' is not a valid " + std::string(archiveVerifier.formatName()) + " library: " +
                 archiveVerifier.error();
         return false;
     }
@@ -313,32 +235,33 @@ bool validateLibraryReferenceRuntime(const compilation::LibraryReference &refere
 {
     if (reference.runtimePath.empty())
         return true;
-    linker::PeExecutableVerifier peVerifier;
-    if (!peVerifier.verifyDynamicLibrary(reference.runtimePath))
+    // On Linux the runtime of a library reference is an x86-64 ELF shared library that exports every symbol the
+    // metadata publishes; it may export more (symbols of the libraries it carries).
+    linker::ElfDynamicSymbols runtimeSymbols;
+    if (!runtimeSymbols.read(reference.runtimePath))
     {
-        error = "runtime '" + reference.runtimePath.string() + "' is not a valid DLL: " + peVerifier.error();
+        error = "runtime '" + reference.runtimePath.string() + "' is not a valid shared library: " +
+                runtimeSymbols.error();
         return false;
     }
-    if (!verifyRuntimeTlsInitialization(reference.runtimePath, peVerifier.info(), error)) return false;
     std::vector<std::string> expectedExports;
     expectedExports.reserve(metadata.exports.size() + nativeSymbols.size());
     for (const interop::LibraryMetadataExport &exportRecord : metadata.exports)
+    {
         expectedExports.push_back(exportRecord.cAbiName);
+    }
     expectedExports.insert(expectedExports.end(), nativeSymbols.begin(), nativeSymbols.end());
     std::sort(expectedExports.begin(), expectedExports.end());
     expectedExports.erase(std::unique(expectedExports.begin(), expectedExports.end()), expectedExports.end());
-    std::vector<std::string> actualExports = peVerifier.info().exportedSymbols;
+    std::vector<std::string> actualExports = runtimeSymbols.definedSymbols();
     std::sort(actualExports.begin(), actualExports.end());
     actualExports.erase(std::unique(actualExports.begin(), actualExports.end()), actualExports.end());
-    if (actualExports != expectedExports)
+    const std::vector<std::string> missing = missingSymbols(expectedExports, actualExports);
+    if (!missing.empty())
     {
-        const std::vector<std::string> missing = missingSymbols(expectedExports, actualExports);
-        const std::vector<std::string> unexpected = missingSymbols(actualExports, expectedExports);
-        error = "runtime DLL export table does not match metadata contract for module '" + metadata.moduleName + "'";
-        if (!missing.empty())
-            error += "; missing " + std::to_string(missing.size()) + ": " + describeSymbols(missing);
-        if (!unexpected.empty())
-            error += "; unexpected " + std::to_string(unexpected.size()) + ": " + describeSymbols(unexpected);
+        error = "runtime shared library '" + reference.runtimePath.string() +
+                "' does not export the metadata contract of module '" + metadata.moduleName + "'; missing " +
+                std::to_string(missing.size()) + ": " + describeSymbols(missing);
         return false;
     }
     const std::string runtimeName = foldedPathKey(reference.runtimePath.filename());
@@ -347,7 +270,7 @@ bool validateLibraryReferenceRuntime(const compilation::LibraryReference &refere
         foldedPathKey(runtimeOwner->second) != foldedPathKey(reference.runtimePath) &&
         !filesHaveEqualContents(runtimeOwner->second, reference.runtimePath))
     {
-        error = "two precompiled library references require different DLLs named '" +
+        error = "two precompiled library references require different runtime libraries named '" +
                 pathToUtf8(reference.runtimePath.filename()) + "'";
         return false;
     }
@@ -368,14 +291,13 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
                               std::unordered_map<std::string, std::filesystem::path> &moduleOwners,
                               std::unordered_map<std::string, std::vector<PrecompiledExportContract>> &publishedExports,
                               std::unordered_map<std::string, std::string> &publishedNativeMethods,
-                              std::vector<std::filesystem::path> &libraries,
-                              ExternalImportListBuilder *inheritedImports, std::string &error)
+                              std::vector<std::filesystem::path> &libraries, std::string &error)
 {
     const std::string libraryKey = foldedPathKey(reference.libraryPath);
     // EN: LKF-251: a repeated library is skipped only when it repeats with the same metadata and runtime;
-    //     the same archive paired with another .nsmeta or DLL would otherwise escape their validation.
+    //     the same archive paired with another .nsmeta or runtime would otherwise escape their validation.
     // ES: LKF-251: una biblioteca repetida se omite solo si se repite con la misma metadata y el mismo
-    //     runtime; el mismo archivo con otro .nsmeta u otra DLL escaparía de su validación.
+    //     runtime; el mismo archivo con otro .nsmeta u otro runtime escaparía de su validación.
     const std::string companionKey = foldedPathKey(reference.metadataPath) + '\n' +
                                      (reference.runtimePath.empty() ? std::string()
                                                                     : foldedPathKey(reference.runtimePath));
@@ -392,9 +314,6 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
     if (!loadLibraryReferenceMetadata(
             reference, repository, metadataCodec, archiveVerifier, metadata, error))
         return false;
-    if (inheritedImports != nullptr)
-        for (const interop::LibraryMetadataPlatformImport &importRecord : metadata->platformImports)
-            inheritedImports->append(importRecord.dllName, importRecord.symbolName);
     std::vector<std::string> nativeSymbols;
     if (!validateLibraryReferenceSymbols(reference, archiveVerifier, *metadata, publishedNativeMethods, nativeSymbols,
                                          error))
@@ -453,8 +372,7 @@ bool validateProjectLibraryReferences(
     std::unordered_map<std::string, std::filesystem::path> &runtimeByModule,
     std::unordered_map<std::string, std::filesystem::path> &moduleOwners,
     std::unordered_map<std::string, std::vector<PrecompiledExportContract>> &publishedExports,
-    std::unordered_map<std::string, std::string> &publishedNativeMethods,
-    std::vector<linker::ExternalImportModule> *inheritedImports, std::string &error)
+    std::unordered_map<std::string, std::string> &publishedNativeMethods, std::string &error)
 {
     for (const std::filesystem::path &library : libraries)
         linkedLibraries.insert(foldedPathKey(library));
@@ -463,18 +381,12 @@ bool validateProjectLibraryReferences(
     std::unordered_map<std::string, std::string> validatedReferences;
     std::vector<std::filesystem::path> linkedCppLibraries;
     interop::LibraryMetadataCodec metadataCodec;
-    // One builder for the whole inherited list, so its indexes span every reference.
-    std::optional<ExternalImportListBuilder> inheritedImportList;
-    if (inheritedImports != nullptr)
-        inheritedImportList.emplace(*inheritedImports);
-    ExternalImportListBuilder *const inheritedImportBuilder =
-        inheritedImportList.has_value() ? &*inheritedImportList : nullptr;
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         for (const compilation::LibraryReference &reference : project.libraryReferences())
             if (!validateLibraryReference(reference, compilation.libraryMetadataRepository(), metadataCodec,
                                            linkedLibraries, linkedCppLibraries, validatedReferences, runtimeNames,
                                           runtimeByModule, moduleOwners, publishedExports, publishedNativeMethods,
-                                          libraries, inheritedImportBuilder, error))
+                                          libraries, error))
                 return false;
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
@@ -569,15 +481,15 @@ bool validateImportedFunctionRuntime(
                 continue;
             if (contract != nullptr)
             {
-                error = "extern C import '" + function.cAbiName + "' is published more than once by runtime DLL '" +
+                error = "extern C import '" + function.cAbiName + "' is published more than once by runtime library '" +
                         function.importDllName + "'";
                 return false;
             }
             contract = &candidate;
         }
-        // This symbol may belong to a foreign DLL that happens to share its name
+        // This symbol may belong to a foreign library that happens to share its name
         // with an unrelated LibraryReference export. Only metadata for the
-        // requested DLL is binding.
+        // requested library is binding.
         if (contract == nullptr)
             return true;
     }
@@ -586,7 +498,7 @@ bool validateImportedFunctionRuntime(
         if (found->second.size() != 1)
         {
             error = "extern C import '" + function.cAbiName +
-                    "' is ambiguous across precompiled library metadata; qualify the DLL import";
+                    "' is ambiguous across precompiled library metadata; qualify the library of the import";
             return false;
         }
         contract = &found->second.front();
@@ -598,8 +510,8 @@ bool validateImportedFunctionRuntime(
         return false;
     }
     // A C export implemented by the NativeSharp producer reaches that producer's runtime.
-    // A reconstructed `extern C from "kernel32.dll"` import never enters metadata.exports
-    // and therefore does not select the otherwise valid but unused NativeSharp DLL.
+    // A reconstructed `extern C from "<library>"` import never enters metadata.exports
+    // and therefore does not select the otherwise valid but unused NativeSharp runtime.
     selectRuntimeForModule(contract->moduleName, runtimeByModule, selectedRuntimePaths, runtimeLibraries);
     return true;
 }
@@ -638,8 +550,7 @@ bool appendReferencedRuntimeLibraries(
 // Validates the precompiled and C/C++ library references of the compilation and appends their link inputs.
 bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compilation,
                                       std::vector<std::filesystem::path> &libraries,
-                                      std::vector<std::filesystem::path> &runtimeLibraries, std::string &error,
-                                      std::vector<linker::ExternalImportModule> *inheritedImports)
+                                      std::vector<std::filesystem::path> &runtimeLibraries, std::string &error)
 {
     error.clear();
     if (compilation.projectGraph() == nullptr)
@@ -655,8 +566,7 @@ bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compil
     std::unordered_map<std::string, std::vector<PrecompiledExportContract>> publishedExports;
     std::unordered_map<std::string, std::string> publishedNativeMethods;
     if (!validateProjectLibraryReferences(compilation, libraries, linkedLibraries, runtimeNames, runtimeByModule,
-                                          moduleOwners, publishedExports, publishedNativeMethods, inheritedImports,
-                                          error))
+                                          moduleOwners, publishedExports, publishedNativeMethods, error))
         return false;
 
     if (compilation.oopMirModel() == nullptr)
@@ -665,96 +575,4 @@ bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compil
                                             runtimeByModule, runtimeLibraries, error);
 }
 
-namespace
-{
-bool hasNonAsciiFileName(const std::filesystem::path &path)
-{
-    const std::u8string encoded = path.filename().u8string();
-    for (const char8_t character : encoded)
-    {
-        if (static_cast<unsigned char>(character) >= 0x80U)
-            return true;
-    }
-    return false;
-}
-
-// EN: True when the bytes of `imagePath` contain the NUL-terminated UTF-16LE file name of `runtime`, the
-//     constant the Unicode loader passes to LoadLibraryExW (T08-D01).
-// ES: Verdadero cuando los bytes de `imagePath` contienen el nombre de archivo UTF-16LE terminado en NUL de
-//     `runtime`, la constante que el cargador Unicode pasa a LoadLibraryExW (T08-D01).
-bool imageCarriesUnicodeLoader(const std::filesystem::path &imagePath, const std::filesystem::path &runtime)
-{
-    std::ifstream input(imagePath, std::ios::binary);
-    if (!input)
-        return false;
-    const std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    std::string needle;
-    for (const char16_t unit : runtime.filename().u16string())
-    {
-        needle.push_back(static_cast<char>(unit & 0xFFU));
-        needle.push_back(static_cast<char>((unit >> 8U) & 0xFFU));
-    }
-    needle.append(2, '\0');
-    return bytes.find(needle) != std::string::npos;
-}
-} // namespace
-
-bool verifyLinkedRuntimeLibraries(std::span<const std::filesystem::path> runtimeLibraries,
-                                  const linker::PeExecutableInfo &image,
-                                  const std::filesystem::path &imagePath,
-                                  std::span<const std::filesystem::path> dynamicallyLoadedRuntimes,
-                                  std::string &error)
-{
-    std::unordered_set<std::string> reachable;
-    for (const std::string &imported : image.importedLibraries)
-        reachable.insert(foldedName(imported));
-    for (const auto &runtime : dynamicallyLoadedRuntimes)
-        reachable.insert(foldedPathKey(runtime.filename()));
-    for (const std::filesystem::path &runtime : runtimeLibraries)
-    {
-        if (hasNonAsciiFileName(runtime) && imageCarriesUnicodeLoader(imagePath, runtime))
-            reachable.insert(foldedPathKey(runtime.filename()));
-    }
-
-    // An import archive is lazy: a runtime whose types are used only in another DLL's public
-    // signature need not contribute a direct EXE import. Follow the declared runtime DLLs so a
-    // valid transitive edge (Consumer -> Api.dll -> Types.dll) is certified without weakening
-    // the Runtime identity check for libraries that do contribute symbols.
-    std::unordered_set<std::string> expanded;
-    bool changed = true;
-    while (changed)
-    {
-        changed = false;
-        for (const std::filesystem::path &runtime : runtimeLibraries)
-        {
-            const std::string runtimeName = foldedPathKey(runtime.filename());
-            if (!reachable.contains(runtimeName) || !expanded.insert(runtimeName).second)
-                continue;
-            linker::PeExecutableVerifier verifier;
-            if (!verifier.verifyDynamicLibrary(runtime))
-            {
-                error = "runtime '" + runtime.string() + "' is not a valid DLL: " + verifier.error();
-                return false;
-            }
-            for (const std::string &imported : verifier.info().importedLibraries)
-            {
-                changed = reachable.insert(foldedName(imported)).second || changed;
-            }
-        }
-    }
-
-    for (const std::filesystem::path &runtime : runtimeLibraries)
-    {
-        const std::string expected = foldedPathKey(runtime.filename());
-        const bool dynamic = std::any_of(dynamicallyLoadedRuntimes.begin(), dynamicallyLoadedRuntimes.end(),
-            [&](const auto &path) { return foldedPathKey(path) == foldedPathKey(runtime); });
-        if (!reachable.contains(expected) && !dynamic)
-        {
-            error = "linked PE does not import declared runtime DLL '" + pathToUtf8(runtime.filename()) +
-                    "' directly or transitively; the import .lib does not match Runtime";
-            return false;
-        }
-    }
-    return true;
-}
 } // namespace nativesharp::driver

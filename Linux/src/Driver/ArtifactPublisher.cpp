@@ -20,12 +20,6 @@ std::filesystem::path companionPath(
     return companion;
 }
 
-std::filesystem::path importLibraryPath(const std::filesystem::path& destination)
-{
-    std::filesystem::path importLibrary = companionPath(destination, ".lib");
-    if (importLibrary == destination) importLibrary += ".import.lib";
-    return importLibrary;
-}
 }
 
 bool ArtifactPublisher::prepareObject(
@@ -40,7 +34,6 @@ bool ArtifactPublisher::prepareObject(
 
 bool ArtifactPublisher::prepareExecutable(
     const std::filesystem::path& destination,
-    bool publishPdb,
     bool incrementalLink,
     ExecutablePublication& publication,
     std::string& error)
@@ -48,11 +41,6 @@ bool ArtifactPublisher::prepareExecutable(
     publication = {};
     publication.destination = destination;
     if (!transaction_.add(publication.destination, publication.stage, error)) return false;
-    if (publishPdb)
-    {
-        publication.pdbDestination = companionPath(destination, ".pdb");
-        publication.pdbStage = companionPath(publication.stage, ".pdb");
-    }
     if (incrementalLink)
     {
         publication.stateDestination = destination.string() + ".nslinc";
@@ -69,22 +57,6 @@ bool ArtifactPublisher::seedExecutable(
                publication.destination, publication.stage, error) &&
         basic::seedArtifactStage(
                publication.stateDestination, publication.stateStage, error);
-}
-
-bool ArtifactPublisher::seedExecutablePdb(
-    const ExecutablePublication& publication,
-    std::string& error)
-{
-    return basic::seedArtifactStage(
-        publication.pdbDestination, publication.pdbStage, error);
-}
-
-bool ArtifactPublisher::addExecutablePdb(
-    const ExecutablePublication& publication,
-    std::string& error)
-{
-    return transaction_.addStaged(
-        publication.pdbDestination, publication.pdbStage, error);
 }
 
 bool ArtifactPublisher::addExecutableState(
@@ -144,45 +116,6 @@ bool ArtifactPublisher::addStaticLibraryThinLtoSidecar(
 {
     return transaction_.addStaged(
         publication.thinLtoSidecarDestination, publication.thinLtoSidecarStage, error);
-}
-
-bool ArtifactPublisher::prepareDynamicLibrary(
-    const std::filesystem::path& destination,
-    bool publishPdb,
-    DynamicLibraryPublication& publication,
-    std::string& error)
-{
-    publication = {};
-    publication.destination = destination;
-    publication.importLibraryDestination = importLibraryPath(destination);
-    publication.headerDestination = companionPath(destination, ".h");
-    publication.metadataDestination = companionPath(destination, ".nsmeta");
-    publication.productSidecarDestination =
-        compilation::precompiledProductSidecarPath(publication.metadataDestination);
-    if (publishPdb) publication.pdbDestination = companionPath(destination, ".pdb");
-    if (!transaction_.add(publication.destination, publication.stage, error) ||
-        !transaction_.add(publication.importLibraryDestination,
-            publication.importLibraryStage, error) ||
-        !transaction_.add(publication.headerDestination, publication.headerStage, error) ||
-        !transaction_.add(publication.metadataDestination, publication.metadataStage, error))
-        return false;
-    publication.productSidecarStage =
-        compilation::precompiledProductSidecarPath(publication.metadataStage);
-    if (!transaction_.addStaged(
-            publication.productSidecarDestination,
-            publication.productSidecarStage,
-            error))
-        return false;
-    if (publishPdb) publication.pdbStage = companionPath(publication.stage, ".pdb");
-    return true;
-}
-
-bool ArtifactPublisher::addDynamicLibraryPdb(
-    const DynamicLibraryPublication& publication,
-    std::string& error)
-{
-    return transaction_.addStaged(
-        publication.pdbDestination, publication.pdbStage, error);
 }
 
 bool ArtifactPublisher::addRuntimeArtifacts(

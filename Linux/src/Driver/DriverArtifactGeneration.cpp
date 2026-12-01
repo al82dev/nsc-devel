@@ -514,48 +514,6 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
 }
 using target::BuiltinLayoutKind;
 
-// Interop Foundation: gather the project's `extern C from "<dll>"` declarations
-// as (dll -> its symbols), in first-appearance order, for the linker's
-// import-library step. The compiler learned no API by name at any point -- this
-// is purely the shape the frontend recorded.
-std::vector<linker::ExternalImportModule> collectExternalImports(const frontend::ProjectOopMirModel &mirModel)
-{
-    std::vector<linker::ExternalImportModule> modules;
-    ExternalImportListBuilder moduleList(modules);
-    bool anyRuntimeBoundImport = false;
-    const auto addSymbol = [&moduleList](const std::string &dllName, const std::string &symbol)
-    { moduleList.append(dllName, symbol); };
-    for (const frontend::ProjectOopMirFunction &function : mirModel.functions())
-    {
-        if (!function.isImportedC || function.importDllName.empty())
-            continue;
-        // C1.2 "import identity": an import whose C symbol name is shared by two
-        // libraries has NO import-library entry at all -- there is exactly one slot
-        // per symbol name in a PE import table and the two would fight over it. The
-        // backend binds those at first call instead.
-        if (function.importRequiresRuntimeBinding)
-        {
-            anyRuntimeBoundImport = true;
-            continue;
-        }
-        // The symbol that goes into the import library is the EXTERNAL one
-        // (`cAbiName`), never the internal mangled name -- they coincide for a
-        // statically resolved import, and this is the line that keeps them from
-        // being confused if they ever stop coinciding.
-        addSymbol(function.importDllName, function.cAbiName);
-    }
-    if (anyRuntimeBoundImport)
-    {
-        // The two entry points every runtime-bound import needs, requested through
-        // the SAME door the project's own imports use, so the runtime's single
-        // import table merges and deduplicates them (a project that never needs
-        // runtime binding never imports them).
-        addSymbol("KERNEL32.dll", "LoadLibraryA");
-        addSymbol("KERNEL32.dll", "GetProcAddress");
-    }
-    return modules;
-}
-
 std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     frontend::ProjectCompilation &compilation, llvm_backend::DebugInformationKind debugInformation,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
@@ -761,7 +719,6 @@ bool prepareStaticLibraryProject(std::string_view inputPath,
                                  frontend::ProjectCompilation &compilation,
                                  std::vector<std::filesystem::path> &referencedLibraries,
                                  std::vector<std::filesystem::path> &runtimeLibraries,
-                                 std::vector<linker::ExternalImportModule> &inheritedImports,
                                  bool &restored, std::ostream &error)
 {
     configureProjectExecution(compilation);
@@ -815,8 +772,7 @@ bool prepareStaticLibraryProject(std::string_view inputPath,
         return false;
     }
     std::string referenceError;
-    if (!appendValidatedLibraryReferences(compilation, referencedLibraries, runtimeLibraries, referenceError,
-                                          &inheritedImports))
+    if (!appendValidatedLibraryReferences(compilation, referencedLibraries, runtimeLibraries, referenceError))
     {
         error << "nsc: error: precompiled library reference validation failed: " << referenceError << '\n';
         return false;

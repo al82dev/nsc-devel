@@ -254,10 +254,10 @@ bool ArtifactTransaction::add(
         return false;
     }
     if (!ensureStaging(error)) return false;
-    // Linkers persist the output basename inside PE artifacts: DLL import libraries name their
-    // runtime and CodeView RSDS records name their PDB. Keep isolation in a per-entry directory
-    // instead of prefixing the filename, otherwise a later rename publishes internally stale
-    // names such as `0-Product.dll` and `0-Product.pdb`.
+    // Linkers persist the output basename inside artifacts (the soname of a shared library, the
+    // object names of an archive). Keep isolation in a per-entry directory instead of prefixing
+    // the filename, otherwise a later rename publishes internally stale names such as
+    // `0-libProduct.so`.
     stage = stagingRoot_ / std::to_string(entries_.size()) / destination.filename();
     if (!ensureDirectory(stage.parent_path(), error)) return false;
     entries_.push_back(Entry{destination, stage});

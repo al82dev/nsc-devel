@@ -360,7 +360,7 @@ CompilerActionDispatcher::dispatchPathOperation(std::string_view action) const
 }
 
 CompilerActionDispatcher::Result
-CompilerActionDispatcher::dispatchPeAndCompatibility(std::string_view action) const
+CompilerActionDispatcher::dispatchCompatibility(std::string_view action) const
 {
     if (action != "--check-compiler-compatibility") return {};
     std::string explanation;
@@ -416,7 +416,7 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchTwoArguments(
     if (result.has_value()) return result;
     result = dispatchPathOperation(action);
     if (result.has_value()) return result;
-    result = dispatchPeAndCompatibility(action);
+    result = dispatchCompatibility(action);
     if (result.has_value()) return result;
     return dispatchLibraryAndFrontend(action);
 }
@@ -535,8 +535,7 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchDiagnosticBun
 CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchThreeArguments() const
 {
     if (arguments_[0] == "--verify-library-artifacts")
-        return Driver::verifyLibraryArtifacts(
-            arguments_[1], arguments_[2], {}, {}, output_, error_);
+        return Driver::verifyLibraryArtifacts(arguments_[1], arguments_[2], output_, error_);
     if (arguments_[0] == "--api-diff")
         return Driver::diffLibraryApi(
             arguments_[1], arguments_[2], output_, error_);
@@ -582,9 +581,6 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchThreeArgument
 
 CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchFourArguments() const
 {
-    if (arguments_[0] == "--verify-library-artifacts")
-        return Driver::verifyLibraryArtifacts(
-            arguments_[1], arguments_[2], arguments_[3], {}, output_, error_);
     if (arguments_[0] == "--apply-migration-fixes" && arguments_[2] == "-o")
     {
         MigrationAnalysis analysis;
@@ -649,9 +645,6 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchFourArguments
 
 CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchFiveArguments() const
 {
-    if (arguments_[0] == "--verify-library-artifacts")
-        return Driver::verifyLibraryArtifacts(
-            arguments_[1], arguments_[2], arguments_[3], arguments_[4], output_, error_);
     if (arguments_[0] != "--apply-installation-removal-plan") return {};
     std::string planError;
     const std::filesystem::path nextManifest = arguments_[3] == "none"

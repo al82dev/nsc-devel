@@ -1665,11 +1665,19 @@ bool loadRuntimeArtifact(
     runtime = std::filesystem::weakly_canonical(unresolvedRuntime, filesystemError);
     if (filesystemError || !std::filesystem::is_regular_file(runtime))
     {
-        error = "LibraryReference runtime DLL does not exist: '" + displayPathUtf8(unresolvedRuntime) + "'";
+        error = "LibraryReference runtime does not exist: '" + displayPathUtf8(unresolvedRuntime) + "'";
         return false;
     }
-    if (equalsFolded(runtime.extension().string(), ".dll")) return true;
-    error = "LibraryReference Runtime must refer to a .dll file: '" + displayPathUtf8(runtime) + "'";
+    // The runtime of a NativeSharp library on Linux is a shared library: lib<name>.so or a versioned name.
+    if (runtime.extension() == ".so")
+    {
+        return true;
+    }
+    if (runtime.filename().string().find(".so.") != std::string::npos)
+    {
+        return true;
+    }
+    error = "LibraryReference Runtime must refer to a shared library (.so): '" + displayPathUtf8(runtime) + "'";
     return false;
 }
 

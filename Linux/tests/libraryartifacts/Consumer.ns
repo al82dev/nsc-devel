@@ -1,0 +1,18 @@
+using NativeSharp.Core;
+using Shapes;
+
+// Uses the shared library of shapes; it builds only when the library passes the checks of a library reference.
+public static class Program
+{
+    public static int Main()
+    {
+        raii IShape shape = new Square(3);
+        if (shape.Area() != 9)
+        {
+            Console.WriteLine("FAIL area");
+            return 1;
+        }
+        Console.WriteLine("ok");
+        return 0;
+    }
+}

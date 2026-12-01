@@ -6,7 +6,6 @@
 #include "nativesharp/Compilation/PrecompiledProductSidecarPath.h"
 #include "nativesharp/LLVM/ThinLtoLibrarySidecarCodec.h"
 #include "nativesharp/Linker/LldLinker.h"
-#include "nativesharp/Linker/ExternalImportModule.h"
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/Sha256.h"
 #if defined(NSC_ENABLE_CPP_INTEROP)

@@ -96,10 +96,7 @@
 #include "nativesharp/LLVM/ProjectOopLlvmLowerer.h"
 #include "nativesharp/LLVM/ProjectOopObjectGenerator.h"
 #include "nativesharp/Lexer/TokenDumper.h"
-#include "nativesharp/Linker/CoffArchiveVerifier.h"
 #include "nativesharp/Linker/LldLinker.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
-#include "nativesharp/Linker/PdbVerifier.h"
 #include "nativesharp/MIR/MirDumper.h"
 #include "nativesharp/MIR/MirVerifier.h"
 #include "nativesharp/Passes/OptimizationDumper.h"
@@ -193,8 +190,8 @@ ExitCode Driver::printCodeGeneration(
 
     output << "target-triple: " << targetMachine->triple() << '\n'
            << "data-layout:   " << targetMachine->dataLayout() << '\n'
-           << "object-format: COFF\n"
-           << "machine:       AMD64 (0x8664)\n"
+           << "object-format: ELF\n"
+           << "machine:       x86-64 (62)\n"
            << "optimization:  " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n';
     return ExitCode::Success;
 }

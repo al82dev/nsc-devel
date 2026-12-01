@@ -121,44 +121,14 @@ bool restoreCompilationBundle(
 void publishCompilationBundle(
     const compilation::CompilationInputManifest &manifest) noexcept;
 void configureObjectGeneratorProgress(llvm_backend::ProjectOopObjectGenerator &generator);
-void appendExternalImport(std::vector<linker::ExternalImportModule> &modules, const std::string &dllName,
-                          const std::string &symbol);
-// Appends to a list of external import modules with the result of appendExternalImport (one
-// module per DLL, matched with foldedName; symbols in first-appearance order without duplicates),
-// using indexes that live while the list is built. Modules already in the list are indexed
-// first. The list must not change by other means while the builder appends to it.
-class ExternalImportListBuilder final
-{
-public:
-    explicit ExternalImportListBuilder(std::vector<linker::ExternalImportModule> &modules);
-    void append(const std::string &dllName, const std::string &symbol);
-
-private:
-    std::vector<linker::ExternalImportModule> &modules_;
-    std::unordered_map<std::string, std::size_t> moduleByFoldedName_;
-    // Symbols of each module, by module position, for the duplicate check.
-    std::vector<std::unordered_set<std::string>> symbolsByModule_;
-};
 bool appendValidatedLibraryReferences(const frontend::ProjectCompilation &compilation,
                                       std::vector<std::filesystem::path> &libraries,
-                                      std::vector<std::filesystem::path> &runtimeLibraries, std::string &error,
-                                      std::vector<linker::ExternalImportModule> *inheritedImports = nullptr);
+                                      std::vector<std::filesystem::path> &runtimeLibraries, std::string &error);
 // CR3: appends the C runtime startup libraries of the target that the referenced system include directories
 //     identify; false with `error` when they are not identified or missing.
 // Conservative early inspection; normal metadata validation still runs during linking.
 bool precompiledReferenceRequiresLld(const compilation::LibraryReference &reference,
                                      const compilation::ProjectLoadOptions &options);
-// EN: `imagePath` is the linked PE described by `image`. A runtime DLL whose file name is not ASCII is bound by
-//     the Unicode loader instead of the import table (T08-D01); it counts as reached when the PE carries its
-//     UTF-16 file name.
-// ES: `imagePath` es el PE enlazado que describe `image`. Una DLL de runtime cuyo nombre no es ASCII se enlaza
-//     con el cargador Unicode y no con la tabla de importacion (T08-D01); cuenta como alcanzada cuando el PE
-//     lleva su nombre de archivo en UTF-16.
-bool verifyLinkedRuntimeLibraries(std::span<const std::filesystem::path> runtimeLibraries,
-                                  const linker::PeExecutableInfo &image,
-                                  const std::filesystem::path &imagePath,
-                                  std::span<const std::filesystem::path> dynamicallyLoadedRuntimes,
-                                  std::string &error);
 std::filesystem::path pathFromUtf8(std::string_view value);
 std::string pathToUtf8(const std::filesystem::path &value);
 bool filesHaveEqualContents(const std::filesystem::path &left, const std::filesystem::path &right);

@@ -381,7 +381,7 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 | Mechanism | Where | Linux replacement | Phase |
 |---|---|---|---|
 | PE/COFF executables and DLLs, import libraries | `src/Linker/WindowsExecutableBuilder`, `WindowsLibraryBuilder`, `WindowsRuntimeLibrary`, `WindowsRuntimeImports` | ELF: PIE executable (default, L13), static executable, `.so`, `.a` | 2, 3 |
-| PE, PDB, COFF verifiers; subsystem (GUI/CUI) | `src/Linker/PeExecutableVerifier`, `PdbVerifier`, `CoffArchiveVerifier`, `src/LLVM/CoffObjectVerifier` | ELF verifiers (exist); subsystem removed | 2 |
+| (done 2026-12-01) PE, PDB, COFF verifiers; subsystem (GUI/CUI) | `src/Linker/PeExecutableVerifier`, `PdbVerifier`, `CoffArchiveVerifier`, `src/LLVM/CoffObjectVerifier` | ELF verifiers: `ElfDynamicSymbols` (x86-64 DYN), `ElfArchiveVerifier`; subsystem removed | 2 |
 | DLL loading with a private loader, `ExternalImportValidation` | `src/Linker/UnicodeDllLoader`, `ExternalImportValidation` | `DT_NEEDED` and the dynamic loader; `dlopen`/`dlsym` | 3 |
 | COFF side of LLD (`lld-link`, MSVC target, ASan DLL) | `src/Linker/LldLinker.cpp` | ELF LLD only | 2 |
 | (done 2026-11-30) Static executables only (L9) | `Platform/Linux/Linker/LinuxExecutableBuilder`, `LinuxStaticToolchain` | PIE with `PT_INTERP`, `Scrt1.o`, `crtbeginS.o`/`crtendS.o`, C library of the system; static as an option | 2 |
@@ -442,6 +442,22 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
   they were moved out of the repository (round 5). They are ignored by git; they were left in place because
   `Win64/` is never changed from this work. The owner can delete them.
 
+## Session 2026-12-01: PE, PDB and COFF readers leave `Linux/`
+
+- [V] Removed: `PeExecutableVerifier`, `PdbVerifier`, `CoffArchiveVerifier` and their info headers, the
+  `ExternalImportModule` list (`collectExternalImports`, `ExternalImportListBuilder`, the inherited imports of
+  library references), the check that a linked PE imports its runtime DLLs, the static TLS check of a runtime DLL,
+  the `.pdb` and DLL/import-library publication of `ArtifactPublisher`, and the `KERNEL32.dll` entries that a
+  runtime-bound import added to library metadata.
+- [V] ELF checks instead: a library reference to a `.so` (and the optional `Runtime`, now a `.so`) must be an x86-64
+  ELF shared object (type DYN) whose dynamic symbols include every symbol the metadata publishes; a `.a` must be a
+  GNU archive of x86-64 ELF relocatable objects. `nsc --verify-library-artifacts <nsmeta> <lib.a|lib.so>` reports
+  the product kind; its runtime DLL and PDB forms are gone. Checked by `linux.library-artifacts`.
+- Left on purpose: `platformImports` of the metadata format (records `extern C from` imports; changing it is a
+  format change), the `.dll` convention-package layout of `nsc restore` (package layout, library phase), the
+  `ObjectFormat::COFF` target descriptions and the COFF reading of the ThinLTO backend through LLVM (target
+  catalog and ThinLTO, not product verification), and comments that describe past Windows behavior.
+
 ## Next
 
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
@@ -453,6 +469,5 @@ only by the owner (`LANGUAGE-CHANGES.md`).
    `<string>`/`<vector>` builds in under 3 s (now 4.3-4.7 s; unchanged 1.2 s).
 2. Library phase in `nativesharp-libraries/Linux/` (L7, complete tree done 2026-12-01): platform layer of each
    package over POSIX with Linux names (Diagnostics done); TLS in Net and Transfer (L8); the
-   `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/` (library-reference runtimes
-   checked as ELF). Tests in ctest at O0-O3, dynamic and static.
+   Tests in ctest at O0-O3, dynamic and static.
 3. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).

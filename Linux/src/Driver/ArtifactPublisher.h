@@ -1,7 +1,6 @@
 #pragma once
 
 #include "nativesharp/Basic/ArtifactTransaction.h"
-#include "DynamicLibraryPublication.h"
 #include "ExecutablePublication.h"
 #include "ObjectPublication.h"
 #include "StaticLibraryPublication.h"
@@ -23,17 +22,10 @@ public:
 
     bool prepareExecutable(
         const std::filesystem::path& destination,
-        bool publishPdb,
         bool incrementalLink,
         ExecutablePublication& publication,
         std::string& error);
     static bool seedExecutable(
-        const ExecutablePublication& publication,
-        std::string& error);
-    static bool seedExecutablePdb(
-        const ExecutablePublication& publication,
-        std::string& error);
-    bool addExecutablePdb(
         const ExecutablePublication& publication,
         std::string& error);
     bool addExecutableState(
@@ -51,14 +43,6 @@ public:
         std::string& error);
     bool addStaticLibraryReceiverContract(
         const StaticLibraryPublication& publication, std::string& error);
-    bool prepareDynamicLibrary(
-        const std::filesystem::path& destination,
-        bool publishPdb,
-        DynamicLibraryPublication& publication,
-        std::string& error);
-    bool addDynamicLibraryPdb(
-        const DynamicLibraryPublication& publication,
-        std::string& error);
 
     bool addRuntimeArtifacts(
         const std::filesystem::path& destinationDirectory,

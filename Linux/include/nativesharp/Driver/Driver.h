@@ -127,8 +127,8 @@ private:
         std::string_view newMetadataPath,
         std::ostream& output,
         std::ostream& error);
+    // Verifies a NativeSharp library: its metadata and the static archive or shared library it describes.
     static ExitCode verifyLibraryArtifacts(std::string_view metadataPath, std::string_view libraryPath,
-                                           std::string_view runtimePath, std::string_view pdbPath,
                                            std::ostream& output, std::ostream& error);
     static ExitCode printCodeGeneration(
         llvm_backend::LlvmOptimizationLevel optimizationLevel,

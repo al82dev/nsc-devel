@@ -8,7 +8,6 @@
 //     para enlazar y publicar ejecutables y bibliotecas del destino por defecto (src/Platform/<Caja>/Driver/).
 namespace nativesharp::driver
 {
-std::vector<linker::ExternalImportModule> collectExternalImports(const frontend::ProjectOopMirModel &mirModel);
 std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     frontend::ProjectCompilation &compilation, llvm_backend::DebugInformationKind debugInformation,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
@@ -36,7 +35,6 @@ bool prepareStaticLibraryProject(std::string_view inputPath,
                                  frontend::ProjectCompilation &compilation,
                                  std::vector<std::filesystem::path> &referencedLibraries,
                                  std::vector<std::filesystem::path> &runtimeLibraries,
-                                 std::vector<linker::ExternalImportModule> &inheritedImports,
                                  bool &restored, std::ostream &error);
 bool prepareDynamicLibraryProject(std::string_view inputPath,
                                   compilation::CompilationInputManifest &manifest,

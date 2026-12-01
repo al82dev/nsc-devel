@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Name>UsesShapes</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Consumer.ns" />
+    <LibraryReference Include="NativeSharpCore.lib" Metadata="NativeSharpCore.nsmeta" />
+    <LibraryReference Include="libshapes.so" Metadata="libshapes.nsmeta" />
+  </ItemGroup>
+</Project>

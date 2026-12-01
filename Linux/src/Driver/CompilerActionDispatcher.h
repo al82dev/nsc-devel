@@ -42,7 +42,7 @@ private:
     Result dispatchMigrationAnalysis(std::string_view action) const;
     Result dispatchRuntimeAndNumeric(std::string_view action) const;
     Result dispatchPathOperation(std::string_view action) const;
-    Result dispatchPeAndCompatibility(std::string_view action) const;
+    Result dispatchCompatibility(std::string_view action) const;
     Result dispatchLibraryAndFrontend(std::string_view action) const;
     Result dispatchThreeArguments() const;
     Result dispatchDeprecationSimulation() const;

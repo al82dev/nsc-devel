@@ -91,7 +91,7 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
     const std::filesystem::path destination = pathFromUtf8(outputPath);
     ArtifactPublisher artifactPublisher;
     ExecutablePublication publication;
-    if (!artifactPublisher.prepareExecutable(destination, false, false, publication, buildError))
+    if (!artifactPublisher.prepareExecutable(destination, false, publication, buildError))
     {
         error << "nsc: error: executable output preflight failed: " << buildError << '\n';
         return false;
@@ -317,10 +317,8 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
     }
     std::vector<std::filesystem::path> linkLibraries = extraLinkLibraries;
     std::vector<std::filesystem::path> runtimeLibraries;
-    std::vector<linker::ExternalImportModule> inheritedImports;
     std::string referenceError;
-    if (!appendValidatedLibraryReferences(compilation, linkLibraries, runtimeLibraries, referenceError,
-                                          &inheritedImports))
+    if (!appendValidatedLibraryReferences(compilation, linkLibraries, runtimeLibraries, referenceError))
     {
         error << "nsc: error: precompiled library reference validation failed: " << referenceError << '\n';
         return ExitCode::CompilationError;
@@ -380,10 +378,9 @@ ExitCode Driver::runProjectOopStaticLibraryGeneration(std::string_view inputPath
         llvm_backend::ProjectOopObjectGenerator::thinLtoRuns(linkTimeOptimization, optimizationLevel));
     std::vector<std::filesystem::path> referencedLibraries;
     std::vector<std::filesystem::path> runtimeLibraries;
-    std::vector<linker::ExternalImportModule> inheritedImports;
     bool restored = false;
     if (!prepareStaticLibraryProject(inputPath, *manifest, compilation, referencedLibraries, runtimeLibraries,
-                                     inheritedImports, restored, error))
+                                     restored, error))
     {
         return ExitCode::CompilationError;
     }
@@ -457,10 +454,8 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
     }
     std::vector<std::filesystem::path> linkLibraries = extraLinkLibraries;
     std::vector<std::filesystem::path> runtimeLibraries;
-    std::vector<linker::ExternalImportModule> inheritedImports;
     std::string referenceError;
-    if (!appendValidatedLibraryReferences(compilation, linkLibraries, runtimeLibraries, referenceError,
-                                          &inheritedImports))
+    if (!appendValidatedLibraryReferences(compilation, linkLibraries, runtimeLibraries, referenceError))
     {
         error << "nsc: error: precompiled library reference validation failed: " << referenceError << '\n';
         return ExitCode::CompilationError;

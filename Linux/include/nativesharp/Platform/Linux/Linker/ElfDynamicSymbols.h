@@ -7,7 +7,8 @@
 namespace nativesharp::linker
 {
 // Reads an ELF shared library: whether the file is one, and the names of the symbols its dynamic symbol table
-// defines (global or weak), which are the symbols the library exports.
+// defines (global or weak), which are the symbols the library exports. `read` accepts only a 64-bit
+// little-endian x86-64 shared object (type DYN).
 class ElfDynamicSymbols final
 {
 public:

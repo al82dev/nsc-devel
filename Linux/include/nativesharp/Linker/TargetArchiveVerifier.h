@@ -26,8 +26,8 @@ public:
     bool verify(const std::filesystem::path& path);
     const TargetArchiveInfo& info() const noexcept;
     const std::string& error() const noexcept;
-    // EN: Name of the archive format, as written in diagnostics ("COFF").
-    // ES: Nombre del formato del archivo, como se escribe en los diagnosticos ("COFF").
+    // EN: Name of the archive format, as written in diagnostics ("ELF").
+    // ES: Nombre del formato del archivo, como se escribe en los diagnosticos ("ELF").
     std::string_view formatName() const noexcept;
 
 private:

@@ -10,6 +10,7 @@ namespace nativesharp::linker
 namespace
 {
 constexpr std::uint16_t kSharedObjectType = 3;
+constexpr std::uint16_t kX86_64Machine = 62;
 constexpr std::uint32_t kDynamicSymbolSection = 11;
 constexpr std::uint16_t kUndefinedSection = 0;
 constexpr unsigned char kGlobalBinding = 1;
@@ -89,6 +90,20 @@ bool ElfDynamicSymbols::read(const std::filesystem::path& path)
     if (!isElf64LittleEndian(bytes))
     {
         error_ = "'" + path.string() + "' is not a 64-bit little-endian ELF file";
+        return false;
+    }
+    std::uint16_t type = 0;
+    std::uint16_t machine = 0;
+    readValue(bytes, 16, type);
+    readValue(bytes, 18, machine);
+    if (type != kSharedObjectType)
+    {
+        error_ = "'" + path.string() + "' is not an ELF shared library";
+        return false;
+    }
+    if (machine != kX86_64Machine)
+    {
+        error_ = "'" + path.string() + "' is not an x86-64 ELF file (machine " + std::to_string(machine) + ")";
         return false;
     }
     std::uint64_t sectionOffset = 0;

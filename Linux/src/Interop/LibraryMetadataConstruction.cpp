@@ -827,7 +827,8 @@ void appendPlatformImports(
     {
         collectReferencedCallees(function.body.get(), referencedCallees);
     }
-    bool needsRuntimeBinding = false;
+    // An import bound at its first call (its C name is shared by two libraries) records nothing: the runtime
+    // resolves it with the loader functions of the C library, which every program already links.
     for (const frontend::ProjectOopMirFunction& function :
          compilation.oopMirModel()->functions())
     {
@@ -838,16 +839,10 @@ void appendPlatformImports(
         }
         if (function.importRequiresRuntimeBinding)
         {
-            needsRuntimeBinding = true;
             continue;
         }
         metadata.platformImports.push_back(
             LibraryMetadataPlatformImport{function.importDllName, function.cAbiName});
-    }
-    if (needsRuntimeBinding)
-    {
-        metadata.platformImports.push_back({"KERNEL32.dll", "LoadLibraryA"});
-        metadata.platformImports.push_back({"KERNEL32.dll", "GetProcAddress"});
     }
     std::sort(
         metadata.platformImports.begin(),

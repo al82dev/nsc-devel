@@ -12,6 +12,8 @@
 # - linux.sysv-zmm-asm: 512-bit SIMD values across `extern C`, built at O0-O3 with AVX-512 and compared in the
 #   assembly with the C compiler, without running (sysv-zmm/).
 # - linux.shared.<scenario>: shared libraries made and used by NativeSharp and C, and dlopen (shared/).
+# - linux.library-artifacts: the ELF checks of NativeSharp library artifacts and library references
+#   (libraryartifacts/).
 # - linux.debug-info: DWARF 5 of a -g program at O0-O3.
 # - linux.program.stage51: the largest platform-independent example, PIE and static, O0-O3.
 # - linux.faults: stack overflow and invalid access end the program with SIGSEGV (faults/).
@@ -134,6 +136,15 @@ foreach(_nsc_tests_mode IN ITEMS shared static)
     set_tests_properties(linux.nslibrary.${_nsc_tests_mode} PROPERTIES TIMEOUT 3600
         FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;shared")
 endforeach()
+
+# The checks of NativeSharp library artifacts: the verifier and a library reference accept an x86-64 ELF shared
+# library or archive and reject another machine, another ELF type and an archive member that is not an object
+# (libraryartifacts/, L15).
+add_test(NAME linux.library-artifacts
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/library_artifacts.py" --nsc $<TARGET_FILE:nsc>
+        --stdlib "${_nsc_tests_work}/stdlib-O0" --work "${_nsc_tests_work}/library-artifacts")
+set_tests_properties(linux.library-artifacts PROPERTIES TIMEOUT 1800
+    FIXTURES_REQUIRED linux-stdlib-O0 LABELS "linux;compiler;shared")
 
 foreach(_nsc_tests_scenario IN ITEMS c-library from-c nativesharp dlopen foreign-exception)
     add_test(NAME linux.shared.${_nsc_tests_scenario}
