@@ -15,8 +15,8 @@ passed the semantic analysis but failed in HIR with "Stage 34 requires a resolve
 L-020 lets a place of a C++ record that NativeSharp may copy bitwise (trivially copyable and destructible) bind a
 `const T&` without `in`: the callee only reads it, so the bitwise copy materialized for the call is observably the
 same object. The rule was implemented for namespace functions (`evaluateNamespaceFunctionCandidateArgument`), but
-the argument evaluation of methods (`evaluateCallCandidateArgument`) still required `in` for any record place. The method candidate
-was not viable, and a later resolution path left the expression with an unresolved call binding.
+the argument evaluation of methods (`evaluateCallCandidateArgument`) still required `in` for any record place. The
+method candidate was not viable, and a later resolution path left the expression with an unresolved call binding.
 
 ## Correction
 
