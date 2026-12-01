@@ -117,7 +117,17 @@ std::string cppSpecializationQualifiedName(const clang::ClassTemplateSpecializat
             if (name.size() > suffix.size() && name.ends_with(suffix)) name.resize(name.size() - suffix.size());
             return name;
         }
-    return specialization.getQualifiedNameAsString();
+    // QN1: a specialization that is only declared (`template <> struct S<int>;`) has no injected class name. Its name
+    //     is spelled the way Clang spells a specialization that encloses a member (the template name, then its
+    //     arguments printed against the template's parameters), so a session that only declares the specialization
+    //     and one that defines it give it the same qualified name.
+    std::string name;
+    llvm::raw_string_ostream stream(name);
+    const auto policy = specialization.getASTContext().getPrintingPolicy();
+    specialization.printQualifiedName(stream, policy);
+    clang::printTemplateArgumentList(stream, specialization.getTemplateArgs().asArray(), policy,
+                                     specialization.getSpecializedTemplate()->getTemplateParameters());
+    return stream.str();
 }
 
 // EN: T19-036. The NativeSharp name of a record that encloses another: a class template specialization at
