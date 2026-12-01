@@ -309,6 +309,18 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   project (`OutputType StaticExecutable`) with library references was built dynamic because the project was
   loaded without the invocation's options (fixed in `LinuxProductGeneration.cpp`).
 
+- [V] Library phase, continued (libraries `f81cd8a`, `e7c6000`, `91a1ff9`): TLS in Net and Transfer over the system
+  TLS library loaded at first use (L8; chain against the system CA store, host name or IP, custom trust, SPKI pins;
+  a static executable gets `TlsErrorKind.Unavailable` with a clear message, detected with `getauxval(AT_BASE) == 0`);
+  Linux platform layers with Linux names for Memory, Jobs, Logging, Net (sockets, UDP truncation now reported) and
+  ConsoleUtils (termios, ANSI, raw input, restore on exit and fatal signals). `ctest -L libraries` 53/53, regression
+  184/184.
+- [V] Compiler (`a7e386585`): the PE, PDB and COFF verifiers left `Linux/`; a library reference's runtime is checked
+  as an ELF shared library whose dynamic symbols hold the exports its metadata requires (`linux.library-artifacts`).
+- [V] Compiler (`a9ec06cb6`): precompiled header of the leading system includes of every C/C++ session parse, kept in
+  the artifact cache (`cpp-pch`) and revalidated against its inputs; edited rebuild of `cppheaders/cpplib` 2.9 s
+  median (4.0 s before, same window), unchanged 0.56 s. Executables byte-identical at O0-O3.
+
 ### 4. System libraries with a header in /usr/include and a library in /usr/lib/x86_64-linux-gnu (inventory)
 | Area | Header | Shared | Static |
 |---|---|---|---|
@@ -489,10 +501,12 @@ Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dy
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
 
-1. Build time with C++ headers, further: the session still instantiates the specializations the header names after
-   each of its reparses (about 0.13 s each) and walks the records again whenever the AST changed (about 0.08 s
-   each); the folder `cpp-pch` of the artifact cache is not pruned.
-2. Library phase in `nativesharp-libraries/Linux/` (L7, complete tree done 2026-12-01): platform layer of each
-   package over POSIX with Linux names (Diagnostics done); TLS in Net and Transfer (L8). Tests in ctest at O0-O3,
-   dynamic and static.
-3. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+1. Library phase, NativeSharp.System: its Linux copy still exposes Windows-shaped layers (`Platform/Kernel32.ns`,
+   `NtDll.ns`, `BCrypt.ns` over `Platform/Linux`) and its public errors are Windows codes (`NativeError`), which
+   the other packages carry through their public APIs. Give System a Linux platform layer with Linux names and decide
+   (owner) whether public error codes stay Windows-valued or become errno-valued.
+2. Regression case `Linux/tests/regression/lib-188` (libraries) still uses the removed Windows certificate layer of
+   Transfer; it is an expected failure in `baselines/regression-expected-failures.txt`. Rewrite it for the Linux
+   TLS layer and remove it from the expected failures.
+3. The `cpp-pch` folder of the artifact cache is never pruned (about 5 MB per header set and compiler build).
+4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
