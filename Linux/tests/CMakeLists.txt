@@ -193,8 +193,15 @@ add_test(NAME linux.libraries.O0
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/libraries_build.py" --nsc $<TARGET_FILE:nsc>
         --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --output "${_nsc_tests_work}/libraries" --level O0
         --cache "${_nsc_tests_cache}")
+# EN: The build script of the libraries checkout names its run log after the second it starts
+#     (build-logs/<command>_<date>-<time>.log), so two builds that start together write the same log and one of
+#     them loses its error report. The library builds take the lock one at a time; each level also has its own
+#     artifact cache (O0 shares it with the regression cases, which run after it).
+# ES: El script de build del checkout de bibliotecas nombra su log por el segundo en que arranca, asi que dos builds
+#     que arrancan juntos escriben el mismo log y uno pierde su reporte de error. Los builds de bibliotecas toman el
+#     candado uno a la vez; cada nivel tiene ademas su propia cache de artefactos.
 set_tests_properties(linux.libraries.O0 PROPERTIES TIMEOUT 7200 FIXTURES_SETUP linux-libraries-O0
-    LABELS "linux;libraries")
+    RESOURCE_LOCK nativesharp-libraries-build LABELS "linux;libraries")
 
 # Regression cases. A line of regression-O0.txt is the project of a case, relative to tests/regression of the
 # libraries checkout; a line of regression-expected-failures.txt is "<project> <reason>". The test is named after
@@ -252,9 +259,10 @@ foreach(_nsc_tests_level IN ITEMS O1 O2 O3)
     add_test(NAME linux.libraries.${_nsc_tests_level}
         COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/libraries_build.py" --nsc $<TARGET_FILE:nsc>
             --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --output "${_nsc_tests_work}/libraries"
-            --level ${_nsc_tests_level} --cache "${_nsc_tests_cache}")
+            --level ${_nsc_tests_level} --cache "${_nsc_tests_work}/artifact-cache-${_nsc_tests_level}")
     set_tests_properties(linux.libraries.${_nsc_tests_level} PROPERTIES TIMEOUT 7200
-        FIXTURES_SETUP linux-libraries-${_nsc_tests_level} LABELS "linux;libraries")
+        FIXTURES_SETUP linux-libraries-${_nsc_tests_level} RESOURCE_LOCK nativesharp-libraries-build
+        LABELS "linux;libraries")
 endforeach()
 file(GLOB _nsc_tests_programs LIST_DIRECTORIES true "${NSC_LIBRARIES_SOURCE_ROOT}/Linux/tests/*")
 foreach(_nsc_tests_program IN LISTS _nsc_tests_programs)
