@@ -201,6 +201,45 @@ there although it passes in CTest with 300 s; its results no longer decide a reg
   NO_REGRESSION, ThinLTO cc1 O2 70/70 (the work script now reads the Linux copies of the fixtures). The ThinLTO
   stdlib of the work folder had to be rebuilt: precompiled metadata of the Windows triple is rejected now.
 
+## Owner specification 2026-11-30: libraries, C headers, C++, own tests
+
+### 1. NativeSharp libraries (L15 corrected) - done
+- [V] `2c04af1a8`: one runtime library per process (`libnativesharp.so.1`, next to every dynamic product); NativeSharp
+  `.so` with its public surface, metadata, soname and version (`Version` property); `.a` and `.so` references used
+  by type. Tests `linux.nslibrary.shared` and `linux.nslibrary.static` at O0-O3: two libraries (one needs the
+  other through `$ORIGIN`), a program that uses their types, static state, generics and exceptions, the runtime
+  mapped once, C programs that use the C interface (linked, static archive with its closure, `dlopen`). The
+  `linux.shared` tests follow the new contract (the runtime symbols come from the runtime library).
+- [I] `linux.libraries.O0` failed once under `ctest -j4` without leaving an error in the build log; it passed alone
+  and in the next full run.
+
+- [V] Close of the session (after point 1): ctest 247/247, `ctest -C Long` 248/248 (lib-362 in 796 s), g10 dynamic
+  and static NO_REGRESSION, ThinLTO cc1 O2 70/70.
+
+### 2. C headers - not started
+- Next step: find how a NativeSharp project names what a C header declares (no project in `Linux/` or in the
+  libraries uses `CppLibraryReference` yet), then a probe library written in C (structs by value and pointer,
+  unions, enums, macro constants, variadic functions, callbacks, stored function pointers, `errno`, a thread-local
+  variable) built with the configured Clang as `.so` and `.a`, and remove the MSVC-triple checks one by one
+  (`ProjectCompilation.cpp`, `CppProjectSessions.cpp`, `QualifiedTypeNames.cpp`, `CppSemanticRecord.cpp` and the
+  others listed by `grep -rn x86_64-pc-windows-msvc Linux/src Linux/include`).
+
+### 3. C++ with the Itanium ABI - not started (after 2)
+
+### 4. System libraries with a header in /usr/include and a library in /usr/lib/x86_64-linux-gnu (inventory)
+| Area | Header | Shared | Static |
+|---|---|---|---|
+| C library, math, POSIX threads, dynamic loading, regular expressions, iconv, termios | `stdio.h`, `math.h`, `pthread.h`, `dlfcn.h`, `regex.h`, `iconv.h`, `termios.h` | `libc.so`, `libm.so` | `libc.a`, `libm.a` |
+| Compression | `zlib.h`, `bzlib.h`, `lzma.h`, `zstd.h` | `libz`, `libbz2`, `liblzma`, `libzstd` | all four |
+| Cryptography | `openssl/evp.h`, `openssl/ssl.h` | `libcrypto`, `libssl` | both |
+| Database | `sqlite3.h` | `libsqlite3` | yes |
+| XML | `libxml2/libxml/parser.h`, `expat.h` | `libxml2`, `libexpat` | both |
+| Regular expressions | `pcre2.h` | `libpcre2-8` | yes |
+| Terminal | `ncurses.h`, `curses.h`, `readline/readline.h`, `editline/readline.h` | `libncurses(w)`, `libreadline`, `libedit` | yes |
+| Other | `uuid/uuid.h`, `png.h`, `jpeglib.h`, `magic.h`, `selinux/selinux.h`; `gmp.h`, `ffi.h`, `curl/curl.h` under `/usr/include/x86_64-linux-gnu` | `libuuid`, `libpng16`, `libjpeg`, `libmagic`, `libselinux`, `libgmp`, `libffi`, `libcurl` | yes |
+Without a development header (library only): `liblz4`, `libjansson`, `libarchive`, `libacl`, `libattr`, `libsystemd`,
+`libgcrypt`, `libsodium`, `libpcap`, `libgdbm`.
+
 ## C++ interop on Linux (phase 4, not done)
 
 State on 2026-11-30 (3): the modules and the library metadata use the Linux triple (`4bd63d9e5`). A C or C++
@@ -319,15 +358,14 @@ products leaves `Linux/` when its Linux replacement works; the NSLink and NSAsm 
 
 ## Next
 
-1. Phase 4: the C++ interop for Linux (see "C++ interop on Linux"), then remove the MSVC interop from `Linux/`
-   (with it the C++ DLL helpers of the lowering: module loading, activation contexts and TLS exports through
-   Win32 calls in `OopLlvmCalls.cpp`; the C++ runtime alias and staging code of `RuntimeClosurePackaging.cpp`;
-   the PE checks of C++ import runtimes in `LibraryReferenceValidation.cpp`). Part of it: the Linux target triple
-   in the lowering (`OopLlvmImplementation.cpp`, `Implementation.cpp` set `x86_64-pc-windows-msvc` before the
-   target machine replaces it) and in the library metadata (`LibraryMetadataCodecSupport.h`).
-2. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
-3. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
-   dynamic mode; the runtime of a `LibraryReference` and the library commands (`--verify-library` and the like)
-   checked as ELF shared libraries instead of PE DLLs and PDBs, after which `PeExecutableVerifier`,
-   `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`.
-4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+1. Owner specification, point 2: C headers (see "Owner specification 2026-11-30").
+2. Owner specification, point 3: C++ with the Itanium ABI against the system C++ standard library, then remove the
+   MSVC interop from `Linux/` (with it the C++ DLL helpers of `OopLlvmCalls.cpp`, the C++ runtime alias and staging
+   code of `RuntimeClosurePackaging.cpp` and the PE checks of C++ import runtimes).
+3. Owner specification, point 4: the system library tests by their headers (inventory above), written with points
+   2 and 3.
+4. TLS for Net and Transfer: waiting for the owner's decision (see "TLS" above).
+5. Library phase (L7 on hold): Diagnostics with Linux names and its own stack walk, then drop `libunwind.a` from
+   dynamic mode; the runtime of a `LibraryReference` and the library commands checked as ELF shared libraries,
+   after which `PeExecutableVerifier`, `PdbVerifier` and `CoffArchiveVerifier` leave `Linux/`.
+6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
