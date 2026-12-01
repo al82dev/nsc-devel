@@ -48,12 +48,65 @@
 #include <limits>
 #include <ranges>
 #include <string>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 
 namespace nativesharp::frontend
 {
 using lexer::TokenKind;
+
+namespace
+{
+// MD1: the value of a C/C++ flag constant written in NativeSharp: a name that selects an imported integral constant
+//     (an object-like macro, an enumerator or a C++ constant), or `|`, `&` and `^` of such names and integer
+//     literals with at least one name. Null for anything else and for a negative value.
+struct ImportedFlagValue
+{
+    std::uint64_t bits = 0;
+    bool imported = false;
+};
+
+std::optional<ImportedFlagValue> importedFlagConstant(
+    const ProjectNamespaceFunctionModel* functions,
+    const ast::AstNode* syntax)
+{
+    if (functions == nullptr || syntax == nullptr) return std::nullopt;
+    if (syntax->kind() == ast::AstNodeKind::IntegerLiteralExpression)
+        return ImportedFlagValue{syntax->integerValue(), false};
+    if (syntax->kind() == ast::AstNodeKind::IdentifierExpression ||
+        syntax->kind() == ast::AstNodeKind::MemberExpression)
+    {
+        const NamespaceStateReferenceBinding* reference = functions->stateReferenceBinding(syntax);
+        if (reference == nullptr || reference->candidateStateOrdinals.empty()) return std::nullopt;
+        std::optional<std::uint64_t> value;
+        for (const std::size_t ordinal : reference->candidateStateOrdinals)
+        {
+            if (ordinal >= functions->states().size()) return std::nullopt;
+            const NamespaceStateSymbol& state = functions->states()[ordinal];
+            if (!state.isConst || !state.isCppEnumConstant || !state.cppImportError.empty() ||
+                state.initializerKind != NamespaceStateInitializerKind::Integer ||
+                !ProjectTypeConversion::isIntegral(state.declaredTypeKey)) return std::nullopt;
+            const std::uint64_t bits = ProjectIntegerEvaluator::normalize(state.integerValue, state.declaredTypeKey);
+            if (isSignedIntegralType(state.declaredTypeKey) && signedIntegral(bits, state.declaredTypeKey) < 0)
+                return std::nullopt;
+            if (value && *value != bits) return std::nullopt;
+            value = bits;
+        }
+        return ImportedFlagValue{*value, true};
+    }
+    if (syntax->kind() != ast::AstNodeKind::BinaryExpression) return std::nullopt;
+    const TokenKind operation = syntax->tokenKind();
+    if (operation != TokenKind::Pipe && operation != TokenKind::Amp && operation != TokenKind::Caret)
+        return std::nullopt;
+    const auto left = importedFlagConstant(functions, syntax->first());
+    const auto right = importedFlagConstant(functions, syntax->second());
+    if (!left || !right) return std::nullopt;
+    const std::uint64_t bits = operation == TokenKind::Pipe ? (left->bits | right->bits)
+        : operation == TokenKind::Amp ? (left->bits & right->bits) : (left->bits ^ right->bits);
+    return ImportedFlagValue{bits, left->imported || right->imported};
+}
+}
 
 using method_body_detail::pointerContract;
 using method_body_detail::Stage37ConstantKind;
@@ -1146,6 +1199,29 @@ bool ProjectMethodBodyModel::analyzeArithmeticBinary(
         : ProjectTypeConversion::commonNumericType(
             leftEnum.value_or(left.typeKey), rightEnum.value_or(right.typeKey),
             left.integerConstant, right.integerConstant);
+    // MD1: C flag constants. In a bitwise operation (`flags & (FLAG_A | FLAG_B)`) a C/C++ constant whose
+    //     value fits the integral type of the other operand takes that operand's (promoted) type, as an `int`
+    //     literal would, instead of widening the operation through an unsigned C type. Every bit of the result is
+    //     the one C computes, so nothing is lost; only `&`, `|` and `^` are relaxed.
+    if (operation == TokenKind::Amp || operation == TokenKind::Pipe || operation == TokenKind::Caret)
+        for (const auto& [constantSide, otherSide, constantSyntax] :
+             {std::tuple{&right, &left, expression->second()}, std::tuple{&left, &right, expression->first()}})
+        {
+            if (!ProjectTypeConversion::isIntegral(otherSide->typeKey) || otherSide->integerConstant.has_value() ||
+                importedFlagConstant(namespaceFunctionModel_, otherSide == &left ? expression->first()
+                                                                                 : expression->second()))
+                continue;
+            const auto flags = importedFlagConstant(namespaceFunctionModel_, constantSyntax);
+            if (!flags || !flags->imported) continue;
+            const auto promoted = ProjectTypeConversion::commonNumericType(otherSide->typeKey, otherSide->typeKey);
+            if (!promoted) continue;
+            const unsigned width = integralBitWidth(*promoted);
+            const std::uint64_t limit = isSignedIntegralType(*promoted)
+                ? (integralMask(width) >> 1U) : integralMask(width);
+            if (flags->bits > limit) continue;
+            common = *promoted;
+            break;
+        }
     // EN: L-059. As in C#, a user-defined implicit conversion of one operand to the other operand's numeric type
     //     makes the built-in operator applicable (`speed * ts` with `implicit operator float(Timestep)`); the HIR
     //     converts the operand through the same conversion.
