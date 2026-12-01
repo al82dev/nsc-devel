@@ -36,6 +36,8 @@ Overloads, constructors and namespace functions use the same lowering of an omit
 have no member-model validation of their defaults (unchanged); a default there that names no constant of the
 parameter's enum is reported when a call omits it.
 
-## Not verified
+## Verified
 
-The compiler was not built and nothing was run.
+Built with the development compiler and run: defaults naming a constant of a namespace enum and of a nested enum
+are passed when the call omits them (exit 0); a default naming a constant of another enum is reported at the
+declaration. Not verified: a library that publishes such a default and a consumer that uses it.

@@ -51,6 +51,9 @@ body.
   every function body and the interface table plans and reports the first use.
 - Library metadata: undefined declarations are not published.
 
-## Not verified
+## Verified
 
-The compiler was not built and nothing was run.
+Built with the development compiler and run: an unused declaration compiles, a declaration followed by its
+definition is one method and is called (exit 0), and a call to a declaration without a definition is reported at
+the call. Not verified: definitions in another part of a partial type, interface slots, virtual declarations and
+library publication.
