@@ -416,6 +416,24 @@ bool ProjectMethodBodyModel::inTemporaryArgumentAllowed(const ExpressionResult& 
     return inTemporaryValueMaterializable(argument);
 }
 
+// PR1. A place of a C++ record that NativeSharp may not copy bitwise (a user-provided copy constructor, assignment or
+//     destructor) binds a C++ `const T&` parameter written without `in`, as C++ binds the lvalue: the callee
+//     receives the address of the object itself, so no copy is made and the callee only reads it. A record that may
+//     be copied bitwise keeps L-020's rule.
+bool ProjectMethodBodyModel::cppConstReferencePlace(const ExpressionResult& argument,
+    const MethodParameterSymbol& parameter) const
+{
+    if (!parameter.cppConstReference || parameter.isParameterPack || !argument.valid || !argument.addressable ||
+        argument.argumentPassKind != ParameterPassKind::Value || argument.volatileStorage ||
+        argument.cppAtomicStorage || nameLookup_ == nullptr || !parameter.pointeeTypeKey.starts_with("type:"))
+        return false;
+    const auto ordinal =
+        nameLookup_->typeOrdinalForIdentity(std::string_view(parameter.pointeeTypeKey).substr(5));
+    const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+    return imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord &&
+        !nameLookup_->cppTransportValueEligible(*ordinal);
+}
+
 // C4 "language references": the call site and the signature must agree about `ref`/`out`/`in`.
 // Overload resolution has already separated the candidates by TYPE -- a by-reference parameter
 // takes `T*`, a by-value one takes `T` -- so what is left is the readability rule C# has for the

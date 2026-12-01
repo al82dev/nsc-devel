@@ -57,6 +57,8 @@ struct MethodCallCandidate final
     std::vector<std::size_t> fullExpressionBorrowArgumentOrdinals;
     // L1: source argument ordinals whose temporary value is materialized for an `in` parameter.
     std::vector<std::size_t> inTemporaryArgumentOrdinals;
+    // PR1: source argument ordinals of places of a C++ record bound by address to a C++ `const T&` parameter.
+    std::vector<std::size_t> placeReferenceArgumentOrdinals;
     bool usesExpandedParameterPack = false;
     bool synthesizesEmptyParameterPack = false;
     std::size_t defaultedParameterCount = 0;

@@ -5233,6 +5233,8 @@ private:
     bool inTemporaryValueMaterializable(const ExpressionResult& value) const;
     bool inTemporaryArgumentAllowed(const ExpressionResult& argument, const ClassMemberSymbol& callee,
         const MethodParameterSymbol& parameter) const;
+    // PR1: whether this argument is a place of a C++ record bound by address to this C++ `const T&` parameter.
+    bool cppConstReferencePlace(const ExpressionResult& argument, const MethodParameterSymbol& parameter) const;
     bool reportTupleConversionFailure(
         std::string_view sourceTypeKey,
         std::string_view targetTypeKey,
