@@ -218,7 +218,16 @@ waits above them, is never caught by NativeSharp (L14), and otherwise ends the p
 does. A NativeSharp exception thrown by a callback that C code called (`extern C` boundary) ends the process at the
 callback boundary (exit code 128 + 13). Changed by the owner (2026-12-01): a NativeSharp exception thrown by a
 callback that C++ code called unwinds the C++ frames, running their destructors (a C++ `catch(...)` can see it), and
-reaches the NativeSharp `catch` that waits for it. A callback counts as called by C++ when it is converted in the
-argument list of a call to a function with C++ linkage (an Itanium mangled name); its boundary thunk calls the target
-without a handler, so the exception leaves through it. Members of internal types of the C++ standard library
+reaches the NativeSharp `catch` that waits for it. Corrected by the owner (2026-12-01): the rule depends on where
+the type comes from, not on how the callback is passed. If the function pointer type, or the abstract interface a
+NativeSharp class implements, comes from a C++ header, a NativeSharp exception crosses the C++ frames; if it comes
+from a C header, it ends the process. This covers callbacks stored in variables or fields and methods that implement
+an abstract C++ interface. Members of internal types of the C++ standard library
 that NativeSharp cannot represent (128-bit integers) are left out of the member model instead of failing the build.
+
+## L19 (2026-12-01, owner decision) NativeError and the System platform layer on Linux
+
+`NativeError.Code` is the `errno` value on Linux. `Capture()` reads `errno`; `ToErrorCode()` translates `errno`
+values to the same Foundation categories as on Windows; the public API keeps its names. The Linux layer of
+NativeSharp.System is written over POSIX with Linux names: `Kernel32`, `NtDll` and `BCrypt` leave the Linux copy, and
+random numbers come from `getrandom`. The packages that carry `NativeError` follow it.

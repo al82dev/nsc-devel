@@ -501,12 +501,16 @@ Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dy
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes
 only by the owner (`LANGUAGE-CHANGES.md`).
 
-1. Library phase, NativeSharp.System: its Linux copy still exposes Windows-shaped layers (`Platform/Kernel32.ns`,
-   `NtDll.ns`, `BCrypt.ns` over `Platform/Linux`) and its public errors are Windows codes (`NativeError`), which
-   the other packages carry through their public APIs. Give System a Linux platform layer with Linux names and decide
-   (owner) whether public error codes stay Windows-valued or become errno-valued.
-2. Regression case `Linux/tests/regression/lib-188` (libraries) still uses the removed Windows certificate layer of
-   Transfer; it is an expected failure in `baselines/regression-expected-failures.txt`. Rewrite it for the Linux
-   TLS layer and remove it from the expected failures.
-3. The `cpp-pch` folder of the artifact cache is never pruned (about 5 MB per header set and compiler build).
-4. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
+Owner decisions of 2026-12-01 (2): L19 (NativeError is errno; System over POSIX with Linux names, getrandom), the
+two language changes approved, L18 corrected (the callback rule follows where the type comes from).
+
+1. NativeSharp.System: Linux platform layer over POSIX with Linux names (L19); then the packages that depend on
+   NativeError.
+2. Callback exceptions by the origin of the type (L18 corrected): C++ function pointer types and abstract C++
+   interfaces let the exception through, C types terminate; stored callbacks and interface implementations
+   included; tests O0-O3, dynamic and static.
+3. `lib-188` with the Linux TLS layer, as a Linux copy in `nativesharp-libraries/Linux/`.
+4. Pruning of `cpp-pch`: a size limit, least recently used first.
+5. Sweep `Linux/` and `nativesharp-libraries/Linux/` for Windows-shaped leftovers (Win32 names, HANDLE, Windows
+   codes, backslash paths) and remove or replace them.
+6. 512-bit SIMD carriers are verified in the assembly only; run the probe on a machine with AVX-512 (none here).
