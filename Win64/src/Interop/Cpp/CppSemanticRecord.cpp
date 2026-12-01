@@ -5541,7 +5541,8 @@ bool selectExperimentalCppRecordTypesForCompilation(
                         error = "C field record dependency is unavailable: " + identity->key();
                         return false;
                     }
-                    output[*dependent].deferredImportError = "C field record dependency is unavailable: " + identity->key();
+                    output[*dependent].deferredImportError =
+                        "C field record dependency is unavailable: " + identity->key();
                     break;
                 }
                 if (element->recordIdentity && element->recordIdentity->clangUsr && target->clangUsr &&
