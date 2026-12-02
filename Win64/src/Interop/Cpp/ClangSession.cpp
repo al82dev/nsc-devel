@@ -6085,6 +6085,9 @@ public:
                     const clang::TagDecl* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
                     if (!tag && argument.recordSpecialization)
                         tag = formSpecializationLocked(*argument.recordSpecialization, *argument.recordUsr, depth + 1);
+                    // NA3: a pointer to a record of another session. / Un puntero a un record de otra sesion.
+                    if (!tag && argument.pointerDepth > 0 && !argument.recordSpecialization)
+                        tag = declareForeignRecord(argument.recordQualifiedName);
                     if (!tag) return nullptr;
                     type = context.getCanonicalTagType(tag);
                 }
@@ -6316,6 +6319,8 @@ public:
                 if (argument.recordUsr)
                 {
                     const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
+                    // NA3: a pointer to it only needs it declared here. / Un puntero solo necesita declararlo aqui.
+                    if (!tag && argument.pointerDepth > 0) tag = declareForeignRecord(argument.recordQualifiedName);
                     // Another session of the project declares that type. / Otra sesion del proyecto lo declara.
                     if (!tag) return std::nullopt;
                     type = context.getCanonicalTagType(tag);
@@ -9602,6 +9607,61 @@ private:
         macroWrapperDiagnostics_.clear();
         return detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
             utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(again), CppCancellationToken{});
+    }
+
+    // EN: NA3. A record that another session of the project declares, named by its qualified C++ name: declared here
+    //     (incomplete) in its namespaces, once, for a pointer template argument; its identity (namespaces and name in
+    //     the project's module) is the one the other session gives it. A nested or templated name is not declared.
+    // ES: NA3. Un record que declara otra sesion del proyecto, por su nombre C++ calificado: se declara aqui
+    //     (incompleto) en sus namespaces, una vez, para un argumento de plantilla puntero; su identidad es la que le da
+    //     la otra sesion. Un nombre anidado o de plantilla no se declara.
+    const clang::TagDecl* declareForeignRecord(const std::string& qualifiedName) const
+    {
+        if (qualifiedName.empty() || qualifiedName.find('<') != std::string::npos) return nullptr;
+        auto& context = ast_->getASTContext();
+        std::vector<std::string> path;
+        for (std::size_t start = 0;;)
+        {
+            const auto end = qualifiedName.find("::", start);
+            path.push_back(qualifiedName.substr(start, end == std::string::npos ? std::string::npos : end - start));
+            if (end == std::string::npos) break;
+            start = end + 2;
+        }
+        const std::string name = path.back();
+        path.pop_back();
+        const auto& sources = context.getSourceManager();
+        const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
+        clang::DeclContext* scope = context.getTranslationUnitDecl();
+        for (const auto& segment : path)
+        {
+            if (segment.empty()) return nullptr;
+            auto* identifier = &context.Idents.get(segment);
+            clang::NamespaceDecl* existing = nullptr;
+            for (auto* declaration : scope->decls())
+            {
+                if (auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(declaration); ns && ns->getIdentifier() == identifier)
+                { existing = ns; break; }
+                // A record of that name: the name is nested in a record. / Anidado en un record.
+                if (auto* named = llvm::dyn_cast<clang::NamedDecl>(declaration);
+                    named && named->getIdentifier() == identifier && !llvm::isa<clang::NamespaceDecl>(declaration))
+                    return nullptr;
+            }
+            if (!existing)
+            {
+                existing = clang::NamespaceDecl::Create(context, scope, false, location, location, identifier, nullptr,
+                                                        false);
+                scope->addDecl(existing);
+            }
+            scope = existing;
+        }
+        auto* identifier = &context.Idents.get(name);
+        for (auto* declaration : scope->decls())
+            if (auto* tag = llvm::dyn_cast<clang::TagDecl>(declaration); tag && tag->getIdentifier() == identifier)
+                return tag;
+        auto* record = clang::CXXRecordDecl::Create(context, clang::TagTypeKind::Class, scope, location, location,
+                                                    identifier);
+        scope->addDecl(record);
+        return record;
     }
 
     // EN: T13-007. The C++ struct that mirrors a NativeSharp struct: declared once per session, in

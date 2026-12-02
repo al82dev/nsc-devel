@@ -4512,7 +4512,12 @@ private:
                     return result;
                 }
                 const auto usr = typeUsr_(path);
-                if (usr) value.recordUsr = *usr;
+                if (usr)
+                {
+                    value.recordUsr = *usr;
+                    // NA3: its qualified C++ name. / Su nombre C++ calificado.
+                    for (const char c : path) value.recordQualifiedName += c == '.' ? std::string("::") : std::string(1, c);
+                }
                 else
                 {
                     // T13-007: a NativeSharp struct. / Un struct NativeSharp.
