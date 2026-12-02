@@ -168,6 +168,8 @@ struct CppNativeStructField
     std::vector<std::uint64_t> arrayExtents;
     // NA1: a field of an imported C++ record type, by its Clang USR. / Un campo de un tipo record C++ importado.
     std::optional<std::string> recordUsr;
+    // MM2: `T const* f` (a const pointee). / Un apuntado const.
+    bool pointeeConst = false;
 };
 // EN: MM1. A public instance method of a NativeSharp struct declared in its C++ mirror, so a C++ template can call it
 //     (`CompareFunc(a, b)` through the call operator, `key.getHash()`, `key.equals(other)`); NativeSharp defines it
@@ -183,12 +185,18 @@ struct CppNativeStructParameter
     unsigned pointerDepth = 0;
     bool reference = false;
     bool constReference = false;
+    // MM2: `T const* p` (a const pointee). / Un apuntado const.
+    bool pointeeConst = false;
 };
 struct CppNativeStructMethod
 {
     // The NativeSharp name; `op_Call` is the call operator. / El nombre NativeSharp; `op_Call` es el operador de llamada.
     std::string name;
     std::string returnBuiltin;
+    // EN: MM2. A result that is not a builtin scalar: a C++ typedef of one, a C++ record or NativeSharp struct by
+    //     value, a pointer, or a reference (`ref readonly T` is `const T&`), spelled as a parameter is.
+    // ES: MM2. Un resultado que no es un escalar builtin, escrito como un parametro.
+    std::optional<CppNativeStructParameter> result;
     std::vector<CppNativeStructParameter> parameters;
     bool isConst = false;
 };
