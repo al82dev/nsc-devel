@@ -415,9 +415,15 @@ void ProjectMethodBodyModel::initializeParameterIdentifierResult(
     result.ownership = parameter.ownership;
     result.objectLifetimeOwnership = parameter.ownership;
     result.storageOwnership = parameter.ownership;
-    result.pointerPointeeReadonly = !byReferenceParameter && parameter.pointerPointeeReadonly;
-    result.pointerPointeeVolatile = !byReferenceParameter && parameter.pointerPointeeVolatile;
-    result.pointerLevelQualifiers = byReferenceParameter ? 0U : parameter.pointerLevelQualifiers;
+    // EN: RP1. A by-reference parameter written in NativeSharp (`ref sbyte const* token`) takes its qualifiers from
+    //     the written T, which is the type of the value its uses see: forwarding it (`f(ref token)`) or reading it
+    //     keeps the const pointee. Before, a `ref T const*` read as `T*` and no `ref T const*` parameter accepted it.
+    // ES: RP1. Un parametro por referencia escrito en NativeSharp toma los calificadores de la T escrita, que es el
+    //     tipo del valor que ven sus usos: reenviarlo o leerlo conserva el apuntado const.
+    const bool writtenQualifiers = !byReferenceParameter || parameter.typeSyntax != nullptr;
+    result.pointerPointeeReadonly = writtenQualifiers && parameter.pointerPointeeReadonly;
+    result.pointerPointeeVolatile = writtenQualifiers && parameter.pointerPointeeVolatile;
+    result.pointerLevelQualifiers = writtenQualifiers ? parameter.pointerLevelQualifiers : 0U;
     result.cppPointerPointeeAtomic = !byReferenceParameter && parameter.cppPointerPointeeAtomic;
     if (!byReferenceParameter)
     {
