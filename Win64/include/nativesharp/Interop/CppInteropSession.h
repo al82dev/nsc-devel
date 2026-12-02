@@ -412,9 +412,11 @@ public:
     virtual std::vector<CppInstantiationFailure> cppInstantiationFailures() const { return {}; }
     // T12-004: IR modules with weak_odr definitions of the requested member adapters (cppMemberThunkSymbol)
     // for the records of this translation unit; `emitted` lists the adapters defined.
+    // UM1: `allMembers` marks a request for every member (a library), not only for the members a call reaches; an
+    //     adapter whose member no implicit instantiation can define is then left out.
     virtual std::vector<std::string> emitCppMemberThunkIR(
-        const std::vector<std::string>&, std::vector<std::string>& emitted) const
-    { emitted.clear(); return {}; }
+        const std::vector<std::string>&, std::vector<std::string>& emitted, bool allMembers = false) const
+    { (void)allMembers; emitted.clear(); return {}; }
     // EN: X3-04. The C++ adapter of a NativeSharp class that implements the abstract C++ interface `interfaceUsr`:
     //     `struct <adapterName> final : Interface { void* self; overrides }` whose override of each method calls the
     //     NativeSharp C boundary given for its name with `self` first, and `extern "C" void* <adapterName>_bind(void*
