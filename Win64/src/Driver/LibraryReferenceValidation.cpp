@@ -522,6 +522,16 @@ bool validateLibraryReference(const compilation::LibraryReference &reference,
     return true;
 }
 
+// RT3: one MSVC or Windows SDK runtime library added to the link once, when it exists.
+static void addLinkedRuntimeLibrary(const std::filesystem::path &path,
+                                    std::unordered_set<std::string> &linkedLibraries,
+                                    std::vector<std::filesystem::path> &libraries)
+{
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(path, ec) && linkedLibraries.insert(foldedPathKey(path)).second)
+        libraries.push_back(path);
+}
+
 bool validateProjectLibraryReferences(
     const frontend::ProjectCompilation &compilation, std::vector<std::filesystem::path> &libraries,
     std::unordered_set<std::string> &linkedLibraries,
@@ -552,6 +562,8 @@ bool validateProjectLibraryReferences(
                                           runtimeByModule, moduleOwners, publishedExports, publishedNativeMethods,
                                           libraries, inheritedImportBuilder, error))
                 return false;
+    // RT3: whether a precompiled NativeSharp library brought C/C++ libraries of its own into the link.
+    const bool precompiledCppLibraries = !linkedCppLibraries.empty();
     std::vector<std::pair<std::filesystem::path, std::filesystem::path>> cppRuntimeReferences;
     for (const compilation::Project &project : compilation.projectGraph()->projects())
         for (const compilation::CppLibraryReference &reference : project.cppLibraryReferences())
@@ -616,6 +628,33 @@ bool validateProjectLibraryReferences(
                         staticLibrary;
                 }
             }
+    // RT3: C/C++ libraries that reach the link only through a precompiled NativeSharp library (its metadata lists
+    //     them) were compiled by its producer against the MSVC dynamic runtime, C++ standard library included. The
+    //     compilation's system include directories (--cpp-system-include) identify the toolset and Windows SDK whose
+    //     runtime libraries they need, as a reference's system include directories do above. An archive member is
+    //     linked only when a symbol needs it, so a C-only library gains nothing from the C++ runtime libraries.
+    if (precompiledCppLibraries && activeExecutionScope != nullptr &&
+        activeExecutionScope->cppSessionEnvironment.has_value())
+        for (const auto &include : activeExecutionScope->cppSessionEnvironment->systemIncludePaths)
+        {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(include / "corecrt.h", ec))
+            {
+                addLinkedRuntimeLibrary(include.parent_path().parent_path() / "lib" / "ucrt" / "x64" / "ucrt.lib",
+                                        linkedLibraries, libraries);
+                if (sdkUserLibraries.empty())
+                    sdkUserLibraries = include.parent_path().parent_path() / "lib" / "um" / "x64";
+            }
+            ec.clear();
+            if (std::filesystem::is_regular_file(include / "vcruntime.h", ec))
+            {
+                const auto runtime = include.parent_path() / "lib" / "x64";
+                addLinkedRuntimeLibrary(runtime / "msvcprt.lib", linkedLibraries, libraries);
+                addLinkedRuntimeLibrary(runtime / "vcruntime.lib", linkedLibraries, libraries);
+                addLinkedRuntimeLibrary(runtime / "msvcrt.lib", linkedLibraries, libraries);
+                msvcRuntimeLinked = true;
+            }
+        }
     // EN: RT2. The static members of the MSVC runtime libraries (the startup and processor-feature support of
     //     msvcrt.lib, among others) import Windows functions such as IsProcessorFeaturePresent from KERNEL32.dll,
     //     which the MSVC linker resolves through kernel32.lib of its default libraries. The import library NativeSharp
