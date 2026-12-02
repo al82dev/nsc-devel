@@ -1466,7 +1466,11 @@ ast::AstNode* Parser::parseOperatorClassMember(
             diagnostics::DiagnosticSeverity::Error,
             current().range(),
             "export extern C is valid only on ordinary static methods in Stage 47");
-    if (state.isReadonly || state.isVolatile || state.isConst ||
+    // CO1: the call operator is an instance method; `readonly` makes it callable on a readonly receiver (the
+    //     `const` call operator a C++ template calls). / El operador de llamada es un metodo de instancia; `readonly`
+    //     lo hace invocable sobre un receptor de solo lectura.
+    const bool callOperator = peek().kind() == TokenKind::LeftParen && peek(2U).kind() == TokenKind::RightParen;
+    if ((state.isReadonly && !callOperator) || state.isVolatile || state.isConst ||
         state.isNoHeap || state.isVirtual || state.isOverride ||
         state.isAbstract || state.isSealed)
         diagnostics_.report(
@@ -1478,6 +1482,7 @@ ast::AstNode* Parser::parseOperatorClassMember(
         type, state.accessibility, state.isStatic, state.beginIndex);
     if (declaration != nullptr)
     {
+        if (callOperator && state.isReadonly) declaration->addModifier(TokenKind::KwReadonly);
         if (state.isInline) declaration->addModifier(TokenKind::KwInline);
         if (state.isForceInline)
             declaration->addModifier(TokenKind::KwForceInline);
@@ -2604,6 +2609,38 @@ ast::AstNode* Parser::parseOperatorTail(
     bool allowBodyless)
 {
     const SourceRange operatorKeywordRange = consume().range(); // operator
+    // EN: CO1. `operator()(parameters)` declares the call operator of a class or struct: an instance method named
+    //     op_Call, which a C++ template reaches through the C++ mirror of a NativeSharp struct (`CompareFunc(a, b)`
+    //     of b3AlignedObjectArray::quickSort).
+    // ES: CO1. `operator()(parametros)` declara el operador de llamada de una clase o struct: un metodo de
+    //     instancia llamado op_Call, que una plantilla C++ alcanza por el espejo C++ de un struct NativeSharp.
+    if (at(TokenKind::LeftParen) && index_ + 1 < tokens_.size() &&
+        tokens_[index_ + 1].kind() == TokenKind::RightParen)
+    {
+        consume();
+        consume();
+        ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, operatorKeywordRange);
+        method->setTypeSyntax(returnType);
+        method->setText("op_Call");
+        method->setAuxiliaryText("call-operator");
+        if (accessibility != TokenKind::KwPublic)
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                diagnostics::DiagnosticSeverity::Error, operatorKeywordRange,
+                "the call operator must be declared public");
+        if (isStatic)
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                diagnostics::DiagnosticSeverity::Error, operatorKeywordRange,
+                "the call operator is an instance member and cannot be static");
+        method->setTokenKind(TokenKind::KwPublic);
+        method->addModifier(TokenKind::KwPublic);
+        parseCallableParameterList(method);
+        parseThrowsClause(method);
+        parseFloatingPointModeClause(method);
+        parseFfiUnwindClause(method);
+        parseOperatorBody(method, allowBodyless);
+        finishOperatorMethod(method, beginIndex);
+        return method;
+    }
     if (!isMemberOperatorToken(current().kind()))
     {
         const std::string_view spelling = memberOperatorSpelling(current().kind());
