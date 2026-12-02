@@ -8194,7 +8194,11 @@ private:
         for (const auto& [identifier, state] : preprocessor.macros())
         {
             const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
-            if (!info || info->isBuiltinMacro() || info->getNumTokens() == 0) continue;
+            // EM1: a function-like macro with an empty expansion (`#define btAssert(x)` of a release build) is a call
+            //     that does nothing; its parameters are never values, so the arguments are not evaluated, as in C.
+            //     / Una macro de funcion con expansion vacia es una llamada que no hace nada; sus argumentos no se
+            //     evaluan, como en C.
+            if (!info || info->isBuiltinMacro() || (info->getNumTokens() == 0 && !info->isFunctionLike())) continue;
             const auto location = info->getDefinitionLoc();
             if (location.isInvalid() ||
                 sources.isWrittenInBuiltinFile(location) ||
