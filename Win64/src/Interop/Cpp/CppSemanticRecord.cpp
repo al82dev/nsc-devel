@@ -1464,7 +1464,9 @@ CppRecordGroups groupCppSemanticRecords(std::span<const CppSemanticRecordEntry> 
             const auto& b = entry.declaration;
             conflict |= (a.sizeBits && b.sizeBits && a.sizeBits != b.sizeBits) ||
                 (a.alignmentBits && b.alignmentBits && a.alignmentBits != b.alignmentBits) ||
-                (a.odrHash && b.odrHash && a.odrHash != b.odrHash);
+                // MC2: Clang's ODR hash depends on the language, so only definitions of the same language compare
+                //     it; a C and a C++ reading of one C header are checked by their provenance (refinement MC2).
+                (a.odrHash && b.odrHash && a.isCxx == b.isCxx && a.odrHash != b.odrHash);
         }
         group.status = conflict ? CppRecordGroupStatus::Conflict :
             definitions == 0 ? CppRecordGroupStatus::ForwardOnly :
@@ -4274,6 +4276,46 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
             { matching = false; break; }
         }
         if (matching && first) group.status = CppRecordGroupStatus::MultipleDefinitionsPointerCompatible;
+    }
+    // EN: MC2. A named C struct of a header that C sessions and C++ sessions of the project both read (`struct _iobuf`
+    //     of the UCRT <stdio.h>, reached by the GL and stb C libraries and by Bullet) is one definition when every
+    //     observation has the same Clang identity, comes from the same bytes at the same offset of the same file and
+    //     captures the same size, alignment and members, with no bases, methods or static fields (a C-compatible
+    //     layout). The C++ triviality traits a C session does not compute are not compared.
+    // ES: MC2. Un struct C con nombre de un encabezado que leen sesiones C y C++ del proyecto es una sola definicion
+    //     si toda observacion tiene la misma identidad de Clang, viene de los mismos bytes en el mismo offset del
+    //     mismo archivo y captura el mismo tamano, alineacion y miembros, sin bases, metodos ni campos estaticos.
+    for (auto& group : result.groups)
+    {
+        if (group.status != CppRecordGroupStatus::MultipleDefinitionsUnverified) continue;
+        const CppSemanticRecordEntry* first = nullptr;
+        bool matching = true;
+        bool sawC = false;
+        for (const auto index : group.inventoryIndices)
+        {
+            const auto& entry = inventory[index];
+            const auto& record = entry.declaration;
+            if (!record.complete) continue;
+            if (!record.clangUsr || record.clangUsr->empty() || !record.sourceProvenance ||
+                record.sourceProvenance->bufferSha256.empty() || !record.sizeBits || !record.alignmentBits ||
+                !record.bases.empty() || record.hasVirtualBases || !record.upcasts.empty() ||
+                !record.methods.empty() || !record.staticFields.empty() || record.isAnonymousCInternal)
+            { matching = false; break; }
+            sawC = sawC || !record.isCxx;
+            if (!first) { first = &entry; continue; }
+            const auto& previous = first->declaration;
+            std::error_code ec;
+            const bool sameFile = std::filesystem::equivalent(previous.sourceProvenance->sourcePath,
+                record.sourceProvenance->sourcePath, ec);
+            if (ec || !sameFile || first->targetTriple != entry.targetTriple ||
+                previous.clangUsr != record.clangUsr ||
+                previous.sourceProvenance->bufferSha256 != record.sourceProvenance->bufferSha256 ||
+                previous.sourceProvenance->byteOffset != record.sourceProvenance->byteOffset ||
+                previous.sizeBits != record.sizeBits || previous.alignmentBits != record.alignmentBits ||
+                !sameCapturedMembers(previous, record))
+            { matching = false; break; }
+        }
+        if (matching && first && sawC) group.status = CppRecordGroupStatus::MultipleDefinitionsPointerCompatible;
     }
     // Clang cannot look up the internal names we synthesize for C anonymous
     // aggregates. Compare the captured contract only when every observation
