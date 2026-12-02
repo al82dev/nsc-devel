@@ -29,6 +29,25 @@ bool sameObjectSizeParameters(const CppFunctionDeclaration& left, const CppFunct
     return true;
 }
 
+// EN: CR1. One C function declared by a C reference and by a C++ reference with a different pointee qualifier on
+//     its returned pointer: UCRT's _CONST_RETURN makes `strstr`/`strchr` return `const char*` in C++ and `char*` in C.
+//     Same C linkage, symbol, calling convention and parameters: one function with one ABI.
+// ES: CR1. Una funcion C declarada por una referencia C y por una C++ con distinto calificador en el apuntado del
+//     puntero que devuelve (_CONST_RETURN de UCRT). Mismo enlace C, simbolo, convencion y parametros: una funcion.
+bool sameCFunctionExceptReturnQualifiers(const CppFunctionDeclaration& a, const CppFunctionDeclaration& b)
+{
+    if (a.languageLinkage != CppLanguageLinkage::C || b.languageLinkage != CppLanguageLinkage::C) return false;
+    if (a.externalSymbol != b.externalSymbol || a.callingConvention != b.callingConvention ||
+        a.variadic != b.variadic || a.dllImport != b.dllImport || !sameObjectSizeParameters(a, b)) return false;
+    for (std::size_t i = 0; i < a.parameters.size(); ++i)
+        if (a.parameters[i].type.canonicalSpelling != b.parameters[i].type.canonicalSpelling) return false;
+    const auto& ra = a.returnType;
+    const auto& rb = b.returnType;
+    return ra.kind == CppTypeKind::Pointer && rb.kind == CppTypeKind::Pointer && ra.element && rb.element &&
+        ra.element->unqualifiedCanonicalSpelling == rb.element->unqualifiedCanonicalSpelling &&
+        ra.element->sizeBits == rb.element->sizeBits;
+}
+
 // CF1: what differs between two declarations taken as one function, for the conflict message.
 std::string describeDeclarationConflict(const CppSemanticInventoryEntry& left, const CppSemanticInventoryEntry& right)
 {
@@ -108,13 +127,15 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
                 if (!inserted)
                 {
                     const auto& original = entries[prior->second];
-                    if (entry.targetTriple != original.targetTriple ||
+                    const bool constReturn = entry.targetTriple == original.targetTriple &&
+                        sameCFunctionExceptReturnQualifiers(declaration, original.declaration); // CR1
+                    if (!constReturn && (entry.targetTriple != original.targetTriple ||
                         declaration.externalSymbol != original.declaration.externalSymbol ||
                         declaration.canonicalFunctionType != original.declaration.canonicalFunctionType ||
                         declaration.callingConvention != original.declaration.callingConvention ||
                         !sameObjectSizeParameters(declaration, original.declaration) ||
                         declaration.languageLinkage != original.declaration.languageLinkage ||
-                        declaration.dllImport != original.declaration.dllImport)
+                        declaration.dllImport != original.declaration.dllImport))
                         return CppSemanticFunctionGroupFailure{prior->second, index,
                             "conflicting declarations for one Clang USR" +
                                 describeDeclarationConflict(original, entry)};
@@ -125,12 +146,14 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
             if (!inserted)
             {
                 const auto& original = entries[first->second];
-                if (entry.targetTriple != original.targetTriple ||
+                const bool constReturn = entry.targetTriple == original.targetTriple &&
+                    sameCFunctionExceptReturnQualifiers(declaration, original.declaration); // CR1
+                if (!constReturn && (entry.targetTriple != original.targetTriple ||
                     declaration.canonicalFunctionType != original.declaration.canonicalFunctionType ||
                     declaration.callingConvention != original.declaration.callingConvention ||
                     !sameObjectSizeParameters(declaration, original.declaration) ||
                     declaration.languageLinkage != original.declaration.languageLinkage ||
-                    declaration.dllImport != original.declaration.dllImport)
+                    declaration.dllImport != original.declaration.dllImport))
                     return CppSemanticFunctionGroupFailure{first->second, index,
                         "conflicting declarations for one external function" +
                             describeDeclarationConflict(original, entry)};
@@ -222,6 +245,27 @@ CppSemanticFunctionGroupsResult groupCppSemanticFunctions(
         auto& group = result.groups[it->second];
         const auto first = group.inventoryIndices.front();
         const auto& original = entries[first];
+        // EN: CR1. The C and C++ declarations of one C function that differ only in the qualifier of the returned
+        //     pointee are one group. Its symbol is the one whose pointee is not const (the C declaration): its result
+        //     converts to the const pointer the C++ declaration returns, so code written for either compiles.
+        // ES: CR1. Las declaraciones C y C++ de una funcion C que solo difieren en el calificador del apuntado devuelto
+        //     son un grupo. Su simbolo es el de apuntado no const (la declaracion C): su resultado convierte al
+        //     puntero const que devuelve la C++, asi compila el codigo escrito para cualquiera de las dos.
+        if (entry.targetTriple == original.targetTriple && symbol->moduleName == group.symbol.moduleName &&
+            declaration.canonicalFunctionType != original.declaration.canonicalFunctionType &&
+            sameCFunctionExceptReturnQualifiers(declaration, original.declaration))
+        {
+            if (original.declaration.returnType.element->isConst && !declaration.returnType.element->isConst)
+            {
+                const auto clangUsr = group.symbol.cppClangUsr;
+                group.symbol = *symbol;
+                group.symbol.cppClangUsr = clangUsr;
+                group.inventoryIndices.insert(group.inventoryIndices.begin(), index);
+            }
+            else
+                group.inventoryIndices.push_back(index);
+            continue;
+        }
         if (entry.targetTriple != original.targetTriple ||
             declaration.canonicalFunctionType != original.declaration.canonicalFunctionType ||
             declaration.callingConvention != original.declaration.callingConvention ||
