@@ -2041,8 +2041,22 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             {
                 const auto ordinal = nameLookup_->typeOrdinalForIdentity(base.substr(5));
                 const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
-                if (!imported || !imported->clangUsr) { mapped = false; break; }
-                argument.recordUsr = imported->clangUsr;
+                if (imported && imported->clangUsr) argument.recordUsr = imported->clangUsr;
+                else
+                {
+                    // EN: MM1. A NativeSharp struct argument (a functor for `quickSort(sorter)`) deduces as its C++
+                    //     mirror, which declares the struct's methods and its call operator.
+                    // ES: MM1. Un argumento struct NativeSharp (un functor para quickSort) se deduce como su espejo
+                    //     C++, que declara los metodos del struct y su operador de llamada.
+                    std::string path(base.substr(5));
+                    if (const auto module = path.find("::"); module != std::string::npos) path.erase(0, module + 2);
+                    const auto native = resolveCppNativeStruct(request.projectOrdinal, path, {}, 0,
+                                                               argument.pointerDepth > 0);
+                    if (!native || !std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*native))
+                    { mapped = false; break; }
+                    argument.kind = interop::CppTemplateArgument::Kind::NativeStruct;
+                    argument.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
+                }
             }
             else { mapped = false; break; }
             arguments.push_back(std::move(argument));
@@ -2115,6 +2129,20 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                         {
                             answered = true;
                             if (result->instantiated) deduced = true;
+                            // EN: MM1. A NativeSharp struct argument (a functor) is mirrored now: its layout is
+                            //     checked and its methods are defined under the mirror's names like those of a
+                            //     template use, and the C++ signatures that name it import as that struct.
+                            // ES: MM1. Un argumento struct NativeSharp (un functor) se espeja ahora, como en un uso
+                            //     de plantilla.
+                            if (result->instantiated)
+                            {
+                                // A member template deduction does not return them: the session's own list.
+                                //     / Una deduccion de plantilla miembro no los devuelve: la lista de la sesion.
+                                for (const auto& layout : session->nativeStructLayoutsSnapshot())
+                                    cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
+                                        layout.namespaceSegments, {}, layout.name).key(), layout);
+                                if (nameLookup_) nameLookup_->setCppNativeMirrorTypes(cppNativeMirrorTypes_);
+                            }
                             if (result->instantiated && constructorTemplate) cppConstructorTemplatesDeduced_ = true;
                             // NSMeta X4-06: a deduced function template (member or operator) makes its reference
                             //     travel as a source session. / Una plantilla de funcion deducida hace viajar su
@@ -3731,6 +3759,23 @@ struct NativeTypeShape
         std::vector<std::uint64_t> arrayExtents; // NA1
     };
     std::vector<Field> fields;
+    // MM1: a public instance method its C++ mirror declares. / Un metodo de instancia publico que declara su espejo.
+    struct Parameter
+    {
+        std::string builtin;
+        std::string structure;
+        unsigned pointerDepth = 0;
+        bool reference = false;
+        bool constReference = false;
+    };
+    struct Method
+    {
+        std::string name;
+        std::string returnBuiltin;
+        std::vector<Parameter> parameters;
+        bool isConst = false;
+    };
+    std::vector<Method> methods;
 };
 
 std::string_view nativeBuiltinCppName(lexer::TokenKind kind)
@@ -3828,6 +3873,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         for (std::size_t member = position + 1; !shape.isClass && member + 1 < end;)
         {
             bool isStatic = false;
+            bool isPublic = false;   // MM1
+            bool isReadonly = false; // MM1
             // NSMeta X4-06: a precompiled surface writes each struct field with its layout (`at(0) align(4)`). / Una
             //     superficie precompilada escribe cada campo de un struct con su disposicion.
             const auto layoutPrefix = [&](std::size_t at) {
@@ -3839,6 +3886,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                    kindAt(member) == K::KwConst || kindAt(member) == K::KwInline || layoutPrefix(member))
             {
                 isStatic = isStatic || kindAt(member) == K::KwStatic || kindAt(member) == K::KwConst;
+                isPublic = isPublic || kindAt(member) == K::KwPublic;
+                isReadonly = isReadonly || kindAt(member) == K::KwReadonly;
                 member = layoutPrefix(member) ? skipBalanced(member + 1, K::LeftParen, K::RightParen) : member + 1;
             }
             if (member + 1 >= end) break;
@@ -3903,6 +3952,63 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
                 continue;
             }
+            // EN: MM1. The signature of a public instance method (the call operator `operator()` is op_Call): its
+            //     C++ mirror declares it when every part has a C++ spelling (a builtin or void result; builtin,
+            //     pointer, struct or C++ record parameters, `in` as `const T&` and `ref` as `T&`).
+            // ES: MM1. La firma de un metodo de instancia publico (el operador de llamada es op_Call): su espejo C++
+            //     la declara cuando cada parte tiene escritura C++.
+            const auto captureMethod = [&](std::string name, std::size_t open) {
+                if (isStatic || !isPublic || field.pointerDepth != 0 || !field.structure.empty() ||
+                    !field.arrayExtents.empty()) return;
+                NativeTypeShape::Method method;
+                method.name = std::move(name);
+                method.returnBuiltin = field.builtin == "void" ? std::string() : field.builtin;
+                method.isConst = isReadonly;
+                const std::size_t close = skipBalanced(open, K::LeftParen, K::RightParen) - 1;
+                std::size_t at = open + 1;
+                while (at < close)
+                {
+                    NativeTypeShape::Parameter parameter;
+                    if (kindAt(at) == K::KwIn) { parameter.reference = parameter.constReference = true; ++at; }
+                    else if (kindAt(at) == K::Identifier && tokens[at].lexeme() == "ref" &&
+                             kindAt(at + 1) != K::Comma && kindAt(at + 1) != K::RightParen)
+                    { parameter.reference = true; ++at; }
+                    if (const auto builtin = nativeBuiltinCppName(kindAt(at)); !builtin.empty() && builtin != "void")
+                    { parameter.builtin = std::string(builtin); ++at; }
+                    else if (kindAt(at) == K::Identifier)
+                    {
+                        parameter.structure = std::string(tokens[at].lexeme());
+                        ++at;
+                        while (kindAt(at) == K::Dot && kindAt(at + 1) == K::Identifier)
+                        {
+                            parameter.structure += "." + std::string(tokens[at + 1].lexeme());
+                            at += 2;
+                        }
+                    }
+                    else return;
+                    while (kindAt(at) == K::Star) { ++parameter.pointerDepth; ++at; }
+                    if (kindAt(at) != K::Identifier) return;
+                    ++at;
+                    method.parameters.push_back(std::move(parameter));
+                    if (kindAt(at) == K::Comma) ++at;
+                    else if (at != close) return;
+                }
+                shape.methods.push_back(std::move(method));
+            };
+            if (knownType && kindAt(member) == K::KwOperator)
+            {
+                // CO1: `T operator()(...)` is the call operator; another operator is a static method. / Otro
+                //     operador es un metodo estatico.
+                if (kindAt(member + 1) == K::LeftParen && kindAt(member + 2) == K::RightParen &&
+                    kindAt(member + 3) == K::LeftParen)
+                    captureMethod("op_Call", member + 3);
+                while (member < end && kindAt(member) != K::LeftBrace && kindAt(member) != K::Semicolon &&
+                       kindAt(member) != K::FatArrow) ++member;
+                if (kindAt(member) == K::FatArrow)
+                    while (member < end && kindAt(member) != K::Semicolon) ++member;
+                member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
+                continue;
+            }
             if (!knownType || kindAt(member) != K::Identifier)
             {
                 if (shape.unsupported.empty())
@@ -3917,6 +4023,7 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             if (kindAt(member) == K::LeftParen || kindAt(member) == K::Less)
             {
                 // A method: its body does not change the layout. / Un metodo: su cuerpo no cambia el layout.
+                if (kindAt(member) == K::LeftParen) captureMethod(field.name, member); // MM1
                 member = kindAt(member) == K::Less ? skipBalanced(member, K::Less, K::Greater) : member;
                 member = skipBalanced(member, K::LeftParen, K::RightParen);
                 while (member < end && kindAt(member) != K::LeftBrace && kindAt(member) != K::Semicolon &&
@@ -5158,11 +5265,229 @@ std::vector<MisplacedArgumentList> expandCppArgumentListMacros(ast::AstNode& roo
 }
 }
 
+// MM1: the token shapes and mirrors of NativeSharp structs, kept for template uses and deductions. / Las formas
+//     de tokens y los espejos de structs NativeSharp, para usos de plantillas y deducciones.
+struct ProjectCompilation::CppNativeMirrorState
+{
+    std::map<std::size_t, std::map<std::string, NativeTypeShape>> types;
+    std::set<std::size_t> scanned;
+    std::map<std::pair<std::size_t, std::string>, std::shared_ptr<const interop::CppNativeStruct>> structures;
+};
+// EN: NA1. The C++ type a field of a mirrored NativeSharp struct names when it is no NativeSharp struct: an alias of
+//     a builtin scalar (`btScalar`, `GLfloat`) gives {builtin, ""}; an imported C++ record or an alias of one gives
+//     {"", usr}. The lookup is the one typeUsr uses for a template argument.
+// ES: NA1. El tipo C++ que nombra un campo de un struct NativeSharp espejado cuando no es un struct NativeSharp: un
+//     alias de un escalar builtin da {builtin, ""}; un record C++ importado o un alias de uno da {"", usr}.
+std::optional<std::pair<std::string, std::string>> ProjectCompilation::cppMirrorFieldType(
+    std::size_t project, const std::string& dottedName)
+{
+    static constexpr std::string_view scalars[] = {"bool", "signed char", "unsigned char", "char", "short",
+        "unsigned short", "int", "unsigned int", "long", "unsigned long", "long long", "unsigned long long",
+        "float", "double"};
+    for (const auto& alias : cppImportedTypeAliases_)
+    {
+        if (alias.projectOrdinal != project) continue;
+        std::string dotted = alias.declaration.qualifiedName;
+        for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;) dotted.replace(at, 2, ".");
+        if (dotted != dottedName) continue;
+        const auto& target = alias.declaration.underlyingType;
+        if (target.kind == interop::CppTypeKind::Record && target.recordIdentity &&
+            target.recordIdentity->clangUsr)
+            return std::pair{std::string(), *target.recordIdentity->clangUsr};
+        if ((target.kind == interop::CppTypeKind::Boolean || target.kind == interop::CppTypeKind::SignedInteger ||
+             target.kind == interop::CppTypeKind::UnsignedInteger || target.kind == interop::CppTypeKind::Floating) &&
+            std::find(std::begin(scalars), std::end(scalars), target.unqualifiedCanonicalSpelling) !=
+                std::end(scalars))
+            return std::pair{target.unqualifiedCanonicalSpelling, std::string()};
+        return std::nullopt;
+    }
+    for (const auto& type : experimentalCppImportedTypes_)
+        if (type.projectOrdinal == project && type.clangUsr && type.origin == CppImportedTypeOrigin::CppRecord &&
+            type.identity.fullyQualifiedName() == dottedName)
+            return std::pair{std::string(), *type.clangUsr};
+    for (const auto& group : cppProjectSessions_)
+    {
+        std::error_code ec;
+        if (!projectGraph_ || project >= projectGraph_->projects().size() ||
+            !std::filesystem::equivalent(group.projectFile, projectGraph_->projects()[project].projectFile(), ec) || ec)
+            continue;
+        for (const auto& session : group.sessions)
+            if (const auto records = session ? session->recordsSnapshot() : std::nullopt)
+                for (const auto& record : *records)
+                {
+                    if (!record.clangUsr) continue;
+                    std::string dotted = record.qualifiedName;
+                    for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;)
+                        dotted.replace(at, 2, ".");
+                    if (dotted == dottedName) return std::pair{std::string(), *record.clangUsr};
+                }
+    }
+    return std::nullopt;
+}
+
+// EN: T13-007 / MM1. The C++ mirror of a NativeSharp struct named in a C++ template use or deduced as a C++ template
+//     argument: the struct's fields, its align(N) and the methods its mirror declares, from the token shapes of the
+//     project (scanned once per project).
+// ES: T13-007 / MM1. El espejo C++ de un struct NativeSharp nombrado en un uso de plantilla C++ o deducido como
+//     argumento de plantilla C++, desde las formas de tokens del proyecto (leidas una vez por proyecto).
+ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
+    std::size_t project, const std::string& path, const std::vector<std::string>& scope, unsigned depth,
+    bool pointer)
+{
+    if (!cppNativeMirrorState_) cppNativeMirrorState_ = std::make_shared<CppNativeMirrorState>();
+    auto& nativeTypes = cppNativeMirrorState_->types;
+    auto& nativeStructs = cppNativeMirrorState_->structures;
+    if (cppNativeMirrorState_->scanned.insert(project).second)
+        for (const auto& unit : units_)
+            if (unit && unit->isLexicallyValid() && unit->projectOrdinal() == project)
+                scanNativeTypes(unit->tokens_, nativeTypes[project]);
+    using NativeResult = CppNativeResult;
+    const auto types = nativeTypes.find(project);
+    if (types == nativeTypes.end() || depth > 16) return std::nullopt;
+    const NativeTypeShape* shape = nullptr;
+    std::string key;
+    for (std::size_t length = scope.size() + 1; length-- > 0 && !shape;)
+    {
+        std::string candidate;
+        for (std::size_t segment = 0; segment < length; ++segment) candidate += scope[segment] + ".";
+        candidate += path;
+        if (const auto found = types->second.find(candidate); found != types->second.end())
+        { shape = &found->second; key = candidate; }
+    }
+    if (!shape)
+        for (const auto& [name, candidate] : types->second)
+            if (name.ends_with("." + path))
+            {
+                if (shape) return std::nullopt;
+                shape = &candidate;
+                key = name;
+            }
+    if (!shape) return std::nullopt;
+    if (shape->isClass)
+        return NativeResult(std::string("NativeSharp class '" + key +
+            "' is a reference type; a C++ template argument needs a NativeSharp struct"));
+    // EN: NA2. A pointer to a struct whose layout is not mirrored is a pointer to its declared C++ struct.
+    // ES: NA2. Un puntero a un struct cuyo layout no se espeja es un puntero a su struct C++ declarado.
+    // NA2: also a struct with no instance field (the port of a C++ forward declaration). / Tambien un struct sin
+    //     campos de instancia (el port de una declaracion adelantada C++).
+    if ((!shape->unsupported.empty() || shape->fields.empty()) && pointer)
+    {
+        if (const auto cached = nativeStructs.find({project, key + "#opaque"}); cached != nativeStructs.end())
+            return NativeResult(cached->second);
+        auto opaque = std::make_shared<interop::CppNativeStruct>();
+        opaque->moduleName = projectGraph_->projects()[project].moduleName();
+        opaque->namespaceSegments = shape->namespaceSegments;
+        opaque->name = shape->name;
+        opaque->opaque = true;
+        std::shared_ptr<const interop::CppNativeStruct> result = std::move(opaque);
+        nativeStructs.emplace(std::make_pair(project, key + "#opaque"), result);
+        cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
+                                                               result->name).key());
+        return NativeResult(result);
+    }
+    if (!shape->unsupported.empty())
+        return NativeResult(std::string("NativeSharp struct '" + key +
+            "' cannot be a C++ template argument: " + shape->unsupported));
+    if (const auto cached = nativeStructs.find({project, key}); cached != nativeStructs.end())
+    {
+        cppNativeMirrorTypes_.insert(compilation::TypeIdentity(cached->second->moduleName,
+            cached->second->namespaceSegments, {}, cached->second->name).key()); // MM1
+        return NativeResult(cached->second);
+    }
+    auto structure = std::make_shared<interop::CppNativeStruct>();
+    structure->moduleName = projectGraph_->projects()[project].moduleName();
+    structure->namespaceSegments = shape->namespaceSegments;
+    structure->name = shape->name;
+    structure->alignmentBytes = shape->alignment; // NA1
+    for (const auto& field : shape->fields)
+    {
+        interop::CppNativeStructField mirrored;
+        mirrored.name = field.name;
+        mirrored.builtin = field.builtin;
+        mirrored.pointerDepth = field.pointerDepth;
+        mirrored.arrayExtents = field.arrayExtents; // NA1
+        if (!field.structure.empty())
+        {
+            const auto nested = resolveCppNativeStruct(project, field.structure, shape->namespaceSegments, depth + 1,
+                                              field.pointerDepth > 0 && field.arrayExtents.empty());
+            // EN: NA1. A field of an imported C++ type: a record (`btVector3`) by its Clang USR, an alias of a
+            //     builtin scalar (`btScalar`, `GLfloat`) as that scalar.
+            // ES: NA1. Un campo de un tipo C++ importado: un record por su USR de Clang, un alias de un escalar
+            //     builtin como ese escalar.
+            const auto cppField = nested ? std::optional<std::pair<std::string, std::string>>{}
+                                         : cppMirrorFieldType(project, field.structure);
+            if (cppField && !cppField->first.empty()) mirrored.builtin = cppField->first;
+            else if (cppField) mirrored.recordUsr = cppField->second;
+            else if (!nested || std::holds_alternative<std::string>(*nested))
+                return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template "
+                    "argument: field '" + field.name + "' has a type with no C++ equivalent"));
+            else mirrored.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
+        }
+        structure->fields.push_back(std::move(mirrored));
+    }
+    // MM1: a struct with no fields but methods (a functor) mirrors as an empty C++ struct. / Un struct sin campos pero
+    //     con metodos (un functor) se espeja como un struct C++ vacio.
+    if (structure->fields.empty() && shape->methods.empty())
+        return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template argument: "
+            "it has no instance fields"));
+    // EN: MM1. The methods its mirror declares. A parameter of the struct's own type names the mirror being built
+    //     (by name); another struct is resolved as a field is; a method with a parameter that has no C++
+    //     equivalent is left out of the mirror.
+    // ES: MM1. Los metodos que declara su espejo. Un parametro del propio tipo del struct nombra el espejo en
+    //     construccion; otro struct se resuelve como un campo; un metodo con un parametro sin equivalente C++ se
+    //     deja fuera del espejo.
+    for (const auto& method : shape->methods)
+    {
+        interop::CppNativeStructMethod mirrored;
+        mirrored.name = method.name;
+        mirrored.returnBuiltin = method.returnBuiltin;
+        mirrored.isConst = method.isConst;
+        bool spellable = true;
+        for (const auto& parameter : method.parameters)
+        {
+            interop::CppNativeStructParameter mirroredParameter;
+            mirroredParameter.builtin = parameter.builtin;
+            mirroredParameter.pointerDepth = parameter.pointerDepth;
+            mirroredParameter.reference = parameter.reference;
+            mirroredParameter.constReference = parameter.constReference;
+            if (!parameter.structure.empty())
+            {
+                if (parameter.structure == shape->name || parameter.structure == key)
+                {
+                    auto self = std::make_shared<interop::CppNativeStruct>();
+                    self->moduleName = structure->moduleName;
+                    self->namespaceSegments = structure->namespaceSegments;
+                    self->name = structure->name;
+                    mirroredParameter.structure = std::move(self);
+                }
+                else if (const auto nested = resolveCppNativeStruct(project, parameter.structure, shape->namespaceSegments,
+                             depth + 1, parameter.reference || parameter.pointerDepth > 0);
+                         nested && std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*nested))
+                    mirroredParameter.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
+                else if (const auto cppType = cppMirrorFieldType(project, parameter.structure))
+                {
+                    if (!cppType->first.empty()) mirroredParameter.builtin = cppType->first;
+                    else mirroredParameter.recordUsr = cppType->second;
+                }
+                else { spellable = false; break; }
+            }
+            mirrored.parameters.push_back(std::move(mirroredParameter));
+        }
+        if (spellable) structure->methods.push_back(std::move(mirrored));
+    }
+    std::shared_ptr<const interop::CppNativeStruct> result = std::move(structure);
+    nativeStructs.emplace(std::make_pair(project, key), result);
+    cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
+                                                           result->name).key());
+    return NativeResult(result);
+}
+
 bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
 {
     cppFunctionTemplates_.clear();
     cppNativeMirrorTypes_.clear();
     cppNativeMirrorLayouts_.clear();
+    cppNativeMirrorState_.reset(); // MM1: the token shapes are read again. / Las formas de tokens se leen otra vez.
     cppUnimportedMacros_.clear();
     cppFunctionMacros_.clear();
     cppFunctionMacroTokens_.clear();
@@ -5261,150 +5586,16 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
     }
     if (byProject.empty()) return true;
 
-    // T13-007: the NativeSharp types of each project. / Los tipos NativeSharp de cada proyecto.
-    // NSMeta X4-06: a precompiled project's types too, from its published surface, for a specialization written in one
-    //     of its published templates (`lib.Box<P>`). / Tambien los tipos de un proyecto precompilado, desde su
-    //     superficie publicada, para una especializacion escrita en una de sus plantillas publicadas.
-    std::map<std::size_t, std::map<std::string, NativeTypeShape>> nativeTypes;
-    for (const auto& unit : units_)
-        if (unit && unit->isLexicallyValid() && byProject.contains(unit->projectOrdinal()))
-            scanNativeTypes(unit->tokens_, nativeTypes[unit->projectOrdinal()]);
-    std::map<std::pair<std::size_t, std::string>, std::shared_ptr<const interop::CppNativeStruct>> nativeStructs;
-    // EN: NA1. The C++ type a field of a mirrored NativeSharp struct names when it is no NativeSharp struct: an alias of
-    //     a builtin scalar (`btScalar`, `GLfloat`) gives {builtin, ""}; an imported C++ record or an alias of one gives
-    //     {"", usr}. The lookup is the one typeUsr uses for a template argument.
-    // ES: NA1. El tipo C++ que nombra un campo de un struct NativeSharp espejado cuando no es un struct NativeSharp: un
-    //     alias de un escalar builtin da {builtin, ""}; un record C++ importado o un alias de uno da {"", usr}.
-    const auto cppMirrorFieldType = [&](std::size_t project, const std::string& dottedName)
-        -> std::optional<std::pair<std::string, std::string>> {
-        static constexpr std::string_view scalars[] = {"bool", "signed char", "unsigned char", "char", "short",
-            "unsigned short", "int", "unsigned int", "long", "unsigned long", "long long", "unsigned long long",
-            "float", "double"};
-        for (const auto& alias : cppImportedTypeAliases_)
-        {
-            if (alias.projectOrdinal != project) continue;
-            std::string dotted = alias.declaration.qualifiedName;
-            for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;) dotted.replace(at, 2, ".");
-            if (dotted != dottedName) continue;
-            const auto& target = alias.declaration.underlyingType;
-            if (target.kind == interop::CppTypeKind::Record && target.recordIdentity &&
-                target.recordIdentity->clangUsr)
-                return std::pair{std::string(), *target.recordIdentity->clangUsr};
-            if ((target.kind == interop::CppTypeKind::Boolean || target.kind == interop::CppTypeKind::SignedInteger ||
-                 target.kind == interop::CppTypeKind::UnsignedInteger || target.kind == interop::CppTypeKind::Floating) &&
-                std::find(std::begin(scalars), std::end(scalars), target.unqualifiedCanonicalSpelling) !=
-                    std::end(scalars))
-                return std::pair{target.unqualifiedCanonicalSpelling, std::string()};
-            return std::nullopt;
-        }
-        for (const auto& type : experimentalCppImportedTypes_)
-            if (type.projectOrdinal == project && type.clangUsr && type.origin == CppImportedTypeOrigin::CppRecord &&
-                type.identity.fullyQualifiedName() == dottedName)
-                return std::pair{std::string(), *type.clangUsr};
-        if (const auto templates = byProject.find(project); templates != byProject.end())
-            for (auto* session : templates->second.sessions)
-                if (const auto records = session->recordsSnapshot())
-                    for (const auto& record : *records)
-                    {
-                        if (!record.clangUsr) continue;
-                        std::string dotted = record.qualifiedName;
-                        for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;)
-                            dotted.replace(at, 2, ".");
-                        if (dotted == dottedName) return std::pair{std::string(), *record.clangUsr};
-                    }
-        return std::nullopt;
+    // T13-007 / MM1: the NativeSharp structs mirrored for C++ templates (ProjectCompilation::resolveCppNativeStruct).
+    for (const auto& [ordinal, templates] : byProject)
+        resolveCppNativeStruct(ordinal, std::string(), {}, 17, false);
+    auto& nativeTypes = cppNativeMirrorState_->types;
+    const auto cppMirrorFieldType = [&](std::size_t project, const std::string& dottedName) {
+        return this->cppMirrorFieldType(project, dottedName);
     };
-    using NativeResult = std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>, std::string>>;
-    std::function<NativeResult(std::size_t, const std::string&, const std::vector<std::string>&, unsigned, bool)>
-        resolveNative = [&](std::size_t project, const std::string& path, const std::vector<std::string>& scope,
-                            unsigned depth, bool pointer) -> NativeResult {
-        const auto types = nativeTypes.find(project);
-        if (types == nativeTypes.end() || depth > 16) return std::nullopt;
-        const NativeTypeShape* shape = nullptr;
-        std::string key;
-        for (std::size_t length = scope.size() + 1; length-- > 0 && !shape;)
-        {
-            std::string candidate;
-            for (std::size_t segment = 0; segment < length; ++segment) candidate += scope[segment] + ".";
-            candidate += path;
-            if (const auto found = types->second.find(candidate); found != types->second.end())
-            { shape = &found->second; key = candidate; }
-        }
-        if (!shape)
-            for (const auto& [name, candidate] : types->second)
-                if (name.ends_with("." + path))
-                {
-                    if (shape) return std::nullopt;
-                    shape = &candidate;
-                    key = name;
-                }
-        if (!shape) return std::nullopt;
-        if (shape->isClass)
-            return NativeResult(std::string("NativeSharp class '" + key +
-                "' is a reference type; a C++ template argument needs a NativeSharp struct"));
-        // EN: NA2. A pointer to a struct whose layout is not mirrored is a pointer to its declared C++ struct.
-        // ES: NA2. Un puntero a un struct cuyo layout no se espeja es un puntero a su struct C++ declarado.
-        // NA2: also a struct with no instance field (the port of a C++ forward declaration). / Tambien un struct sin
-        //     campos de instancia (el port de una declaracion adelantada C++).
-        if ((!shape->unsupported.empty() || shape->fields.empty()) && pointer)
-        {
-            if (const auto cached = nativeStructs.find({project, key + "#opaque"}); cached != nativeStructs.end())
-                return NativeResult(cached->second);
-            auto opaque = std::make_shared<interop::CppNativeStruct>();
-            opaque->moduleName = projectGraph_->projects()[project].moduleName();
-            opaque->namespaceSegments = shape->namespaceSegments;
-            opaque->name = shape->name;
-            opaque->opaque = true;
-            std::shared_ptr<const interop::CppNativeStruct> result = std::move(opaque);
-            nativeStructs.emplace(std::make_pair(project, key + "#opaque"), result);
-            cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
-                                                                   result->name).key());
-            return NativeResult(result);
-        }
-        if (!shape->unsupported.empty())
-            return NativeResult(std::string("NativeSharp struct '" + key +
-                "' cannot be a C++ template argument: " + shape->unsupported));
-        if (const auto cached = nativeStructs.find({project, key}); cached != nativeStructs.end())
-            return NativeResult(cached->second);
-        auto structure = std::make_shared<interop::CppNativeStruct>();
-        structure->moduleName = projectGraph_->projects()[project].moduleName();
-        structure->namespaceSegments = shape->namespaceSegments;
-        structure->name = shape->name;
-        structure->alignmentBytes = shape->alignment; // NA1
-        for (const auto& field : shape->fields)
-        {
-            interop::CppNativeStructField mirrored;
-            mirrored.name = field.name;
-            mirrored.builtin = field.builtin;
-            mirrored.pointerDepth = field.pointerDepth;
-            mirrored.arrayExtents = field.arrayExtents; // NA1
-            if (!field.structure.empty())
-            {
-                const auto nested = resolveNative(project, field.structure, shape->namespaceSegments, depth + 1,
-                                                  field.pointerDepth > 0 && field.arrayExtents.empty());
-                // EN: NA1. A field of an imported C++ type: a record (`btVector3`) by its Clang USR, an alias of a
-                //     builtin scalar (`btScalar`, `GLfloat`) as that scalar.
-                // ES: NA1. Un campo de un tipo C++ importado: un record por su USR de Clang, un alias de un escalar
-                //     builtin como ese escalar.
-                const auto cppField = nested ? std::optional<std::pair<std::string, std::string>>{}
-                                             : cppMirrorFieldType(project, field.structure);
-                if (cppField && !cppField->first.empty()) mirrored.builtin = cppField->first;
-                else if (cppField) mirrored.recordUsr = cppField->second;
-                else if (!nested || std::holds_alternative<std::string>(*nested))
-                    return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template "
-                        "argument: field '" + field.name + "' has a type with no C++ equivalent"));
-                else mirrored.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
-            }
-            structure->fields.push_back(std::move(mirrored));
-        }
-        if (structure->fields.empty())
-            return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template argument: "
-                "it has no instance fields"));
-        std::shared_ptr<const interop::CppNativeStruct> result = std::move(structure);
-        nativeStructs.emplace(std::make_pair(project, key), result);
-        cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
-                                                               result->name).key());
-        return NativeResult(result);
+    const auto resolveNative = [&](std::size_t project, const std::string& path, const std::vector<std::string>& scope,
+                                   unsigned depth, bool pointer) {
+        return resolveCppNativeStruct(project, path, scope, depth, pointer);
     };
 
     bool classInstantiated = false;
