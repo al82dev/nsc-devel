@@ -3718,8 +3718,16 @@ struct NativeTypeShape
     std::vector<std::string> namespaceSegments;
     std::string name;
     bool isClass = false;
+    std::uint64_t alignment = 0; // NA1: `align(N) struct`
     std::string unsupported;
-    struct Field { std::string name; std::string builtin; std::string structure; unsigned pointerDepth = 0; };
+    struct Field
+    {
+        std::string name;
+        std::string builtin;
+        std::string structure;
+        unsigned pointerDepth = 0;
+        std::vector<std::uint64_t> arrayExtents; // NA1
+    };
     std::vector<Field> fields;
 };
 
@@ -3803,6 +3811,11 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         shape.namespaceSegments = current;
         shape.name = std::string(tokens[index + 1].lexeme());
         shape.isClass = kind == K::KwClass;
+        // NA1: `align(N) struct Name`. / `align(N) struct Nombre`.
+        if (index >= 4 && kindAt(index - 1) == K::RightParen && kindAt(index - 2) == K::IntegerLiteral &&
+            kindAt(index - 3) == K::LeftParen && kindAt(index - 4) == K::Identifier &&
+            tokens[index - 4].lexeme() == "align")
+            if (const auto* value = std::get_if<std::uint64_t>(&tokens[index - 2].value())) shape.alignment = *value;
         std::size_t position = index + 2;
         if (kindAt(position) == K::Less) shape.unsupported = "it is generic";
         while (position < tokens.size() && kindAt(position) != K::LeftBrace && kindAt(position) != K::Semicolon)
@@ -3862,6 +3875,23 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             }
             else knownType = false;
             while (kindAt(member) == K::Star) { ++field.pointerDepth; ++member; }
+            // EN: NA1. A fixed array field (`float[4] xyzw;`, `int[2][3] m;`) with integer literal extents: Clang lays
+            //     out the C++ array `float xyzw[4]`, as NativeSharp lays out the fixed array inline.
+            // ES: NA1. Un campo arreglo fijo con extensiones literales enteras: Clang dispone el arreglo C++
+            //     `float xyzw[4]`, como NativeSharp dispone el arreglo fijo en linea.
+            while (knownType && kindAt(member) == K::LeftBracket && kindAt(member + 1) == K::IntegerLiteral &&
+                   kindAt(member + 2) == K::RightBracket)
+            {
+                std::string literal(tokens[member + 1].lexeme());
+                std::erase(literal, '_');
+                while (!literal.empty() && (literal.back() == 'u' || literal.back() == 'U' || literal.back() == 'l' ||
+                                            literal.back() == 'L')) literal.pop_back();
+                std::uint64_t extent = 0;
+                try { extent = std::stoull(literal, nullptr, 0); } catch (...) { extent = 0; }
+                if (extent == 0) { knownType = false; break; }
+                field.arrayExtents.push_back(extent);
+                member += 3;
+            }
             if (knownType && kindAt(member) == K::LeftParen)
             {
                 // A constructor. / Un constructor.
@@ -5217,6 +5247,50 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
         if (unit && unit->isLexicallyValid() && byProject.contains(unit->projectOrdinal()))
             scanNativeTypes(unit->tokens_, nativeTypes[unit->projectOrdinal()]);
     std::map<std::pair<std::size_t, std::string>, std::shared_ptr<const interop::CppNativeStruct>> nativeStructs;
+    // EN: NA1. The C++ type a field of a mirrored NativeSharp struct names when it is no NativeSharp struct: an alias of
+    //     a builtin scalar (`btScalar`, `GLfloat`) gives {builtin, ""}; an imported C++ record or an alias of one gives
+    //     {"", usr}. The lookup is the one typeUsr uses for a template argument.
+    // ES: NA1. El tipo C++ que nombra un campo de un struct NativeSharp espejado cuando no es un struct NativeSharp: un
+    //     alias de un escalar builtin da {builtin, ""}; un record C++ importado o un alias de uno da {"", usr}.
+    const auto cppMirrorFieldType = [&](std::size_t project, const std::string& dottedName)
+        -> std::optional<std::pair<std::string, std::string>> {
+        static constexpr std::string_view scalars[] = {"bool", "signed char", "unsigned char", "char", "short",
+            "unsigned short", "int", "unsigned int", "long", "unsigned long", "long long", "unsigned long long",
+            "float", "double"};
+        for (const auto& alias : cppImportedTypeAliases_)
+        {
+            if (alias.projectOrdinal != project) continue;
+            std::string dotted = alias.declaration.qualifiedName;
+            for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;) dotted.replace(at, 2, ".");
+            if (dotted != dottedName) continue;
+            const auto& target = alias.declaration.underlyingType;
+            if (target.kind == interop::CppTypeKind::Record && target.recordIdentity &&
+                target.recordIdentity->clangUsr)
+                return std::pair{std::string(), *target.recordIdentity->clangUsr};
+            if ((target.kind == interop::CppTypeKind::Boolean || target.kind == interop::CppTypeKind::SignedInteger ||
+                 target.kind == interop::CppTypeKind::UnsignedInteger || target.kind == interop::CppTypeKind::Floating) &&
+                std::find(std::begin(scalars), std::end(scalars), target.unqualifiedCanonicalSpelling) !=
+                    std::end(scalars))
+                return std::pair{target.unqualifiedCanonicalSpelling, std::string()};
+            return std::nullopt;
+        }
+        for (const auto& type : experimentalCppImportedTypes_)
+            if (type.projectOrdinal == project && type.clangUsr && type.origin == CppImportedTypeOrigin::CppRecord &&
+                type.identity.fullyQualifiedName() == dottedName)
+                return std::pair{std::string(), *type.clangUsr};
+        if (const auto templates = byProject.find(project); templates != byProject.end())
+            for (auto* session : templates->second.sessions)
+                if (const auto records = session->recordsSnapshot())
+                    for (const auto& record : *records)
+                    {
+                        if (!record.clangUsr) continue;
+                        std::string dotted = record.qualifiedName;
+                        for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;)
+                            dotted.replace(at, 2, ".");
+                        if (dotted == dottedName) return std::pair{std::string(), *record.clangUsr};
+                    }
+        return std::nullopt;
+    };
     using NativeResult = std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>, std::string>>;
     std::function<NativeResult(std::size_t, const std::string&, const std::vector<std::string>&, unsigned)> resolveNative =
         [&](std::size_t project, const std::string& path, const std::vector<std::string>& scope, unsigned depth) -> NativeResult {
@@ -5253,16 +5327,27 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
         structure->moduleName = projectGraph_->projects()[project].moduleName();
         structure->namespaceSegments = shape->namespaceSegments;
         structure->name = shape->name;
+        structure->alignmentBytes = shape->alignment; // NA1
         for (const auto& field : shape->fields)
         {
             interop::CppNativeStructField mirrored;
             mirrored.name = field.name;
             mirrored.builtin = field.builtin;
             mirrored.pointerDepth = field.pointerDepth;
+            mirrored.arrayExtents = field.arrayExtents; // NA1
             if (!field.structure.empty())
             {
-                const auto nested = resolveNative(project, field.structure, shape->namespaceSegments, depth + 1);
-                if (!nested || std::holds_alternative<std::string>(*nested))
+                const auto nested = resolveNative(project, field.structure, shape->namespaceSegments, depth + 1,
+                                                  field.pointerDepth > 0 && field.arrayExtents.empty());
+                // EN: NA1. A field of an imported C++ type: a record (`btVector3`) by its Clang USR, an alias of a
+                //     builtin scalar (`btScalar`, `GLfloat`) as that scalar.
+                // ES: NA1. Un campo de un tipo C++ importado: un record por su USR de Clang, un alias de un escalar
+                //     builtin como ese escalar.
+                const auto cppField = nested ? std::optional<std::pair<std::string, std::string>>{}
+                                             : cppMirrorFieldType(project, field.structure);
+                if (cppField && !cppField->first.empty()) mirrored.builtin = cppField->first;
+                else if (cppField) mirrored.recordUsr = cppField->second;
+                else if (!nested || std::holds_alternative<std::string>(*nested))
                     return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template "
                         "argument: field '" + field.name + "' has a type with no C++ equivalent"));
                 mirrored.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
@@ -5407,7 +5492,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                             for (const auto& field : shape.fields)
                             {
                                 if (field.name != member) continue;
-                                if (field.builtin.empty() || field.pointerDepth != 0 ||
+                                if (field.builtin.empty() || field.pointerDepth != 0 || !field.arrayExtents.empty() ||
                                     (!found.empty() && found != field.builtin)) return {};
                                 found = field.builtin;
                             }

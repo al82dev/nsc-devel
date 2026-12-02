@@ -9627,11 +9627,22 @@ private:
         std::vector<std::pair<clang::QualType, clang::IdentifierInfo*>> fields;
         for (const auto& field : structure.fields)
         {
-            clang::QualType type = field.structure ? nativeStructMirror(*field.structure, depth + 1)
-                                                   : builtinTemplateArgumentType(context, field.builtin);
+            clang::QualType type;
+            if (field.structure) type = nativeStructMirror(*field.structure, depth + 1);
+            else if (field.recordUsr) // NA1: an imported C++ record. / Un record C++ importado.
+            {
+                if (const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *field.recordUsr))
+                    type = context.getCanonicalTagType(tag);
+            }
+            else type = builtinTemplateArgumentType(context, field.builtin);
             auto* name = identifier(field.name);
             if (type.isNull() || !name || (type->isVoidType() && field.pointerDepth == 0)) return {};
             for (unsigned level = 0; level < field.pointerDepth; ++level) type = context.getPointerType(type);
+            // NA1: a fixed array field, built from the innermost extent. / Un campo arreglo fijo, desde la extension
+            //     interior.
+            for (auto extent = field.arrayExtents.rbegin(); extent != field.arrayExtents.rend(); ++extent)
+                type = context.getConstantArrayType(type, llvm::APInt(64, *extent), nullptr,
+                                                    clang::ArraySizeModifier::Normal, 0);
             fields.emplace_back(type, name);
         }
         auto* recordName = identifier(structure.name);
@@ -9666,6 +9677,12 @@ private:
             field->setAccess(clang::AS_public);
             record->addDecl(field);
         }
+        // NA1: the struct's `align(N)`. / El `align(N)` del struct.
+        if (structure.alignmentBytes != 0)
+            record->addAttr(clang::AlignedAttr::CreateImplicit(context, true,
+                clang::IntegerLiteral::Create(context, llvm::APInt(32, structure.alignmentBytes), context.IntTy,
+                                              location),
+                clang::SourceRange(location, location), clang::AlignedAttr::GNU_aligned));
         record->completeDefinition();
         scope->addDecl(record);
         nativeStructMirrors_.emplace(key, record);
