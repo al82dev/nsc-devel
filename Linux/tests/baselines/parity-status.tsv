@@ -13,3 +13,9 @@ nsc.sdk.content-failed-rollback	n/a	the same Windows-only rename refusal as pack
 nsc.integration.async-poll-foreign-exception	n/a	a Windows SEH foreign exception (RaiseException, lld-link, kernel32 import libraries)	linux.shared foreign C++ exception test (a foreign _Unwind_RaiseException fixture is still to write)
 nsc.integration.asan-heap-realloc-preserve	n/a	the Windows HeapAlloc/HeapReAlloc AddressSanitizer adapter	AddressSanitizer step
 nsc.integration.foreign-finally-owner	n/a	a Windows SEH foreign exception crossing NativeSharp cleanup (__C_specific_handler, catchpad filters)	linux.shared foreign C++ exception test (a foreign _Unwind_RaiseException fixture is still to write)
+nsc.debug.codeview-pdb	n/a	reads PDB/CodeView debug information of Windows	debugger step (gdb/lldb over DWARF), linux.debug-info
+nsc.debug.extreme-o0	n/a	reads PDB/CodeView debug information of Windows	debugger step (gdb/lldb over DWARF), linux.debug-info
+nsc.debug.inline-stepping-o0	n/a	reads PDB/CodeView debug information of Windows	debugger step (gdb/lldb over DWARF), linux.debug-info
+nsc.debug.assembly-stepping-o0	n/a	reads PDB/CodeView debug information of Windows	debugger step (gdb/lldb over DWARF), linux.debug-info
+nsc.language.t36-debug-scopes	n/a	reads PDB/CodeView debug information of Windows	debugger step (gdb/lldb over DWARF), linux.debug-info
+nsc.language.t37-debug-values	n/a	reads PDB/CodeView debug information of Windows	debugger step (gdb/lldb over DWARF), linux.debug-info

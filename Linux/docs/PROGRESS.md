@@ -604,6 +604,12 @@ library metadata (13 stage tests) is also identical in both trees (only the driv
 `configurePrecompiledModules`); recorded as "probably failing on Windows too"; the Windows `Producer.lib` is read by
 two scripts only and both pass.
 
+Measure 4 (2026-12-02 (2)): 1015 of 1146 applicable tests without self-hosting pass (88.6 %); compiler-suite and
+performance registered (`c5db027bd`). Next for the 95 % goal, in order: the Linux-only defects of `PARITY.md` (the
+executable report lines and `--incremental-link`, unexpected `.so` exports, the install verification script, the
+`layoutBitField` guard), then the 43 compiler-suite failures (22 stop on the suite's own CSV data; ten defects), then
+the "probably failing on Windows too" items once the owner confirms the Windows result.
+
 0. Parity with the compiler suite (in progress, see `PARITY.md`): register `tests/compiler-suite` (its own project:
    selected nsc, generated identity header, LLVM C library), `tests/performance` and the rest of
    `tests/conformance`; resolve the open defects of `PARITY.md` (the stage52 double free first, then the

@@ -27,26 +27,32 @@ updated every session.
 
 ## Table
 
-Measure 3 (2026-12-02, after the adaptations and the fixes of `39e64e1d3`; build `/root/nsc-build-linux-compiler`,
-`-j10`, 1515 CTest tests including the 459 binary-current guards, which are not counted):
+Measure 4 (2026-12-02, with compiler-suite and performance registered and the fourth pass of adaptations; build
+`/root/nsc-build-linux-compiler`, `-j10`; the binary-current guards are not counted):
 
 | Area | Tests | Pass | Fail | Not run | n/a on Linux |
 |---|---:|---:|---:|---:|---:|
 | language service | 8 | 7 | 1 | 0 | 0 |
-| language (T00-T45 contracts and fixtures) | 165 | 149 | 16 | 0 | 0 |
-| bug triage | 12 | 11 | 1 | 0 | 0 |
+| language (T00-T45 contracts and fixtures) | 165 | 162 | 1 | 0 | 2 |
+| bug triage | 12 | 12 | 0 | 0 | 0 |
 | integration scripts | 176 | 166 | 7 | 0 | 3 |
 | manifest cases (tests/cases) | 1 | 0 | 1 | 0 | 0 |
+| compiler-suite | 118 | 75 | 43 | 0 | 0 |
 | self-hosting | 63 | 6 | 57 | 0 | 0 |
 | cc1 fixtures | 73 | 72 | 1 | 0 | 0 |
 | SDK | 64 | 45 | 1 | 15 | 3 |
-| stages | 150 | 102 | 48 | 0 | 0 |
-| items | 92 | 77 | 13 | 0 | 2 |
+| stages | 150 | 127 | 23 | 0 | 0 |
+| items | 92 | 82 | 8 | 0 | 2 |
 | compiler | 124 | 105 | 5 | 14 | 0 |
-| driver, diagnostics and debug | 45 | 33 | 6 | 5 | 1 |
-| frontend, IR and backend units | 132 | 113 | 18 | 0 | 1 |
-| **total** | **1105** | **886** | **175** | **34** | **10** |
+| driver, diagnostics and debug | 45 | 35 | 0 | 5 | 5 |
+| frontend, IR and backend units | 134 | 127 | 6 | 0 | 1 |
+| **total** | **1225** | **1021** | **154** | **34** | **16** |
 
+- Without self-hosting (the later step): 1015 of 1146 applicable tests pass, 88.6 % (goal before step 5: 95 %).
+  Several failures are counted although the owner asked not to count them as Linux distance until confirmed on
+  Windows: the in-process library metadata (stage tests), the missing diagnostics and the other items marked
+  "probably failing on Windows too" below.
+- Measure 3: 886 of 1105.
 - Measure 1 (the copy as it came): 507 pass, 551 fail (95 of them did not build), 47 not run, of 1105.
 - "n/a on Linux": Windows mechanisms that were not copied, listed with their Linux destination in
   `tests/baselines/parity-status.tsv`.
@@ -197,3 +203,22 @@ Linux distance until the owner confirms the Windows result:
 
 Not implemented on Linux yet: AddressSanitizer (`--sanitize-address`, owner step 4): the ASan tests fail or are
 not built.
+
+Found by the fourth pass (compiler-suite and the remaining stage/item/driver adaptations), open:
+
+- Linux-only: a referenced `.so` was copied beside the executable under its file name, not its soname (fixed,
+  `c3edf658e`); the executable report lacks `debug-information:`, `link-time-optimization:` and `incremental-link:`
+  (item390-392); `--incremental-link` is accepted but not implemented on Linux (item392); `--verify-library-artifacts`
+  on a `.so` reports missing exports but not unexpected ones (stage48_2); `install(SCRIPT VerifyInstalledNativeSharp)`
+  is not run by `Linux/CMakeLists.txt` (stage63); the Linux `layoutBitField` size guard is `max()/16` where the
+  contract accepts `max()/8` (TF-TGT-157).
+- Probably failing on Windows too (same code), to confirm: the vectorcall HVA thunk reads a 4-byte-aligned slot with
+  an aligned 16-byte load (item345 at O1+); a zero-width bit-field under `pack` is capped by the pack (TF-TGT-150);
+  artifact seeding and transaction diagnostics (TB-BAS-067/083/086/088); four C/C++ interop cases
+  (TF-INTEROP-406/425/443/453); t40 `out` of a class local, stage37 `global_dtors` vs `__nativesharp_at_exit`,
+  item341 vs stage56.c1 (contradictory copied tests), stage50_3 inferred owner, freeze30 two dumps.
+- The suite's own data, identical in both trees: `suite-case-allocation.csv` rows 1417-1419 lack their authority
+  field (stops 22 controllers); TF-FRONT-537..544 and TF-LLVM-169..176 are registered but not in the inventory; the
+  frozen runtime manifest has 99 symbols, both trees publish 102.
+- `Linux/spec` is the Windows specification copied as it is: stage60/61 find the Windows triple, `WindowsRuntimeBuilder`
+  and the Windows-only clause NSC-LINK-001 there; a Linux revision of the specification is the owner's.
