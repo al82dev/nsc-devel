@@ -175,6 +175,10 @@ struct ClassMemberSymbol final
     // claims, which leaves the certified static-by-name path exactly as it was.
     bool importRequiresRuntimeBinding = false;
     std::string cAbiName;
+    // MM1: the mangled C++ names, separated by '\n', under which this method of a NativeSharp struct is also defined,
+    //     because the struct's C++ mirror declares it (`operator()` of a quickSort functor, `getHash()`). / Los nombres
+    //     C++ decorados, separados por '\n', con los que este metodo tambien se define.
+    std::string cppMirrorSymbols;
     bool isCompilerGenerated = false;
     bool isEvent = false;
     bool isEventBacking = false;

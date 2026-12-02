@@ -156,6 +156,7 @@ bool OopLlvmImplementation::lower(std::string& error)
             !tracePhase("callback-thunks", [&] {
                 return defineCallbackGuardThunks(error, !partitioned_ || ownsModuleGlobals_); }) ||
             !tracePhase("define-functions", [&] { return defineFunctions(error); }) ||
+            !tracePhase("cpp-mirror-aliases", [&] { return defineCppMirrorMethodAliases(error); }) || // MM1
             !tracePhase("static-local-destructors", [&] {
                 return defineStaticLocalDestructors(error); }) ||
             ((!partitioned_ || ownsModuleGlobals_) &&

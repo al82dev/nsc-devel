@@ -821,6 +821,18 @@ bool ProjectCompilation::buildObjectLayoutModel()
     for (const auto& [key, mirror] : cppNativeMirrorLayouts_)
     {
         const auto ordinal = built ? nameLookup_->typeOrdinalForIdentity(key) : std::nullopt;
+        // EN: MM1. Each method the mirror declares is defined by the NativeSharp method of the same name and
+        //     parameter count, under the mirror's mangled name too.
+        // ES: MM1. Cada metodo que declara el espejo lo define el metodo NativeSharp del mismo nombre y numero de
+        //     parametros, tambien con el nombre decorado del espejo.
+        if (ordinal)
+            for (const auto& [name, parameterCount, symbol] : mirror.methodSymbols)
+                for (const std::size_t member : memberModel_->findMembers(*ordinal, name))
+                    if (member < memberModel_->members().size() &&
+                        memberModel_->members()[member].kind == ClassMemberKind::Method &&
+                        !memberModel_->members()[member].isStatic &&
+                        memberModel_->members()[member].parameters.size() == parameterCount)
+                        memberModel_->addCppMirrorSymbol(member, symbol);
         const auto* layout = ordinal ? objectLayoutModel_->structLayoutForType(*ordinal) : nullptr;
         if (!built || (layout && layout->size == mirror.sizeBytes && layout->alignment == mirror.alignmentBytes &&
             layout->fields.size() == mirror.fieldOffsets.size() &&

@@ -1228,6 +1228,41 @@ bool OopLlvmImplementation::isVectorCallDelegateType(std::string_view typeKey) c
         return false;
     }
 
+// EN: MM1. A method of a NativeSharp struct whose C++ mirror declares it is also defined under the mirror's mangled
+//     name: an alias of the method, whose physical signature (the receiver and each `in`/`ref` parameter by address,
+//     a scalar result) is the one the C++ caller uses. It runs in every code unit, after the bodies are defined.
+// ES: MM1. Un metodo de un struct NativeSharp que su espejo C++ declara tambien se define con el nombre decorado del
+//     espejo: un alias del metodo, cuya firma fisica es la que usa el llamador C++. Corre en cada unidad de codigo,
+//     despues de definir los cuerpos.
+bool OopLlvmImplementation::defineCppMirrorMethodAliases(std::string& error)
+{
+        for (const frontend::ProjectOopMirFunction& function : mirModel_.functions())
+        {
+            if (function.cppMirrorSymbols.empty()) continue;
+            const auto internal = functions_.find(function.mangledName);
+            // The alias goes with the code unit that defines the method. / El alias va con la unidad que lo define.
+            if (internal == functions_.end() || internal->second.function == nullptr ||
+                LLVMIsDeclaration(internal->second.function)) continue;
+            std::size_t begin = 0;
+            while (begin <= function.cppMirrorSymbols.size())
+            {
+                std::size_t end = function.cppMirrorSymbols.find('\n', begin);
+                if (end == std::string::npos) end = function.cppMirrorSymbols.size();
+                const std::string symbol = function.cppMirrorSymbols.substr(begin, end - begin);
+                if (!symbol.empty() && LLVMGetNamedGlobalAlias(module_, symbol.c_str(), symbol.size()) == nullptr &&
+                    LLVMGetNamedFunction(module_, symbol.c_str()) == nullptr)
+                {
+                    LLVMValueRef alias = LLVMAddAlias2(module_, LLVMGlobalGetValueType(internal->second.function), 0,
+                                                       internal->second.function, symbol.c_str());
+                    if (alias == nullptr) return fail(error, "C++ mirror method alias failed: " + symbol);
+                    LLVMSetLinkage(alias, LLVMExternalLinkage);
+                }
+                begin = end + 1;
+            }
+        }
+        return true;
+}
+
 bool OopLlvmImplementation::defineCAbiWrappers(std::string& error)
 {
         for (const frontend::ProjectOopMirFunction& function : mirModel_.functions())

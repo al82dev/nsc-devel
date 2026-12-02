@@ -246,6 +246,7 @@ void copyFunctionMetadata(
     function.importDllName = source.importDllName;
     function.importRequiresRuntimeBinding = source.importRequiresRuntimeBinding;
     function.cAbiName = source.cAbiName;
+    function.cppMirrorSymbols = source.cppMirrorSymbols; // MM1
     function.isLambda = source.isLambda;
     function.lambdaOrdinal = source.lambdaOrdinal;
     function.hasClosureEnvironment = source.hasClosureEnvironment;

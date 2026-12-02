@@ -1135,6 +1135,7 @@ void ProjectOopHirModel::initializeRegularFunction(
     function.isTransportedInlineBody = member.isTransportedInlineBody;
     function.isExportedC = member.isExportedC;
     function.cAbiName = member.cAbiName;
+    function.cppMirrorSymbols = member.cppMirrorSymbols; // MM1
     constexpr std::string_view kSpecializationPrefix = "stage44-specialization:";
     if (member.syntax != nullptr &&
         member.syntax->auxiliaryText().starts_with(kSpecializationPrefix))
