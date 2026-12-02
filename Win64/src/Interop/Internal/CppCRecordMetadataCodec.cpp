@@ -3490,7 +3490,8 @@ bool reconstructCImportedTypes(std::span<const CppCRecordSnapshot> records,
         type.enumBase = frontend::CppImportedEnumBase{base->token, std::string(base->name)};
         if (enumeration.isCxx) type.cppEnumScoped = enumeration.scoped;
         // T10-005: an enum nested in a record reaches its enumerators only through the enum type.
-        if (enumeration.isCxx && (enumeration.scoped || !enumeration.containingRecords.empty()))
+        // QE1: every C++ enum names its enumerators through its type (C++11 `Enum::X`, also unscoped).
+        if (enumeration.isCxx)
         {
             CppSemanticEnumEntry entry{{}, 0, projectOrdinal, item.targetTriple, enumeration};
             for (std::size_t i = 0; i < enumeration.enumerators.size(); ++i)

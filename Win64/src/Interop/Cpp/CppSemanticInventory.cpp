@@ -1460,8 +1460,12 @@ bool provideCppEnumTypes(const compilation::ProjectGraph& graph,
         type.enumBase = frontend::CppImportedEnumBase{base->token, std::string(base->name)};
         if (value.isCxx && !conflicts.contains(key)) type.cppEnumScoped = value.scoped;
         // EN: T10-005. NativeSharp names the enumerators of an enum nested in a C++ record through the enum type.
+        //     QE1: those of every other C++ enum too: C++11 accepts `Enum::X` for an unscoped enum
+        //     (`BroadphaseNativeTypes::SPHERE_SHAPE_PROXYTYPE`), whose enumerators also stay names of its scope.
         // ES: T10-005. NativeSharp nombra los enumeradores de un enum anidado en un record C++ a traves del tipo.
-        if (value.isCxx && (value.scoped || !value.containingRecords.empty()) && !conflicts.contains(key))
+        //     QE1: tambien los de todo otro enum C++: C++11 acepta `Enum::X` para un enum sin ambito, cuyos
+        //     enumeradores siguen siendo nombres de su ambito.
+        if (value.isCxx && !conflicts.contains(key))
             for (std::size_t i = 0; i < value.enumerators.size(); ++i)
             {
                 auto projected = projectCppCxxEnumConstant(*entry, i, graph.projects()[key.first].moduleName(), true);
