@@ -5044,8 +5044,13 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                         }
                     // STL: `in x` is a readonly place. / `in x` es un lugar de solo lectura.
                     const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";
-                    request.argumentTypeKeys.push_back((readonlyPlace ? "clvalue:" : place ? "lvalue:" :
-                                                        signedCharOrigin ? "csigned:" : "") + value.typeKey);
+                    // VA1: a pointer whose innermost pointee is const keeps that const in the macro wrapper.
+                    //     / Un puntero cuyo apuntado mas interno es const conserva ese const en el envoltorio.
+                    const bool constPointee = site->functionMacro && value.pointerPointeeReadonly &&
+                        value.typeKey.ends_with('*');
+                    request.argumentTypeKeys.push_back(std::string(readonlyPlace ? "clvalue:" : place ? "lvalue:" :
+                                                        signedCharOrigin ? "csigned:" : "") +
+                                                       (constPointee ? "cpointee:" : "") + value.typeKey);
                 }
                 if (valid) namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
                 // T15: an argument that failed with its own error leaves nothing to deduce or expand; the call adds

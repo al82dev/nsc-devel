@@ -2028,6 +2028,8 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             if (base.starts_with("clvalue:")) { argument.lvalue = argument.constQualified = true; base.remove_prefix(8); }
             // C5-02: a C `signed char` value. / Un valor C `signed char`.
             if (base.starts_with("csigned:")) { argument.cSignedChar = true; base.remove_prefix(8); }
+            // VA1: a const innermost pointee of a macro argument. / Un apuntado const de un argumento de macro.
+            if (base.starts_with("cpointee:")) { argument.pointeeConst = true; base.remove_prefix(9); }
             while (base.ends_with('*')) { ++argument.pointerDepth; base.remove_suffix(1); }
             if (base.starts_with("builtin:"))
             {

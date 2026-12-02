@@ -235,6 +235,11 @@ struct CppTemplateArgument
     //     hace C cuando la macro lo evalua varias veces o de forma condicional.
     bool sideEffectFree = false;
     bool cSignedChar = false; // C5-02: a C `signed char` value, kept apart from `char`. / Un valor C `signed char`.
+    // EN: VA1. For a call to a C function-like macro: the innermost pointee of a pointer argument is const
+    //     (`sbyte const*`), so the wrapper parameter keeps the const and accepts the argument.
+    // ES: VA1. Para una llamada a una macro de funcion C: el apuntado mas interno de un argumento puntero es const
+    //     (`sbyte const*`), asi el parametro del envoltorio conserva el const y acepta el argumento.
+    bool pointeeConst = false;
     // EN: T5. For a record argument that is a class template specialization: its template and arguments, so a
     //     session whose translation unit declares the template but never named that specialization can form the
     //     same record (`glm::vec<3, float, packed_highp>` for a template of `glm/gtx/norm.hpp`).
