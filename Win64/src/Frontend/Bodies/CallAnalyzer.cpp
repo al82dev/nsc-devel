@@ -5711,8 +5711,51 @@ void ProjectMethodBodyModel::analyzeCallArguments(
         }
         else
         {
+            // EN: HN2. `new T(...)` of a C++ record passed where every candidate takes a pointer
+            //     (`createRigidBody(mass, tr, new btSphereShape(3))`) is created on the heap, as a pointer initializer
+            //     (HN1); the pointer converts to the parameter's base pointer as any argument does.
+            // ES: HN2. `new T(...)` de un record C++ pasado donde todo candidato recibe un puntero va al heap (HN1).
+            std::string heapArgumentTarget;
+            if (argument->kind() == ast::AstNodeKind::ObjectCreationExpression)
+            {
+                bool allPointers = true;
+                for (const std::size_t candidateOrdinal : callee.methodCandidates)
+                {
+                    const ClassMemberSymbol* candidate = methodSymbol(candidateOrdinal);
+                    if (candidate == nullptr || candidate->kind != ClassMemberKind::Method) continue;
+                    const std::size_t offset = coreStringForwarding ? 1U : 0U;
+                    if (argumentOrdinal + offset >= candidate->parameters.size()) continue;
+                    const MethodParameterSymbol& parameter = candidate->parameters[argumentOrdinal + offset];
+                    // A pointer by value, or a C++ `T* const&` (`push_back(const T&)` of an array of pointers).
+                    //     / Un puntero por valor, o un `T* const&` C++.
+                    const bool pointerValue = parameter.passKind == ParameterPassKind::Value &&
+                        parameter.typeKey.ends_with('*');
+                    const bool pointerReference = parameter.passKind == ParameterPassKind::In &&
+                        parameter.cppConstReference && parameter.pointeeTypeKey.ends_with('*');
+                    if (!pointerValue && !pointerReference)
+                    {
+                        allPointers = false;
+                        break;
+                    }
+                    if (heapArgumentTarget.empty())
+                        heapArgumentTarget = pointerValue ? parameter.typeKey : parameter.pointeeTypeKey;
+                }
+                if (!allPointers) heapArgumentTarget.clear();
+            }
+            const std::string previousArgumentTarget = activeTargetTypeKey_;
+            const ast::AstNode* const previousArgumentSource = targetTypedSource_;
+            if (!heapArgumentTarget.empty())
+            {
+                activeTargetTypeKey_ = heapArgumentTarget;
+                targetTypedSource_ = argument;
+            }
             argumentResult = analyzeExpression(
                 argument, methodMemberOrdinal, scopeOrdinal, diagnostics, true, false, true);
+            if (!heapArgumentTarget.empty())
+            {
+                activeTargetTypeKey_ = previousArgumentTarget;
+                targetTypedSource_ = previousArgumentSource;
+            }
             // EN: L-036. A method group passed through a delegate or C function pointer
             //     (`glDebugMessageCallback(DebugOutput, null)`, a GLAD entry point taking a GLDEBUGPROC) binds to
             //     the parameter type at its position, as for a direct call.

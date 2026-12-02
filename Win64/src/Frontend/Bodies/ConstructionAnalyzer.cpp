@@ -742,8 +742,25 @@ bool ProjectMethodBodyModel::bindAggregateValueEntry(
     // FA1: a method group for an element of function pointer type binds to that type, as a local's initializer does
     //     (`Callback[2] table = { First, Second };`).
     const bool delegateElement = isDelegateTypeKey(elementTypeKey);
+    // EN: HN2. `new T(...)` of a C++ record that is a whole element of a pointer element type
+    //     (`btCollisionShape*[3] shape = {new btBoxShape(...), ...}`) is created on the heap, as for a pointer
+    //     initializer (HN1). / Un elemento puntero inicializado con `new T(...)` de un record C++ va al heap (HN1).
+    const std::string previousElementTarget = activeTargetTypeKey_;
+    const ast::AstNode* const previousElementSource = targetTypedSource_;
+    const bool heapElement = element != nullptr && element->kind() == ast::AstNodeKind::ObjectCreationExpression &&
+        elementTypeKey.ends_with('*');
+    if (heapElement)
+    {
+        activeTargetTypeKey_ = std::string(elementTypeKey);
+        targetTypedSource_ = element;
+    }
     ExpressionResult value = analyzeExpression(
         element, methodMemberOrdinal, scopeOrdinal, diagnostics, delegateElement, false, ownedTarget);
+    if (heapElement)
+    {
+        activeTargetTypeKey_ = previousElementTarget;
+        targetTypedSource_ = previousElementSource;
+    }
     if (value.methodGroup && delegateElement)
         value = bindMethodGroupToDelegate(
             element, value, std::string(elementTypeKey), methodMemberOrdinal, scopeOrdinal, diagnostics);
