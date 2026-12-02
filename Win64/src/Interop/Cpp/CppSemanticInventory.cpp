@@ -1020,6 +1020,23 @@ static bool provideGlobalsWithLookup(
                     if (entry.cLanguage && !entry.declaration.macro)
                         internalC.push_back(index);
                 }
+                // EN: SM2. The accessors of one object-like macro in several C sessions of a project (`stderr` of the
+                //     CRT, reached by a <windows.h> session and a <stdio.h> one) are the same access: same accessor
+                //     (macro name and form) and the same type. The first one is used.
+                // ES: SM2. Las accesoras de una misma macro de objeto en varias sesiones C de un proyecto son el mismo
+                //     acceso: misma accesora (nombre y forma de la macro) y mismo tipo. Se usa la primera.
+                if (internalC.size() > 1 && selected.declarationIndices.empty())
+                {
+                    const auto& first = entries[internalC.front()].declaration;
+                    const bool sameMacroAccessor = !first.cMacroAccessor.empty() &&
+                        std::all_of(internalC.begin(), internalC.end(), [&](std::size_t index) {
+                            const auto& other = entries[index].declaration;
+                            return other.cMacroAccessor == first.cMacroAccessor &&
+                                other.type.canonicalSpelling == first.type.canonicalSpelling &&
+                                other.type.isConst == first.type.isConst;
+                        });
+                    if (sameMacroAccessor) internalC.resize(1);
+                }
                 if (!internalC.empty())
                 {
                     if (internalC.size() != 1 || !selected.declarationIndices.empty())
