@@ -647,9 +647,28 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::bindFieldInitia
             field.syntax->first(), field.declaredTypeKey,
             memberOrdinal, rootScopeOrdinal, diagnostics);
     }
+    // EN: HN3. `T* field = new T(...);` of a C++ record creates the object on the heap, as a pointer initializer of
+    //     a local does (HN1); a static field holds a non-trivially-destructible C++ object only by pointer.
+    // ES: HN3. `T* campo = new T(...);` de un record C++ crea el objeto en el heap, como el inicializador puntero de
+    //     un local (HN1); un campo estatico guarda un objeto C++ no trivialmente destructible solo por puntero.
+    const std::string previousTarget = activeTargetTypeKey_;
+    const ast::AstNode* const previousSource = targetTypedSource_;
+    const bool heapInitializer =
+        field.syntax->first()->kind() == ast::AstNodeKind::ObjectCreationExpression &&
+        field.declaredTypeKey.ends_with('*');
+    if (heapInitializer)
+    {
+        activeTargetTypeKey_ = field.declaredTypeKey;
+        targetTypedSource_ = field.syntax->first();
+    }
     ExpressionResult initializer = analyzeExpression(
         field.syntax->first(), memberOrdinal, rootScopeOrdinal,
         diagnostics, isDelegateTypeKey(field.declaredTypeKey));
+    if (heapInitializer)
+    {
+        activeTargetTypeKey_ = previousTarget;
+        targetTypedSource_ = previousSource;
+    }
     if (initializer.methodGroup && isDelegateTypeKey(field.declaredTypeKey))
     {
         initializer = bindMethodGroupToDelegate(
