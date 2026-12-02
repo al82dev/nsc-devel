@@ -3999,6 +3999,10 @@ public:
     //     its published surface), or empty. / El tipo builtin de un campo de un struct que la unidad no declara.
     using FieldType = std::function<std::string(std::string_view typeName, std::string_view member)>;
     CppTemplateUseRewriter& fieldType(FieldType value) { fieldType_ = std::move(value); return *this; }
+    // NA5: the builtin scalar an imported C/C++ alias names (`GLfloat` of a C library of the project), or empty.
+    //     / El escalar builtin que nombra un alias C/C++ importado, o vacio.
+    using BuiltinAlias = std::function<std::string(const std::string& dottedName)>;
+    CppTemplateUseRewriter& builtinAlias(BuiltinAlias value) { builtinAlias_ = std::move(value); return *this; }
 
     // A specialization use whose qualified name starts at index, or nullopt when the tokens are not one.
     std::optional<Use> match(std::size_t index, unsigned depth = 0) const
@@ -4521,9 +4525,16 @@ private:
                 else
                 {
                     // T13-007: a NativeSharp struct. / Un struct NativeSharp.
-                    const auto native = nativeStruct_ ? nativeStruct_(path) : std::nullopt;
-                    if (!native) return std::nullopt;
-                    if (const auto* reason = std::get_if<std::string>(&*native))
+                    const bool pointer = index < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Star;
+                    const auto native = nativeStruct_ ? nativeStruct_(path, pointer) : std::nullopt;
+                    // EN: NA5. An alias of a builtin scalar that the template's session may not declare (`GLfloat`
+                    //     of the GL C library for Bullet3's b3AlignedObjectArray) is that scalar.
+                    // ES: NA5. Un alias de un escalar builtin que la sesion de la plantilla quiza no declara es ese
+                    //     escalar.
+                    const std::string aliased = !native && builtinAlias_ ? builtinAlias_(path) : std::string();
+                    if (!native && aliased.empty()) return std::nullopt;
+                    if (!native) value.builtin = aliased;
+                    else if (const auto* reason = std::get_if<std::string>(&*native))
                     {
                         if (reject_)
                             reject_(SourceRange(tokens_[start].range().begin(), tokens_[index - 1].range().end()), *reason);
@@ -4586,6 +4597,7 @@ private:
     DeduceClass deduceClass_;
     PreDeduce preDeduce_;
     FieldType fieldType_;
+    BuiltinAlias builtinAlias_; // NA5
 };
 }
 
@@ -5510,6 +5522,9 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                                                                               result->aliasTarget};
                             }
                         return std::nullopt;
+                    }).builtinAlias([&](const std::string& dottedName) -> std::string { // NA5
+                        const auto aliased = cppMirrorFieldType(projectOrdinal, dottedName);
+                        return aliased && !aliased->first.empty() ? aliased->first : std::string();
                     }).fieldType([&](std::string_view typeName, std::string_view member) -> std::string {
                         // A struct of the project by its simple name; one builtin, non-pointer instance field. / Un
                         //     struct del proyecto por su nombre simple; un campo builtin de instancia.
