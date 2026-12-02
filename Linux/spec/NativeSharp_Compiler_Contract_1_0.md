@@ -5,7 +5,7 @@
 **Status:** normative candidate for the NativeSharp 1.0 compiler  
 **Supported compiler line:** 1.0<br>
 **Supported LLVM line:** 23.x  
-**Supported target:** x86_64-pc-windows-msvc
+**Supported target:** x86_64-unknown-linux-gnu (x86-64 Linux, System V ABI, ELF)
 
 This document defines failure behavior and release-hardening obligations of `nsc`. Language
 semantics remain in `NativeSharp_Language_Specification_1_0.md`.
@@ -56,17 +56,17 @@ Successful commands return 0, compilation failures return 1, invalid command lin
 internal compiler failures return 70. A diagnostic class must not silently change between releases
 without a compatibility note.
 
-## NSC-LINK-001 — Windows executable subsystem
+## NSC-LINK-001 — Linux executable link mode
 
-An executable shall use `IMAGE_SUBSYSTEM_WINDOWS_CUI` by default. The explicit driver option
-`/subsystem:windows` shall instead emit `IMAGE_SUBSYSTEM_WINDOWS_GUI`; `/subsystem:console` shall
-select the default explicitly. Option names and values are case-insensitive, may appear anywhere
-in an executable-emission command and shall be rejected for actions that do not emit an
-executable. Unsupported or duplicate subsystem options are command-line errors.
+An executable shall be an ELF position-independent executable (`ET_DYN` with a program interpreter) that
+loads the NativeSharp runtime shared library from its own folder (`$ORIGIN`) by default. The driver option
+`-static`, or the project's `OutputType` `StaticExecutable`, shall instead emit a static ELF executable
+(`ET_EXEC`, no program interpreter, no `DT_NEEDED` entry) that contains the whole runtime; `-pie` shall select
+the default explicitly and takes precedence over the project. A static executable shall link the static archive
+of every shared library it references and shall fail with a diagnostic when one is missing.
 
-The selected subsystem shall reach every supported PE linker without changing the NativeSharp
-entry-point ABI. The PE verifier shall accept both supported values and reject other subsystem
-values.
+The selected mode shall reach the linker without changing the NativeSharp entry-point ABI. The ELF verifier
+shall accept exactly the image kind of the selected mode and reject the other.
 
 ## NSC-NEG-001 — Negative evidence
 
@@ -98,7 +98,7 @@ internal compiler failure.
 
 ## NSC-PKG-003 — Installed layout verification
 
-The supported Windows installation shall contain the compiler executable, its canonical toolchain
+The supported Linux installation shall contain the compiler executable, its canonical toolchain
 contract, the manifest of every distributed Core project and the normative language and compiler
 specifications.
 `nsc --verify-installation <prefix>` shall validate that complete minimum layout and the contents

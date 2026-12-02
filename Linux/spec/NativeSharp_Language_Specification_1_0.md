@@ -5,7 +5,7 @@
 **Estado:** contrato normativo candidato para el producto 1.0<br>
 **Lenguaje:** único y acumulativo, sin selección por versión<br>
 **Compilador de desarrollo:** `nsc 1.0.0`, Stage 70
-**Target contractual:** `x86_64-pc-windows-msvc`
+**Target contractual:** `x86_64-unknown-linux-gnu`
 
 ## 1. Cómo leer esta especificación
 
@@ -225,8 +225,9 @@ inventada por el programa sea válida.
 
 ### NS-TARGET-001 — Target soportado
 
-La conformidad 1.0 se define para Windows x64: triple LLVM `x86_64-pc-windows-msvc`, ABI de
-Microsoft, objetos COFF y ejecutables PE32+. Un comportamiento dependiente del target sólo puede
+La conformidad 1.0 de este compilador se define para Linux x86-64: triple LLVM
+`x86_64-unknown-linux-gnu`, ABI System V x86-64, objetos ELF, ejecutables ELF (PIE por defecto o estáticos),
+bibliotecas compartidas `.so` y archivos estáticos `.a`. Un comportamiento dependiente del target sólo puede
 considerarse normativo si aparece expresamente en esta sección o en una cláusula de layout.
 
 ### NS-TYPE-001 — Representación de tipos primitivos
@@ -379,7 +380,8 @@ anula la obligación del origen antes de que su cleanup pueda observarla.
 cleanups exteriores. `rethrow` conserva la excepción activa. Salir estructuradamente de un `catch`
 limpia su estado antes de continuar.
 
-La implementación contractual usa EH nativo de Windows x64. Las excepciones no son códigos de
+La implementación contractual usa el EH de tabla de Itanium (`.eh_frame`, `_Unwind_RaiseException`) de
+Linux x86-64. Las excepciones no son códigos de
 retorno escondidos ni requieren un recolector.
 
 ### NS-EH-002 — Frontera de callback C
@@ -438,7 +440,8 @@ en NSMETA y cualquier discrepancia debe rechazarse antes del enlace.
 
 Las funciones NativeSharp usan la convención nativa publicada por su metadata. `extern C` usa la
 frontera C del target y debe tener una representación que un header C pueda expresar. El paso y
-retorno de agregados sigue Microsoft x64, incluido retorno indirecto cuando corresponde. Bool,
+retorno de agregados sigue System V x86-64 (clases INTEGER, SSE y MEMORY), incluido retorno indirecto cuando
+corresponde. Bool,
 enums, punteros, callbacks y ownership de handles deben conservar su contrato en ambos lados.
 
 ### NS-ABI-002 — Versionado binario

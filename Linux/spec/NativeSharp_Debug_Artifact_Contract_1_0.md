@@ -1,12 +1,12 @@
 # NativeSharp Debug Artifact Contract 1.0
 
 **Status:** normative candidate for NativeSharp 1.0 debug support<br>
-**Supported target:** x86_64-pc-windows-msvc  
-**Artifact format:** standard CodeView in COFF and Microsoft PDB (MSF)  
+**Supported target:** x86_64-unknown-linux-gnu  
+**Artifact format:** standard DWARF in ELF objects, executables and shared libraries  
 **Private sidecar formats:** not supported and not required
 
-This document defines the compiler-facing contract between `nsc`, the PE linker and a native
-debugger. The words **must**, **must not**, **shall** and **shall not** are normative.
+This document defines the compiler-facing contract between `nsc`, the ELF linker and a native
+debugger (GDB or LLDB). The words **must**, **must not**, **shall** and **shall not** are normative.
 
 ## NSC-DEBUG-001 — Independent optimization and debug selections
 
@@ -15,7 +15,7 @@ implicitly enable or disable debug information.
 
 The compiler shall accept these case-sensitive debug options:
 
-- `-g0`: emit no CodeView debug information and request no program PDB;
+- `-g0`: emit no DWARF debug information;
 - `-gline-tables-only`: emit source files, procedures and line tables;
 - `-g`: emit the full supported NativeSharp debug profile.
 
@@ -24,18 +24,17 @@ compatibility. A debug option used by an action that cannot emit an object, libr
 shall be diagnosed as a command-line error unless that action explicitly documents inspection of
 the selected profile.
 
-## NSC-DEBUG-002 — Standard Windows artifacts
+## NSC-DEBUG-002 — Standard Linux artifacts
 
-For executable output `<name>.exe`, every enabled debug profile shall request `<name>.pdb` from the
-selected PE linker. The executable shall contain an RSDS CodeView record whose GUID, age and PDB
-name identify that PDB. The default recorded PDB name shall be the file name, not a build-machine
-absolute path.
+Every enabled debug profile shall keep its DWARF sections (`.debug_info`, `.debug_abbrev`, `.debug_line`,
+`.debug_str` and the others the profile needs) in the ELF executable or shared library that the linker produces;
+there is no separate program database. The compilation directory recorded in the compile unit shall be the
+remapped path (NSC-DEBUG-005), not a build-machine absolute path.
 
-COFF objects shall retain standard CodeView sections needed by the linker. NativeSharp shall not
-require a proprietary `.nsdbg` sidecar or a private debugger protocol to recover source mappings.
-For the full profile, the object shall carry both `.debug$S` and `.debug$T`; `.debug$S` shall retain
-the `SECREL` and `SECTION` relocations needed to map procedures and ranges after final layout. The
-object is the producer/linker handoff and shall be independently inspectable before PDB writing.
+ELF objects shall retain the standard DWARF sections and the relocations the linker needs to place procedures and
+ranges after final layout. NativeSharp shall not require a proprietary `.nsdbg` sidecar or a private debugger
+protocol to recover source mappings. The object is the producer/linker handoff and shall be independently
+inspectable (`llvm-dwarfdump`) before linking.
 
 ## NSC-DEBUG-003 — Minimum usable profile
 
@@ -45,11 +44,10 @@ The first conforming debug slice shall provide, for user-authored code:
 - normalized source file identity;
 - procedure records with separate display and linkage names;
 - instruction locations sufficient for file-and-line stepping;
-- standard frame and unwind information emitted by the Windows x64 backend.
+- standard frame and unwind information (`.eh_frame`) emitted by the x86-64 System V backend.
 
 Compiler-generated prologues, epilogues and helper instructions must not systematically appear as
-user source statements. A function may legitimately be a leaf without its own `.pdata` entry; the
-required behavior is correct stack walking.
+user source statements. The required behavior is correct stack walking through the call frame information.
 
 ## NSC-DEBUG-004 — Full NativeSharp profile
 
@@ -58,24 +56,24 @@ locals, NativeSharp types, variable locations and location ranges. It shall desc
 move or disappear under optimization without inventing stale locations.
 
 The profile shall cover ordinary methods, constructors, lambdas, callbacks, C exception-boundary
-wrappers, static initializers, destruction helpers, virtual/interface dispatch paths and Windows SEH funclets.
+wrappers, static initializers, destruction helpers, virtual/interface dispatch paths and landing pads.
 Generated procedures shall remain distinguishable from user-authored procedures.
 
 Internal synthesized procedures that own executable behavior, including static initialization,
 destruction entries, typed-catch filters and closure-context destruction, shall be marked
 artificial but shall not be classified as thunks. ABI adaptation boundaries, including C exports
 and callback exception guards, shall be marked both artificial and thunk. This distinction must
-survive in the standard CodeView/PDB procedure record kind.
+survive in the subprogram metadata (`DIFlagArtificial`, `DIFlagThunk`); DWARF publishes `DW_AT_artificial`.
 
 An interface or virtual method table that already stores the concrete implementation entry point
 shall not gain a wrapper merely to manufacture a debug frame. Its user-authored implementation is
 a normal procedure, and inline table lookup remains attributed to the source call site. Only a
 real ABI receiver/signature adjustment may introduce an artificial thunk between those frames.
 
-Windows SEH pads and cleanup continuations that are physical ranges inside a user procedure shall
+Landing pads and cleanup continuations that are physical ranges inside a user procedure shall
 remain part of that logical procedure; they shall not be published as invented user procedures.
 Synthesized typed-catch filters remain artificial procedures because they own executable behavior.
-At O0, any mandatory SEH legalization that promotes locals shall retain a stoppable source anchor
+At O0, any exception-handling lowering that promotes locals shall retain a stoppable source anchor
 for each nonempty catch body, and catch/finally/throw locations shall not be attributed wholesale
 to the enclosing `try` statement.
 
@@ -100,17 +98,17 @@ used capture as optimized away.
 
 ## NSC-DEBUG-005 — Source identity and reproducibility
 
-Source records shall use normalized paths and content checksums when the LLVM/CodeView producer
+Source records shall use normalized paths and content checksums when the LLVM/DWARF producer
 supports them. A documented path-remapping mechanism shall allow reproducible artifacts without
 publishing private checkout roots.
 
 NativeSharp source records shall carry a SHA-256 checksum of the exact source bytes loaded by the
-compiler. Paths shall be encoded as UTF-8, lexically normalized, use `/` separators, and use an
-uppercase Windows drive letter when a drive remains in the published path.
+compiler. Paths shall be encoded as UTF-8, lexically normalized and use `/` separators; a backslash is part
+of a file name.
 
 `-fdebug-prefix-map=<absolute-source-prefix>=<replacement-prefix>` remaps only the path published
 in debug information; it shall not change which file is opened. The source prefix is matched on a
-path-component boundary using Windows ASCII case-insensitive comparison. Multiple options are allowed:
+path-component boundary with case-sensitive comparison, as Linux paths are. Multiple options are allowed:
 the longest matching prefix wins, and the last option wins ties. The replacement must be nonempty
 and is normalized before the unmatched suffix is appended. With no matching option, the normalized
 absolute source path is published.
@@ -125,10 +123,10 @@ post-processing format.
 Debug support is conforming only when automated evidence verifies all applicable layers:
 
 1. LLVM IR contains valid compile-unit, file, subprogram and location metadata;
-2. emitted COFF contains CodeView debug sections;
-3. every certified linker produces a PDB and matching RSDS record;
-4. `llvm-pdbutil` reports the expected module, procedure, source file and line information;
+2. emitted ELF objects contain the DWARF debug sections;
+3. the linked executable or shared library keeps those sections;
+4. `llvm-dwarfdump` reports the expected compile unit, subprogram, source file and line information;
 5. O0 and O2 fixtures preserve executable behavior while retaining their declared debug profile.
 
-Human stepping in Visual Studio or WinDbg is a release acceptance check, not a substitute for the
-automated artifact checks.
+Stepping in GDB or LLDB is a release acceptance check, not a substitute for the automated artifact
+checks.

@@ -254,5 +254,12 @@ Found by the fourth pass (compiler-suite and the remaining stage/item/driver ada
 - The suite's own data, identical in both trees: `suite-case-allocation.csv` rows 1417-1419 lack their authority
   field (stops 22 controllers); TF-FRONT-537..544 and TF-LLVM-169..176 are registered but not in the inventory; the
   frozen runtime manifest has 99 symbols, both trees publish 102.
-- `Linux/spec` is the Windows specification copied as it is: stage60/61 find the Windows triple, `WindowsRuntimeBuilder`
-  and the Windows-only clause NSC-LINK-001 there; a Linux revision of the specification is the owner's.
+- `Linux/spec` is the Linux specification (owner decision of 2026-12-02 (3)): the language specification names
+  `x86_64-unknown-linux-gnu`, System V x86-64, ELF executables (PIE or static), `.so` and `.a` (NS-TARGET-001),
+  Itanium table EH (NS-EH-001) and System V aggregate passing (NS-ABI-001); the compiler contract replaces the
+  Windows subsystem clause NSC-LINK-001 with the Linux link mode (PIE by default, `-static`/`StaticExecutable`,
+  `-pie`) and names the Linux installation; the debug artifact contract describes DWARF in ELF instead of
+  CodeView/PDB, case-sensitive prefix maps and `llvm-dwarfdump`/GDB/LLDB evidence. The conformance maps name the
+  Linux files (`LinuxRuntimeBuilder.cpp`, `HirModelFacade.cpp`, `MirFunctionLowerer.cpp`; the Windows tree's map
+  names `ProjectOopHirModel.cpp`/`ProjectOopMirModel.cpp`, which neither tree has). No language rule changed.
+  stage60 and stage61 pass.

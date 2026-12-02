@@ -618,6 +618,13 @@ compiler-suite defects; (3) the other Linux-only stage/item/driver failures one 
 - [V] Round 5 point 1 (Linux-only defects): executable report lines and `--time` unit lines, `--incremental-link`
   implemented, unexpected `.so` exports, the install verification script, the `layoutBitField` contract guards, and
   the zero-width bit-field under pack (System V placement).
+- [V] Round 5 point 2: artifact transactions (TB-BAS-067/083/086/088), C99 inline exports (TF-INTEROP-443), a C
+  struct reached by C and C++ references (TF-INTEROP-453), `5ebc9b5c1`. Open: TF-INTEROP-406/425 (a C++
+  specialization reached by two references loses its fields and constructors; same code in both trees).
+- [V] Decision (b): `Linux/spec` is the Linux specification; stage60/61 pass.
+- [ ] Decision (a) (owner question, LANGUAGE-CHANGES 4): the alias store is in the library's `TryGetValue`, not
+  in the program; the owner chooses between rejecting the store and cloning in the library, or a caller-side
+  interprocedural rule.
 - [V] Close of the session 2026-12-02 (2): ctest 324/324, `ctest -C Long` 325/325, g10 dynamic and static
   NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED.
 
