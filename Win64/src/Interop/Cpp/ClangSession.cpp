@@ -9259,6 +9259,14 @@ private:
                 // ES: Item 5.5. Un `char` C se importa como `sbyte`; en una macro C un valor `sbyte` vuelve como
                 //     `char`, asi `_Generic` elige la rama `char` que elegiria un llamador C.
                 if (!cpp && spelling == "signed char" && !argument.cSignedChar) spelling = "char";
+                // EN: VA1. In C++, NativeSharp imports `char*` as `sbyte*`, so a pointer to `sbyte` goes back as a
+                //     pointer to `char`: as `signed char*` it would not convert to the `const char*` parameter of
+                //     the function the macro calls (`b3Printf(msg)` -> `b3OutputPrintfVarArgsInternal(const char*, ...)`).
+                // ES: VA1. En C++, NativeSharp importa `char*` como `sbyte*`, asi que un puntero a `sbyte` vuelve como
+                //     puntero a `char`: como `signed char*` no convertiria al parametro `const char*` de la funcion
+                //     que llama la macro.
+                if (cpp && argument.pointerDepth > 0 && spelling == "signed char" && !argument.cSignedChar)
+                    spelling = "char";
                 // EN: C5-02. An `sbyte` is `char` or `signed char` in C, two wrappers with the same NativeSharp
                 //     signature: each call binds its own instead of choosing by overload.
                 // ES: C5-02. Un `sbyte` es `char` o `signed char` en C, dos envoltorios con la misma firma
@@ -9271,6 +9279,21 @@ private:
                 result.diagnostics.push_back("argument " + std::to_string(index + 1) + " has no C type");
                 return result;
             }
+            // EN: VA1. A pointer argument whose innermost pointee is const (`sbyte const*`) gets a wrapper parameter
+            //     with that const; without it the argument would not convert to the parameter. The spelling is part of
+            //     the key, so the const and non-const calls have their own wrappers.
+            // ES: VA1. Un argumento puntero cuyo apuntado mas interno es const recibe un parametro de envoltorio con
+            //     ese const; sin el, el argumento no se convertiria al parametro. La escritura forma parte de la
+            //     clave, asi las llamadas const y no const tienen sus propios envoltorios.
+            if (argument.pointeeConst && argument.pointerDepth > 0 && !spelling.starts_with("const "))
+                spelling = "const " + spelling;
+            // EN: VA1. Pointer arguments to `char` with and without const (and a string literal) give wrappers
+            //     with the same NativeSharp signature; as with C5-02, each call binds its own wrapper instead of
+            //     choosing between them by overload.
+            // ES: VA1. Argumentos puntero a `char` con y sin const (y un literal) dan envoltorios con la misma
+            //     firma NativeSharp; como en C5-02, cada llamada enlaza su propio envoltorio en lugar de elegir
+            //     entre ellos por sobrecarga.
+            if (argument.pointerDepth > 0) callSpecific = true;
             spelling += std::string(argument.pointerDepth, '*');
             // EN: Item 5.3 (D1). The wrapper evaluates each value argument once. When the macro evaluates the
             //     parameter several times or conditionally and the argument has side effects (a call, an assignment,
