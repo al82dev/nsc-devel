@@ -579,6 +579,10 @@ Choices taken as the most common Linux behavior are in DECISIONS.md L20.
   folder refused, ReleaseSemantics restored.
 - Work tools of the port (generator of CompilerSuite.cmake, notes of the three adaptation passes):
   `/root/nsc-linux-work/parity-port/`.
+- [V] Close of the session 2026-12-02: ctest 324/324 (`linux.regression.lib-394` was killed for memory beside the
+  new example matrices, exit 137, and passes alone; the long data cases now run serially), `ctest -C Long` 325/325
+  with the same case, g10 dynamic and static NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED. Parity
+  measure 3: 886 of 1105 pass (`PARITY.md`).
 
 ## Next
 
@@ -594,6 +598,10 @@ self-hosting and packaging. lib-169 stays; the view over `stackalloc` returned t
    diagnostics that the Windows tree probably fails too, to confirm there); a Linux producer for the ten
    integration scripts that read the Windows `Producer.lib`; foreign `_Unwind_RaiseException` fixtures for the two
    foreign-exception tests.
+   First: the in-process compilation (`ProjectCompilation::compileProjectMethodBodies` without the driver) does not
+   import the metadata of library references ("unknown namespace 'NativeSharp.Core'") while nsc builds the same
+   project; it fails 12 stage 53-55 tests and `nsc.stage54-2.atomics` (a probe linked like the stage test that
+   prints `diagnostics().diagnostics()` shows it).
 
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes

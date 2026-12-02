@@ -328,6 +328,11 @@ foreach(_nsc_tests_project IN LISTS _nsc_tests_cases)
     if(_nsc_tests_project IN_LIST _nsc_tests_long_cases)
         set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES LABELS "linux;regression;long")
     endif()
+    # The cases with gigabytes of real data run alone: beside the example matrices the machine runs out of memory and
+    # the program is killed (exit 137).
+    if(_nsc_tests_case IN_LIST NSC_TEST_LONG_CASES)
+        set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES RUN_SERIAL TRUE)
+    endif()
     if(_nsc_tests_project IN_LIST _nsc_tests_expected_cases)
         set_tests_properties(linux.regression.${_nsc_tests_case} PROPERTIES WILL_FAIL TRUE
             LABELS "linux;regression;expected-failure")
