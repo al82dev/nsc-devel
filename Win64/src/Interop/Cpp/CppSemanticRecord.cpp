@@ -1596,7 +1596,12 @@ bool sameMemberType(const CppType& a, const CppType& b, unsigned depth = 0)
 }
 bool sameCapturedMembers(const CppRecordDeclaration& a, const CppRecordDeclaration& b)
 {
-    if (a.kind != b.kind || a.access != b.access || a.implicitLifetimeMembers != b.implicitLifetimeMembers || a.bases.size() != b.bases.size() ||
+    // MC3: the implicit lifetime members are C++ information; the C observation of the same struct has none. / Los
+    //     miembros de vida implicitos son informacion C++; la observacion C del mismo struct no los tiene.
+    const bool cOnlySide = a.isCxx != b.isCxx &&
+        ((!a.isCxx && !a.implicitLifetimeMembers) || (!b.isCxx && !b.implicitLifetimeMembers));
+    if (a.kind != b.kind || a.access != b.access ||
+        (a.implicitLifetimeMembers != b.implicitLifetimeMembers && !cOnlySide) || a.bases.size() != b.bases.size() ||
         a.fields.size() != b.fields.size() || a.anonymousCRecords.size() != b.anonymousCRecords.size() ||
         a.staticFields.size() != b.staticFields.size() ||
         a.methods.size() != b.methods.size()) return false;
@@ -4650,6 +4655,34 @@ CppRecordObservationResult prepareCppRecordObservation(
                         { sameDefinition = false; break; }
                     }
                     if (sameDefinition) objectLayout = memberAccessLayout;
+                }
+                // EN: MC3. One C struct definition reached by C and C++ sessions of a project (`struct _iobuf`, the
+                //     FILE of <stdio.h>, which a C session and a C++ header both include) is the same record: same
+                //     Clang USR, size and alignment, at the same offset of the same file, and a C session sees it, so
+                //     it has no C++-only part. It keeps the value layout (MC2 already accepts the pair by provenance).
+                // ES: MC3. Una definicion de struct C que alcanzan sesiones C y C++ de un proyecto (`struct _iobuf`,
+                //     el FILE de <stdio.h>) es el mismo record: mismo USR, tamano y alineacion, en el mismo
+                //     desplazamiento del mismo archivo, y una sesion C lo ve, asi que no tiene parte solo de C++.
+                //     Conserva el layout de valor.
+                if (!objectLayout && memberAccessLayout && record.clangUsr && !record.clangUsr->empty() &&
+                    record.sourceProvenance)
+                {
+                    bool sameDefinition = true;
+                    bool seenByC = false;
+                    for (const auto entryIndex : group.inventoryIndices)
+                    {
+                        const auto& other = inventory[entryIndex].declaration;
+                        if (!other.complete) continue;
+                        seenByC = seenByC || !other.isCxx;
+                        std::error_code ec;
+                        if (other.clangUsr != record.clangUsr || other.sizeBits != record.sizeBits ||
+                            other.alignmentBits != record.alignmentBits || !other.sourceProvenance ||
+                            other.sourceProvenance->byteOffset != record.sourceProvenance->byteOffset ||
+                            !std::filesystem::equivalent(record.sourceProvenance->sourcePath,
+                                                         other.sourceProvenance->sourcePath, ec) || ec)
+                        { sameDefinition = false; break; }
+                    }
+                    if (sameDefinition && seenByC) objectLayout = memberAccessLayout;
                 }
             }
         result.types.push_back({group.identity, frontend::NamedTypeDeclarationKind::Struct,
