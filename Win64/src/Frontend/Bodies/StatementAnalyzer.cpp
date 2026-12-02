@@ -2318,7 +2318,26 @@ void ProjectMethodBodyModel::analyzeReturnStatement(
     directReturnMoveOperand_ = statement->first() != nullptr && !currentLambdaOrdinal_.has_value() &&
             statement->first()->kind() == ast::AstNodeKind::MoveExpression
         ? statement->first() : nullptr;
+    // EN: HN2. `return new T(...);` of a C++ record from a callable that returns a pointer creates the object on the
+    //     heap, as a pointer initializer does (HN1). / Un `return new T(...)` de un record C++ en un callable que
+    //     devuelve un puntero crea el objeto en el heap (HN1).
+    const std::string previousReturnTarget = activeTargetTypeKey_;
+    const ast::AstNode* const previousReturnSource = targetTypedSource_;
+    const bool heapReturn = statement->first() != nullptr && returnMethod != nullptr &&
+        !currentLambdaOrdinal_.has_value() &&
+        statement->first()->kind() == ast::AstNodeKind::ObjectCreationExpression &&
+        returnMethod->declaredTypeKey.ends_with('*');
+    if (heapReturn)
+    {
+        activeTargetTypeKey_ = returnMethod->declaredTypeKey;
+        targetTypedSource_ = statement->first();
+    }
     analyzeReturn(statement, methodMemberOrdinal, scopeOrdinal, diagnostics);
+    if (heapReturn)
+    {
+        activeTargetTypeKey_ = previousReturnTarget;
+        targetTypedSource_ = previousReturnSource;
+    }
     directReturnMoveOperand_ = previousReturnMove;
     recordRequiredConstructorNormalExit(methodMemberOrdinal);
     if (ownershipFlowReachable_) checkOutParametersAtExit(methodMemberOrdinal, statement, diagnostics);
