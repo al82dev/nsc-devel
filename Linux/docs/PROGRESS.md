@@ -579,9 +579,9 @@ Choices taken as the most common Linux behavior are in DECISIONS.md L20.
   folder refused, ReleaseSemantics restored.
 - Work tools of the port (generator of CompilerSuite.cmake, notes of the three adaptation passes):
   `/root/nsc-linux-work/parity-port/`.
-- [V] Close of the session 2026-12-02: ctest 324/324 (`linux.regression.lib-394` was killed for memory beside the
-  new example matrices, exit 137, and passes alone; the long data cases now run serially), `ctest -C Long` 325/325
-  with the same case, g10 dynamic and static NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED. Parity
+- [V] Close of the session 2026-12-02: ctest 323/324 and `ctest -C Long` 324/325, the one failure in both being
+  `linux.regression.lib-394`, killed for memory beside the new example matrices (exit 137); it passes alone and the
+  long data cases now run serially; g10 dynamic and static NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED. Parity
   measure 3: 886 of 1105 pass (`PARITY.md`).
 
 ## Next
