@@ -208,6 +208,14 @@ ProjectGenericModel::resolveGenericInferenceCandidates(
     if (named.empty() && callee->kind() == ast::AstNodeKind::MemberExpression)
         named = templatesNamedBy(
             unit, site, templateSourceSpelling(namespaceName, {}), methodName, kAny, kAny);
+    // EN: GN1. A bare name called inside a class (`projectWorldCoordToScreen(x, y, z, ...)`) also names a generic
+    //     function of the enclosing namespace, as the ordinary lookup finds a non-generic one: when the class
+    //     declares no such generic method, the namespace level is searched and T is inferred from the arguments.
+    // ES: GN1. Un nombre simple llamado dentro de una clase tambien nombra una funcion generica del namespace que la
+    //     contiene: si la clase no declara tal metodo generico, se busca en el namespace y T se infiere.
+    if (named.empty() && callee->kind() == ast::AstNodeKind::IdentifierExpression && !ownerName.empty())
+        named = templatesNamedBy(
+            unit, site, templateSourceSpelling(namespaceName, {}), methodName, kAny, kAny);
     return named;
 }
 
