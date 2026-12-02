@@ -29,6 +29,10 @@ namespace nativesharp::parser
 class ScopedKnownTypeNames;
 struct ParsedVariantCase;
 
+// Deep copy of a parsed subtree (nodes and type syntax) into `arena`, the same copy the parser uses
+// for its own declaration clones. NSC-STRUCT-BASE uses it to copy inherited struct members.
+ast::AstNode* cloneSyntaxSubtree(ast::AstArena& arena, const ast::AstNode* node);
+
 class Parser final
 {
 public:
