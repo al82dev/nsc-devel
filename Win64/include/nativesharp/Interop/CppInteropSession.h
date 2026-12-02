@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <variant>
+#include <tuple>
 #include <vector>
 
 namespace nativesharp::interop
@@ -168,6 +169,29 @@ struct CppNativeStructField
     // NA1: a field of an imported C++ record type, by its Clang USR. / Un campo de un tipo record C++ importado.
     std::optional<std::string> recordUsr;
 };
+// EN: MM1. A public instance method of a NativeSharp struct declared in its C++ mirror, so a C++ template can call it
+//     (`CompareFunc(a, b)` through the call operator, `key.getHash()`, `key.equals(other)`); NativeSharp defines it
+//     under the mangled name Clang gives the declaration. A parameter is a builtin scalar, a pointer to one, or a
+//     NativeSharp struct or imported C++ record passed by reference (`in` is `const T&`, `ref` is `T&`).
+// ES: MM1. Un metodo de instancia publico de un struct NativeSharp declarado en su espejo C++, para que una plantilla
+//     C++ lo llame; NativeSharp lo define con el nombre decorado que Clang da a la declaracion.
+struct CppNativeStructParameter
+{
+    std::string builtin;
+    std::shared_ptr<const CppNativeStruct> structure;
+    std::optional<std::string> recordUsr;
+    unsigned pointerDepth = 0;
+    bool reference = false;
+    bool constReference = false;
+};
+struct CppNativeStructMethod
+{
+    // The NativeSharp name; `op_Call` is the call operator. / El nombre NativeSharp; `op_Call` es el operador de llamada.
+    std::string name;
+    std::string returnBuiltin;
+    std::vector<CppNativeStructParameter> parameters;
+    bool isConst = false;
+};
 struct CppNativeStruct
 {
     std::string moduleName;
@@ -180,6 +204,8 @@ struct CppNativeStruct
     //     not mirrored (`b3AlignedObjectArray<b3GraphicsInstance*>`): C++ needs no layout to hold `T*`.
     // ES: NA2: solo declarado (struct C++ incompleto), para un argumento puntero a un struct cuyo layout no se espeja.
     bool opaque = false;
+    // MM1: the methods its mirror declares. / Los metodos que declara su espejo.
+    std::vector<CppNativeStructMethod> methods;
 };
 inline constexpr std::string_view cppNativeStructNamespace = "__nsc";
 // T13-007: the layout Clang gives a mirror, checked against NativeSharp's. / El layout del espejo segun Clang.
@@ -191,6 +217,9 @@ struct CppNativeStructLayout
     std::uint64_t sizeBytes = 0;
     std::uint64_t alignmentBytes = 0;
     std::vector<std::uint64_t> fieldOffsets;
+    // MM1: (NativeSharp method name, parameter count, mangled C++ symbol) of each declared method. / De cada metodo
+    //     declarado.
+    std::vector<std::tuple<std::string, std::size_t, std::string>> methodSymbols;
 };
 
 struct CppRecordSpecialization;
@@ -463,6 +492,9 @@ public:
     // NSMeta X4-06: whether the record with this Clang USR (or a public base) declares a member function template.
     //     Si el record con este USR de Clang (o una base publica) declara una plantilla de funcion miembro.
     virtual bool recordHasMemberTemplates(std::string_view) const { return false; }
+    // MM1: the layouts of the NativeSharp struct mirrors this session has built so far. / Los layouts de los
+    //     espejos de structs NativeSharp que esta sesion construyo hasta ahora.
+    virtual std::vector<CppNativeStructLayout> nativeStructLayoutsSnapshot() const { return {}; }
     // X2: the names of the member function templates the session's records declare. / Los nombres de las
     //     plantillas de funcion miembro que declaran los records de la sesion.
     virtual std::vector<std::string> memberTemplateNames() const { return {}; }
