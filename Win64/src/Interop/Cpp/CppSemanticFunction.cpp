@@ -2378,7 +2378,13 @@ bool provideExperimentalCppStaticMethods(
                     }
                     continue;
                 }
-                if (!method.isStatic) { blocked.insert(family); continue; }
+                // EN: MS1. An instance overload of the same name is imported apart (a call through an object reaches
+                //     the instance members, one through the type the static ones), so it no longer blocks the static
+                //     family (`static btVector3 clusterCom(const Cluster*)` beside `btVector3 clusterCom(int) const`).
+                // ES: MS1. Una sobrecarga de instancia del mismo nombre se importa aparte (una llamada por un objeto
+                //     alcanza los miembros de instancia, una por el tipo los estaticos), asi que ya no bloquea la familia
+                //     estatica.
+                if (!method.isStatic) continue;
                 auto projected = projectCppSemanticStaticMethod(entry.declaration, i, group.projectOrdinal,
                     graph.projects()[group.projectOrdinal].moduleName(), entry.targetTriple, &visibleRecords, &lookup);
                 if (const auto* mapped = std::get_if<CppSemanticStaticMethod>(&projected))
@@ -2798,7 +2804,8 @@ bool provideExperimentalCppInstanceMethods(
                 const auto& method = entry.declaration.methods[methodIndex];
                 if (method.kind != CppMethodKind::Method) continue;
                 const Family family{group.identity.key(), method.name};
-                if (method.isStatic) { blocked.insert(family); continue; }
+                // MS1: a static overload is imported apart. / Una sobrecarga estatica se importa aparte.
+                if (method.isStatic) continue;
                 // EN: Items 9.1 and 9.2. A deleted overload never blocks its family: C++ cannot call it either.
                 //     X1-03: a projectable one takes part in selection, as in C++, and a call that selects it is
                 //     rejected (it no longer falls back to another overload).
