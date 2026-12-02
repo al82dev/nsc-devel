@@ -8973,6 +8973,13 @@ void ProjectMethodBodyModel::configureSelectedCallBinding(
             pending.pop_back();
             if (ProjectTypeConversion::isNumeric(current) || current == "builtin:bool" ||
                 current == "builtin:char" || isEnumTypeKey(current)) continue;
+            // EN: SR1. A fixed array field (`btVector3 m_el[3]` of btMatrix3x3) carries references only if its element
+            //     does. / Un campo arreglo fijo lleva referencias solo si su elemento las lleva.
+            if (const auto element = ProjectMemberModel::fixedArrayElementTypeKey(current))
+            {
+                pending.push_back(*element);
+                continue;
+            }
             const NamedTypeDeclaration* type = namedTypeForTypeKey(current);
             const auto ordinal = namedTypeOrdinalForTypeKey(current);
             if (type == nullptr || type->kind != NamedTypeDeclarationKind::Struct ||

@@ -712,6 +712,11 @@ bool ProjectMemberModel::build(
                              (value->origin == CppImportedTypeOrigin::CppRecord &&
                               nameLookup.cppTrivialValueEligible(*type)));
         };
+        // EN: SR1. A reference result (`static const btTransform& getIdentity()`) is not a value: its key names the
+        //     referent (the `*` of the carrier is dropped, T19-007), so a non-trivial record there is no copy and does not
+        //     leave the method out.
+        // ES: SR1. Un resultado por referencia no es un valor: su clave nombra al referente, asi que un record no trivial
+        //     ahi no es una copia y no deja fuera el metodo.
         // EN: L-034. A static method whose owner is imported but that passes or returns by value a record that is not
         //     a trivial value (`_Locinfo::_Locinfo_Addcats` of MSVC <xlocinfo>) is left out, as an unsupported field
         //     is: the rest of the header stays usable, and a call to it finds no member.
@@ -722,12 +727,13 @@ bool ProjectMemberModel::build(
             std::all_of(imported.parameterTypeKeys.begin(), imported.parameterTypeKeys.end(), [&](const auto& key) {
                 return cppCallableRecordIsVisible(key, imported.projectOrdinal, nameLookup);
             }) &&
-            ((!imported.constructedResult && !valueTypeIsEnum(imported.returnTypeKey)) ||
+            ((!imported.constructedResult && !imported.returnsReference && !valueTypeIsEnum(imported.returnTypeKey)) ||
              !std::all_of(imported.parameterTypeKeys.begin(), imported.parameterTypeKeys.end(), valueTypeIsEnum));
         if (unsupportedValue) continue;
         if (!owner || owner->projectOrdinal != imported.projectOrdinal ||
             !cppCallableRecordIsVisible(imported.returnTypeKey, imported.projectOrdinal, nameLookup) ||
-            (!imported.constructedResult && !valueTypeIsEnum(imported.returnTypeKey)) || // X2-05
+            (!imported.constructedResult && !imported.returnsReference &&
+             !valueTypeIsEnum(imported.returnTypeKey)) || // X2-05, SR1
             std::any_of(imported.parameterTypeKeys.begin(), imported.parameterTypeKeys.end(), [&](const auto& key) {
                 return !cppCallableRecordIsVisible(key, imported.projectOrdinal, nameLookup) || !valueTypeIsEnum(key);
             }))
