@@ -1,3 +1,4 @@
+#include "nativesharp/Frontend/CppImportedEnumNumeric.h"
 #include "nativesharp/Frontend/ProjectMethodBodyModel.h"
 #include "Support/FnOnceCreationCandidateStorage.h"
 #include "nativesharp/Frontend/ClassLocalScalarField.h"
@@ -8622,7 +8623,14 @@ std::optional<ProjectIntegerValue> ProjectMethodBodyModel::ConstantMemberResolve
     const auto states = model_.namespaceFunctionModel_->states();
     if (ordinal >= states.size() || !states[ordinal].isCppEnumConstant || !states[ordinal].isConst ||
         states[ordinal].initializerKind != NamespaceStateInitializerKind::Integer) return std::nullopt;
-    return ProjectIntegerValue{states[ordinal].integerValue, states[ordinal].declaredTypeKey};
+    // EN: EC1. An enumerator of an unscoped C++ (or C) enum folds as its underlying integer (Item 9.9), so it is a
+    //     constant `case` label (`case BOX_SHAPE_PROXYTYPE:` on the int of getShapeType()), as in C++.
+    // ES: EC1. Un enumerador de un enum C++ sin ambito (o C) se pliega como su entero subyacente (Item 9.9), asi es
+    //     una etiqueta `case` constante, como en C++.
+    std::string typeKey = states[ordinal].declaredTypeKey;
+    if (!ProjectIntegerEvaluator::isIntegerType(typeKey))
+        if (const auto underlying = cppImportedCEnumUnderlying(model_.nameLookup_, typeKey)) typeKey = *underlying;
+    return ProjectIntegerValue{states[ordinal].integerValue, typeKey};
 }
 
 std::optional<std::size_t> ProjectMethodBodyModel::ConstantMemberResolver::resolveConstantMember(
