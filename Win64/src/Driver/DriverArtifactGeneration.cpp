@@ -389,7 +389,8 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             if (!session || std::none_of(remaining.begin(), remaining.end(), [](const std::string& symbol) {
                     return std::string_view(symbol).starts_with(interop::cppMemberThunkPrefix); })) break;
             std::vector<std::string> emitted;
-            auto irs = session->emitCppMemberThunkIR(sourceSessionSymbols(project), emitted);
+            // UM1: a library requests the adapter of every member.
+            auto irs = session->emitCppMemberThunkIR(sourceSessionSymbols(project), emitted, !referencedOnly);
             for (auto& ir : irs) modules.push_back(std::move(ir));
             const std::set<std::string> done(emitted.begin(), emitted.end());
             std::erase_if(remaining, [&](const std::string& symbol) { return done.contains(symbol); });

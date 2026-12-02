@@ -82,6 +82,16 @@ bool cppEmissionTraced()
     return traced;
 }
 
+// UM1: whether a member function of a class template specialization is declared by its template without a
+//     definition in the translation unit, so that no implicit instantiation can define it.
+bool undefinedTemplateMember(const clang::CXXMethodDecl& method)
+{
+    if (method.isDefined() || method.isDeleted() || method.isDefaulted() || method.isPureVirtual()) return false;
+    if (method.getTemplateSpecializationKind() != clang::TSK_ImplicitInstantiation) return false;
+    const clang::FunctionDecl* pattern = method.getInstantiatedFromMemberFunction();
+    return pattern != nullptr && !pattern->isDefined();
+}
+
 void traceCppEmission(const std::string& text)
 {
     if (!cppEmissionTraced()) return;
@@ -4851,7 +4861,8 @@ public:
         return ir;
     }
     std::vector<std::string> emitCppMemberThunkIR(
-        const std::vector<std::string>& symbols, std::vector<std::string>& emitted) const override
+        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+        bool allMembers = false) const override
     {
         // EN: T12-004. Each requested adapter names a record of this translation unit and a method it
         //     reaches (cppMemberThunkSymbol). Its source is appended to the analyzed source and Clang compiles
@@ -5158,6 +5169,18 @@ public:
             }
         };
         visit(*context.getTranslationUnitDecl());
+        // UM1: a library requests the adapter of every member. A member of a class template specialization that its
+        //     template declares without defining it anywhere in this translation unit has no definition an implicit
+        //     instantiation could provide, so its adapter would leave the library's adapter object with a reference
+        //     no program resolves. It is left out; a program that calls such a member requests its adapter itself.
+        if (allMembers)
+        {
+            std::vector<Request> kept;
+            for (auto& request : requests)
+                if (request.method == nullptr || !undefinedTemplateMember(*request.method))
+                    kept.push_back(std::move(request));
+            requests = std::move(kept);
+        }
         if (requests.empty()) return {};
         clang::PrintingPolicy policy(context.getLangOpts());
         policy.SuppressTagKeyword = false;
