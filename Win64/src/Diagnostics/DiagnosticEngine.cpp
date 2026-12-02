@@ -1,6 +1,8 @@
 #include "nativesharp/Diagnostics/DiagnosticEngine.h"
 
 #include <algorithm>
+#include <atomic>
+#include <limits>
 #include <cstdint>
 #include <tuple>
 #include <utility>
@@ -8,8 +10,19 @@
 
 namespace nativesharp::diagnostics
 {
+namespace
+{
+// EL1: the process-wide limit set by --error-limit (kDefaultErrorLimit when not given).
+std::atomic<std::size_t> processErrorLimit{DiagnosticEngine::kDefaultErrorLimit};
+}
+
+void DiagnosticEngine::setProcessErrorLimit(std::size_t errorLimit) noexcept
+{
+    processErrorLimit.store(errorLimit == 0 ? std::numeric_limits<std::size_t>::max() : errorLimit);
+}
+
 DiagnosticEngine::DiagnosticEngine(std::size_t errorLimit) noexcept
-    : errorLimit_(errorLimit == 0 ? 1 : errorLimit)
+    : errorLimit_(errorLimit == kDefaultErrorLimit ? processErrorLimit.load() : errorLimit == 0 ? 1 : errorLimit)
 {
 }
 

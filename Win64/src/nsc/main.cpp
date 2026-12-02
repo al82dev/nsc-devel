@@ -5,6 +5,7 @@
 #include "nativesharp/Driver/CompilationTelemetry.h"
 #include "nativesharp/Driver/DiagnosticBundle.h"
 #include "nativesharp/Driver/Driver.h"
+#include "nativesharp/Diagnostics/DiagnosticEngine.h"
 #include "nativesharp/LLVM/LlvmOptimizationObservation.h"
 #include "nativesharp/LLVM/LlvmProcessTrace.h"
 
@@ -493,7 +494,23 @@ int runCompiler(int argc, char** argv)
     std::vector<std::string_view> rawArguments;
     rawArguments.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0U);
     for (int index = 1; index < argc; ++index)
+    {
+        // EL1: --error-limit=N (0: no limit) sets the diagnostic limit of the whole run. / Fija el limite de
+        //     diagnosticos de toda la ejecucion.
+        if (const std::string_view argument(argv[index]); argument.starts_with("--error-limit="))
+        {
+            const std::string value(argument.substr(14));
+            if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+            {
+                std::cerr << "nsc: error: --error-limit expects a non-negative integer\n";
+                return static_cast<int>(nativesharp::ExitCode::CommandLineError);
+            }
+            nativesharp::diagnostics::DiagnosticEngine::setProcessErrorLimit(
+                static_cast<std::size_t>(std::stoull(value)));
+            continue;
+        }
         if (!isTraceWorkerArgument(argv[index])) rawArguments.emplace_back(argv[index]);
+    }
     const nativesharp::driver::CompilerConsoleArguments consoleArguments =
         nativesharp::driver::parseCompilerConsoleArguments(rawArguments);
     nativesharp::driver::CompilerLanguageScope languageScope(consoleArguments.language);

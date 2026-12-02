@@ -20,6 +20,9 @@ public:
     static constexpr std::size_t kDefaultErrorLimit = 100;
 
     explicit DiagnosticEngine(std::size_t errorLimit = kDefaultErrorLimit) noexcept;
+    // EL1: `--error-limit=N` replaces the default limit of every engine of the process (0: no limit). / Reemplaza
+    //     el limite por defecto de cada motor del proceso (0: sin limite).
+    static void setProcessErrorLimit(std::size_t errorLimit) noexcept;
 
     void report(
         DiagnosticId id,
