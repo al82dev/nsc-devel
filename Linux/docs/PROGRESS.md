@@ -592,6 +592,18 @@ platform-independent examples; `docs/PARITY.md` updated every session); then Add
 self-hosting and packaging. lib-169 stays; the view over `stackalloc` returned through a local is recorded in
 `LANGUAGE-CHANGES.md` as pending; `win64`/`ms_abi` and case-insensitive `extern C` names stay pending.
 
+Owner instructions of 2026-12-02 (2): goal 95 % of the applicable tests without self-hosting before step 5;
+(1) register compiler-suite, performance and the rest of conformance and measure again; (2) fix failures by common
+cause, largest first (in-process library metadata, a Linux-built Producer, then stages and driver one cause at a
+time); (3) the project_stage52 double free, fixed in Linux/ and noted here if the Windows code has it too; (4) the
+7 missing diagnostics are "probably failing on Windows too, to confirm" and do not count as Linux distance; (5) then
+AddressSanitizer, debugger, self-hosting, packaging. PARITY.md updated after each point.
+Point 3 found: the stage52 double free is a language rule (element ownership of an owned array on `delete[]`),
+identical in the Windows tree; recorded in `LANGUAGE-CHANGES.md` 4 for the owner, not changed. Point 2: the in-process
+library metadata (13 stage tests) is also identical in both trees (only the driver calls
+`configurePrecompiledModules`); recorded as "probably failing on Windows too"; the Windows `Producer.lib` is read by
+two scripts only and both pass.
+
 0. Parity with the compiler suite (in progress, see `PARITY.md`): register `tests/compiler-suite` (its own project:
    selected nsc, generated identity header, LLVM C library), `tests/performance` and the rest of
    `tests/conformance`; resolve the open defects of `PARITY.md` (the stage52 double free first, then the

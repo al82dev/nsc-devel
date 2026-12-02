@@ -6457,7 +6457,7 @@ add_test(
         -O2 -o ${NSC_STAGE30_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage30.project-oop-object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage31.generalized-receivers CONFIGURATIONS Parity
@@ -6531,7 +6531,7 @@ add_test(
         -O2 -o ${NSC_STAGE34_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage34.virtual-object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage37.method-bodies CONFIGURATIONS Parity
@@ -6565,7 +6565,7 @@ add_test(
         -O2 -o ${NSC_STAGE37_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage37.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage35-recovery.destruction CONFIGURATIONS Parity
@@ -6599,7 +6599,7 @@ add_test(
         -O2 -o ${NSC_STAGE35_RECOVERY_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage35-recovery.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 set(NSC_DICTIONARY_STRING_UPDATE_PROJECT
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/dictionary_string_update/DictionaryStringUpdate.nsproj")
@@ -7208,7 +7208,7 @@ add_test(
         -O2 -o ${NSC_STAGE36_RECOVERY_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage36-recovery.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(NAME nsc.visibility.internal-static-type CONFIGURATIONS Parity
     COMMAND "${Python3_EXECUTABLE}" -B
@@ -7255,7 +7255,7 @@ add_test(
         -O2 -o ${NSC_STAGE38_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage38.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage39.method-bodies CONFIGURATIONS Parity
@@ -7297,7 +7297,7 @@ add_test(
         -O2 -o ${NSC_STAGE39_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage39.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage40.members CONFIGURATIONS Parity
@@ -7347,7 +7347,7 @@ add_test(
         -O2 -o ${NSC_STAGE40_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage40.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage42.method-bodies CONFIGURATIONS Parity
@@ -7389,7 +7389,7 @@ add_test(
         -O2 -o ${NSC_STAGE42_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage42.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage43.method-bodies CONFIGURATIONS Parity
@@ -7431,7 +7431,7 @@ add_test(
         -O2 -o ${NSC_STAGE43_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage43.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(
     NAME nsc.stage44.generics CONFIGURATIONS Parity
@@ -7473,15 +7473,15 @@ add_test(
         -O2 -o ${NSC_STAGE44_OBJECT} --verbose)
 set_tests_properties(
     nsc.stage44.object
-    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x8664")
+    PROPERTIES PASS_REGULAR_EXPRESSION "project OOP object emission: ok.*machine=0x3e")
 
 add_test(NAME nsc.target CONFIGURATIONS Parity COMMAND "$<TARGET_FILE:nsc>" --print-target)
 add_test(NAME nsc.codegen-target CONFIGURATIONS Parity COMMAND "$<TARGET_FILE:nsc>" --print-codegen)
-set_tests_properties(nsc.codegen-target PROPERTIES PASS_REGULAR_EXPRESSION "0x8664")
+set_tests_properties(nsc.codegen-target PROPERTIES PASS_REGULAR_EXPRESSION "x86-64 .62.")
 
 add_test(NAME nsc.llvm-pipeline-o2 CONFIGURATIONS Parity COMMAND "$<TARGET_FILE:nsc>" --print-llvm-pipeline -O2)
 set_tests_properties(nsc.llvm-pipeline-o2 PROPERTIES PASS_REGULAR_EXPRESSION "default<O2>")
-set_tests_properties(nsc.target PROPERTIES PASS_REGULAR_EXPRESSION "x86_64-pc-windows-msvc")
+set_tests_properties(nsc.target PROPERTIES PASS_REGULAR_EXPRESSION "x86_64-unknown-linux-gnu")
 
 add_test(NAME nsc.runtime-dump CONFIGURATIONS Parity COMMAND "$<TARGET_FILE:nsc>" --dump-runtime-llvm)
 set_tests_properties(nsc.runtime-dump PROPERTIES PASS_REGULAR_EXPRESSION "define void @__nativesharp_start")
@@ -7491,7 +7491,7 @@ add_test(NAME nsc.linker-info CONFIGURATIONS Parity COMMAND "$<TARGET_FILE:nsc>"
 # NSLink, so the integration contract must validate the backend flavor instead of one provider.
 set_tests_properties(
     nsc.linker-info
-    PROPERTIES PASS_REGULAR_EXPRESSION "flavor: Windows COFF/PE")
+    PROPERTIES PASS_REGULAR_EXPRESSION "flavor: ELF")
 
 set(NSC_INTEGRATION_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration)
 
@@ -7608,7 +7608,7 @@ set_tests_properties(nsc.dump-pass-pipeline PROPERTIES PASS_REGULAR_EXPRESSION "
 add_test(
     NAME nsc.dump-llvm CONFIGURATIONS Parity
     COMMAND "$<TARGET_FILE:nsc>" --dump-llvm ${NSC_INTEGRATION_DIR}/valid/full_frontend.ns)
-set_tests_properties(nsc.dump-llvm PROPERTIES PASS_REGULAR_EXPRESSION "target triple = \"x86_64-pc-windows-msvc\"")
+set_tests_properties(nsc.dump-llvm PROPERTIES PASS_REGULAR_EXPRESSION "target triple = \"x86_64-unknown-linux-gnu\"")
 
 add_test(
     NAME nsc.verify-llvm CONFIGURATIONS Parity
@@ -8254,6 +8254,32 @@ target_include_directories(nsc_artifact_publisher_tests PRIVATE "${CMAKE_CURRENT
 
 
 
+
+# The suites of the Windows tree that are projects or runners of their own: the component test project of
+# tests/compiler-suite, the performance corpus baselines of tests/performance (tools/nsc_performance_baseline.py).
+# The conformance contract of tests/conformance (tools/ns_conformance.py) is registered above as
+# nsc.language.t00.conformance-harness and nsc.language.t00.conformance-compiler, as on Windows.
+
+# tests/compiler-suite: on Windows a standalone CMake project configured by the builder tool with the selected nsc,
+# its generated BuildId.h, NSLink, the LLVM C import library and LLVM-C.dll. On Linux it is a subdirectory of the
+# compiler project: the selected nsc is the nsc of this build folder, the identity header is the one this build
+# generates, the external linker is the suite linker, and the compiler's static libraries replace LLVM-C (the
+# adaptations are marked "Linux (S1-n)" in tests/compiler-suite/CMakeLists.txt). The variables are set inside a
+# function so they reach the subdirectory without changing the cache or the rest of this directory.
+function(nsc_parity_add_compiler_suite)
+    set(NSC_COMPILER_SUITE_NSC_EXECUTABLE "${CMAKE_BINARY_DIR}/bin/nsc")
+    set(NSC_COMPILER_SUITE_BUILD_ID_HEADER "${CMAKE_BINARY_DIR}/generated/nativesharp/Basic/BuildId.h")
+    set(NSC_NSLINK_EXECUTABLE "${NSC_SUITE_LINKER}")
+    get_filename_component(_nsc_parity_clang_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    get_filename_component(_nsc_parity_clang_root "${_nsc_parity_clang_bin}" DIRECTORY)
+    set(NSC_COMPILER_SUITE_CLANG_ROOT "${_nsc_parity_clang_root}")
+    # The test executables are built by the target `pruebas`, like the other suite executables, not by default.
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler-suite"
+        "${CMAKE_BINARY_DIR}/compiler-suite" EXCLUDE_FROM_ALL)
+    add_dependencies(pruebas
+        nsc_component_tests nsc_component_tests_destructive nsc_component_tests_source_extended)
+endfunction()
+nsc_parity_add_compiler_suite()
 
 # The copied sources call a few C runtime functions by their Windows names; tests/support/LinuxPortability.h gives
 # them their Linux meaning and is included first in every test executable.

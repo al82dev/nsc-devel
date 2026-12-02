@@ -31,6 +31,20 @@ approved by the owner on 2026-12-01.
   owner decides the rule (both compilers share it).
 - Where the rule would live: the escape analysis of views (`src/Frontend/Bodies/EscapeAnalyzer.cpp`).
 
+## 4. Element ownership of an owned array after `delete[]` (found 2026-12-02, pending; not changed)
+
+- Defect: `tests/examples/project_stage52` aborts with a double free. `Dictionary<int, string>.TryGetValue(key,
+  string[] result)` (`TValue : copy`; `string` is copyable as a reference) stores in `result[0]` the string that the
+  dictionary keeps; the caller's `delete[] result` frees the buffer and, because the buffer is owned, every element
+  whose type needs destruction (`emitNativeArrayDestroy`, `destroyElements` = the buffer is owned), so the string is
+  freed again by the dictionary's destructor.
+- NS-ARRAY-001 says the ownership of the buffer and of each element are analyzed separately; the lowering ties them.
+  Either `delete[]` destroys only elements proven owned (a `new string[n]` filled with owned strings would then need
+  another rule to release them), or a `copy` store of a reference into an owned array must clone or be refused (the
+  library's out-slot idiom would change).
+- The same code is in the Windows tree (`src/LLVM/Lowering/OopLlvmCleanup.cpp`, `OopLlvmConstruction.cpp`, the
+  library's `Dictionary.TryGetValue`); no Windows test runs this program. Pending the owner's decision.
+
 ## Other language rules kept for the owner (not changed)
 
 - `win64` (`ms_abi`) stays a calling convention of the language.

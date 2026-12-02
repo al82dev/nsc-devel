@@ -104,7 +104,8 @@ Only Windows mechanisms are adapted; a test that fails is a compiler defect unti
 - A5, libraries: the NativeSharp libraries are the Linux tree of the libraries checkout (`NSC_LIBRARIES_SOURCE_ROOT`
   is set to it for every test); the forwarding projects of `Linux/lib` point at `Linux/stdlib` of that checkout.
 - A6, binary fixture: `tests/integration/operator_in_legacy_escape_fixture/Producer.lib` (a Windows COFF archive) is
-  not copied; the ten integration scripts that read it fail until a Linux producer is built by the test.
+  not copied; the two scripts that name it (`operator_in_legacy_escape.py`, `operator_in_provenance_vistas.py`) only
+  need its metadata and pass; the other scripts build their producers themselves.
 - A7, builder runs: the language contracts and bug triage reproducers, which the Windows tree runs from its builder
   tool, run through `tests/scripts/real_program.py` (PIE and static, O0-O3, exit 42).
 - A8, exit status: `std::system` returns the exit code on Windows and the wait status on Linux; the copied sources
@@ -165,7 +166,8 @@ Fixed in this round (the copied test passes):
 - `LinuxExecutableBuilder` created a missing output folder; it refuses it, as the Windows builder does
   (`nsc.windows-linker`).
 
-Open, same code as the Windows tree (probably failing there too; to confirm on Windows):
+Open, same code as the Windows tree: **probably failing on Windows too, to confirm (owner)**; they are not counted as
+Linux distance until the owner confirms the Windows result:
 
 - `public borrowed R Get() { return f; }` over an owned field is accepted (L-044 `ownedThisField` rule), the tests
   expect "borrowed return requires a borrowed value" (`nsc.compiler.owner-reassignment-borrow-boundaries`,
@@ -184,6 +186,9 @@ Open, same code as the Windows tree (probably failing there too; to confirm on W
 - Four checks of `nsc.project-oop-lowering` (a delete with three frees, the async poll throw rewrite, two compound
   property/indexer orders) and `nsc.stage54-2.atomics` compiled in process without its library metadata.
 
+- The in-process compilation (`ProjectCompilation::compileProjectMethodBodies` without the driver) does not import
+  the metadata of library references: only the driver calls `configurePrecompiledModules`, in both trees. 13 stage
+  tests (stage51, 52-1, 52-3, 53-x, 54-x, 55-x) check their packaged example that way.
 - `tests/examples/project_stage52` aborts with "double free detected" in the destructor of a
   `Dictionary<int, string>` after `TryGetValue(1, outSlot)` and `delete[] outSlot`: either the `TValue : copy` store
   into the slot shares the string with the dictionary or the example deletes a value it does not own. No Windows test

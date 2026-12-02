@@ -726,7 +726,7 @@ void testFixtureAndExampleCompile(TestContext& tests)
     const std::array<std::filesystem::path, 2> projects = {
         sourceRoot / "tests" / "interop_contract" / "c7_definite_assignment" /
             "c7_definite_assignment.nsproj",
-        sourceRoot / "examples" / "project_stage56_c7" / "project_stage56_c7.nsproj"};
+        sourceRoot / "tests" / "examples" / "project_stage56_c7" / "project_stage56_c7.nsproj"};
     const auto isolatedRoot = std::filesystem::temp_directory_path() / "nsc-stage56-c7-shipped-fixtures";
     std::size_t fixtureOrdinal = 0;
     for (const auto& originalProject : projects)
