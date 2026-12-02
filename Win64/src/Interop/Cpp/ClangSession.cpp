@@ -5626,7 +5626,8 @@ public:
         std::vector<CppSessionDiagnostic> thunkDiagnostics;
         const auto compile = [&](std::span<const std::pair<std::size_t, std::string>> selected) -> bool {
             thunkDiagnostics.clear();
-            std::string code = source_ + "\n";
+            // MM1: the NativeSharp struct mirrors the adapters may name. / Los espejos que pueden nombrar.
+            std::string code = source_ + "\n" + nativeStructMirrorSource();
             std::set<std::string> names;
             for (const auto& [index, snippet] : selected) { code += snippet; names.insert(requests[index].symbol); }
             llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
@@ -6008,6 +6009,11 @@ public:
                 else if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration)) pending.push_back(linkage);
             }
         return false;
+    }
+    std::vector<CppNativeStructLayout> nativeStructLayoutsSnapshot() const override // MM1
+    {
+        std::lock_guard lock(mutex_);
+        return nativeStructLayouts_;
     }
     bool recordHasMemberTemplates(std::string_view usr) const override
     {
@@ -6762,9 +6768,22 @@ public:
         std::vector<clang::Expr*> arguments;
         for (const auto& argument : argumentTypes)
         {
-            if (argument.kind != CppTemplateArgument::Kind::Type) return std::nullopt;
+            // MM1: a NativeSharp struct argument is its C++ mirror (a functor). / Un argumento struct NativeSharp es
+            //     su espejo C++ (un functor).
+            if (argument.kind != CppTemplateArgument::Kind::Type &&
+                argument.kind != CppTemplateArgument::Kind::NativeStruct) return std::nullopt;
             clang::QualType type;
-            if (argument.recordUsr)
+            if (argument.kind == CppTemplateArgument::Kind::NativeStruct)
+            {
+                type = argument.nativeStruct ? nativeStructMirror(*argument.nativeStruct) : clang::QualType();
+                if (type.isNull())
+                {
+                    result.diagnostics.push_back("argument " + std::to_string(&argument - argumentTypes.data() + 1) +
+                        " is a NativeSharp struct that has no C++ equivalent");
+                    return result;
+                }
+            }
+            else if (argument.recordUsr)
             {
                 // T5: also a specialization this unit never named, formed from its description.
                 const auto* tag = tagForTemplateArgument(argument);
@@ -7884,6 +7903,7 @@ public:
         //     tras un envoltorio de macro: la nueva unidad instancia otra vez lo que Sema hizo en la anterior.
         functionSpecializationNames_.clear();
         nativeStructMirrors_.clear();
+        nativeStructMirrorOrder_.clear(); // MM1
         nativeStructLayouts_.clear();
         instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         const auto uses = templateUses_;
@@ -9697,6 +9717,7 @@ private:
             {
                 functionSpecializationNames_.clear();
                 nativeStructMirrors_.clear();
+                nativeStructMirrorOrder_.clear(); // MM1
                 nativeStructLayouts_.clear();
                 instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
                 const auto uses = templateUses_;
@@ -9825,6 +9846,65 @@ private:
     //     `__nsc::<module>::<namespace>`, with the fields of the struct in order; Clang lays it out.
     // ES: T13-007. El struct C++ espejo de un struct NativeSharp: se declara una vez por sesion, en
     //     `__nsc::<modulo>::<namespace>`, con los campos del struct en orden; Clang calcula su layout.
+    // EN: MM1. The C++ source of the NativeSharp struct mirrors, in the order they were completed: the member
+    //     adapters are compiled by reparsing the source, where the mirrors built in the AST do not exist, so an
+    //     adapter that names one (`quickSort<SortPred>` of `b3AlignedObjectArray<SortInst>`) needs them as text.
+    // ES: MM1. La fuente C++ de los espejos de structs NativeSharp, en el orden en que se completaron: los
+    //     adaptadores de miembro se compilan reanalizando la fuente, donde no existen los espejos construidos en el
+    //     AST, asi que un adaptador que nombra uno los necesita como texto.
+    std::string nativeStructMirrorSource() const
+    {
+        if (!ast_ || nativeStructMirrorOrder_.empty()) return {};
+        auto& context = ast_->getASTContext();
+        clang::PrintingPolicy policy(context.getLangOpts());
+        policy.FullyQualifiedName = true;
+        policy.SuppressScope = false;
+        std::string text;
+        llvm::raw_string_ostream out(text);
+        for (const auto* record : nativeStructMirrorOrder_)
+        {
+            std::vector<std::string> namespaces;
+            for (const auto* scope = record->getDeclContext(); scope && !scope->isTranslationUnit();
+                 scope = scope->getParent())
+                if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(scope))
+                    namespaces.insert(namespaces.begin(), ns->getNameAsString());
+            for (const auto& name : namespaces) out << "namespace " << name << " { ";
+            out << "struct ";
+            if (const unsigned alignment = record->getMaxAlignment(); alignment != 0)
+                out << "alignas(" << alignment / context.getCharWidth() << ") ";
+            out << record->getName();
+            if (record->isCompleteDefinition())
+            {
+                out << " {\n";
+                for (const auto* member : record->decls())
+                {
+                    if (const auto* field = llvm::dyn_cast<clang::FieldDecl>(member))
+                    {
+                        field->getType().getCanonicalType().print(out, policy, field->getName());
+                        out << ";\n";
+                    }
+                    else if (const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(member);
+                             method && !method->isImplicit())
+                    {
+                        const auto* prototype = method->getType()->castAs<clang::FunctionProtoType>();
+                        prototype->getReturnType().getCanonicalType().print(out, policy);
+                        out << " " << method->getNameAsString() << "(";
+                        for (unsigned index = 0; index < prototype->getNumParams(); ++index)
+                        {
+                            if (index) out << ", ";
+                            prototype->getParamType(index).getCanonicalType().print(out, policy);
+                        }
+                        out << ")" << (method->isConst() ? " const" : "") << ";\n";
+                    }
+                }
+                out << "}";
+            }
+            out << ";";
+            for (std::size_t index = 0; index < namespaces.size(); ++index) out << " }";
+            out << "\n";
+        }
+        return text;
+    }
     clang::QualType nativeStructMirror(const CppNativeStruct& structure, unsigned depth = 0) const
     {
         auto& context = ast_->getASTContext();
@@ -9865,7 +9945,9 @@ private:
             fields.emplace_back(type, name);
         }
         auto* recordName = identifier(structure.name);
-        if (!recordName || (fields.empty() && !opaque)) return {};
+        // MM1: a struct with no fields but methods (a functor) is an empty C++ struct. / Un struct sin campos pero con
+        //     metodos (un functor) es un struct C++ vacio.
+        if (!recordName || (fields.empty() && !opaque && structure.methods.empty())) return {};
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
         clang::DeclContext* scope = context.getTranslationUnitDecl();
@@ -9892,6 +9974,7 @@ private:
         {
             scope->addDecl(record);
             nativeStructMirrors_.emplace(key, record);
+            nativeStructMirrorOrder_.push_back(record); // MM1
             return context.getCanonicalTagType(record);
         }
         record->startDefinition();
@@ -9908,15 +9991,93 @@ private:
                 clang::IntegerLiteral::Create(context, llvm::APInt(32, structure.alignmentBytes), context.IntTy,
                                               location),
                 clang::SourceRange(location, location), clang::AlignedAttr::GNU_aligned));
+        // EN: MM1. The public instance methods of the struct, declared without a body: a C++ template that calls one
+        //     (`CompareFunc(a, b)`, `key.getHash()`) references its mangled name, which NativeSharp defines. A method
+        //     whose signature has no C++ spelling here is not declared.
+        // ES: MM1. Los metodos de instancia publicos del struct, declarados sin cuerpo: una plantilla C++ que llama
+        //     uno referencia su nombre decorado, que NativeSharp define. Un metodo cuya firma no tiene escritura C++
+        //     aqui no se declara.
+        std::vector<std::pair<const CppNativeStructMethod*, clang::CXXMethodDecl*>> declaredMethods;
+        for (const auto& method : structure.methods)
+        {
+            const auto parameterType = [&](const CppNativeStructParameter& parameter) -> clang::QualType {
+                clang::QualType type;
+                if (parameter.structure)
+                    type = parameter.structure.get() == &structure || parameter.structure->name == structure.name
+                        ? context.getCanonicalTagType(record) : nativeStructMirror(*parameter.structure, depth + 1);
+                else if (parameter.recordUsr)
+                {
+                    if (const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *parameter.recordUsr))
+                        type = context.getCanonicalTagType(tag);
+                }
+                else type = builtinTemplateArgumentType(context, parameter.builtin);
+                if (type.isNull()) return {};
+                for (unsigned level = 0; level < parameter.pointerDepth; ++level) type = context.getPointerType(type);
+                if (parameter.reference)
+                {
+                    if (parameter.constReference) type.addConst();
+                    type = context.getLValueReferenceType(type);
+                }
+                return type;
+            };
+            const auto result = method.returnBuiltin.empty() ? context.VoidTy
+                                                              : builtinTemplateArgumentType(context, method.returnBuiltin);
+            if (result.isNull()) continue;
+            std::vector<clang::QualType> parameterTypes;
+            bool spellable = true;
+            for (const auto& parameter : method.parameters)
+            {
+                auto type = parameterType(parameter);
+                if (type.isNull()) { spellable = false; break; }
+                parameterTypes.push_back(type);
+            }
+            clang::DeclarationName declarationName;
+            if (method.name == "op_Call")
+                declarationName = context.DeclarationNames.getCXXOperatorName(clang::OO_Call);
+            else if (auto* methodName = identifier(method.name)) declarationName = methodName;
+            if (!spellable || declarationName.isEmpty()) continue;
+            clang::FunctionProtoType::ExtProtoInfo prototype;
+            if (method.isConst) prototype.TypeQuals.addConst();
+            const auto functionType = context.getFunctionType(result, parameterTypes, prototype);
+            auto* declaration = clang::CXXMethodDecl::Create(context, record, location,
+                clang::DeclarationNameInfo(declarationName, location), functionType,
+                context.getTrivialTypeSourceInfo(functionType, location), clang::SC_None, false, false,
+                clang::ConstexprSpecKind::Unspecified, location);
+            declaration->setAccess(clang::AS_public);
+            std::vector<clang::ParmVarDecl*> parameters;
+            for (const auto& type : parameterTypes)
+            {
+                auto* parameter = clang::ParmVarDecl::Create(context, declaration, location, location, nullptr, type,
+                    context.getTrivialTypeSourceInfo(type, location), clang::SC_None, nullptr);
+                parameter->setScopeInfo(0, static_cast<unsigned>(parameters.size()));
+                parameters.push_back(parameter);
+            }
+            declaration->setParams(parameters);
+            record->addDecl(declaration);
+            declaredMethods.emplace_back(&method, declaration);
+        }
         record->completeDefinition();
         scope->addDecl(record);
         nativeStructMirrors_.emplace(key, record);
+        nativeStructMirrorOrder_.push_back(record); // MM1
         const auto& layout = context.getASTRecordLayout(record);
         CppNativeStructLayout mirrored{structure.moduleName, structure.namespaceSegments, structure.name,
             static_cast<std::uint64_t>(layout.getSize().getQuantity()),
-            static_cast<std::uint64_t>(layout.getAlignment().getQuantity()), {}};
+            static_cast<std::uint64_t>(layout.getAlignment().getQuantity()), {}, {}};
         for (unsigned field = 0; field < layout.getFieldCount(); ++field)
             mirrored.fieldOffsets.push_back(layout.getFieldOffset(field) / context.getCharWidth());
+        // MM1: the mangled name of each declared method. / El nombre decorado de cada metodo declarado.
+        if (!declaredMethods.empty())
+        {
+            std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+            for (const auto& [method, declaration] : declaredMethods)
+            {
+                llvm::SmallString<128> symbol;
+                llvm::raw_svector_ostream stream(symbol);
+                mangler->mangleName(clang::GlobalDecl(declaration), stream);
+                mirrored.methodSymbols.emplace_back(method->name, method->parameters.size(), std::string(symbol.str()));
+            }
+        }
         nativeStructLayouts_.push_back(std::move(mirrored));
         return context.getCanonicalTagType(record);
     }
@@ -10017,6 +10178,9 @@ private:
     mutable CppFunctionSpecializationNames functionSpecializationNames_;
     // T13-007: the mirrors of NativeSharp structs, by qualified C++ name. / Los espejos, por nombre C++.
     mutable std::map<std::string, clang::CXXRecordDecl*> nativeStructMirrors_;
+    // MM1: the mirrors in the order they were completed, for the source of the member adapters. / Los espejos en el
+    //     orden en que se completaron, para la fuente de los adaptadores de miembro.
+    mutable std::vector<clang::CXXRecordDecl*> nativeStructMirrorOrder_;
     mutable std::vector<CppNativeStructLayout> nativeStructLayouts_;
     // T14-002: the macros evaluated once per session. / Las macros, evaluadas una vez por sesion.
     mutable std::optional<MacroConstants> macroConstants_;
