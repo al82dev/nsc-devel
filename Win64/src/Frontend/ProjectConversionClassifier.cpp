@@ -1,4 +1,5 @@
 #include "nativesharp/Frontend/ProjectConversionClassifier.h"
+#include "nativesharp/Interop/CppInteropSession.h"
 
 #include <algorithm>
 #include <string>
@@ -217,6 +218,40 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
             targetTypeKey.substr(0, targetTypeKey.size() - 1));
         const auto* derived = derivedOrdinal ? lookup->cppImportedType(*derivedOrdinal) : nullptr;
         const auto* base = baseOrdinal ? lookup->cppImportedType(*baseOrdinal) : nullptr;
+        // EN: MU1. The base may be a NativeSharp struct whose C++ mirror the record derives from
+        //     (`b3PoolBodyHandle<SimpleGL2Instance>` derives from SimpleGL2Instance): the mirror is the record
+        //     `__nsc::<module>::<namespaces>::<Name>`, so its Clang USR is built from the struct's identity key.
+        // ES: MU1. La base puede ser un struct NativeSharp de cuyo espejo C++ deriva el record: el espejo es el record
+        //     `__nsc::<modulo>::<namespaces>::<Nombre>`, asi que su USR de Clang se arma con la clave de identidad.
+        const std::string_view baseKey = targetTypeKey.substr(0, targetTypeKey.size() - 1);
+        if (derived && !base && baseOrdinal && derived->origin == CppImportedTypeOrigin::CppRecord &&
+            derived->deferredImportError.empty() && baseKey.starts_with("type:") &&
+            lookup->isCppNativeMirrorType(baseKey.substr(5)))
+        {
+            const std::string_view identity = baseKey.substr(5);
+            const std::size_t moduleEnd = identity.find("::");
+            if (moduleEnd != std::string_view::npos &&
+                identity.find_first_of("<>`") == std::string_view::npos)
+            {
+                std::string usr = "c:@N@" + std::string(interop::cppNativeStructNamespace) + "@N@" +
+                    std::string(identity.substr(0, moduleEnd));
+                std::string_view path = identity.substr(moduleEnd + 2);
+                for (std::size_t dot = path.find('.'); dot != std::string_view::npos; dot = path.find('.'))
+                {
+                    usr += "@N@" + std::string(path.substr(0, dot));
+                    path.remove_prefix(dot + 1);
+                }
+                usr += "@S@" + std::string(path);
+                for (const auto& upcast : derived->cppPointerUpcasts)
+                    if (upcast.baseClangUsr == usr)
+                    {
+                        ProjectImplicitConversion conversion{ProjectConversionKind::CppPointerUpcast, 5,
+                            std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+                        conversion.cppPointerOffset = upcast.offsetBytes;
+                        return conversion;
+                    }
+            }
+        }
         if (derived && base && derived->origin == CppImportedTypeOrigin::CppRecord &&
             base->origin == CppImportedTypeOrigin::CppRecord && base->clangUsr &&
             derived->projectOrdinal == base->projectOrdinal &&
