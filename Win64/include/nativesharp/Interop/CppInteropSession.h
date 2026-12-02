@@ -201,6 +201,10 @@ struct CppTemplateArgument
     Kind kind = Kind::Type;
     std::string builtin;
     std::optional<std::string> recordUsr;
+    // NA3: the qualified C++ name of the record (`tinyxml2::XMLElement`), so a session that does not declare it can
+    //     declare it for a pointer argument. / El nombre C++ calificado del record, para que una sesion que no lo
+    //     declara pueda declararlo en un argumento puntero.
+    std::string recordQualifiedName;
     unsigned pointerDepth = 0;
     std::int64_t integral = 0;
     // Item 13.6: `integral` holds the bits of an unsigned value above INT64_MAX. / Guarda los bits de un valor sin
