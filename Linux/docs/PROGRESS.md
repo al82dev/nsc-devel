@@ -604,6 +604,9 @@ library metadata (13 stage tests) is also identical in both trees (only the driv
 `configurePrecompiledModules`); recorded as "probably failing on Windows too"; the Windows `Producer.lib` is read by
 two scripts only and both pass.
 
+- [V] Close of the session 2026-12-02 (2): ctest 324/324, `ctest -C Long` 325/325, g10 dynamic and static
+  NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED.
+
 Measure 4 (2026-12-02 (2)): 1015 of 1146 applicable tests without self-hosting pass (88.6 %); compiler-suite and
 performance registered (`c5db027bd`). Next for the 95 % goal, in order: the Linux-only defects of `PARITY.md` (the
 executable report lines and `--incremental-link`, unexpected `.so` exports, the install verification script, the
