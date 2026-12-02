@@ -88,6 +88,25 @@ bool copyRuntimeLibrariesBesideExecutable(const std::filesystem::path &executabl
             error = "cannot copy '" + pathToUtf8(runtime) + "' beside the executable: " + failure.message();
             return false;
         }
+        // lib<name>.so.M.m.p is loaded by its soname lib<name>.so.M, which names the copy too.
+        const std::string name = runtime.filename().string();
+        const std::size_t so = name.find(".so.");
+        if (so == std::string::npos)
+        {
+            continue;
+        }
+        const std::size_t majorEnd = name.find('.', so + 4);
+        if (majorEnd == std::string::npos)
+        {
+            continue;
+        }
+        std::filesystem::copy_file(runtime, folder / name.substr(0, majorEnd),
+                                   std::filesystem::copy_options::overwrite_existing, failure);
+        if (failure)
+        {
+            error = "cannot copy '" + pathToUtf8(runtime) + "' under its soname: " + failure.message();
+            return false;
+        }
     }
     return true;
 }
