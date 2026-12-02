@@ -1755,6 +1755,103 @@ void addNamespaceAliasTypeNames(clang::ASTContext& astContext, std::vector<CppTy
             add(*reopening, prefix, *alias, 0);
 }
 
+// EN: IN2. A type a public base of a record declares is also named through the record (`D::N` for `B::N` when D
+//     derives from B), as C++ member lookup finds it: `btGjkPairDetector::ClosestPointInput` is the
+//     ClosestPointInput of btDiscreteCollisionDetectorInterface. Each such name becomes a type alias of the type
+//     it names, as a namespace alias does (T19-005). A name the record declares itself, or one two bases give, is
+//     left out; class templates and their specializations too. Only records defined directly in a namespace.
+// ES: IN2. Un tipo que declara una base publica de un record tambien se nombra a traves del record (`D::N` por
+//     `B::N`), como lo encuentra la busqueda de miembros de C++. Cada nombre se vuelve un alias del tipo que nombra,
+//     como con un alias de namespace (T19-005). Se omiten los nombres que el record declara y los que dan dos bases,
+//     y las plantillas de clase y sus especializaciones. Solo records definidos directamente en un namespace.
+void addInheritedNestedTypeNames(clang::ASTContext& astContext, std::vector<CppTypeAliasDeclaration>& result)
+{
+    std::set<std::string> known;
+    for (const auto& value : result) known.insert(value.qualifiedName);
+    const auto isTemplateRecord = [](const clang::CXXRecordDecl* record) {
+        return llvm::isa<clang::ClassTemplateSpecializationDecl>(record) || record->getDescribedClassTemplate();
+    };
+    std::vector<CppTypeAliasDeclaration> added;
+    const auto visitRecord = [&](const clang::CXXRecordDecl& record) {
+        if (!record.isThisDeclarationADefinition() || isTemplateRecord(&record) || record.getName().empty()) return;
+        const auto path = fullNamespacePath(record.getDeclContext());
+        if (!path) return;
+        const std::string recordName = (path->empty() ? "" : *path + "::") + record.getNameAsString();
+        std::set<std::string> own;
+        for (const auto* declaration : record.decls())
+            if (const auto* type = llvm::dyn_cast<clang::TypeDecl>(declaration);
+                type && !type->isImplicit() && !type->getName().empty())
+                own.insert(type->getNameAsString());
+        // name -> the base types that declare it (several: ambiguous in C++, left out)
+        std::map<std::string, std::vector<const clang::TypeDecl*>> inherited;
+        std::set<const clang::CXXRecordDecl*> visited;
+        std::function<void(const clang::CXXRecordDecl&, unsigned)> collect =
+            [&](const clang::CXXRecordDecl& derived, unsigned depth) {
+            if (depth > 16 || !derived.hasDefinition()) return;
+            for (const auto& base : derived.getDefinition()->bases())
+            {
+                if (base.getAccessSpecifier() != clang::AS_public) continue;
+                const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
+                if (!baseRecord || !baseRecord->hasDefinition()) continue;
+                baseRecord = baseRecord->getDefinition();
+                if (!visited.insert(baseRecord).second) continue;
+                for (const auto* declaration : baseRecord->decls())
+                {
+                    const auto* type = llvm::dyn_cast<clang::TypeDecl>(declaration);
+                    if (!type || type->isImplicit() || type->getName().empty() ||
+                        type->getAccess() == clang::AS_private) continue;
+                    if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(type);
+                        nested && isTemplateRecord(nested)) continue;
+                    if (!llvm::isa<clang::TagDecl>(type) && !llvm::isa<clang::TypedefNameDecl>(type)) continue;
+                    auto& found = inherited[type->getNameAsString()];
+                    if (std::find(found.begin(), found.end(), type) == found.end()) found.push_back(type);
+                }
+                collect(*baseRecord, depth + 1);
+            }
+        };
+        collect(record, 0);
+        for (const auto& [name, types] : inherited)
+        {
+            if (types.size() != 1 || own.contains(name)) continue;
+            const std::string qualified = recordName + "::" + name;
+            if (!known.insert(qualified).second) continue;
+            const clang::TypeDecl& type = *types.front();
+            clang::QualType named;
+            if (const auto* typedefName = llvm::dyn_cast<clang::TypedefNameDecl>(&type))
+                named = typedefName->getUnderlyingType();
+            else
+                named = astContext.getCanonicalTagType(llvm::cast<clang::TagDecl>(&type));
+            CppTypeAliasDeclaration value;
+            value.name = name;
+            value.qualifiedName = qualified;
+            value.underlyingType = describeType(named, astContext);
+            if (const auto usr = declarationUsr(&type)) value.clangUsr = *usr + "@nsc-name:" + qualified;
+            const auto location = astContext.getSourceManager().getPresumedLoc(record.getLocation());
+            if (location.isValid())
+                value.location = CppSourcePoint{
+                    pathFromUtf8(location.getFilename()), location.getLine(), location.getColumn()};
+            added.push_back(std::move(value));
+        }
+    };
+    std::function<void(const clang::DeclContext&, unsigned)> visit = [&](const clang::DeclContext& scope,
+                                                                          unsigned depth) {
+        if (depth > 32) return;
+        for (const auto* declaration : scope.decls())
+        {
+            if (const auto* nested = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+            {
+                if (!nested->isAnonymousNamespace()) visit(*nested, depth + 1);
+            }
+            else if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
+                visit(*linkage, depth + 1);
+            else if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration))
+                visitRecord(*record);
+        }
+    };
+    visit(*astContext.getTranslationUnitDecl(), 0);
+    for (auto& value : added) result.push_back(std::move(value));
+}
+
 // IN1. A record or enum declared in an inline namespace keeps that namespace in its identity
 //     (N::I::T), but C++ also names it N::T when the shorter name is not ambiguous. Each such shorter
 //     name becomes a type alias of the type, like the names of a namespace alias, so NativeSharp
@@ -4741,6 +4838,7 @@ public:
         collectTypeAliases(*context.getTranslationUnitDecl(), context, seen, result);
         addInlineNamespaceTypeNames(context, result);
         addNamespaceAliasTypeNames(context, result);
+        addInheritedNestedTypeNames(context, result); // IN2
         // T19-003: a C macro that names a type is an alias with its name. / Una macro C que nombra un tipo es un alias
         //     con su nombre.
         for (auto& value : result)
