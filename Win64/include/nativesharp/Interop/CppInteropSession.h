@@ -162,6 +162,11 @@ struct CppNativeStructField
     std::string builtin;
     std::shared_ptr<const CppNativeStruct> structure;
     unsigned pointerDepth = 0;
+    // NA1: the extents of a fixed array field (`float[4] xyzw`), outermost first. / Las extensiones de un campo
+    //     arreglo fijo, la exterior primero.
+    std::vector<std::uint64_t> arrayExtents;
+    // NA1: a field of an imported C++ record type, by its Clang USR. / Un campo de un tipo record C++ importado.
+    std::optional<std::string> recordUsr;
 };
 struct CppNativeStruct
 {
@@ -169,6 +174,12 @@ struct CppNativeStruct
     std::vector<std::string> namespaceSegments;
     std::string name;
     std::vector<CppNativeStructField> fields;
+    // NA1: the `align(N)` of the NativeSharp struct; 0 for its natural alignment. / El `align(N)` del struct.
+    std::uint64_t alignmentBytes = 0;
+    // NA2: only declared (an incomplete C++ struct), for an argument that is a pointer to a struct whose layout is
+    //     not mirrored (`b3AlignedObjectArray<b3GraphicsInstance*>`): C++ needs no layout to hold `T*`.
+    // ES: NA2: solo declarado (struct C++ incompleto), para un argumento puntero a un struct cuyo layout no se espeja.
+    bool opaque = false;
 };
 inline constexpr std::string_view cppNativeStructNamespace = "__nsc";
 // T13-007: the layout Clang gives a mirror, checked against NativeSharp's. / El layout del espejo segun Clang.
