@@ -5431,9 +5431,17 @@ bool selectExperimentalCppRecordTypesForCompilation(
             // X3-01: a record with data too, constructed by default in the object and destroyed with it. / Tambien un
             //     record con datos, construido por defecto en el objeto y destruido con el.
             bool destructor = false;
+            // EN: NSC-CPP-BASE-ALIGN16. A record aligned to 16 bytes (Bullet's btCollisionWorld::RayResultCallback
+            //     family, btRigidBody: btVector3 members under SSE) is eligible too: the hidden storage of the class is
+            //     aligned to the record (ProjectMemberModel::collectTypeMembers) and a class object is allocated with
+            //     HeapAlloc, whose blocks are 16-byte aligned on Win64. A larger alignment stays out.
+            // ES: NSC-CPP-BASE-ALIGN16. Un record alineado a 16 bytes (la familia RayResultCallback de Bullet,
+            //     btRigidBody: miembros btVector3 con SSE) tambien es elegible: el almacenamiento oculto de la clase se
+            //     alinea al record y un objeto de clase se reserva con HeapAlloc, cuyos bloques estan alineados a 16 en
+            //     Win64. Una alineacion mayor queda fuera.
             bool eligible = declaration.isCxx && declaration.complete && !declaration.hasVirtualBases &&
                 declaration.sizeBits && *declaration.sizeBits >= 64 && declaration.alignmentBits &&
-                *declaration.alignmentBits <= 64 && declaration.kind != CppRecordKind::Union;
+                *declaration.alignmentBits <= 128 && declaration.kind != CppRecordKind::Union;
             for (const auto& method : declaration.methods)
             {
                 if (!eligible) break;

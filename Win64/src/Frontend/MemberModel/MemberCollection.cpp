@@ -381,9 +381,18 @@ bool ProjectMemberModel::collectTypeMembers(
                 if (imported == nullptr || imported->cppInterfaceMethods.empty()) continue;
                 // X3-01: as many pointers as the adapter measures (the record, aligned to 8, and its self pointer).
                 //     / Tantos punteros como mide el adaptador.
+                // NSC-CPP-BASE-ALIGN16: the adapter `final : Record { void* __nsc_self; }` takes the record's
+                //     alignment, so its size is the record plus the self pointer rounded up to that alignment, and its
+                //     storage (the first hidden field) starts at an offset aligned to it. / El adaptador toma la
+                //     alineacion del record: su tamano es el record mas el puntero propio redondeado a esa alineacion, y
+                //     su almacenamiento (el primer campo oculto) empieza en un offset alineado a ella.
                 const std::uint64_t recordBytes = imported->objectLayout ? imported->objectLayout->sizeBytes : 8;
+                const std::uint64_t recordAlignment =
+                    imported->objectLayout ? std::max<std::uint64_t>(imported->objectLayout->alignmentBytes, 8) : 8;
+                const std::uint64_t adapterBytes =
+                    ((recordBytes + 7) / 8 * 8 + 8 + recordAlignment - 1) / recordAlignment * recordAlignment;
                 std::vector<std::string> names{"__nsc_cpp_interface_vptr"};
-                for (std::uint64_t slot = 1; slot < (recordBytes + 7) / 8 + 1; ++slot)
+                for (std::uint64_t slot = 1; slot < adapterBytes / 8; ++slot)
                     names.push_back("__nsc_cpp_interface_" + std::to_string(interfaceIndex) + "_" + std::to_string(slot));
                 ++interfaceIndex;
                 for (const std::string& name : names)
@@ -396,6 +405,9 @@ bool ProjectMemberModel::collectTypeMembers(
                     field.declaredTypeKey = "builtin:void*";
                     field.isCompilerGenerated = true;
                     field.cppInterfaceTypeOrdinal = *ordinal;
+                    // NSC-CPP-BASE-ALIGN16: the adapter storage starts aligned to the record. / El almacenamiento del
+                    //     adaptador empieza alineado al record.
+                    if (&name == &names.front() && recordAlignment > 8) field.explicitFieldAlignment = recordAlignment;
                     const auto memberOrdinal = members_.size();
                     members_.push_back(std::move(field));
                     membersByType_[typeOrdinal].push_back(memberOrdinal);
