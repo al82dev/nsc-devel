@@ -443,6 +443,14 @@ std::span<const std::size_t> ProjectMemberModel::promotedMembersOfType(
         : std::span<const std::size_t>(empty);
 }
 
+void ProjectMemberModel::addCppMirrorSymbol(std::size_t memberOrdinal, const std::string& symbol)
+{
+    if (memberOrdinal >= members_.size()) return;
+    auto& symbols = members_[memberOrdinal].cppMirrorSymbols;
+    if (("\n" + symbols + "\n").find("\n" + symbol + "\n") != std::string::npos) return;
+    symbols += (symbols.empty() ? "" : "\n") + symbol;
+}
+
 std::span<const std::size_t> ProjectMemberModel::findMembers(
     std::size_t typeOrdinal,
     std::string_view name) const noexcept

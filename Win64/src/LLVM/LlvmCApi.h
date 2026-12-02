@@ -675,6 +675,10 @@ void LLVMSetGlobalConstant(LLVMValueRef global, LLVMBool isConstant);
 LLVMValueRef LLVMAddFunction(LLVMModuleRef module, const char* name, LLVMTypeRef functionType);
 LLVMValueRef LLVMGetNamedFunction(LLVMModuleRef module, const char* name);
 LLVMTypeRef LLVMGlobalGetValueType(LLVMValueRef global);
+// MM1: llvm-c/Core.h aliases (a C++ mirror method defined by a NativeSharp method). / Alias de llvm-c/Core.h.
+LLVMValueRef LLVMAddAlias2(LLVMModuleRef module, LLVMTypeRef valueType, unsigned addressSpace,
+                           LLVMValueRef aliasee, const char* name);
+LLVMValueRef LLVMGetNamedGlobalAlias(LLVMModuleRef module, const char* name, std::size_t nameLength);
 unsigned LLVMLookupIntrinsicID(const char* name, std::size_t nameLength);
 LLVMValueRef LLVMGetIntrinsicDeclaration(
     LLVMModuleRef module,

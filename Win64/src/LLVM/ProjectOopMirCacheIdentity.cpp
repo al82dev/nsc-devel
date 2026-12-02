@@ -211,6 +211,7 @@ void writeFunctionIdentity(
     output.text(function.importDllName);
     output.scalar(function.importRequiresRuntimeBinding);
     output.text(function.cAbiName);
+    output.text(function.cppMirrorSymbols); // MM1
 }
 
 void writeFunctionClosure(

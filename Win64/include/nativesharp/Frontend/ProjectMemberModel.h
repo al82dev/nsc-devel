@@ -121,6 +121,8 @@ public:
         std::size_t typeOrdinal,
         std::string_view name) const noexcept;
     std::span<const std::size_t> findMembers(std::string_view name) const noexcept;
+    // MM1: records a C++ mirror symbol of a struct method. / Registra un simbolo del espejo C++ de un metodo.
+    void addCppMirrorSymbol(std::size_t memberOrdinal, const std::string& symbol);
     std::span<const std::size_t> findMembersBySignature(
         std::size_t typeOrdinal,
         std::string_view signature) const noexcept;

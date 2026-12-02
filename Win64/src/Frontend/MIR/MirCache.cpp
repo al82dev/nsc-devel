@@ -847,6 +847,7 @@ void appendMirFunctionIdentity(std::string& out, const ProjectOopMirFunction& fu
     internal::CachePayloadWriter::stringVector(out, function.generatorParameterTypeKeys);
     internal::CachePayloadWriter::string(out, function.importDllName);
     internal::CachePayloadWriter::string(out, function.cAbiName);
+    internal::CachePayloadWriter::string(out, function.cppMirrorSymbols); // MM1
     internal::CachePayloadWriter::string(out, function.debugDisplayName);
     internal::CachePayloadWriter::u64(
         out, function.memberOrdinal ? static_cast<std::uint64_t>(function.memberOrdinal) : 0U);
@@ -1058,6 +1059,7 @@ bool readMirFunctionIdentity(
         !reader.stringVector(function.captureNames) ||
         !reader.stringVector(function.generatorParameterTypeKeys) ||
         !reader.string(function.importDllName) || !reader.string(function.cAbiName) ||
+        !reader.string(function.cppMirrorSymbols) ||
         !reader.string(function.debugDisplayName) || !reader.u64(u64))
         return false;
     function.memberOrdinal = static_cast<std::size_t>(u64);
@@ -1500,6 +1502,7 @@ bool matchesHirFunctionNames(
 {
     return function.importDllName == source.importDllName &&
         function.cAbiName == source.cAbiName &&
+        function.cppMirrorSymbols == source.cppMirrorSymbols &&
         function.lambdaOrdinal == source.lambdaOrdinal &&
         function.captureTypeKeys == source.captureTypeKeys &&
         function.captureNames == source.captureNames &&

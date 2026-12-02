@@ -234,6 +234,7 @@ std::string serializeHirCacheIdentity(const ProjectOopHirFunction& function)
     appendFunctionFlags(out, function);
     CachePayloadWriter::string(out, function.importDllName);
     CachePayloadWriter::string(out, function.cAbiName);
+    CachePayloadWriter::string(out, function.cppMirrorSymbols); // MM1
     appendOptionalSize(out, function.lambdaOrdinal);
     CachePayloadWriter::u64(out, function.closureLayoutSize);
     CachePayloadWriter::u64(out, function.closureLayoutAlignment);

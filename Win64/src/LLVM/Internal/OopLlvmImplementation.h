@@ -617,6 +617,7 @@ private:
 
 
     bool defineCAbiWrappers(std::string& error);
+    bool defineCppMirrorMethodAliases(std::string& error); // MM1
 
     LLVMValueRef createCAbiWrapper(
         const frontend::ProjectOopMirFunction& function,
