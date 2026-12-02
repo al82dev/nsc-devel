@@ -44,6 +44,20 @@ approved by the owner on 2026-12-01.
   library's out-slot idiom would change).
 - The same code is in the Windows tree (`src/LLVM/Lowering/OopLlvmCleanup.cpp`, `OopLlvmConstruction.cpp`, the
   library's `Dictionary.TryGetValue`); no Windows test runs this program. Pending the owner's decision.
+- Owner decision of 2026-12-02 (3): storing a borrowed alias (a `copy` of a reference) into an owned array is
+  rejected at compile time, with a diagnostic that suggests an explicit clone; `project_stage52` stays an expected
+  failure of the examples matrix until the owner updates the example.
+- Not implemented yet, a question for the owner (2026-12-02): the alias store is not in the program but in the
+  library, `result[0] = entryValues[index]` of `Dictionary/SortedDictionary/SortedList.TryGetValue` and
+  `HashSet.TryGetValue`, into a parameter array that the library documents as a non-owning write; the owned array is
+  the caller's `new string[1]`. Rejecting the store where it is written rejects every `TryGetValue` whose value
+  type is a reference (`Dictionary<int, string>`), in every program. The two ways to apply the decision:
+  1. Reject the store into an array parameter whose elements need destruction, and change the four library methods
+     to store a clone (the caller then owns the element and `delete[]` frees it once): a library change.
+  2. Keep the library store and reject at the caller: an owned array passed to a parameter that receives borrowed
+     aliases may not be `delete[]`d with its elements (an interprocedural summary of each array parameter).
+
+  Until the owner chooses, nothing changed; the examples baseline keeps `project_stage52` as an expected failure.
 
 ## Other language rules kept for the owner (not changed)
 

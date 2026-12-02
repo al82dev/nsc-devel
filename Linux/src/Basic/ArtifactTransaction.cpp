@@ -3,8 +3,13 @@
 #include "nativesharp/Basic/HostSystem.h"
 
 #include <atomic>
+#include <cerrno>
 #include <fstream>
 #include <system_error>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace nativesharp::basic
 {
@@ -47,12 +52,123 @@ bool destinationCanBeReplaced(const std::filesystem::path& path, std::string& er
         "': destination-not-regular";
     return false;
 }
+// EN: Removes a file the transaction may have left (a sibling or a backup). Like DeleteFileW in the Windows tree it
+//     never removes a directory, so an unrelated directory that occupies the name stays for the caller to see.
+// ES: Elimina un archivo que la transaccion pudo dejar (un hermano o un respaldo). Como DeleteFileW en el arbol de
+//     Windows nunca elimina un directorio, asi que un directorio ajeno que ocupa el nombre queda a la vista.
 bool removeNoThrow(const std::filesystem::path& path) noexcept
 {
     if (path.empty()) return true;
-    std::error_code removalError;
-    std::filesystem::remove(path, removalError);
-    return !removalError;
+    if (::unlink(path.c_str()) == 0) return true;
+    return errno == ENOENT;
+}
+
+// EN: The categories of the contract for a POSIX error: the remedy the user needs, as the Windows tree classifies
+//     its Win32 errors. A directory where a file is written (EISDIR) is refused like ERROR_ACCESS_DENIED there.
+// ES: Las categorias del contrato para un error POSIX: el remedio que necesita el usuario, como el arbol de Windows
+//     clasifica sus errores Win32. Un directorio donde se escribe un archivo (EISDIR) se rechaza como alla.
+OutputFailureKind classifyPosixOutputError(int code) noexcept
+{
+    switch (code)
+    {
+    case ENAMETOOLONG: return OutputFailureKind::PathLimit;
+    case ENOENT:
+    case ENOTDIR: return OutputFailureKind::MissingComponent;
+    case EACCES:
+    case EPERM:
+    case EROFS:
+    case EISDIR: return OutputFailureKind::PermissionDenied;
+    case ETXTBSY:
+    case EBUSY: return OutputFailureKind::FileLocked;
+    case ENOSPC:
+    case EDQUOT:
+    case EFBIG: return OutputFailureKind::InsufficientSpace;
+    default: return OutputFailureKind::IoError;
+    }
+}
+
+bool failPosix(std::string_view operation, const std::filesystem::path& path, int code, std::string& error)
+{
+    error = std::string(operation) + " failed for '" + pathText(path) + "': " +
+        std::string(outputFailureKindName(classifyPosixOutputError(code))) + " (errno " + std::to_string(code) +
+        ")";
+    return false;
+}
+
+// EN: Copies `source` over `destination` and flushes it to the device, as CopyFileW and FlushFileBuffers do in
+//     the Windows tree, so a failure keeps its errno (std::filesystem::copy_file reports EINVAL for a directory on
+//     either side). Returns 0 or the errno of the failed step.
+// ES: Copia `source` sobre `destination` y la vacia al dispositivo, como CopyFileW y FlushFileBuffers en el arbol
+//     de Windows, para que una falla conserve su errno (std::filesystem::copy_file reporta EINVAL para un
+//     directorio en cualquier lado). Devuelve 0 o el errno del paso que fallo.
+int copyFileFlushed(const std::filesystem::path& source, const std::filesystem::path& destination) noexcept
+{
+    const int input = ::open(source.c_str(), O_RDONLY | O_CLOEXEC);
+    if (input < 0) return errno;
+    struct stat sourceStatus{};
+    if (::fstat(input, &sourceStatus) != 0)
+    {
+        const int code = errno;
+        ::close(input);
+        return code;
+    }
+    if (!S_ISREG(sourceStatus.st_mode))
+    {
+        ::close(input);
+        return S_ISDIR(sourceStatus.st_mode) ? EISDIR : EINVAL;
+    }
+    const int output = ::open(destination.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+        sourceStatus.st_mode & 0777);
+    if (output < 0)
+    {
+        const int code = errno;
+        ::close(input);
+        return code;
+    }
+    int code = 0;
+    char buffer[65536];
+    for (;;)
+    {
+        const ssize_t got = ::read(input, buffer, sizeof(buffer));
+        if (got == 0) break;
+        if (got < 0)
+        {
+            if (errno == EINTR) continue;
+            code = errno;
+            break;
+        }
+        ssize_t written = 0;
+        while (written < got)
+        {
+            const ssize_t step = ::write(output, buffer + written, static_cast<std::size_t>(got - written));
+            if (step < 0)
+            {
+                if (errno == EINTR) continue;
+                code = errno;
+                break;
+            }
+            written += step;
+        }
+        if (code != 0) break;
+    }
+    if (code == 0)
+    {
+        if (::fsync(output) != 0) code = errno;
+    }
+    ::close(input);
+    if (::close(output) != 0)
+    {
+        if (code == 0) code = errno;
+    }
+    return code;
+}
+
+bool copyToSibling(const std::filesystem::path& source, const std::filesystem::path& destination,
+    std::string& error)
+{
+    const int code = copyFileFlushed(source, destination);
+    if (code == 0) return true;
+    return failPosix("artifact staging copy", destination, code, error);
 }
 }
 
@@ -164,15 +280,9 @@ bool ArtifactTransaction::prepareCommitEntry(
     states[index].sibling += suffix + ".new";
     states[index].backup = entry.destination;
     states[index].backup += suffix + ".old";
-    std::filesystem::copy_file(
-        entry.stage,
-        states[index].sibling,
-        std::filesystem::copy_options::overwrite_existing,
-        filesystemError);
-    if (!filesystemError) return true;
-    error = "artifact staging copy failed for '" + pathText(entry.destination) + "': " +
-        filesystemError.message();
-    return false;
+    removeNoThrow(states[index].sibling);
+    removeNoThrow(states[index].backup);
+    return copyToSibling(entry.stage, states[index].sibling, error);
 }
 
 bool ArtifactTransaction::installCommitEntry(
@@ -326,27 +436,16 @@ bool seedArtifactStage(const std::filesystem::path& source,
         error = "artifact seed source or stage is empty";
         return false;
     }
-    // A missing source leaves nothing to seed; libstdc++ reports it with an error code, which is not a failure.
-    std::error_code filesystemError;
-    const std::filesystem::file_status sourceStatus = std::filesystem::status(source, filesystemError);
-    if (sourceStatus.type() == std::filesystem::file_type::not_found)
+    // A missing source leaves nothing to seed; any other source is copied, and a source that is not a file fails
+    // the copy with its classified error, as in the Windows tree.
+    struct stat sourceStatus{};
+    if (::stat(source.c_str(), &sourceStatus) != 0)
     {
-        return true;
-    }
-    if (filesystemError)
-    {
-        error = "artifact seed source cannot be inspected '" + pathText(source) + "': " + filesystemError.message();
-        return false;
-    }
-    if (sourceStatus.type() != std::filesystem::file_type::regular)
-    {
-        return true;
+        const int code = errno;
+        if (code == ENOENT) return true;
+        return failPosix("artifact inspection", source, code, error);
     }
     if (!ensureDirectory(stage.parent_path(), error)) return false;
-    std::filesystem::copy_file(source, stage,
-        std::filesystem::copy_options::overwrite_existing, filesystemError);
-    if (!filesystemError) return true;
-    error = "artifact seed copy failed for '" + pathText(stage) + "': " + filesystemError.message();
-    return false;
+    return copyToSibling(source, stage, error);
 }
 }

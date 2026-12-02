@@ -485,7 +485,14 @@ bool ProjectNameLookup::expandCppTypeAlias(
                         // Clang's file-scope C typedef USR includes the header's
                         // basename, which is not part of the C type identity.
                         const std::string suffix = "@T@" + alias.declaration.name;
+                        // EN: L-047. A C++ session names the same typedef of a C header (inside `extern "C"`) at
+                        //     global namespace scope, without the file part (`c:@T@LIM_FILE` against the C session's
+                        //     `c:lim_file.h@T@LIM_FILE`); the record identities below still have to agree.
+                        // ES: L-047. Una sesion C++ nombra el mismo typedef de un encabezado C (dentro de
+                        //     `extern "C"`) en el ambito global, sin la parte de archivo; las identidades de los
+                        //     records de abajo deben seguir coincidiendo.
                         const auto isFileTypedef = [&](const std::string& value) {
+                            if (value == "c:" + suffix) return true;
                             return value.size() > suffix.size() + 2 && value.compare(0, 2, "c:") == 0 &&
                                 value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
                         };

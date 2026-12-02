@@ -227,9 +227,28 @@ Found by the fourth pass (compiler-suite and the remaining stage/item/driver ada
   - Not in the list before: a zero-width bit-field under `#pragma pack` was aligned to the pack; Clang and GCC
     align it to its declared type on x86-64 System V and pack caps only the recorded alignment (TF-TGT-150, which
     was listed as "probably failing on Windows too"; the Windows tree lays it out by the MSVC rules).
+- Round 5, point 2 (the compiler-suite defects the owner listed as real):
+  - Fixed, artifact transactions (TB-BAS-067/083/086/088): Linux copied with `std::filesystem::copy_file`, which
+    reports EINVAL for a directory on either side and loses the cause, and removed leftover siblings with
+    `std::filesystem::remove`, which also deletes an empty directory that only occupies the name. Copies now use
+    open/read/write/fsync (as CopyFileW and FlushFileBuffers in the Windows tree), errors carry the contract's
+    category and the errno (`artifact staging copy failed for '<path>': permission-denied (errno 21)`), a seed of a
+    source that is not a file fails with that error, and leftovers are removed with `unlink`, never a directory.
+  - Fixed, C99 inline definitions (TF-INTEROP-443): an `inline`/`__inline` function of a C header without `extern`
+    is not an external definition, and Clang emits its body only as available_externally, which it skips at -O0;
+    the export of that body asks for that emission (the Windows tree gets the body through the MSVC inline rules).
+  - Fixed, a C struct reached by a C and a C++ reference (TF-INTEROP-453): the C++ session names the typedef at
+    global scope (`c:@T@LIM_FILE`, the C session `c:lim_file.h@T@LIM_FILE`), and Clang's ODR hashes of a C and a
+    C++ record always differ, so the group was a conflict before the existing L-047 reconciliation could run. ODR
+    hashes are compared within one language and the global typedef USR is accepted; same code in both trees.
+  - Open, same code in both trees: a C++ class template specialization reached by two references
+    (TF-INTEROP-406, `vec2<float>` with an anonymous union, and TF-INTEROP-425, `tvec3<float>` with constructors)
+    is imported without its fields and constructors. Records inside a specialization get no ODR hash, so the L-018
+    rule that keeps the value layout of one definition seen by several sessions does not reach them; 406 then
+    returns the record as one integer instead of an SSE eightbyte (exit garbage) and 425 reports "struct has only
+    an implicit parameterless constructor". A single reference builds and runs both.
 - Probably failing on Windows too (same code), to confirm: the vectorcall HVA thunk reads a 4-byte-aligned slot with
-  an aligned 16-byte load (item345 at O1+); artifact seeding and transaction diagnostics (TB-BAS-067/083/086/088);
-  four C/C++ interop cases (TF-INTEROP-406/425/443/453); t40 `out` of a class local, stage37 `global_dtors` vs
+  an aligned 16-byte load (item345 at O1+); t40 `out` of a class local, stage37 `global_dtors` vs
   `__nativesharp_at_exit`, item341 vs stage56.c1 (contradictory copied tests), stage50_3 inferred owner, freeze30 two
   dumps.
 - The suite's own data, identical in both trees: `suite-case-allocation.csv` rows 1417-1419 lack their authority

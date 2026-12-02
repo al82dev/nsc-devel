@@ -1410,9 +1410,16 @@ CppRecordGroups groupCppSemanticRecords(std::span<const CppSemanticRecordEntry> 
             if (!firstDefinition) { firstDefinition = &entry; continue; }
             const auto& a = firstDefinition->declaration;
             const auto& b = entry.declaration;
+            // EN: L-047. Clang hashes a C record and a C++ record differently, so ODR hashes are compared only
+            //     within one language; a C and a C++ observation of one header struct are reconciled (or not) by
+            //     the same-definition check of refineCppRecordGroupsForPointerTransport.
+            // ES: L-047. Clang calcula distinto el hash de un record C y el de uno C++, asi que los hashes ODR se
+            //     comparan solo dentro de un lenguaje; una observacion C y una C++ del mismo struct se reconcilian
+            //     (o no) con la comprobacion de misma definicion.
+            const bool sameLanguage = a.isCxx == b.isCxx;
             conflict |= (a.sizeBits && b.sizeBits && a.sizeBits != b.sizeBits) ||
                 (a.alignmentBits && b.alignmentBits && a.alignmentBits != b.alignmentBits) ||
-                (a.odrHash && b.odrHash && a.odrHash != b.odrHash);
+                (sameLanguage && a.odrHash && b.odrHash && a.odrHash != b.odrHash);
         }
         group.status = conflict ? CppRecordGroupStatus::Conflict :
             definitions == 0 ? CppRecordGroupStatus::ForwardOnly :

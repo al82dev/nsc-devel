@@ -6737,9 +6737,33 @@ public:
         }
         llvm::LLVMContext llvmContext;
         clearEarlierErrorsLocked(); // SE1
+        // EN: A C99 inline definition (`inline` or `__inline` without `extern`) is not an external definition, and
+        //     Clang emits its body only as available_externally, which it skips at -O0. The selected function is
+        //     exported under its own symbol below, so its body is requested with that emission enabled; the
+        //     Windows tree reaches the same body through the MSVC inline rules.
+        // ES: Una definicion inline C99 (`inline` o `__inline` sin `extern`) no es una definicion externa, y Clang
+        //     emite su cuerpo solo como available_externally, que omite en -O0. La funcion seleccionada se exporta
+        //     abajo con su propio simbolo, asi que su cuerpo se pide con esa emision activa; el arbol de Windows
+        //     llega al mismo cuerpo por las reglas inline de MSVC.
+        clang::CodeGenOptions codeGenOptions = ast_->getCodeGenOpts();
+        for (const auto* function : selected)
+        {
+            if (!function->isInlined())
+            {
+                continue;
+            }
+            if (function->isInlineDefinitionExternallyVisible())
+            {
+                continue;
+            }
+            if (codeGenOptions.OptimizationLevel == 0)
+            {
+                codeGenOptions.OptimizationLevel = 1;
+            }
+        }
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.c.inline",
             ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
-            ast_->getCodeGenOpts(), llvmContext);
+            codeGenOptions, llvmContext);
         if (!generator) return std::nullopt;
         generator->Initialize(context);
         // Register internal definitions so a selected inline body can refer to
