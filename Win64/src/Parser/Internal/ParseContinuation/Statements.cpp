@@ -152,6 +152,7 @@ Parser::ParseContinuationCoordinator::classifyStatement() const
     // Congelamiento C-02: `await` se prueba antes; `await F(ref x);` parecia una funcion local.
     if (parser_.atContextualKeyword("await") && parser_.peek().kind() != TokenKind::Equal)
         return StatementKind::AwaitExpression;
+    if (parser_.atLocalTypeDeclarationStatement()) return StatementKind::LocalTypeDeclaration;
     if (parser_.looksLikeLocalFunction()) return StatementKind::LocalFunction;
     if (declarationStatementStarts()) return StatementKind::VariableDeclaration;
     return StatementKind::Expression;
@@ -186,6 +187,11 @@ void Parser::ParseContinuationCoordinator::startStatement(const Work& work)
     case StatementKind::VariableDeclaration: startVariableDeclaration(work, false); return;
     case StatementKind::StaticLocal: startVariableDeclaration(work, true); return;
     case StatementKind::LocalFunction: startLocalFunction(work); return;
+    // NSC-LOCAL-TYPE: the type body is parsed by the declaration parser (it re-enters this
+    // coordinator for its member bodies); the statement result is the empty declaration list.
+    case StatementKind::LocalTypeDeclaration:
+        complete(work.resultSlot, parser_.parseLocalTypeDeclarationStatement());
+        return;
     case StatementKind::If: startIf(work); return;
     case StatementKind::While: startWhile(work); return;
     case StatementKind::DoWhile: startDoWhile(work); return;

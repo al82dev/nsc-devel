@@ -3401,4 +3401,148 @@ void Parser::appendParameterContract(
     marker += std::move(contract);
     parameter->setAuxiliaryText(std::move(marker));
 }
+
+namespace
+{
+// NSC-LOCAL-TYPE. One visible local type: the name written in the source and the internal name of
+// the hoisted nested type.
+struct LocalTypeRename final
+{
+    std::string sourceName;
+    std::string internalName;
+};
+
+// Not "__nsc_": the driver reads that prefix as a header wrapper that NSC generates.
+constexpr std::string_view LocalTypeInternalPrefix = "__localtype_";
+
+const std::string* findLocalTypeRename(const std::vector<LocalTypeRename>& scope, const std::string& name)
+{
+    // The innermost declaration wins (a nested block may declare the same name again).
+    for (auto it = scope.rbegin(); it != scope.rend(); ++it)
+        if (it->sourceName == name) return &it->internalName;
+    return nullptr;
+}
+
+bool isLocalTypeMarker(const ast::AstNode* node)
+{
+    return node != nullptr && node->kind() == ast::AstNodeKind::BlockStatement &&
+        node->auxiliaryText() == "declaration-list" &&
+        node->argumentName().starts_with(LocalTypeInternalPrefix);
+}
+
+void renameLocalTypesInNode(ast::AstNode* node, const std::vector<LocalTypeRename>& scope);
+
+void renameLocalTypesInType(ast::TypeSyntax* type, const std::vector<LocalTypeRename>& scope)
+{
+    if (type == nullptr) return;
+    if (const std::string* internalName = findLocalTypeRename(scope, type->baseName()))
+        type->setBaseName(*internalName);
+    for (ast::TypeSyntax* argument : type->typeArguments()) renameLocalTypesInType(argument, scope);
+    renameLocalTypesInType(type->functionReturnType(), scope);
+    renameLocalTypesInType(type->functionErrorType(), scope);
+    renameLocalTypesInNode(type->constExpression(), scope);
+    for (const ast::TypeModifierSyntax& modifier : type->modifiers())
+        renameLocalTypesInNode(modifier.arrayCount, scope);
+}
+
+void renameLocalTypesInNode(ast::AstNode* node, const std::vector<LocalTypeRename>& scope)
+{
+    if (node == nullptr) return;
+    if (node->kind() == ast::AstNodeKind::IdentifierExpression)
+    {
+        if (const std::string* internalName = findLocalTypeRename(scope, node->text()))
+            node->setText(*internalName);
+    }
+    renameLocalTypesInType(node->typeSyntax(), scope);
+    renameLocalTypesInType(node->throwsTypeSyntax(), scope);
+    for (ast::TypeSyntax* type : node->typeSyntaxes()) renameLocalTypesInType(type, scope);
+    renameLocalTypesInNode(node->first(), scope);
+    renameLocalTypesInNode(node->second(), scope);
+    renameLocalTypesInNode(node->third(), scope);
+    // A children list is a declaration scope: a local type is visible from its declaration to the
+    // end of the list that contains it, and inside its own declaration.
+    std::vector<LocalTypeRename> local = scope;
+    for (ast::AstNode* child : node->children())
+    {
+        if (isLocalTypeMarker(child))
+        {
+            local.push_back({child->text(), child->argumentName()});
+            // The hoisted declaration is reachable from its marker only during this pass.
+            renameLocalTypesInNode(child->first(), local);
+            child->setFirst(nullptr);
+            continue;
+        }
+        renameLocalTypesInNode(child, local);
+    }
+}
+}
+
+bool Parser::atLocalTypeDeclarationStatement() const noexcept
+{
+    return (at(TokenKind::KwStruct) || at(TokenKind::KwClass) || at(TokenKind::KwEnum) ||
+            atContextualKeyword("union")) &&
+        peek().kind() == TokenKind::Identifier;
+}
+
+ast::AstNode* Parser::parseLocalTypeDeclarationStatement()
+{
+    const std::size_t beginIndex = index_;
+    NestedTypeModifiers modifiers;
+    modifiers.accessibility = TokenKind::KwPrivate;
+    ast::AstNode* declaration = parseNestedTypeDeclarationImpl(modifiers, beginIndex);
+    // C and C++ end a type declaration with ';'.
+    consumeIf(TokenKind::Semicolon);
+    ast::AstNode* marker = arena_.make<ast::AstNode>(
+        ast::AstNodeKind::BlockStatement, tokenRangeFrom(beginIndex));
+    marker->setAuxiliaryText("declaration-list");
+    if (declaration == nullptr) return marker;
+    if (localTypeHoistStack_.empty())
+    {
+        diagnostics_.report(
+            diagnostics::DiagnosticId::ExpectedDeclaration,
+            diagnostics::DiagnosticSeverity::Error,
+            declaration->range(),
+            "a local type declaration is supported only inside the body of a class or struct member; "
+            "declare '" + declaration->text() + "' at namespace scope");
+        return marker;
+    }
+    const std::string sourceName = declaration->text();
+    std::string internalName = std::string(LocalTypeInternalPrefix) + sourceName + "_" +
+        std::to_string(declaration->range().begin().fileId().value()) + "_" +
+        std::to_string(++nextLocalTypeOrdinal_);
+    declaration->setText(internalName);
+    // Constructors and the destructor carry the type name written in the source.
+    for (ast::AstNode* member : declaration->children())
+    {
+        if (member == nullptr) continue;
+        if (member->kind() == ast::AstNodeKind::ConstructorDeclaration && member->text() == sourceName)
+            member->setText(internalName);
+        else if (member->kind() == ast::AstNodeKind::DestructorDeclaration &&
+                 member->text() == "~" + sourceName)
+            member->setText("~" + internalName);
+    }
+    knownTypeNames_.insert(internalName);
+    marker->setText(sourceName);
+    marker->setArgumentName(internalName);
+    marker->setFirst(declaration);
+    localTypeHoistStack_.back().push_back(declaration);
+    return marker;
+}
+
+void Parser::beginLocalTypeHoisting()
+{
+    localTypeHoistStack_.emplace_back();
+}
+
+void Parser::endLocalTypeHoisting(ast::AstNode* declaration)
+{
+    if (localTypeHoistStack_.empty()) return;
+    std::vector<ast::AstNode*> hoisted = std::move(localTypeHoistStack_.back());
+    localTypeHoistStack_.pop_back();
+    if (hoisted.empty() || declaration == nullptr) return;
+    // Every member body is walked once; each block scopes the local types it declares.
+    const std::vector<LocalTypeRename> none;
+    for (ast::AstNode* member : declaration->children()) renameLocalTypesInNode(member, none);
+    for (ast::AstNode* type : hoisted) declaration->addChild(type);
+}
 }

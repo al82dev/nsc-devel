@@ -926,6 +926,23 @@ private:
         std::optional<std::uint64_t> layoutAlign;
         std::optional<std::uint64_t> layoutSize;
     };
+    // EN: NSC-LOCAL-TYPE. A `struct`/`class`/`enum` declaration written as a statement inside a
+    //     member body (a C/C++ local type). It is parsed with the nested-type parser, renamed to a
+    //     unique internal name and hoisted as a private nested type of the class or struct whose
+    //     body is being parsed; the statement left in the block is an empty declaration list that
+    //     records the source name and the internal name. When that body ends, every later use of
+    //     the source name inside the declaring block (from the declaration to the end of the block,
+    //     the C++ scope) is mapped to the internal name.
+    // ES: NSC-LOCAL-TYPE. Una declaracion `struct`/`class`/`enum` escrita como sentencia dentro del
+    //     cuerpo de un miembro (tipo local de C/C++). Se analiza con el parser de tipos anidados,
+    //     recibe un nombre interno unico y se eleva como tipo anidado privado de la clase o struct
+    //     cuyo cuerpo se analiza; en el bloque queda una lista de declaraciones vacia con ambos
+    //     nombres. Al terminar ese cuerpo, cada uso posterior del nombre fuente dentro del bloque
+    //     declarante (de la declaracion al final del bloque, el ambito de C++) pasa al nombre interno.
+    bool atLocalTypeDeclarationStatement() const noexcept;
+    ast::AstNode* parseLocalTypeDeclarationStatement();
+    void beginLocalTypeHoisting();
+    void endLocalTypeHoisting(ast::AstNode* declaration);
     // NSC-LIMIT-009. Cierto cuando el token actual abre una declaracion de tipo anidada.
     bool atNestedTypeDeclaration() const noexcept;
     // NSC-LIMIT-009. Delega en los CINCO parsers de tipo que ya existen --no reimplementa ninguna
@@ -1729,6 +1746,10 @@ private:
     // ES: Congelamiento P1: los parametros genericos de los cuerpos de clase y struct en curso,
     //     el exterior primero; una clausula `where` de un metodo puede restringir uno de ellos.
     std::vector<std::string> enclosingGenericParameters_;
+    // NSC-LOCAL-TYPE (internal names "__localtype_<name>_<file>_<n>"): local types hoisted out of the class/struct bodies being parsed (innermost body
+    // last) and the counter that makes their internal names unique within one parser.
+    std::vector<std::vector<ast::AstNode*>> localTypeHoistStack_;
+    std::size_t nextLocalTypeOrdinal_ = 0;
     const KnownTypeNameSet* sharedKnownTypeNames_ = nullptr;
     const ScopedKnownTypeNames* scopedKnownTypeNames_ = nullptr;
     const Parser* knownTypeNameParent_ = nullptr;
