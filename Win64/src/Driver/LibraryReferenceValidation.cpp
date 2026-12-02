@@ -776,6 +776,32 @@ bool appendReferencedRuntimeLibraries(
     return true;
 }
 
+// CR6: one system include directory of the C/C++ configuration, inspected for the MSVC toolset (vcruntime.h) and
+//     the Windows SDK (corecrt.h) whose C runtime startup libraries an executable links. The first directory that
+//     identifies each one wins.
+static void identifyCrtStartupDirectories(const std::filesystem::path &include,
+                                          std::filesystem::path &toolsetLibraries,
+                                          std::filesystem::path &sdkLibraries)
+{
+    std::error_code ec;
+    if (toolsetLibraries.empty() && std::filesystem::is_regular_file(include / "vcruntime.h", ec))
+        toolsetLibraries = include.parent_path() / "lib" / "x64";
+    ec.clear();
+    if (sdkLibraries.empty() && std::filesystem::is_regular_file(include / "corecrt.h", ec))
+    {
+        // CR5: an installed Windows SDK keeps `Include/<version>/ucrt` next to
+        //     `Lib/<version>/ucrt/x64`; a flattened one keeps `include/ucrt` next to `lib/ucrt/x64`.
+        const auto versioned = include.parent_path();
+        const auto kit = versioned.parent_path();
+        std::string folder = kit.filename().string();
+        for (char& c : folder) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        sdkLibraries = folder == "include" && std::filesystem::is_directory(
+                kit.parent_path() / "Lib" / versioned.filename() / "ucrt", ec)
+            ? kit.parent_path() / "Lib" / versioned.filename()
+            : kit / "lib";
+    }
+}
+
 // CR3: the C runtime startup libraries of the target, for an executable that starts through the C runtime. C and
 //     C++ sessions for an MSVC target are compiled for the DLL runtime (MR1) and their references link the DLL
 //     runtime's import libraries (RT1), so the startup is the DLL runtime's one: the static startup part of that
@@ -793,24 +819,13 @@ bool appendCrtStartupLibraries(const frontend::ProjectCompilation &compilation,
             for (const auto &include : reference.includePaths)
             {
                 if (include.kind != interop::CppIncludeKind::System) continue;
-                std::error_code ec;
-                if (toolsetLibraries.empty() && std::filesystem::is_regular_file(include.path / "vcruntime.h", ec))
-                    toolsetLibraries = include.path.parent_path() / "lib" / "x64";
-                ec.clear();
-                if (sdkLibraries.empty() && std::filesystem::is_regular_file(include.path / "corecrt.h", ec))
-                {
-                    // CR5: an installed Windows SDK keeps `Include/<version>/ucrt` next to
-                    //     `Lib/<version>/ucrt/x64`; a flattened one keeps `include/ucrt` next to `lib/ucrt/x64`.
-                    const auto versioned = include.path.parent_path();
-                    const auto kit = versioned.parent_path();
-                    std::string folder = kit.filename().string();
-                    for (char& c : folder) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                    sdkLibraries = folder == "include" && std::filesystem::is_directory(
-                            kit.parent_path() / "Lib" / versioned.filename() / "ucrt", ec)
-                        ? kit.parent_path() / "Lib" / versioned.filename()
-                        : kit / "lib";
-                }
+                identifyCrtStartupDirectories(include.path, toolsetLibraries, sdkLibraries);
             }
+    // CR6: the system include directories of the compilation (--cpp-system-include) identify them too. An executable
+    //     that links C/C++ static libraries only through a precompiled module has no C/C++ reference of its own.
+    if (activeExecutionScope != nullptr && activeExecutionScope->cppSessionEnvironment.has_value())
+        for (const auto &include : activeExecutionScope->cppSessionEnvironment->systemIncludePaths)
+            identifyCrtStartupDirectories(include, toolsetLibraries, sdkLibraries);
     if (toolsetLibraries.empty() || sdkLibraries.empty())
     {
         error = std::string("no referenced C/C++ system include directory identifies the ") +
