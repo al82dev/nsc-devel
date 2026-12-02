@@ -120,6 +120,7 @@ private:
         VariableDeclaration,
         StaticLocal,
         LocalFunction,
+        LocalTypeDeclaration,
         If,
         While,
         DoWhile,

@@ -1590,6 +1590,7 @@ void Parser::parseClassBody(
     //     propios de esta clase (no los de un tipo que la contiene).
     std::vector<std::string> outerParameters = std::move(enclosingGenericParameters_);
     enclosingGenericParameters_ = declaration->genericParameters();
+    beginLocalTypeHoisting();
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
         const std::size_t before = index_;
@@ -1625,6 +1626,7 @@ void Parser::parseClassBody(
         }
         if (index_ == before) consume();
     }
+    endLocalTypeHoisting(declaration);
     enclosingGenericParameters_ = std::move(outerParameters);
 }
 
@@ -1925,6 +1927,7 @@ ast::AstNode* Parser::parseStructBody(
     //     propios de este struct (no los de un tipo que lo contiene).
     std::vector<std::string> outerParameters = std::move(enclosingGenericParameters_);
     enclosingGenericParameters_ = node->genericParameters();
+    beginLocalTypeHoisting();
     while (!at(TokenKind::RightBrace) && !at(TokenKind::EndOfFile))
     {
         const std::size_t before = index_;
@@ -2016,6 +2019,7 @@ ast::AstNode* Parser::parseStructBody(
             consume();
         }
     }
+    endLocalTypeHoisting(node);
     enclosingGenericParameters_ = std::move(outerParameters);
 
     expect(TokenKind::RightBrace, "'}'");
