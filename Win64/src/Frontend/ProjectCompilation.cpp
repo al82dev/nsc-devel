@@ -3977,8 +3977,9 @@ public:
         SourceRange range)>;
     using TypeUsr = std::function<std::optional<std::string>(const std::string& dottedName)>;
     // T13-007: a NativeSharp struct by name, or why it cannot be an argument. / Un struct NativeSharp, o por que no.
+    // NA2: `pointer` when the argument is a pointer to the struct. / Cuando el argumento es un puntero al struct.
     using NativeStruct = std::function<std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>,
-        std::string>>(const std::string& dottedName)>;
+        std::string>>(const std::string& dottedName, bool pointer)>;
     using Reject = std::function<void(SourceRange, std::string)>;
 
     CppTemplateUseRewriter(std::span<const lexer::Token> tokens, const std::map<std::string, bool>& templates,
@@ -4524,8 +4525,11 @@ private:
                         result.failed = true;
                         return result;
                     }
-                    value.kind = interop::CppTemplateArgument::Kind::NativeStruct;
-                    value.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
+                    else
+                    {
+                        value.kind = interop::CppTemplateArgument::Kind::NativeStruct;
+                        value.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
+                    }
                 }
             }
         }
@@ -5292,8 +5296,9 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
         return std::nullopt;
     };
     using NativeResult = std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>, std::string>>;
-    std::function<NativeResult(std::size_t, const std::string&, const std::vector<std::string>&, unsigned)> resolveNative =
-        [&](std::size_t project, const std::string& path, const std::vector<std::string>& scope, unsigned depth) -> NativeResult {
+    std::function<NativeResult(std::size_t, const std::string&, const std::vector<std::string>&, unsigned, bool)>
+        resolveNative = [&](std::size_t project, const std::string& path, const std::vector<std::string>& scope,
+                            unsigned depth, bool pointer) -> NativeResult {
         const auto types = nativeTypes.find(project);
         if (types == nativeTypes.end() || depth > 16) return std::nullopt;
         const NativeTypeShape* shape = nullptr;
@@ -5318,6 +5323,25 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
         if (shape->isClass)
             return NativeResult(std::string("NativeSharp class '" + key +
                 "' is a reference type; a C++ template argument needs a NativeSharp struct"));
+        // EN: NA2. A pointer to a struct whose layout is not mirrored is a pointer to its declared C++ struct.
+        // ES: NA2. Un puntero a un struct cuyo layout no se espeja es un puntero a su struct C++ declarado.
+        // NA2: also a struct with no instance field (the port of a C++ forward declaration). / Tambien un struct sin
+        //     campos de instancia (el port de una declaracion adelantada C++).
+        if ((!shape->unsupported.empty() || shape->fields.empty()) && pointer)
+        {
+            if (const auto cached = nativeStructs.find({project, key + "#opaque"}); cached != nativeStructs.end())
+                return NativeResult(cached->second);
+            auto opaque = std::make_shared<interop::CppNativeStruct>();
+            opaque->moduleName = projectGraph_->projects()[project].moduleName();
+            opaque->namespaceSegments = shape->namespaceSegments;
+            opaque->name = shape->name;
+            opaque->opaque = true;
+            std::shared_ptr<const interop::CppNativeStruct> result = std::move(opaque);
+            nativeStructs.emplace(std::make_pair(project, key + "#opaque"), result);
+            cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
+                                                                   result->name).key());
+            return NativeResult(result);
+        }
         if (!shape->unsupported.empty())
             return NativeResult(std::string("NativeSharp struct '" + key +
                 "' cannot be a C++ template argument: " + shape->unsupported));
@@ -5350,7 +5374,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                 else if (!nested || std::holds_alternative<std::string>(*nested))
                     return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template "
                         "argument: field '" + field.name + "' has a type with no C++ equivalent"));
-                mirrored.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
+                else mirrored.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
             }
             structure->fields.push_back(std::move(mirrored));
         }
@@ -5460,7 +5484,8 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
             std::optional<CppTemplateUseRewriter::Use> use;
             if (qualifiedStart && tokens[index].kind() == lexer::TokenKind::Identifier)
                 use = CppTemplateUseRewriter(tokens, project->second.names, instantiate, typeUsr,
-                    [&](const std::string& path) { return resolveNative(projectOrdinal, path, {}, 0); },
+                    [&](const std::string& path, bool pointer)
+                    { return resolveNative(projectOrdinal, path, {}, 0, pointer); },
                     [&](SourceRange range, std::string message) {
                         diagnostics_.report(diagnostics::DiagnosticId::UnknownTypeName,
                             diagnostics::DiagnosticSeverity::Error, range, std::move(message));

@@ -9618,6 +9618,8 @@ private:
         key += "::" + structure.name;
         if (const auto found = nativeStructMirrors_.find(key); found != nativeStructMirrors_.end())
             return context.getCanonicalTagType(found->second);
+        // NA2: an opaque mirror is only declared. / Un espejo opaco solo se declara.
+        const bool opaque = structure.opaque;
         const auto identifier = [&](std::string_view text) -> clang::IdentifierInfo* {
             if (text.empty() || !(std::isalpha(static_cast<unsigned char>(text.front())) || text.front() == '_')) return nullptr;
             for (const char c : text)
@@ -9625,7 +9627,7 @@ private:
             return &context.Idents.get(text);
         };
         std::vector<std::pair<clang::QualType, clang::IdentifierInfo*>> fields;
-        for (const auto& field : structure.fields)
+        for (const auto& field : opaque ? std::vector<CppNativeStructField>{} : structure.fields)
         {
             clang::QualType type;
             if (field.structure) type = nativeStructMirror(*field.structure, depth + 1);
@@ -9646,7 +9648,7 @@ private:
             fields.emplace_back(type, name);
         }
         auto* recordName = identifier(structure.name);
-        if (!recordName || fields.empty()) return {};
+        if (!recordName || (fields.empty() && !opaque)) return {};
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
         clang::DeclContext* scope = context.getTranslationUnitDecl();
@@ -9669,6 +9671,12 @@ private:
         }
         auto* record = clang::CXXRecordDecl::Create(context, clang::TagTypeKind::Struct, scope, location, location,
                                                     recordName);
+        if (opaque)
+        {
+            scope->addDecl(record);
+            nativeStructMirrors_.emplace(key, record);
+            return context.getCanonicalTagType(record);
+        }
         record->startDefinition();
         for (const auto& [type, name] : fields)
         {
