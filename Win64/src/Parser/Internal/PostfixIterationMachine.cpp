@@ -492,6 +492,26 @@ void Parser::PostfixIterationMachine::finishUnary(Work work)
 void Parser::PostfixIterationMachine::finishBinary(Work work)
 {
     ast::AstNode* right = results_[work.childSlot].value;
+    // EN: NSC-STRCAT. `"a" + "b"` of two string literals of the same kind is a constant (C# constant string
+    //     concatenation, C adjacent literals): it is folded here into one literal, so a long C string split across
+    //     lines still converts to `sbyte const*` / `byte const*` like a single literal.
+    // ES: NSC-STRCAT. `"a" + "b"` de dos literales cadena del mismo tipo es una constante (concatenacion constante de
+    //     C#, literales adyacentes de C): se pliega aqui en un literal, asi una cadena C larga partida en varias lineas
+    //     sigue convirtiendose a `sbyte const*` / `byte const*` como un literal unico.
+    if (work.tokenKind == TokenKind::Plus && work.node != nullptr && right != nullptr &&
+        work.node->kind() == ast::AstNodeKind::StringLiteralExpression &&
+        right->kind() == ast::AstNodeKind::StringLiteralExpression &&
+        work.node->tokenKind() == right->tokenKind())
+    {
+        ast::AstNode* folded = parser_.arena_.make<ast::AstNode>(
+            ast::AstNodeKind::StringLiteralExpression, parser_.join(work.node->range(), right->range()));
+        folded->setTokenKind(work.node->tokenKind());
+        folded->setText(work.node->text() + right->text());
+        Work tail{WorkKind::ExpressionTail, work.resultSlot, noSlot, folded};
+        tail.precedence = work.precedence;
+        work_.push_back(std::move(tail));
+        return;
+    }
     const std::optional<BinaryOperatorInfo> binary = binaryOperatorInfo(work.tokenKind);
     const ast::AstNodeKind kind = work.tokenKind == TokenKind::QuestionQuestion
         ? ast::AstNodeKind::NullCoalescingExpression
