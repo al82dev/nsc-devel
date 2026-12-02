@@ -104,7 +104,8 @@ bool TargetDataLayout::layoutBitField(
 {
     const TypeLayout field = request.layout;
     const std::uint64_t width = *request.bitWidth;
-    if (field.size > std::numeric_limits<std::uint64_t>::max() / 16U ||
+    // The contract accepts every allocation unit whose size in bits fits in 64 bits (TF-TGT-157).
+    if (field.size > std::numeric_limits<std::uint64_t>::max() / 8U ||
         width > field.size * 8U || (width == 0 && !request.isUnnamedBitField))
         return false;
     const std::uint64_t alignmentBits = effectiveAlignment * 8U;
@@ -116,13 +117,22 @@ bool TargetDataLayout::layoutBitField(
         if (!request.isUnnamedBitField) structAlignment = (std::max)(structAlignment, effectiveAlignment);
         return true;
     }
-    if (currentOffset > std::numeric_limits<std::uint64_t>::max() / 16U) return false;
+    // The bit cursor is the byte offset times eight; the additions after it are checked.
+    if (currentOffset > std::numeric_limits<std::uint64_t>::max() / 8U) return false;
     const std::uint64_t cursor = currentOffset * 8U - unfilledBits;
     std::uint64_t offsetBits = cursor;
     const bool straddles = cursor % alignmentBits + width > typeBits;
     if (width == 0 || (options.pack == 0 && straddles))
     {
-        const std::optional<std::uint64_t> aligned = alignUp(cursor, alignmentBits);
+        // A zero-width bit-field moves the cursor to the alignment of its declared type even under #pragma pack,
+        // as Clang and GCC lay it out for x86-64 System V; pack caps only the alignment recorded for the field.
+        std::uint64_t boundaryBits = alignmentBits;
+        if (width == 0)
+        {
+            if (field.alignment > std::numeric_limits<std::uint64_t>::max() / 8U) return false;
+            boundaryBits = (std::max)(alignmentBits, field.alignment * 8U);
+        }
+        const std::optional<std::uint64_t> aligned = alignUp(cursor, boundaryBits);
         if (!aligned.has_value()) return false;
         offsetBits = *aligned;
     }

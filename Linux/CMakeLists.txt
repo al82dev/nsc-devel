@@ -1253,6 +1253,11 @@ install(FILES "${NSC_RUNTIME_ABI_CONTRACT}" DESTINATION share/nativesharp/runtim
 install(FILES "${NSC_CONCURRENCY_CONTRACT}" DESTINATION share/nativesharp/runtime)
 install(FILES "${NSC_NUMERIC_CONTRACT}" DESTINATION share/nativesharp/runtime)
 install(FILES "${NSC_INSTALLATION_FILE_LIST}" DESTINATION share/nativesharp/toolchain)
+# EN: The verification runs last: the installed nsc checks the contract and the minimal surface from the effective
+#     prefix, including one replaced with `cmake --install --prefix`.
+# ES: La verificacion corre al final: el nsc instalado comprueba el contrato y la superficie minima desde el prefijo
+#     efectivo, incluido uno reemplazado con `cmake --install --prefix`.
+install(SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyInstalledNativeSharp.cmake")
 
 
 

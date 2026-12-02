@@ -1,5 +1,7 @@
 #include "nativesharp/Platform/Linux/Linker/LinuxExecutableBuilder.h"
 
+#include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Basic/Version.h"
 #include "nativesharp/LLVM/LlvmCodeGenFileType.h"
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
@@ -12,6 +14,7 @@
 #include "../../../Linker/Internal/ScopedTemporaryDirectory.h"
 
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <system_error>
 #include <utility>
@@ -65,6 +68,139 @@ bool useStaticArchives(std::vector<std::filesystem::path>& libraries, std::strin
     }
     return true;
 }
+
+// EN: Appends the size and SHA-256 of a link input to the incremental link key, under `label`.
+// ES: Agrega a la llave de enlace incremental el tamano y el SHA-256 de una entrada del enlace, con `label`.
+bool appendFileIdentity(std::string_view label, const std::filesystem::path& path, std::string& material,
+                        std::string& error)
+{
+    basic::Sha256Digest digest{};
+    std::uintmax_t size = 0;
+    if (!basic::sha256File(path, digest, size, error))
+    {
+        return false;
+    }
+    material += std::string(label) + ":" + std::to_string(size) + ":" + basic::sha256Hex(digest) + "\n";
+    return true;
+}
+
+// EN: The files of the system toolchain (start files, C library, compiler runtime) are part of the key: the
+//     arguments of a link without inputs name them, and each existing file adds its identity.
+// ES: Los archivos de la cadena del sistema (archivos de inicio, biblioteca C, runtime del compilador) forman parte
+//     de la llave: los argumentos de un enlace sin entradas los nombran y cada archivo existente agrega su identidad.
+bool appendToolchainIdentity(const LinuxToolchain& toolchain, LinuxLinkMode mode, std::string& material,
+                             std::string& error)
+{
+    const std::vector<std::string> arguments =
+        toolchain.linkArguments(mode, std::filesystem::path("output"), {}, {});
+    for (const std::string& argument : arguments)
+    {
+        material += "argument " + argument + "\n";
+        std::string candidate = argument;
+        const std::size_t equals = argument.find('=');
+        if (equals != std::string::npos)
+        {
+            candidate = argument.substr(equals + 1);
+        }
+        std::error_code fileError;
+        if (candidate.empty())
+        {
+            continue;
+        }
+        if (!std::filesystem::is_regular_file(candidate, fileError))
+        {
+            continue;
+        }
+        if (!appendFileIdentity("toolchain-file", candidate, material, error))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// EN: The key of an incremental link: the compiler build (whose LLD links in process), the link options, the
+//     toolchain files and the contents of every object and library. Paths of temporary files are left out.
+// ES: La llave de un enlace incremental: la compilacion del compilador (cuyo LLD enlaza en el proceso), las opciones
+//     del enlace, los archivos de la cadena y el contenido de cada objeto y biblioteca. Las rutas temporales no
+//     entran.
+std::string incrementalLinkKey(const LinuxToolchain& toolchain, LinuxLinkMode mode,
+                               llvm_backend::LlvmOptimizationLevel optimizationLevel, std::string_view mainSymbol,
+                               bool mainArguments, std::span<const std::filesystem::path> objects,
+                               std::span<const std::filesystem::path> libraries, std::string& error)
+{
+    std::string material = "NativeSharp.LinuxIncrementalLink.v1\n";
+    material += "compiler " + std::string(kCompilerBuildId) + "\n";
+    material += std::to_string(static_cast<unsigned>(optimizationLevel)) + ":" +
+        std::to_string(static_cast<unsigned>(mode)) + ":" + std::string(mainSymbol) + ":" +
+        (mainArguments ? "arguments" : "no-arguments") + "\n";
+    if (!appendToolchainIdentity(toolchain, mode, material, error))
+    {
+        return {};
+    }
+    for (std::size_t index = 0; index < objects.size(); ++index)
+    {
+        if (!appendFileIdentity("object-" + std::to_string(index), objects[index], material, error))
+        {
+            return {};
+        }
+    }
+    for (const std::filesystem::path& library : libraries)
+    {
+        if (!appendFileIdentity("library " + library.filename().string(), library, material, error))
+        {
+            return {};
+        }
+    }
+    const std::span<const std::uint8_t> bytes(reinterpret_cast<const std::uint8_t*>(material.data()),
+                                              material.size());
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+
+std::filesystem::path incrementalStatePath(const std::filesystem::path& outputPath)
+{
+    std::filesystem::path state = outputPath;
+    state += ".nslinc";
+    return state;
+}
+
+std::string readIncrementalState(const std::filesystem::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    std::string value;
+    if (file)
+    {
+        std::getline(file, value);
+    }
+    return value;
+}
+
+bool writeIncrementalState(const std::filesystem::path& path, std::string_view key, std::string& error)
+{
+    const std::filesystem::path temporary = path.string() + ".tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        if (!file)
+        {
+            error = "could not write incremental link state: " + temporary.string();
+            return false;
+        }
+        file << key << '\n';
+        if (!file)
+        {
+            error = "could not finish incremental link state: " + temporary.string();
+            return false;
+        }
+    }
+    std::error_code filesystemError;
+    std::filesystem::rename(temporary, path, filesystemError);
+    if (filesystemError)
+    {
+        error = "could not publish incremental link state: " + filesystemError.message();
+        return false;
+    }
+    return true;
+}
 }
 
 void LinuxExecutableBuilder::setMainArguments(bool enabled) noexcept
@@ -85,6 +221,16 @@ void LinuxExecutableBuilder::setLinkMode(LinuxLinkMode mode) noexcept
 void LinuxExecutableBuilder::setRuntimeLibraryDirectory(std::filesystem::path directory)
 {
     runtimeLibraryDirectory_ = std::move(directory);
+}
+
+void LinuxExecutableBuilder::setIncrementalLink(bool enabled) noexcept
+{
+    incrementalLink_ = enabled;
+}
+
+bool LinuxExecutableBuilder::reusedIncrementalLink() const noexcept
+{
+    return reusedIncrementalLink_;
 }
 
 const ElfExecutableInfo& LinuxExecutableBuilder::info() const noexcept
@@ -148,6 +294,7 @@ bool LinuxExecutableBuilder::buildObjects(
     error.clear();
     info_ = {};
     linkerMessages_.clear();
+    reusedIncrementalLink_ = false;
     if (outputPath.empty())
     {
         error = "linux-x64 executable output path is empty";
@@ -201,6 +348,32 @@ bool LinuxExecutableBuilder::buildObjects(
         }
         libraries.push_back(runtimeLibrary);
     }
+    ElfImageKind kind = ElfImageKind::DynamicExecutable;
+    if (linkMode_ == LinuxLinkMode::Static)
+    {
+        kind = ElfImageKind::StaticExecutable;
+    }
+    std::string incrementalKey;
+    if (incrementalLink_)
+    {
+        incrementalKey = incrementalLinkKey(toolchain, linkMode_, optimizationLevel, mainSymbol, mainArguments_,
+                                            objects, libraries, error);
+        if (incrementalKey.empty())
+        {
+            return false;
+        }
+        // An executable of the same inputs that still verifies is kept; anything else is linked again.
+        if (readIncrementalState(incrementalStatePath(outputPath)) == incrementalKey)
+        {
+            ElfExecutableVerifier previous;
+            if (previous.verify(outputPath, kind))
+            {
+                info_ = previous.info();
+                reusedIncrementalLink_ = true;
+                return true;
+            }
+        }
+    }
     const std::vector<std::string> arguments = toolchain.linkArguments(linkMode_, outputPath, objects, libraries);
     ElfExecutableLinker linker;
     if (!linker.link(arguments, error))
@@ -210,11 +383,6 @@ bool LinuxExecutableBuilder::buildObjects(
         return false;
     }
     ElfExecutableVerifier verifier;
-    ElfImageKind kind = ElfImageKind::DynamicExecutable;
-    if (linkMode_ == LinuxLinkMode::Static)
-    {
-        kind = ElfImageKind::StaticExecutable;
-    }
     if (!verifier.verify(outputPath, kind))
     {
         error = "linux-x64 executable verification failed: " + verifier.error();
@@ -224,6 +392,13 @@ bool LinuxExecutableBuilder::buildObjects(
     }
     info_ = verifier.info();
     linkerMessages_ = linker.messages();
+    if (incrementalLink_)
+    {
+        if (!writeIncrementalState(incrementalStatePath(outputPath), incrementalKey, error))
+        {
+            return false;
+        }
+    }
     return true;
 }
 }

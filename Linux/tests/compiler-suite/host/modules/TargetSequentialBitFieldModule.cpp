@@ -140,8 +140,19 @@ std::vector<StructFieldRequest> overflowSequence()
     constexpr std::uint64_t second = first - 1U;
     std::vector<StructFieldRequest> fields;
     fields.reserve(9);
+#if defined(_WIN32)
     for (std::size_t index = 0; index < 9; ++index)
         fields.push_back(bitField({index % 2 == 0 ? first : second, 1}, 1));
+#else
+    // Linux (S1-24): the MSVC rule that a change of allocation size opens a new unit is what makes the sequence
+    // above overflow; System V packs those one-bit fields into two bytes. Its sequential extent overflows when
+    // every field fills its whole unit, so the same sizes are used with full widths.
+    for (std::size_t index = 0; index < 9; ++index)
+    {
+        const std::uint64_t size = index % 2 == 0 ? first : second;
+        fields.push_back(bitField({size, 1}, size * 8U));
+    }
+#endif
     return fields;
 }
 

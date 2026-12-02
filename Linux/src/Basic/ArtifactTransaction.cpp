@@ -326,9 +326,22 @@ bool seedArtifactStage(const std::filesystem::path& source,
         error = "artifact seed source or stage is empty";
         return false;
     }
+    // A missing source leaves nothing to seed; libstdc++ reports it with an error code, which is not a failure.
     std::error_code filesystemError;
-    if (!std::filesystem::is_regular_file(source, filesystemError))
-        return !filesystemError;
+    const std::filesystem::file_status sourceStatus = std::filesystem::status(source, filesystemError);
+    if (sourceStatus.type() == std::filesystem::file_type::not_found)
+    {
+        return true;
+    }
+    if (filesystemError)
+    {
+        error = "artifact seed source cannot be inspected '" + pathText(source) + "': " + filesystemError.message();
+        return false;
+    }
+    if (sourceStatus.type() != std::filesystem::file_type::regular)
+    {
+        return true;
+    }
     if (!ensureDirectory(stage.parent_path(), error)) return false;
     std::filesystem::copy_file(source, stage,
         std::filesystem::copy_options::overwrite_existing, filesystemError);

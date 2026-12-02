@@ -1,6 +1,8 @@
 #include "Internal/DriverInternal.h"
 #include "nativesharp/Platform/Linux/Linker/ElfDynamicSymbols.h"
 
+#include <algorithm>
+
 namespace nativesharp::driver
 {
 using target::BuiltinLayoutKind;
@@ -392,6 +394,32 @@ ExitCode Driver::verifyLibraryArtifacts(std::string_view metadataPath, std::stri
 
     const std::vector<std::string> requiredSymbols = metadataRequiredSymbols(metadata);
     const std::vector<std::string> archiveMissing = missingSymbols(requiredSymbols, archiveVerifier.info().symbolNames);
+    // EN: The dynamic symbols of a shared library are its export table: like the DLL of the Windows tree, it must
+    //     export exactly what the metadata requires, so both missing and unexpected exports are reported.
+    // ES: Los simbolos dinamicos de una biblioteca compartida son su tabla de exportaciones: como la DLL del arbol
+    //     de Windows, debe exportar exactamente lo que la metadata requiere; se reportan las faltantes y las de mas.
+    if (sharedLibrary)
+    {
+        std::vector<std::string> actualExports = archiveVerifier.info().symbolNames;
+        std::sort(actualExports.begin(), actualExports.end());
+        actualExports.erase(std::unique(actualExports.begin(), actualExports.end()), actualExports.end());
+        const std::vector<std::string> unexpectedExports = missingSymbols(actualExports, requiredSymbols);
+        if (!archiveMissing.empty() || !unexpectedExports.empty())
+        {
+            error << "nsc: error: shared library export table of '" << libraryFile.generic_string()
+                  << "' does not match metadata module '" << metadata.moduleName << "'";
+            if (!archiveMissing.empty())
+            {
+                error << "; missing " << archiveMissing.size() << ": " << describeSymbols(archiveMissing);
+            }
+            if (!unexpectedExports.empty())
+            {
+                error << "; unexpected " << unexpectedExports.size() << ": " << describeSymbols(unexpectedExports);
+            }
+            error << '\n';
+            return ExitCode::CompilationError;
+        }
+    }
     if (!archiveMissing.empty())
     {
         error << "nsc: error: library artifact '" << libraryFile.generic_string() << "' is missing "

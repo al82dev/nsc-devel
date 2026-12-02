@@ -66,10 +66,8 @@ Measure 4 (2026-12-02, with compiler-suite and performance registered and the fo
 
 ## Not run yet
 
-- `compiler-suite` (the `nsc_component_tests` project of `tests/compiler-suite`): copied, not registered yet (it is
-  a project of its own, configured with the selected nsc, its generated identity header and the LLVM C library).
-- `performance` (corpus baselines of `tools/nsc_performance_baseline.py`) and `conformance` beyond the T00 contract
-  that `nsc.language.t00.*` reads: copied, not registered yet.
+- `compiler-suite` and `performance` are registered since measure 4 (`c5db027bd`); `conformance` has only the T00
+  contract, which `nsc.language.t00.*` reads.
 - `selfhost`: the self-hosting tests (`nsc.selfhost.*`) build the NativeSharp compiler written in NativeSharp, which
   is the later step "self-hosting on Linux"; they are registered and fail until then.
 
@@ -145,6 +143,11 @@ Only Windows mechanisms are adapted; a test that fails is a compiler defect unti
 - A14, environment: every suite test gets `NS_LIB_ROOT` and `NSC_CORE_LIBRARY_ROOT` (the stdlib of the
   `linux.stdlib.O0` setup, as the Windows harness sets its installed library root) and, unless it names its own,
   `NSC_TEST_CORE_BINARY` (that stdlib's Core).
+- A15, compiler-suite: the per-case adaptations S1-1 to S1-24 of `tests/compiler-suite` are listed in
+  `/root/nsc-linux-work/parity-port/notes-s1.md`. S1-24 (2026-12-02): the overflow sequence of TF-TGT-140/144
+  overflowed only under the MSVC rule that a change of allocation size opens a new unit; System V packs its one-bit
+  fields into two bytes, so on Linux the same unit sizes are used with full widths, which overflow the sequential
+  extent.
 
 ## Compiler defects found by the suite
 
@@ -206,17 +209,29 @@ not built.
 
 Found by the fourth pass (compiler-suite and the remaining stage/item/driver adaptations), open:
 
-- Linux-only: a referenced `.so` was copied beside the executable under its file name, not its soname (fixed,
-  `c3edf658e`); the executable report lacks `debug-information:`, `link-time-optimization:` and `incremental-link:`
-  (item390-392); `--incremental-link` is accepted but not implemented on Linux (item392); `--verify-library-artifacts`
-  on a `.so` reports missing exports but not unexpected ones (stage48_2); `install(SCRIPT VerifyInstalledNativeSharp)`
-  is not run by `Linux/CMakeLists.txt` (stage63); the Linux `layoutBitField` size guard is `max()/16` where the
-  contract accepts `max()/8` (TF-TGT-157).
+- Linux-only, all fixed: a referenced `.so` was copied beside the executable under its file name, not its soname
+  (`c3edf658e`). Fixed in round 5, point 1:
+  - The executable report prints `debug-information:`, `link-time-optimization:` and `incremental-link:`, and the
+    per-unit lines of `--time` (item390, item391).
+  - `--incremental-link` is implemented (item392): `LinuxExecutableBuilder` keys the link on the compiler build
+    (its LLD links in process), the link options, the files of the system toolchain and the contents of every
+    object and library, writes the key to `<output>.nslinc`, and keeps a verified executable of the same key
+    without linking it again (`incremental-link: hit`); a restored compilation bundle is also a reuse. The seed of
+    a missing executable no longer fails (libstdc++ reports a missing file through the error code).
+  - `--verify-library-artifacts` on a `.so` reports unexpected exports besides missing ones, as the Windows tree
+    does for the DLL export table (stage48_2).
+  - `Linux/CMakeLists.txt` runs `install(SCRIPT cmake/VerifyInstalledNativeSharp.cmake)`, which names `bin/nsc`;
+    `cmake --install --prefix` verifies the installed layout and writes its manifest (stage63).
+  - The `layoutBitField` guards accept every allocation unit whose size in bits fits in 64 bits, as the contract
+    says (TF-TGT-157).
+  - Not in the list before: a zero-width bit-field under `#pragma pack` was aligned to the pack; Clang and GCC
+    align it to its declared type on x86-64 System V and pack caps only the recorded alignment (TF-TGT-150, which
+    was listed as "probably failing on Windows too"; the Windows tree lays it out by the MSVC rules).
 - Probably failing on Windows too (same code), to confirm: the vectorcall HVA thunk reads a 4-byte-aligned slot with
-  an aligned 16-byte load (item345 at O1+); a zero-width bit-field under `pack` is capped by the pack (TF-TGT-150);
-  artifact seeding and transaction diagnostics (TB-BAS-067/083/086/088); four C/C++ interop cases
-  (TF-INTEROP-406/425/443/453); t40 `out` of a class local, stage37 `global_dtors` vs `__nativesharp_at_exit`,
-  item341 vs stage56.c1 (contradictory copied tests), stage50_3 inferred owner, freeze30 two dumps.
+  an aligned 16-byte load (item345 at O1+); artifact seeding and transaction diagnostics (TB-BAS-067/083/086/088);
+  four C/C++ interop cases (TF-INTEROP-406/425/443/453); t40 `out` of a class local, stage37 `global_dtors` vs
+  `__nativesharp_at_exit`, item341 vs stage56.c1 (contradictory copied tests), stage50_3 inferred owner, freeze30 two
+  dumps.
 - The suite's own data, identical in both trees: `suite-case-allocation.csv` rows 1417-1419 lack their authority
   field (stops 22 controllers); TF-FRONT-537..544 and TF-LLVM-169..176 are registered but not in the inventory; the
   frozen runtime manifest has 99 symbols, both trees publish 102.

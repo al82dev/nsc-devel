@@ -26,6 +26,9 @@ public:
     void setLinkMode(LinuxLinkMode mode) noexcept;
     // The folder of the published executable, where a dynamic executable finds the runtime library ($ORIGIN).
     void setRuntimeLibraryDirectory(std::filesystem::path directory);
+    // Records the identity of the link inputs beside the output (`<output>.nslinc`); a later build with the same
+    // inputs keeps the verified executable instead of linking it again.
+    void setIncrementalLink(bool enabled) noexcept;
 
     bool buildObjects(
         std::span<const std::filesystem::path> programObjects,
@@ -37,6 +40,8 @@ public:
     const ElfExecutableInfo& info() const noexcept;
     // Warnings the linker reported for the last successful build.
     const std::string& linkerMessages() const noexcept;
+    // The last build kept the executable of an earlier incremental link.
+    bool reusedIncrementalLink() const noexcept;
 
 private:
     bool emitRuntimeObject(
@@ -51,5 +56,7 @@ private:
     bool mainArguments_ = false;
     LinuxLinkMode linkMode_ = LinuxLinkMode::Dynamic;
     std::filesystem::path runtimeLibraryDirectory_;
+    bool incrementalLink_ = false;
+    bool reusedIncrementalLink_ = false;
 };
 }

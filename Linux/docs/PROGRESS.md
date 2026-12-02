@@ -604,6 +604,20 @@ library metadata (13 stage tests) is also identical in both trees (only the driv
 `configurePrecompiledModules`); recorded as "probably failing on Windows too"; the Windows `Producer.lib` is read by
 two scripts only and both pass.
 
+Owner instructions of 2026-12-02 (3): continue parity without stopping, PARITY.md after each point.
+Decisions: (a) storing a borrowed alias (a `copy` reference) into an owned array is rejected at compile time with a
+diagnostic that suggests an explicit clone (LANGUAGE-CHANGES 4, approved; diagnostic tests; `project_stage52` stays
+an expected failure of the examples matrix until the owner updates the example); (b) `Linux/spec` becomes the
+Linux specification (triple, System V ABI, ELF/.so/.a products, Linux platform clauses; Windows-only clauses
+removed; language rules unchanged, any language difference goes to LANGUAGE-CHANGES), then stage60/61 pass against
+it; (c) when `/root/nsc-linux-work/win64-ctest.xml` exists, cross it with the Linux measure and add a "fails on
+Windows too" column; until then those count as failures. Order: (1) the Linux-only defects; (2) the ten real
+compiler-suite defects; (3) the other Linux-only stage/item/driver failures one cause at a time; (4) at 95 %
+(Linux distance only), AddressSanitizer, debugger, self-hosting, packaging.
+
+- [V] Round 5 point 1 (Linux-only defects): executable report lines and `--time` unit lines, `--incremental-link`
+  implemented, unexpected `.so` exports, the install verification script, the `layoutBitField` contract guards, and
+  the zero-width bit-field under pack (System V placement).
 - [V] Close of the session 2026-12-02 (2): ctest 324/324, `ctest -C Long` 325/325, g10 dynamic and static
   NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED.
 

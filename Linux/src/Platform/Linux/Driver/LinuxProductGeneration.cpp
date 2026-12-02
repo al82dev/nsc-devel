@@ -133,6 +133,9 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
                                     const frontend::ProjectOopMirFunction &entryFunction,
                                     const llvm_backend::ProjectOopObjectBundle &objectBundle,
                                     llvm_backend::LlvmOptimizationLevel optimizationLevel,
+                                    llvm_backend::DebugInformationKind debugInformation,
+                                    llvm_backend::LinkTimeOptimizationMode linkTimeOptimization,
+                                    bool incrementalLink,
                                     const std::vector<std::filesystem::path> &linkLibraries,
                                     std::ostream &output, std::ostream &error)
 {
@@ -140,16 +143,27 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
     const std::filesystem::path destination = pathFromUtf8(outputPath);
     ArtifactPublisher artifactPublisher;
     ExecutablePublication publication;
-    if (!artifactPublisher.prepareExecutable(destination, false, publication, buildError))
+    if (!artifactPublisher.prepareExecutable(destination, incrementalLink, publication, buildError))
     {
         error << "nsc: error: executable output preflight failed: " << buildError << '\n';
         return false;
+    }
+    // EN: An incremental link starts from the published executable and its state, so the builder can keep them.
+    // ES: Un enlace incremental parte del ejecutable publicado y de su estado, para que el builder pueda conservarlos.
+    if (incrementalLink)
+    {
+        if (!ArtifactPublisher::seedExecutable(publication, buildError))
+        {
+            error << "nsc: error: incremental-link staging failed: " << buildError << '\n';
+            return false;
+        }
     }
     linker::LinuxExecutableBuilder builder;
     builder.setMainArguments(!entryFunction.parameterTypeKeys.empty());
     builder.setLinkMode(linkMode);
     builder.setRuntimeLibraryDirectory(std::filesystem::absolute(destination).parent_path());
     builder.setLinkLibraries(linkLibraries);
+    builder.setIncrementalLink(incrementalLink);
     if (!measureDriverPhase("executable-build",
                             [&]
                             {
@@ -161,10 +175,27 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
         error << "nsc: error: OOP linux-x64 executable generation failed: " << buildError << '\n';
         return false;
     }
+    if (incrementalLink)
+    {
+        if (!artifactPublisher.addExecutableState(publication, buildError))
+        {
+            error << "nsc: error: incremental-state output preflight failed: " << buildError << '\n';
+            return false;
+        }
+    }
     if (!artifactPublisher.commit(buildError))
     {
         error << "nsc: error: executable publication failed: " << buildError << '\n';
         return false;
+    }
+    const char *incrementalLinkResult = "disabled";
+    if (incrementalLink)
+    {
+        incrementalLinkResult = "miss";
+        if (builder.reusedIncrementalLink())
+        {
+            incrementalLinkResult = "hit";
+        }
     }
     output << "project OOP executable emission: ok\n"
            << "format: "
@@ -173,6 +204,8 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
            << " (linux-x64)\n"
            << "entry: " << entryFunction.mangledName << '\n'
            << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
+           << "debug-information: " << llvm_backend::debugInformationKindName(debugInformation) << '\n'
+           << "link-time-optimization: " << llvm_backend::linkTimeOptimizationModeName(linkTimeOptimization) << '\n'
            << "code-units: " << objectBundle.codeUnitCount() << '\n'
            << "artifact-cache-hits: " << objectBundle.cacheHitCount() << '\n'
            << "artifact-cache-misses: " << objectBundle.cacheMissCount() << '\n'
@@ -181,10 +214,18 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
            << (objectBundle.thinLtoIndexDigest().empty() ? "none" : objectBundle.thinLtoIndexDigest()) << '\n'
            << "thinlto-imports: " << objectBundle.thinLtoImportCount() << '\n'
            << "thinlto-cached-backends: " << objectBundle.thinLtoCachedBackendCount() << '\n'
+           << "incremental-link: " << incrementalLinkResult << '\n'
            << "link-libraries: " << linkLibraries.size() << '\n';
     if (!builder.linkerMessages().empty())
     {
         error << builder.linkerMessages();
+    }
+    if (activeExecutionScope != nullptr)
+    {
+        if (activeExecutionScope->reportTiming)
+        {
+            appendCodeUnitTelemetry(output, objectBundle);
+        }
     }
     return true;
 }
@@ -363,7 +404,21 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
     }
     if (restored)
     {
-        output << manifest->bundleLookup().resultOutput;
+        // EN: A restored bundle keeps the executable without linking it again: for an incremental link that is a
+        //     reuse, whatever the build that stored the bundle reported.
+        // ES: Un bundle restaurado conserva el ejecutable sin volver a enlazarlo: para un enlace incremental es un
+        //     reuso, sin importar lo que reporto la compilacion que guardo el bundle.
+        std::string restoredOutput = manifest->bundleLookup().resultOutput;
+        if (incrementalLink)
+        {
+            const std::string missLine = "incremental-link: miss\n";
+            const std::size_t missPosition = restoredOutput.find(missLine);
+            if (missPosition != std::string::npos)
+            {
+                restoredOutput.replace(missPosition, missLine.size(), "incremental-link: hit\n");
+            }
+        }
+        output << restoredOutput;
         return ExitCode::Success;
     }
     std::string codeGenerationError;
@@ -400,7 +455,8 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
     }
     std::ostringstream resultOutput;
     if (!publishLinuxExecutableArtifact(outputPath, selectedLinkMode, *entryFunction, *objectBundle, optimizationLevel,
-                                        linkLibraries, resultOutput, error))
+                                        debugInformation, linkTimeOptimization, incrementalLink, linkLibraries,
+                                        resultOutput, error))
     {
         explainMissingCppSymbols(compilation, objectBundle->objectFiles(), linkLibraries, error);
         return ExitCode::CompilationError;

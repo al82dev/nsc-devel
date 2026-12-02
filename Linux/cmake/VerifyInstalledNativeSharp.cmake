@@ -1,4 +1,4 @@
-set(_nsc_installed_compiler "${CMAKE_INSTALL_PREFIX}/bin/nsc.exe")
+set(_nsc_installed_compiler "${CMAKE_INSTALL_PREFIX}/bin/nsc")
 set(_nsc_installation_file_list
     "${CMAKE_INSTALL_PREFIX}/share/nativesharp/toolchain/NativeSharpInstallation.files")
 set(_nsc_installation_manifest
