@@ -41,7 +41,7 @@ std::uint64_t referenceStride(std::uint64_t size, std::uint64_t alignment)
 void registerMinimumCase(TestRegistry& registry)
 {
     addElementStrideCase(registry, "TF-TGT-057", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(layout.strideOf({1, 1}) == 1, "TF-TGT-057 minimum element stride must be one");
     });
 }
@@ -49,7 +49,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addElementStrideCase(registry, "TF-TGT-058", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(layout.strideOf({5, 4}) == 8, "TF-TGT-058 representative element stride must round to eight");
     });
 }
@@ -57,7 +57,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addElementStrideCase(registry, "TF-TGT-059", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         context.expect(fresh.strideOf({7, 8}) == 8, "TF-TGT-059 a fresh layout value must calculate stride without external state");
     });
 }
@@ -66,7 +66,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addElementStrideCase(registry, "TF-TGT-060", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(!layout.strideOf({0, 1}), "TF-TGT-060 zero size must return no stride");
         context.expect(!layout.strideOf({1, 0}), "TF-TGT-060 zero alignment must return no stride");
         context.expect(!layout.strideOf({5, 3}), "TF-TGT-060 non-power-of-two alignment must return no stride");
@@ -79,7 +79,7 @@ void registerBoundaryCase(TestRegistry& registry)
     addElementStrideCase(registry, "TF-TGT-061", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
         constexpr std::uint64_t highAlignment = std::uint64_t{1} << 63U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(layout.strideOf({1, 1}) == 1, "TF-TGT-061 minimum stride must remain one");
         context.expect(layout.strideOf({maximum, 1}) == maximum, "TF-TGT-061 maximum stride aligned to one must remain maximum");
         context.expect(layout.strideOf({maximum - 15, 16}) == maximum - 15, "TF-TGT-061 aligned maximum-minus-fifteen must remain exact");
@@ -90,7 +90,7 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addElementStrideCase(registry, "TF-TGT-062", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array sizes{1ULL, 2ULL, 3ULL, 5ULL, 17ULL, 33ULL, 65ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL, 32ULL, 64ULL};
         for (const std::uint64_t size : sizes)
@@ -106,7 +106,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addElementStrideCase(registry, "TF-TGT-063", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array elements{
             TypeLayout{3, 2}, TypeLayout{5, 4}, TypeLayout{17, 8},
             TypeLayout{33, 16}, TypeLayout{65, 64},
@@ -135,7 +135,7 @@ void registerScaleCase(TestRegistry& registry)
     addElementStrideCase(registry, "TF-TGT-064", "NIGHTLY", [](TestContext& context) {
         constexpr std::uint64_t iterationCount = 65536;
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL, 32ULL, 64ULL, 128ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         std::uint64_t checksum = 0;
         bool allExact = true;
         for (std::uint64_t index = 0; index < iterationCount; ++index)

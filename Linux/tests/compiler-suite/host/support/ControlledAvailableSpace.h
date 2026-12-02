@@ -1,5 +1,9 @@
 #pragma once
 
+// Linux (S1-12): this fault injector patches the import address table of the PE executable (a Windows mechanism);
+// it exists only on Windows. The cases that use it are n/a on Linux (see their modules).
+#if defined(_WIN32)
+
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
@@ -175,3 +179,4 @@ private:
     PVOID* slot_ = nullptr;
 };
 }
+#endif

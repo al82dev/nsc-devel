@@ -25,8 +25,8 @@ class LiveManifestClosureTests(unittest.TestCase):
     def test_every_live_component_selection_reaches_causal_closure(self) -> None:
         inventory_root = (
             REPOSITORY_ROOT
-            / "docs"
-            / "compiler-testing-reengineering"
+            / "tests"
+            / "compiler-suite"
             / "inventory"
         )
         inventory = InventoryIndex.from_csv(

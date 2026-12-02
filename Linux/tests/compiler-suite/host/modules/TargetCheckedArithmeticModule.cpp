@@ -57,7 +57,7 @@ std::optional<std::uint64_t> observedMultiply(
 void registerMinimumCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-041", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(observedAdd(layout, 0, 1) == 1, "TF-TGT-041 checked add minimum must equal one");
         context.expect(observedMultiply(layout, 1, 1) == 1, "TF-TGT-041 checked multiply minimum must equal one");
     });
@@ -66,7 +66,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-042", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(observedAdd(layout, 32, 10) == 42, "TF-TGT-042 representative checked add must equal 42");
         context.expect(observedMultiply(layout, 6, 7) == 42, "TF-TGT-042 representative checked multiply must equal 42");
     });
@@ -75,7 +75,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-043", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         context.expect(observedAdd(fresh, 7, 5) == 12, "TF-TGT-043 checked add must need no external state");
         context.expect(observedMultiply(fresh, 7, 5) == 35, "TF-TGT-043 checked multiply must need no external state");
     });
@@ -85,7 +85,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-044", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(!observedAdd(layout, maximum, 2), "TF-TGT-044 overflowing checked add must return no value");
         context.expect(!observedMultiply(layout, maximum, 2), "TF-TGT-044 overflowing checked multiply must return no value");
     });
@@ -95,7 +95,7 @@ void registerBoundaryCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-045", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(observedAdd(layout, maximum, 0) == maximum, "TF-TGT-045 maximum plus zero must remain exact");
         context.expect(observedAdd(layout, 0, maximum) == maximum, "TF-TGT-045 zero plus maximum must remain exact");
         context.expect(observedMultiply(layout, maximum, 1) == maximum, "TF-TGT-045 maximum times one must remain exact");
@@ -106,7 +106,7 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-046", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array left{1ULL, 2ULL, 17ULL, 1024ULL, 4294967295ULL};
         constexpr std::array right{1ULL, 3ULL, 19ULL, 4096ULL, 65537ULL};
         for (std::size_t index = 0; index < left.size(); ++index)
@@ -120,7 +120,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addCheckedArithmeticCase(registry, "TF-TGT-047", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array values{1ULL, 7ULL, 31ULL, 255ULL, 4095ULL};
         for (std::size_t index = 0; index < values.size(); ++index)
         {
@@ -139,7 +139,7 @@ void registerScaleCase(TestRegistry& registry)
     addCheckedArithmeticCase(registry, "TF-TGT-048", "NIGHTLY", [](TestContext& context) {
         constexpr std::uint64_t iterationCount = 65536;
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         std::uint64_t checksum = 0;
         bool acceptedExact = true;
         bool overflowRejected = true;

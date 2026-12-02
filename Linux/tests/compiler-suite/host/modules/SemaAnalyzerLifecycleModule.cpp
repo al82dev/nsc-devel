@@ -51,7 +51,7 @@ void c087(TestContext& c)
 {
     TypeContext types;
     nativesharp::diagnostics::DiagnosticEngine diagnostics;
-    const auto layout = nativesharp::target::TargetDataLayout::WindowsX64();
+    const auto layout = nativesharp::target::TargetDataLayout::DefaultX64();
     SemanticAnalyzer analyzer(types, layout, diagnostics);
     AstNode nonRoot(AstNodeKind::IntegerLiteralExpression, {});
     c.expect(!analyzer.analyze(nullptr) && !analyzer.analyze(&nonRoot) && diagnostics.diagnostics().empty(),
@@ -87,7 +87,7 @@ void c091(TestContext& c)
 {
     TypeContext types;
     nativesharp::diagnostics::DiagnosticEngine diagnostics;
-    const auto layout = nativesharp::target::TargetDataLayout::WindowsX64();
+    const auto layout = nativesharp::target::TargetDataLayout::DefaultX64();
     SemanticAnalyzer analyzer(types, layout, diagnostics);
     AstNode root(AstNodeKind::CompilationUnit, {});
     AstNode invalid(AstNodeKind::ExpressionStatement, {});
@@ -191,7 +191,7 @@ void c101(TestContext& c)
 {
     TypeContext types;
     nativesharp::diagnostics::DiagnosticEngine diagnostics;
-    const auto layout = nativesharp::target::TargetDataLayout::WindowsX64();
+    const auto layout = nativesharp::target::TargetDataLayout::DefaultX64();
     SemanticAnalyzer analyzer(types, layout, diagnostics);
     Type* integer = types.builtin(TypeKind::Int);
     AstNode declaration(AstNodeKind::GlobalVariableDeclaration, {});

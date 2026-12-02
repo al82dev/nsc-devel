@@ -20,12 +20,14 @@ namespace bugtriage
 {
     public class A
     {
-        extern C from "kernel32.dll" { public uint GetCurrentThreadId(); }
+        // Linux: the C library's gettid stands for kernel32's GetCurrentThreadId (same name in both classes).
+        extern C from "libc.so.6" { public uint gettid(); }
     }
 
     public class B
     {
-        extern C from "kernel32.dll" { public uint GetCurrentThreadId(); }
+        // Linux: the C library's gettid stands for kernel32's GetCurrentThreadId (same name in both classes).
+        extern C from "libc.so.6" { public uint gettid(); }
     }
 
     class Program
@@ -33,8 +35,8 @@ namespace bugtriage
         public static int Main()
         {
             // Same thread, so both declarations must observe the same id.
-            if (A.GetCurrentThreadId() != B.GetCurrentThreadId()) { return 1; }
-            if (A.GetCurrentThreadId() == 0u) { return 2; }
+            if (A.gettid() != B.gettid()) { return 1; }
+            if (A.gettid() == 0u) { return 2; }
 
             return 42;
         }

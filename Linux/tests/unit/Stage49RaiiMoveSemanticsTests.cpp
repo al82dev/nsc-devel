@@ -419,10 +419,12 @@ void testHirMirAndLlvm(TestContext& tests, const std::filesystem::path& root)
     tests.expect(ir.find("raii.release.entry") != std::string::npos &&
             withoutDescriptorEntries.find("destruction") == std::string::npos,
         "LLVM RAII cleanup dispatches through the class descriptor destruction entry without host reflection");
-    tests.expect(ir.find("personality ptr @__C_specific_handler") != std::string::npos,
-        "functions with RAII cleanup participate in the existing Win64 native EH personality");
-    tests.expect(ir.find("cleanuppad within none") != std::string::npos,
-        "potentially throwing operations receive Win64 cleanup funclets for pending RAII owners");
+    // Linux: Itanium unwinding; personality __nsrt_personality_v0 instead of __C_specific_handler.
+    tests.expect(ir.find("personality ptr @__nsrt_personality_v0") != std::string::npos,
+        "functions with RAII cleanup participate in the existing native EH personality");
+    // Linux: a landing pad with a `cleanup` clause instead of a top-level cleanuppad funclet.
+    tests.expect(ir.find("landingpad { ptr, i32 }\n          cleanup") != std::string::npos,
+        "potentially throwing operations receive cleanup landing pads for pending RAII owners");
 }
 
 void testPackagedExample(TestContext& tests)

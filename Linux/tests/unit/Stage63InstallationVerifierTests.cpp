@@ -22,8 +22,9 @@
 #include <vector>
 
 namespace {
+// Linux: the installed compiler is `bin/nsc` (no executable suffix on Linux).
 constexpr std::array<std::string_view, 8> kRequiredFiles = {
-    "bin/nsc.exe",
+    "bin/nsc",
     "share/nativesharp/toolchain/NativeSharpMigration.baseline",
     "share/nativesharp/toolchain/NativeSharpBreakingChanges.ledger",
     "share/nativesharp/toolchain/NativeSharpMigration.guide",
@@ -125,7 +126,8 @@ int main() {
   tests.expect(error.empty(),
                "successful installation verification leaves no error text");
 
-  const std::filesystem::path compiler = prefix / "bin/nsc.exe";
+  // Linux: `bin/nsc`, as in kRequiredFiles.
+  const std::filesystem::path compiler = prefix / "bin/nsc";
   std::filesystem::remove(compiler, filesystemError);
   tests.expect(!driver::verifyInstallation(prefix, error) &&
                    error.find("missing compiler executable") !=

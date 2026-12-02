@@ -1,5 +1,6 @@
 #include "nsc_suite/TestRegistry.h"
 #include "nativesharp/Target/TargetDataLayout.h"
+#include "LinuxSysVBitFieldLookup.h"
 
 #include <algorithm>
 #include <array>
@@ -66,7 +67,7 @@ std::optional<std::uint64_t> alignReference(std::uint64_t value, std::uint64_t a
     return value + padding;
 }
 
-std::optional<StructLayout> reference(
+std::optional<StructLayout> msvcReference(
     std::span<const StructFieldRequest> fields, StructLayoutOptions options = {})
 {
     if (options.isUnion || (options.pack != 0 && (options.pack & (options.pack - 1)) != 0))
@@ -132,6 +133,23 @@ std::optional<StructLayout> reference(
     return StructLayout{*size, aggregateAlignment, std::move(output)};
 }
 
+// Linux (S1-21): the function above is the MSVC model; Linux nsc lays bit-fields out by the System V x86-64
+// rules, so on Linux the expected layout of a valid request is the Clang System V layout
+// (LinuxSysVBitFieldLookup.h), and the requests without a layout are still the ones the MSVC model rejects.
+std::optional<StructLayout> reference(
+    std::span<const StructFieldRequest> fields, StructLayoutOptions options = {})
+{
+#if defined(_WIN32)
+    return msvcReference(fields, options);
+#else
+    if (!msvcReference(fields, options))
+    {
+        return std::nullopt;
+    }
+    return sysv_bitfield_oracle::sysvLayout(fields, options);
+#endif
+}
+
 void expectReference(TestContext& context, const TargetDataLayout& layout,
     std::span<const StructFieldRequest> fields, StructLayoutOptions options, std::string message)
 {
@@ -154,17 +172,17 @@ std::vector<StructFieldRequest> fixture(
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-145", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{barrier({4, 4})};
         expectReference(context, layout, fields, {}, "TF-TGT-145 leading barrier must stay at offset zero");
     });
     addCase(registry, "TF-TGT-146", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{bitField({1, 1}, 3), barrier({4, 4}), bitField({1, 1}, 2)};
         expectReference(context, layout, fields, {}, "TF-TGT-146 active barrier must align and close the unit");
     });
     addCase(registry, "TF-TGT-147", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const auto fields = fixture(BarrierPosition::Middle, 8);
         expectReference(context, fresh, fields, {}, "TF-TGT-147 fresh layout must require no external prerequisite");
     });
@@ -173,12 +191,12 @@ void registerNominalCases(TestRegistry& registry)
 void registerInvalidAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-148", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array namedZero{bitField({4, 4}, 0, false)};
         context.expect(!layout.layoutStruct(namedZero, {}), "TF-TGT-148 named zero-width field must fail");
     });
     addCase(registry, "TF-TGT-149", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto leading = fixture(BarrierPosition::Leading, 4);
         const std::array duplicateLeading{barrier({2, 2}), barrier({8, 8})};
         const auto middle = fixture(BarrierPosition::Middle, 4);
@@ -195,7 +213,7 @@ void registerMatrixCase(TestRegistry& registry)
     addCase(registry, "TF-TGT-150", "PR", [](TestContext& context) {
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL};
         constexpr std::array packs{0ULL, 1ULL, 2ULL, 4ULL, 8ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array positions{BarrierPosition::Leading,
             BarrierPosition::Middle, BarrierPosition::Trailing};
         for (const auto position : positions)
@@ -212,7 +230,7 @@ void registerMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-151", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fixtures{fixture(BarrierPosition::Leading, 4),
             fixture(BarrierPosition::Middle, 4), fixture(BarrierPosition::Trailing, 8),
             std::vector<StructFieldRequest>{barrier({2, 2}), barrier({8, 8})},
@@ -246,7 +264,7 @@ void registerScaleCase(TestRegistry& registry)
             fields.push_back(bitField({1, 1}, 1));
             fields.push_back(barrier({1, 1}));
         }
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto expected = reference(fields);
         const auto actual = layout.layoutStruct(fields, {});
         context.expect(expected && actual && actual->size == pairCount && actual->alignment == 1 &&

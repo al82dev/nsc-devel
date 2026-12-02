@@ -46,8 +46,9 @@ bool createManifest(const std::filesystem::path &root,
     std::filesystem::path &manifest,
     std::string &error)
 {
+    // Linux: the compiler entry is `bin/nsc`, the volatile (build-identity) entry of a Linux package.
     std::string list = "NSFILES 1\n"
-                       "bin/nsc.exe\n"
+                       "bin/nsc\n"
                        "lib/Core/Changing.ns\n"
                        "lib/Core/Common.ns\n";
     if (newFile)
@@ -63,7 +64,7 @@ bool createManifest(const std::filesystem::path &root,
 
     const std::filesystem::path listPath = root / "share/nativesharp/toolchain/NativeSharpInstallation.files";
     manifest = root / "share/nativesharp/toolchain/NativeSharpInstallation.manifest";
-    if (!writeFile(root / "bin/nsc.exe", compilerBytes) || !writeFile(root / "lib/Core/Common.ns", commonBytes) ||
+    if (!writeFile(root / "bin/nsc", compilerBytes) || !writeFile(root / "lib/Core/Common.ns", commonBytes) ||
         !writeFile(root / "lib/Core/Changing.ns", changingBytes) ||
         !writeFile(root / "sdk/win64/nativesharp-runtime.nsimports", "KERNEL32.dll:ExitProcess\n") ||
         (oldFile && !writeFile(root / "lib/Core/Old.ns", "retired")) ||
@@ -115,12 +116,12 @@ int main()
     tests.expect(driver::compareInstallationManifests(leftManifest, rightManifest, comparison, error),
         "two canonical installation manifests can be compared");
     tests.expect(comparison.reproducible, "build-id-only binary variation is explicitly reproducible");
-    tests.expect(comparison.volatileEntries == 1, "only nsc.exe is classified as volatile in the fixture");
+    tests.expect(comparison.volatileEntries == 1, "only nsc is classified as volatile in the fixture");
     tests.expect(comparison.deterministicEntries == 5, "every remaining package entry is compared byte-for-byte");
     tests.expect(comparison.differences == 0, "equivalent independent builds have no deterministic difference");
     tests.expect(comparison.report.starts_with("NSREPRO 1\n") &&
                      comparison.report.find("result=reproducible\n") != std::string::npos &&
-                     comparison.report.find("volatile=build-identity|bin/nsc.exe\n") != std::string::npos,
+                     comparison.report.find("volatile=build-identity|bin/nsc\n") != std::string::npos,
         "reproducibility report is canonical and explains volatility");
 
     tests.expect(createManifest(right, "compiler build C", "changed", "same", true, false, rightManifest, error),
@@ -169,11 +170,11 @@ int main()
     tests.expect(driver::writeInstallationRemovalPlan(removalManifest, removalPlan, error),
         "full retirement plan is generated from current ownership");
     tests.expect(readFile(removalPlan).find("next_manifest_sha256=none\n") != std::string::npos &&
-                     readFile(removalPlan).find("remove|bin/nsc.exe\n") != std::string::npos,
+                     readFile(removalPlan).find("remove|bin/nsc\n") != std::string::npos,
         "retirement plan is explicit and complete");
     tests.expect(driver::applyInstallationRemovalPlan(removalRoot, removalManifest, {}, removalPlan, error),
         "retirement plan removes all manifest-owned payload");
-    tests.expect(!std::filesystem::exists(removalRoot / "bin/nsc.exe") &&
+    tests.expect(!std::filesystem::exists(removalRoot / "bin/nsc") &&
                      !std::filesystem::exists(removalRoot / "lib/Core/Common.ns"),
         "owned retirement targets disappear");
     tests.expect(
@@ -204,13 +205,13 @@ int main()
                 error.find("no installed file was removed") != std::string::npos,
             "an interrupted retirement reports that nothing was removed");
     }
-    tests.expect(std::filesystem::exists(interruptedRoot / "bin/nsc.exe") &&
+    tests.expect(std::filesystem::exists(interruptedRoot / "bin/nsc") &&
                      std::filesystem::exists(interruptedRoot / "lib/Core/Common.ns") &&
                      std::filesystem::exists(interruptedRoot / "sdk/win64/nativesharp-runtime.nsimports"),
         "an interrupted retirement restores the targets it had already parked");
     tests.expect(
         driver::applyInstallationRemovalPlan(interruptedRoot, interruptedManifest, {}, interruptedPlan, error) &&
-                     !std::filesystem::exists(interruptedRoot / "bin/nsc.exe"),
+                     !std::filesystem::exists(interruptedRoot / "bin/nsc"),
         "the same retirement succeeds once the handle is closed");
 #endif
 
@@ -274,7 +275,7 @@ int main()
     tests.expect(!driver::applyInstallationRemovalPlan(modifiedRoot, modifiedManifest, {}, modifiedPlan, error) &&
                      error.find("refuses modified package-owned file") != std::string::npos,
         "retirement refuses to erase modified package-owned content");
-    tests.expect(std::filesystem::exists(modifiedRoot / "bin/nsc.exe") &&
+    tests.expect(std::filesystem::exists(modifiedRoot / "bin/nsc") &&
                      std::filesystem::exists(modifiedRoot / "lib/Core/Old.ns"),
         "full preflight prevents partial deletion before a late failure");
 

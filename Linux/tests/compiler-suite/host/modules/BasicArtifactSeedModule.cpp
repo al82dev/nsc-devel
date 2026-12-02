@@ -196,6 +196,7 @@ void testClassifiedFailures(TestContext& context)
     writer::CaseTree tree("TB-BAS-088");
     const std::array<std::uint8_t, 6> expected{'s', 'o', 'u', 'r', 'c', 'e'};
 
+#if defined(_WIN32)
     const auto inspectionSource = tree.path("inspection-failure.bin");
     const auto inspectionStage = tree.path("inspection-stage.bin");
     writeBytes(inspectionSource, expected);
@@ -219,6 +220,10 @@ void testClassifiedFailures(TestContext& context)
             "': permission-denied (Win32 error 5)",
         "source inspection failure must report its path and classified Win32 error");
     context.expect(!std::filesystem::exists(inspectionStage), "inspection failure must not create a stage");
+#else
+    // Linux (S1-12): the inspection and flush faults of this case patch the PE import table (GetFileAttributesW,
+    // FlushFileBuffers, WriterSeedFailure.h), a Windows mechanism; on Linux only the stage-directory collision runs.
+#endif
 
     const auto copySource = tree.path("copy-source.bin");
     const auto copyStage = tree.path("copy-stage.bin");
@@ -235,6 +240,7 @@ void testClassifiedFailures(TestContext& context)
         "copy failure must report the stage path and a classified error");
     context.expect(std::filesystem::is_directory(copyStage), "copy failure must preserve the blocking directory");
 
+#if defined(_WIN32)
     const auto flushSource = tree.path("flush-source.bin");
     const auto flushStage = tree.path("flush-failure.bin");
     writeBytes(flushSource, expected);
@@ -259,6 +265,7 @@ void testClassifiedFailures(TestContext& context)
     context.expect(
         readBytes(flushStage) == std::vector(expected.begin(), expected.end()),
         "flush failure must expose the copied stage bytes without claiming durable success");
+#endif
 }
 }
 

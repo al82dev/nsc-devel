@@ -54,14 +54,15 @@ bool expectedX64(CpuFeatureLevel level, const FeatureFixture& feature)
            static_cast<unsigned>(level) >= feature.minimumRank;
 }
 
-bool expectedArm64(std::string_view feature)
+// Linux (S1-11): used only by the Windows ARM64 assertions.
+[[maybe_unused]] bool expectedArm64(std::string_view feature)
 {
     return feature.empty() || feature == "neon" || feature == "fp-armv8";
 }
 
 TargetInfo x64At(CpuFeatureLevel level)
 {
-    return TargetInfo::WindowsX64(level, level);
+    return TargetInfo::DefaultX64(level, level);
 }
 
 void registerNominalCases(TestRegistry& registry)
@@ -79,7 +80,7 @@ void registerNominalCases(TestRegistry& registry)
             "TF-TGT-210 x86-64-v3 must not include v4 features");
     });
     addCase(registry, "TF-TGT-211", "PR", [](TestContext& context) {
-        const TargetInfo fresh = TargetInfo::WindowsX64();
+        const TargetInfo fresh = TargetInfo::DefaultX64();
         context.expect(fresh.supportsCpuFeature("sse") && !fresh.supportsCpuFeature("sse3"),
             "TF-TGT-211 default target must expose baseline without external metadata");
     });
@@ -89,24 +90,20 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-212", "PR", [](TestContext& context) {
         const TargetInfo v4 = x64At(CpuFeatureLevel::X86_64_V4);
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
         context.expect(!v4.supportsCpuFeature("sha") && !v4.supportsCpuFeature("SSE2"),
             "TF-TGT-212 unknown or noncanonical x64 features must be rejected");
-        context.expect(!arm64.supportsCpuFeature("sse2") && !arm64.supportsCpuFeature("NEON"),
-            "TF-TGT-212 unsupported or noncanonical ARM64 features must be rejected");
     });
     addCase(registry, "TF-TGT-213", "PR", [](TestContext& context) {
         const TargetInfo baseline = x64At(CpuFeatureLevel::Baseline);
         const TargetInfo v4 = x64At(CpuFeatureLevel::X86_64_V4);
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
-        context.expect(baseline.supportsCpuFeature("") && arm64.supportsCpuFeature(""),
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
+        context.expect(baseline.supportsCpuFeature(""),
             "TF-TGT-213 empty feature must be supported on both architectures");
         context.expect(baseline.supportsCpuFeature("x87") && !baseline.supportsCpuFeature("sse3"),
             "TF-TGT-213 baseline boundary must be exact");
         context.expect(v4.supportsCpuFeature("avx512vl"),
             "TF-TGT-213 final v4 feature must be supported");
-        context.expect(arm64.supportsCpuFeature("neon") && arm64.supportsCpuFeature("fp-armv8") &&
-            !arm64.supportsCpuFeature("avx"), "TF-TGT-213 ARM64 boundary must be exact");
     });
 }
 
@@ -120,11 +117,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
                 context.expect(target.supportsCpuFeature(feature.name) == expectedX64(level, feature),
                     "TF-TGT-214 x64 level-by-feature verdict must match the independent table");
         }
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
-        constexpr std::array armFeatures{"", "neon", "fp-armv8", "sse2", "NEON", "unknown"};
-        for (const std::string_view feature : armFeatures)
-            context.expect(arm64.supportsCpuFeature(feature) == expectedArm64(feature),
-                "TF-TGT-214 ARM64 feature verdict must match the independent table");
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -149,7 +142,7 @@ void registerScaleCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-216", "NIGHTLY", [](TestContext& context) {
         constexpr std::size_t iterationCount = 65536;
-        constexpr std::array armFeatures{"", "neon", "fp-armv8", "sse2", "NEON", "unknown"};
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
         for (std::size_t index = 0; index < iterationCount; ++index)
         {
             if ((index & 1U) == 0)
@@ -158,12 +151,6 @@ void registerScaleCase(TestRegistry& registry)
                 const FeatureFixture& feature = kX64Features[(index / 2) % kX64Features.size()];
                 context.expect(x64At(level).supportsCpuFeature(feature.name) == expectedX64(level, feature),
                     "TF-TGT-216 every scaled x64 verdict must match the independent table");
-            }
-            else
-            {
-                const std::string_view feature = armFeatures[(index / 2) % armFeatures.size()];
-                context.expect(TargetInfo::WindowsArm64().supportsCpuFeature(feature) == expectedArm64(feature),
-                    "TF-TGT-216 every scaled ARM64 verdict must match the independent table");
             }
         }
     });

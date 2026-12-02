@@ -2,9 +2,17 @@
 
 #include "nativesharp/Basic/ArtifactTransaction.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the fixture calls of this module through the Win32 stand-in of the suite (POSIX meaning), and the
+// A: temporary environment as TMPDIR redirected to the absolute working folder (A10).
+#include "../support/LinuxTemporaryEnvironment.h"
+#include "../support/LinuxWin32Fixture.h"
+#include "nsc_suite/LinuxNotApplicable.h"
+#endif
 
 #include <filesystem>
 #include <fstream>
@@ -36,6 +44,7 @@ void addCase(
     });
 }
 
+#if defined(_WIN32)
 std::optional<std::wstring> environmentValue(const wchar_t* name)
 {
     const DWORD required = GetEnvironmentVariableW(name, nullptr, 0);
@@ -91,6 +100,10 @@ private:
     std::optional<std::wstring> oldTmp_;
     std::filesystem::path root_;
 };
+#else
+// Linux (S1-12, A10): TMPDIR is redirected to the absolute working folder (LinuxTemporaryEnvironment.h).
+using ADriveTemporaryEnvironment = linux_support::TemporaryDirectoryEnvironment;
+#endif
 
 class ExplicitPaths
 {
@@ -169,7 +182,13 @@ void registerBasicArtifactStagingModule(TestRegistry& registry)
         context.expect(error.empty(), "successful add must leave an empty error");
         context.expect(stage.filename() == destination.filename(), "stage must preserve the destination basename");
         context.expect(stage.parent_path().filename() == L"0", "first stage must use entry directory zero");
+#if defined(_WIN32)
         context.expect(stagingRootFrom(stage).root_name() == L"A:", "staging root must remain on A:");
+#else
+        // Linux (S1-12, A10): "on A:" is "below the redirected temporary folder".
+        context.expect(linux_support::isWithin(stagingRootFrom(stage), temporary.root()),
+            "staging root must remain below the redirected temporary folder");
+#endif
         context.expect(std::filesystem::is_directory(stage.parent_path()), "stage parent must exist");
     });
     addCase(registry, "TB-BAS-051", "PR", [](TestContext& context) {

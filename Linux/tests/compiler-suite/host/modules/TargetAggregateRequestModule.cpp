@@ -73,7 +73,7 @@ void registerNoPrerequisiteCase(TestRegistry& registry)
 void registerInvalidCombinationCase(TestRegistry& registry)
 {
     addAggregateRequestCase(registry, "TF-TGT-020", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array plainField{StructFieldRequest{{4, 4}, std::nullopt, std::nullopt, false, std::nullopt, false}};
         const std::array explicitBitField{StructFieldRequest{{4, 4}, 0, std::nullopt, false, 1, false}};
         const std::array flexibleBitField{StructFieldRequest{{4, 4}, std::nullopt, std::nullopt, true, 1, false}};

@@ -8,10 +8,11 @@ int main()
 {
     nativesharp::tests::TestContext tests;
     using namespace nativesharp::language;
-    const BinaryModuleContract producer{"windows-x64", "abi-A", true};
-    const BinaryModuleContract compatibleConsumer{"windows-x64", "abi-A", true};
-    const BinaryModuleContract changedConsumer{"windows-x64", "abi-B", true};
-    const BinaryModuleContract corrupt{"windows-x64", "abi-A", false};
+    // Linux: the module contracts name the Linux target (the compiler compares the target triple).
+    const BinaryModuleContract producer{"x86_64-unknown-linux-gnu", "abi-A", true};
+    const BinaryModuleContract compatibleConsumer{"x86_64-unknown-linux-gnu", "abi-A", true};
+    const BinaryModuleContract changedConsumer{"x86_64-unknown-linux-gnu", "abi-B", true};
+    const BinaryModuleContract corrupt{"x86_64-unknown-linux-gnu", "abi-A", false};
     tests.expect(classifyModuleCompatibility(producer, compatibleConsumer) ==
             ModuleCompatibility::Direct &&
             classifyModuleCompatibility(producer, changedConsumer) ==

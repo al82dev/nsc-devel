@@ -25,13 +25,8 @@
 #include <utility>
 #include <vector>
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
+// Linux (S1-16): Windows.h on Windows; on Linux the POSIX meaning of the module-loading names (dlopen).
+#include "LinuxHostPortability.h"
 
 #ifndef NSC_SUITE_NSC_EXECUTABLE
 #error "NSC_SUITE_NSC_EXECUTABLE is required for T01 product integration"
@@ -49,6 +44,47 @@ namespace
 {
 using namespace nativesharp::language;
 using namespace frontend_contract_support;
+
+// Linux (S1-16, PARITY.md A13): a Windows DLL is a Linux shared library (--emit-project-oop-so, the same
+// OutputType SharedLibrary).
+#if defined(_WIN32)
+constexpr const wchar_t* kSharedLibraryAction = kSharedLibraryAction;
+#else
+constexpr const wchar_t* kSharedLibraryAction = L"--emit-project-oop-so";
+#endif
+
+// Linux (S1-16, PARITY.md A13): a Windows DLL producer publishes X.dll and its import library X.lib, which the
+// consumer references with Runtime="X.dll"; a Linux shared library is X.so and is referenced directly.
+#if defined(_WIN32)
+#define NSC_SUITE_SHARED_LIBRARY(name) name ".dll"
+#define NSC_SUITE_SHARED_LIBRARY_REFERENCE(name) \
+    "<LibraryReference Include=\"" name ".lib\" Runtime=\"" name ".dll\"/>"
+#else
+#define NSC_SUITE_SHARED_LIBRARY(name) name ".so"
+#define NSC_SUITE_SHARED_LIBRARY_REFERENCE(name) "<LibraryReference Include=\"" name ".so\"/>"
+#endif
+
+// Linux (S1-16, PARITY.md A13): the debug information of a product is a separate PDB on Windows and DWARF inside the
+// ELF product on Linux. The artifact returned for Linux is the product itself when it carries a .debug_info section,
+// and a path that does not exist otherwise, so the checks of existence and size keep their meaning.
+std::filesystem::path debugArtifact(const std::filesystem::path& product)
+{
+#if defined(_WIN32)
+    std::filesystem::path programDatabase = product;
+    programDatabase.replace_extension(".pdb");
+    return programDatabase;
+#else
+    std::ifstream input(product, std::ios::binary);
+    const std::string content((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (content.find(".debug_info") != std::string::npos)
+    {
+        return product;
+    }
+    std::filesystem::path missing = product;
+    missing += ".missing-debug-info";
+    return missing;
+#endif
+}
 
 std::filesystem::path externalCoreDirectory(const std::filesystem::path& repository)
 {
@@ -117,7 +153,10 @@ constexpr std::array<ExpectedSurfaceEntry, 16> kExpectedSurface = {{
         "destructor or owned fields, variants and opaque types without the copy modifier, and futures "
         "are move-only; named consuming reads require move(value) and await consumes its future"},
     {LanguageFeature::LongDouble, "long-double", LanguageDisposition::Rejected,
-        "Windows x64 MSVC ABI aliases long double to double; use double in NativeSharp"},
+        // Linux (S1-20): the rationale names the C long double of the Linux ABI (80-bit x87) instead of the
+        // Windows x64 MSVC alias of double.
+        "it is not supported on Linux: the C long double there is the 80-bit x87 format, which NativeSharp has "
+        "no type for; use double, or pass the value through a pointer"},
     {LanguageFeature::ConditionDeclarations, "condition-declarations", LanguageDisposition::Implemented,
         "edge-scoped if, while and switch locals with definite assignment and cleanup"},
     {LanguageFeature::StaticLocals, "static-locals", LanguageDisposition::Implemented,
@@ -359,7 +398,8 @@ std::string expectedManifest()
 {
     return
         "NSLANGSURFACE\n"
-        "target=x86_64-pc-windows-msvc\n"
+        // Linux (S1-20): the Linux triple and the Linux long-double rationale (see kExpectedSurface).
+        "target=x86_64-unknown-linux-gnu\n"
         "policy=implemented-planned-or-explicitly-deferred-no-placeholder-syntax\n"
         "record-structs=implemented:productive parser, layout, metadata and code-generation vertical\n"
         "primary-constructors=implemented:lowered to ordinary fields and constructors before name binding\n"
@@ -385,8 +425,8 @@ std::string expectedManifest()
         "implicitly; structs with a destructor or owned fields, variants and opaque types without the copy "
         "modifier, and futures are move-only; named consuming reads require move(value) and await consumes "
         "its future\n"
-        "long-double=rejected:Windows x64 MSVC ABI aliases long double to double; use double in "
-        "NativeSharp\n"
+        "long-double=rejected:it is not supported on Linux: the C long double there is the 80-bit x87 format, "
+        "which NativeSharp has no type for; use double, or pass the value through a pointer\n"
         "condition-declarations=implemented:edge-scoped if, while and switch locals with definite assignment "
         "and cleanup\n"
         "static-locals=implemented:module storage with thread-safe once initialization and unload destruction\n";
@@ -1028,7 +1068,7 @@ void verifyT01Executable(
         return;
     }
     std::filesystem::path programDatabase = executable;
-    programDatabase.replace_extension(".pdb");
+    programDatabase = debugArtifact(programDatabase);
     context.expect(std::filesystem::exists(programDatabase) &&
             std::filesystem::file_size(programDatabase) != 0 &&
             nativesharp::llvm_backend::kDebugMetadataMajor == 1 &&
@@ -1048,7 +1088,7 @@ void verifyT01DynamicLibrary(
 {
     const std::filesystem::path library = products.directory() / "T01Dynamic.dll";
     const external_program_support::Result emitted = emitT01Product(
-        L"--emit-project-oop-dll", project, library, products.directory());
+        kSharedLibraryAction, project, library, products.directory());
     context.expect(emitted.started && emitted.exitCode == 0 && emitted.error.empty(),
         "TL-LANG-301 T01 DLL must link through the productive compiler: " +
             emitted.error + emitted.output);
@@ -1057,7 +1097,7 @@ void verifyT01DynamicLibrary(
         return;
     }
     std::filesystem::path programDatabase = library;
-    programDatabase.replace_extension(".pdb");
+    programDatabase = debugArtifact(programDatabase);
     context.expect(std::filesystem::exists(programDatabase) &&
             std::filesystem::file_size(programDatabase) != 0 &&
             nativesharp::llvm_backend::kDebugMetadataMajor == 1 &&
@@ -1598,9 +1638,9 @@ namespace DefaultAbi
 }
 )ns");
             const std::filesystem::path producerRuntime =
-                products.directory() / "T02DefaultAbi.dll";
+                products.directory() / NSC_SUITE_SHARED_LIBRARY("T02DefaultAbi");
             const external_program_support::Result producer = emitT01Product(
-                L"--emit-project-oop-dll", producerProject, producerRuntime,
+                kSharedLibraryAction, producerProject, producerRuntime,
                 products.directory());
             context.expect(producer.started && producer.exitCode == 0 && producer.error.empty(),
                 "TL-LANG-307 the debug DLL producer must build: " +
@@ -1646,8 +1686,7 @@ namespace DefaultAbi
                 "break");
 
             constexpr std::string_view libraryReference =
-                "<LibraryReference Include=\"T02DefaultAbi.lib\" "
-                "Runtime=\"T02DefaultAbi.dll\"/>";
+                NSC_SUITE_SHARED_LIBRARY_REFERENCE("T02DefaultAbi");
             const std::filesystem::path consumerProject = products.writeProject(
                 "T02DefaultAbiConsumer", "Exe", R"ns(
 using DefaultAbi;
@@ -1702,9 +1741,9 @@ class Program
                     consumer.error + consumer.output);
             if (!consumer.started || consumer.exitCode != 0) return;
             context.expect(std::filesystem::is_regular_file(
-                    products.directory() / "T02DefaultAbi.pdb") &&
+                    debugArtifact(products.directory() / NSC_SUITE_SHARED_LIBRARY("T02DefaultAbi"))) &&
                     std::filesystem::file_size(
-                        products.directory() / "T02DefaultAbi.pdb") > 0U,
+                        debugArtifact(products.directory() / NSC_SUITE_SHARED_LIBRARY("T02DefaultAbi"))) > 0U,
                 "TL-LANG-307 the producer default witnesses must retain a non-empty PDB");
 
             const auto result = external_program_support::run(
@@ -5267,9 +5306,9 @@ public class ProductFactory
 }
 )ns", "<ProjectReference Include=\"" + coreProject + "\"/>");
             const std::filesystem::path producerRuntime =
-                products.directory() / "T13F07Producer.dll";
+                products.directory() / NSC_SUITE_SHARED_LIBRARY("T13F07Producer");
             const external_program_support::Result producer = emitT01Product(
-                L"--emit-project-oop-dll", producerProject, producerRuntime,
+                kSharedLibraryAction, producerProject, producerRuntime,
                 products.directory());
             context.expect(producer.started && producer.exitCode == 0 && producer.error.empty(),
                 "TL-LANG-494 allocator-provenance DLL producer must compile: " +
@@ -5290,8 +5329,7 @@ class Program
         return alloc.Deallocs == 1 ? 0 : 1;
     }
 }
-)ns", "<LibraryReference Include=\"T13F07Producer.lib\" "
-                "Runtime=\"T13F07Producer.dll\"/>"
+)ns", NSC_SUITE_SHARED_LIBRARY_REFERENCE("T13F07Producer")
                 "<ProjectReference Include=\"" + coreProject + "\"/>");
             const std::filesystem::path executable =
                 products.directory() / "T13F07Consumer.exe";
@@ -5782,9 +5820,9 @@ public class ProductFactory
 }
 )ns");
             const std::filesystem::path producerRuntime =
-                products.directory() / "T16F04BorrowProducer.dll";
+                products.directory() / NSC_SUITE_SHARED_LIBRARY("T16F04BorrowProducer");
             const external_program_support::Result producer = emitT01Product(
-                L"--emit-project-oop-dll", producerProject, producerRuntime,
+                kSharedLibraryAction, producerProject, producerRuntime,
                 products.directory());
             context.expect(producer.started && producer.exitCode == 0 && producer.error.empty(),
                 "TL-LANG-509 the borrow DLL producer must compile: " +
@@ -5800,8 +5838,7 @@ class Program
         return ProductFactory.Read(in product) == 42 ? 0 : 1;
     }
 }
-)ns", "<LibraryReference Include=\"T16F04BorrowProducer.lib\" "
-                "Runtime=\"T16F04BorrowProducer.dll\"/>");
+)ns", NSC_SUITE_SHARED_LIBRARY_REFERENCE("T16F04BorrowProducer"));
             const std::filesystem::path executable =
                 products.directory() / "T16F04BorrowConsumer.exe";
             const external_program_support::Result emitted = emitT01Product(
@@ -5843,7 +5880,7 @@ class Program
                 "TL-LANG-510 the decimal debug build must compile: " +
                     emitted.error + emitted.output);
             if (!emitted.started || emitted.exitCode != 0) return;
-            const std::filesystem::path pdb = products.directory() / "T16F05DecimalDebug.pdb";
+            const std::filesystem::path pdb = debugArtifact(executable);
             context.expect(std::filesystem::is_regular_file(pdb) &&
                     std::filesystem::file_size(pdb) > 0U,
                 "TL-LANG-510 the decimal debug build must retain a non-empty PDB");
@@ -9122,7 +9159,7 @@ class Program
                 "TL-LANG-471 the async-iterator debug build must compile: " +
                     emitted.error + emitted.output);
             if (!emitted.started || emitted.exitCode != 0) return;
-            const std::filesystem::path pdb = products.directory() / "T07AsyncIterPdb.pdb";
+            const std::filesystem::path pdb = debugArtifact(executable);
             context.expect(std::filesystem::is_regular_file(pdb) &&
                     std::filesystem::file_size(pdb) > 0U,
                 "TL-LANG-471 the async-iterator must retain a non-empty PDB");

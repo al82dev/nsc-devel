@@ -1,5 +1,6 @@
 #pragma once
 
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -206,3 +207,59 @@ inline Result runCurrentExecutable(std::string_view caseId, std::string_view pro
     return result;
 }
 }
+#else
+// Linux (S1-7): the same interface over LinuxProcessSupport.h; the child is /proc/self/exe.
+#include "LinuxProcessSupport.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace nsc::suite::isolated_process_support
+{
+struct Result
+{
+    bool started = false;
+    std::uint32_t exitCode = 0;
+    std::string output;
+    std::string error;
+};
+
+inline std::string probeMode()
+{
+    const char* value = std::getenv("NSC_COMPONENT_TEST_PROBE");
+    return value == nullptr ? std::string() : std::string(value);
+}
+
+// Starts a fresh copy of the component-test executable for a single case.
+inline Result runCurrentExecutable(std::string_view caseId, std::string_view probe,
+    const std::vector<std::pair<std::wstring, std::wstring>>& environment = {})
+{
+    Result result;
+    const std::filesystem::path executable = linux_process_support::currentExecutable();
+    if (executable.empty())
+    {
+        result.error = "/proc/self/exe could not be read";
+        return result;
+    }
+    std::vector<std::pair<std::string, std::string>> overrides;
+    overrides.emplace_back("NSC_COMPONENT_TEST_PROBE", std::string(probe));
+    for (const std::pair<std::wstring, std::wstring>& item : environment)
+    {
+        overrides.emplace_back(linux_process_support::narrowAscii(item.first),
+            linux_process_support::narrowAscii(item.second));
+    }
+    const std::vector<std::string> arguments = {"--case", std::string(caseId)};
+    linux_process_support::ProcessResult process = linux_process_support::runProcess(
+        executable, arguments, std::string_view(), std::filesystem::path(), overrides);
+    result.started = process.started;
+    result.exitCode = process.exitCode;
+    result.output = std::move(process.output);
+    result.error = std::move(process.error);
+    return result;
+}
+}
+#endif

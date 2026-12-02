@@ -1,7 +1,10 @@
 #include "LinkerTestSupport.h"
 
+#if defined(_WIN32)
 #include "nativesharp/Linker/WindowsLibraryBuilder.h"
 #include "nativesharp/Linker/WindowsRuntimeLibrary.h"
+#endif
+#include "nsc_suite/LinuxNotApplicable.h"
 
 #include <array>
 #include <chrono>
@@ -16,6 +19,26 @@ namespace nsc::suite
 namespace
 {
 using namespace linker_support;
+
+#if !defined(_WIN32)
+// Linux (S1-14): CF-LINKER-034 is the configuration surface of WindowsLibraryBuilder (static library and DLL
+// producers with archive and runtime-object caches) and CF-LINKER-037 resolves the Windows runtime archive beside
+// the Windows nsc. Linux has neither: LinuxLibraryBuilder writes a GNU archive without caches, shared libraries are
+// built by LinuxSharedLibraryBuilder, and the runtime is embedded (PARITY.md A3).
+void libraryConfigurationContract(TestContext& context, std::size_t variant)
+{
+    notApplicableOnLinux(context, caseId(34, variant),
+        "WindowsLibraryBuilder configuration (Windows static library and DLL producers); Linux destination: "
+        "LinuxLibraryBuilder and LinuxSharedLibraryBuilder through the A13-adapted stage tests");
+}
+
+void runtimeResolutionContract(TestContext& context, std::size_t variant)
+{
+    notApplicableOnLinux(context, caseId(37, variant),
+        "resolution of the Windows runtime archive beside the Windows nsc; Linux destination: none, the runtime "
+        "is embedded in nsc (PARITY.md A3)");
+}
+#else
 using namespace nativesharp::linker;
 
 /** Confirms that a fresh library builder publishes neutral, non-success state. */
@@ -172,6 +195,7 @@ void runtimeResolutionContract(TestContext& context, std::size_t variant)
     }
     context.expect(stable, "large independent resolution sets must preserve the configured fallback");
 }
+#endif
 }
 
 /** Materializes builder, runtime and publication contracts with explicit case dispositions. */

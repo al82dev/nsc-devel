@@ -45,20 +45,20 @@ std::string numbered(std::string_view prefix, unsigned ordinal, std::string_view
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-217", "PR", [](TestContext& context) {
-        context.expect(TargetInfo::WindowsX64().isAssemblyRegister("rax"),
+        context.expect(TargetInfo::DefaultX64().isAssemblyRegister("rax"),
             "TF-TGT-217 rax must be recognized by the x64 catalog");
     });
     addCase(registry, "TF-TGT-218", "PR", [](TestContext& context) {
         constexpr std::array representatives{
             "ah", "sil", "r8", "r15d", "r12w", "r9b", "xmm15", "mm7", "st7",
         };
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (const std::string_view name : representatives)
             context.expect(target.isAssemblyRegister(name),
                 "TF-TGT-218 every representative x64 register must be recognized");
     });
     addCase(registry, "TF-TGT-219", "PR", [](TestContext& context) {
-        const TargetInfo fresh = TargetInfo::WindowsX64();
+        const TargetInfo fresh = TargetInfo::DefaultX64();
         context.expect(fresh.isAssemblyRegister("rsp") && fresh.isAssemblyRegister("xmm0"),
             "TF-TGT-219 the default factory must expose the register catalog without metadata");
     });
@@ -71,13 +71,13 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
         constexpr std::array malformed{
             "RAX", "%rax", "r8q", "r8D", "ymm0", "rip", "xmm18446744073709551615",
         };
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (const std::string_view name : malformed)
             context.expect(!target.isAssemblyRegister(name),
                 "TF-TGT-220 malformed, uppercase, unsupported, or overflowing names must be rejected");
     });
     addCase(registry, "TF-TGT-221", "PR", [](TestContext& context) {
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         context.expect(!target.isAssemblyRegister("") && !target.isAssemblyRegister("r7") &&
             target.isAssemblyRegister("r8") && target.isAssemblyRegister("r15") &&
             !target.isAssemblyRegister("r16"), "TF-TGT-221 extended GPR boundaries must be exact");
@@ -94,7 +94,7 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
 void registerCorpusCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-222", "PR", [](TestContext& context) {
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         std::size_t validCount = 0;
         for (const std::string_view name : kLegacyRegisters)
         {
@@ -141,7 +141,7 @@ void registerDeterminismCase(TestRegistry& registry)
         };
         std::array<bool, corpus.size()> forward{};
         std::array<bool, corpus.size()> reverse{};
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (std::size_t index = 0; index < corpus.size(); ++index)
             forward[index] = target.isAssemblyRegister(corpus[index]);
         for (std::size_t index = corpus.size(); index-- > 0;)
@@ -158,7 +158,7 @@ void registerScaleCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-224", "NIGHTLY", [](TestContext& context) {
         constexpr std::size_t iterationCount = 65536;
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (std::size_t index = 0; index < iterationCount; ++index)
         {
             const std::size_t family = index % 6;

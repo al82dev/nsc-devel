@@ -112,7 +112,7 @@ void expectExact(
 void registerMinimumCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-073", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array fields{TypeLayout{1, 1}};
         expectExact(
             context,
@@ -125,7 +125,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-074", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array fields{
             TypeLayout{1, 1}, TypeLayout{4, 4}, TypeLayout{2, 2}, TypeLayout{8, 8}};
         expectExact(
@@ -147,7 +147,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-075", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         constexpr std::array fields{TypeLayout{2, 2}, TypeLayout{1, 1}};
         expectExact(
             context,
@@ -167,7 +167,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-076", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array zeroSize{TypeLayout{0, 1}};
         constexpr std::array zeroAlignment{TypeLayout{1, 0}};
         constexpr std::array nonPowerAlignment{TypeLayout{1, 3}};
@@ -187,7 +187,7 @@ void registerBoundaryCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-077", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<TypeLayout, 0> empty{};
         constexpr std::array repeated{TypeLayout{2, 2}, TypeLayout{2, 2}};
         constexpr std::array maximumAlignedOne{TypeLayout{maximum, 1}};
@@ -223,7 +223,7 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-078", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array sizes{1ULL, 3ULL, 5ULL, 17ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         for (const std::uint64_t firstSize : sizes)
@@ -253,7 +253,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addPlainStructCase(registry, "TF-TGT-079", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<std::vector<TypeLayout>, 5> fixtures{
             std::vector<TypeLayout>{{1, 1}},
             std::vector<TypeLayout>{{1, 1}, {4, 4}},
@@ -299,7 +299,7 @@ void registerScaleCase(TestRegistry& registry)
         for (std::size_t index = 0; index < fieldCount; ++index)
             fields.push_back(cycle[index % cycle.size()]);
 
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto expected = referenceLayout(fields);
         const auto actual = layout.layoutStruct(fields);
         context.expect(

@@ -288,8 +288,10 @@ void registerPerformanceAssessmentCase(TestRegistry& registry)
             context.expect(profiles[index].identity == identities[index] &&
                     profiles[index].corpus == corpora[index] && profiles[index].tolerancePercent == 5 &&
                     profiles[index].minimumSamples == 7 &&
+                    // Linux (S1-20): the reference host is Linux x64 with clang and LLD (Windows:
+                    // Windows-x64|...|clang-cl-23|NSLink-3); the machine figures are unchanged.
                     profiles[index].referenceHardware ==
-                        "Windows-x64|12-logical-cores|32GiB|NVMe|clang-cl-23|NSLink-3",
+                        "Linux-x64|12-logical-cores|32GiB|NVMe|clang-23|LLD-23",
                 "TL-LANG-133 profile identity, corpus, tolerance, samples, and hardware must be exact");
         }
 

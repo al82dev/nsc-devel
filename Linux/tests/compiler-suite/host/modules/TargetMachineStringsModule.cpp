@@ -68,7 +68,7 @@ bool sameMachineStrings(const TargetInfo& left, const TargetInfo& right)
 
 TargetInfo x64At(CpuFeatureLevel level)
 {
-    return TargetInfo::WindowsX64(level, level);
+    return TargetInfo::DefaultX64(level, level);
 }
 
 void registerNominalCases(TestRegistry& registry)
@@ -82,7 +82,7 @@ void registerNominalCases(TestRegistry& registry)
             "TF-TGT-202 x64-v3");
     });
     addCase(registry, "TF-TGT-203", "PR", [](TestContext& context) {
-        expectMachineStrings(context, TargetInfo::WindowsX64(), kX64Fixtures[0].expected,
+        expectMachineStrings(context, TargetInfo::DefaultX64(), kX64Fixtures[0].expected,
             "TF-TGT-203 default x64");
     });
 }
@@ -96,8 +96,7 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
     addCase(registry, "TF-TGT-205", "PR", [](TestContext& context) {
         expectMachineStrings(context, x64At(CpuFeatureLevel::X86_64_V4), kX64Fixtures[3].expected,
             "TF-TGT-205 upper x64 boundary");
-        expectMachineStrings(context, TargetInfo::WindowsArm64(),
-            {"armv8-a", "generic", "+neon,+fp-armv8"}, "TF-TGT-205 ARM64 boundary");
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -107,8 +106,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
         for (const X64Fixture& fixture : kX64Fixtures)
             expectMachineStrings(context, x64At(fixture.level), fixture.expected,
                 "TF-TGT-206 x64 table entry");
-        expectMachineStrings(context, TargetInfo::WindowsArm64(),
-            {"armv8-a", "generic", "+neon,+fp-armv8"}, "TF-TGT-206 ARM64 entry");
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
         expectMachineStrings(context, x64At(kUnknownLevel), {"", "", ""},
             "TF-TGT-206 unknown entry");
     });
@@ -118,11 +116,11 @@ void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-207", "PR", [](TestContext& context) {
         std::array<TargetInfo, kX64Fixtures.size()> forward{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         std::array<TargetInfo, kX64Fixtures.size()> reverse{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         for (std::size_t index = 0; index < kX64Fixtures.size(); ++index)
             forward[index] = x64At(kX64Fixtures[index].level);
         for (std::size_t index = kX64Fixtures.size(); index-- > 0;)
@@ -133,8 +131,7 @@ void registerDeterminismCase(TestRegistry& registry)
                 sameMachineStrings(forward[index], x64At(kX64Fixtures[index].level)),
                 "TF-TGT-207 machine strings must be independent of order and repetition");
         }
-        context.expect(sameMachineStrings(TargetInfo::WindowsArm64(), TargetInfo::WindowsArm64()),
-            "TF-TGT-207 ARM64 machine strings must be deterministic");
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -156,10 +153,7 @@ void registerScaleCase(TestRegistry& registry)
             }
             else if (selector == kX64Fixtures.size())
             {
-                const TargetInfo target = TargetInfo::WindowsArm64();
-                const bool exact = target.cpuBaselineName() == "armv8-a" &&
-                    target.llvmCpuName() == "generic" && target.llvmFeatureString() == "+neon,+fp-armv8";
-                context.expect(exact, "TF-TGT-208 every scaled ARM64 lookup must be exact");
+                // Linux: the Windows ARM64 lookup of this slot is removed (A13).
             }
             else
             {

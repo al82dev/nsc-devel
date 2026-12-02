@@ -3,9 +3,17 @@
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "../support/ControlledMoveFailure.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the fixture calls of this module through the Win32 stand-in of the suite (POSIX meaning), and the
+// A: temporary environment as TMPDIR redirected to the absolute working folder (A10).
+#include "../support/LinuxTemporaryEnvironment.h"
+#include "../support/LinuxWin32Fixture.h"
+#include "../support/LinuxNotApplicableCase.h"
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -35,6 +43,7 @@ void addCase(TestRegistry& registry, std::string id, std::string profile, TestFu
     });
 }
 
+#if defined(_WIN32)
 std::optional<std::wstring> environmentValue(const wchar_t* name)
 {
     const DWORD required = GetEnvironmentVariableW(name, nullptr, 0);
@@ -85,7 +94,15 @@ private:
     std::optional<std::wstring> oldTmp_;
     std::filesystem::path root_;
 };
+#else
+// Linux (S1-12, A10): TMPDIR is redirected to the absolute working folder (LinuxTemporaryEnvironment.h).
+using ADriveTemporaryEnvironment = linux_support::TemporaryDirectoryEnvironment;
+#endif
 
+// Linux (S1-12): every case of this module rejects selected MoveFileExW calls of the product by patching the PE
+// import table (ControlledMoveFailure.h), a Windows mechanism; the cases are n/a on Linux and their fixtures are
+// compiled only on Windows.
+#if defined(_WIN32)
 class CaseTree
 {
 public:
@@ -357,15 +374,27 @@ void testReverseRollbackOrder(TestContext& context)
     context.expect(readText(third) == "third original", "third original must remain unchanged");
     context.expect(transactionResidues(tree.root()).empty(), "reverse rollback must remove all residues");
 }
+#endif
 }
 
 // Registers every CB-BAS-014 rollback case without modifying product behavior.
 void registerBasicArtifactRollbackModule(TestRegistry& registry)
 {
+#if !defined(_WIN32)
+    const std::string reason = "the rollback is driven by MoveFileExW failures injected through the PE import "
+        "table (ControlledMoveFailure.h), a Windows mechanism; Linux destination: a Linux fault injection of the "
+        "rename calls of ArtifactTransaction::commit (not built)";
+    addCase(registry, "TB-BAS-073", "NIGHTLY", linux_support::notApplicableCase("TB-BAS-073", reason));
+    addCase(registry, "TB-BAS-074", "NIGHTLY", linux_support::notApplicableCase("TB-BAS-074", reason));
+    addCase(registry, "TB-BAS-075", "WEEKLY", linux_support::notApplicableCase("TB-BAS-075", reason));
+    addCase(registry, "TB-BAS-076", "NIGHTLY", linux_support::notApplicableCase("TB-BAS-076", reason));
+    addCase(registry, "TB-BAS-077", "NIGHTLY", linux_support::notApplicableCase("TB-BAS-077", reason));
+#else
     addCase(registry, "TB-BAS-073", "NIGHTLY", testSecondDestinationBlocked);
     addCase(registry, "TB-BAS-074", "NIGHTLY", testFirstInstallBlocked);
     addCase(registry, "TB-BAS-075", "WEEKLY", testRestoreFailure);
     addCase(registry, "TB-BAS-076", "NIGHTLY", testAbsentDestinationRemoved);
     addCase(registry, "TB-BAS-077", "NIGHTLY", testReverseRollbackOrder);
+#endif
 }
 }

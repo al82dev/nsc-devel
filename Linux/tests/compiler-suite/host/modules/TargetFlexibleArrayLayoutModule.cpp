@@ -122,19 +122,19 @@ void expectReference(TestContext& context, const TargetDataLayout& layout,
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-121", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{flexible({0, 1})};
         expectReference(context, layout, fields, {}, "TF-TGT-121 minimum flexible array must have zero extent");
     });
     addCase(registry, "TF-TGT-122", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array zeroMiddle{plain({4, 4}), flexible({0, 8}), plain({2, 2})};
         const std::array specifiedMiddle{plain({1, 1}), flexible({5, 4}), plain({2, 2})};
         expectReference(context, layout, zeroMiddle, {}, "TF-TGT-122 zero-extent flexible field may precede another field");
         expectReference(context, layout, specifiedMiddle, {}, "TF-TGT-122 specified-extent flexible field must advance the cursor");
     });
     addCase(registry, "TF-TGT-123", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const std::array fields{flexible({0, 4}), plain({1, 1})};
         expectReference(context, fresh, fields, {}, "TF-TGT-123 fresh layout must require no external prerequisite");
     });
@@ -143,7 +143,7 @@ void registerNominalCases(TestRegistry& registry)
 void registerInvalidAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-124", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array zeroAlignment{flexible({0, 0})};
         const std::array nonPowerAlignment{flexible({0, 3})};
         const std::array flexibleBitField{StructFieldRequest{{4, 4}, std::nullopt, std::nullopt, true, 1, false}};
@@ -153,7 +153,7 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
     });
     addCase(registry, "TF-TGT-125", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> empty{};
         const std::array duplicates{flexible({0, 2}), flexible({0, 2})};
         const std::array specified{flexible({1, 1})};
@@ -171,7 +171,7 @@ void registerMatrixCase(TestRegistry& registry)
         constexpr std::array sizes{0ULL, 1ULL, 5ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL};
         constexpr std::array packs{0ULL, 1ULL, 2ULL, 4ULL, 8ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (std::size_t position = 0; position < 3; ++position)
             for (const auto size : sizes)
                 for (const auto alignment : alignments)
@@ -187,7 +187,7 @@ void registerMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-127", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fixtures{
             std::vector<StructFieldRequest>{flexible({0, 1}), plain({1, 1})},
             std::vector<StructFieldRequest>{plain({3, 2}), flexible({0, 8}), plain({5, 4})},
@@ -225,7 +225,7 @@ void registerScaleCase(TestRegistry& registry)
             else if (index % 3 == 1) fields.push_back(plain({1, 1}));
             else fields.push_back(flexible({3, 2}));
         }
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto expected = reference(fields);
         const auto actual = layout.layoutStruct(fields, {});
         context.expect(expected && actual && actual->fields.size() == count && same(*actual, *expected),

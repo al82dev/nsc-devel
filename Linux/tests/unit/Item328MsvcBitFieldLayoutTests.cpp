@@ -94,33 +94,42 @@ int main()
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
 
+    // Linux: the Linux compiler lays out bit-fields the System V x86-64 way (as clang for x86_64-unknown-linux-gnu
+    // does), not the MSVC way; every expected size, alignment, unit and bit coordinate below is the value clang
+    // reports for the same declaration (-fdump-record-layouts: field offsets, StorageSize, StorageOffset).
     const TargetDataLayout target = TargetDataLayout::DefaultX64();
     const std::array sameType = {
         bitField(4, 4, 1), bitField(4, 4, 3), bitField(4, 4, 28), bitField(4, 4, 1),
         ordinary(1, 1)};
     const auto same = target.layoutStruct(sameType, {});
-    tests.expect(same.has_value() && same->size == 12 && same->alignment == 4 &&
+    // Linux: System V places D at bit 32 in a one-byte unit at offset 4 and Tail right after it (MSVC: size 12).
+    tests.expect(same.has_value() && same->size == 8 && same->alignment == 4 &&
                      same->fields[0].offset == 0 && *same->fields[0].bitOffset == 0 &&
                      *same->fields[1].bitOffset == 1 && *same->fields[2].bitOffset == 4 &&
                      same->fields[3].offset == 4 && *same->fields[3].bitOffset == 0 &&
-                     same->fields[4].offset == 8,
-        "MSVC fills and then reopens same-sized allocation units");
+                     same->fields[3].size == 1 && same->fields[4].offset == 5,
+        "System V fills an allocation unit and starts a field that does not fit in the next one");
 
     const std::array changedType = {
         bitField(1, 1, 4), bitField(1, 1, 4), bitField(2, 2, 3), bitField(4, 4, 5),
         ordinary(1, 1)};
     const auto changed = target.layoutStruct(changedType, {});
-    tests.expect(changed.has_value() && changed->size == 12 && changed->alignment == 4 &&
+    // Linux: System V keeps packing bits when the declared type changes (one two-byte unit, bits 0/4/8/11), where
+    // MSVC closes and aligns the previous unit (size 12).
+    tests.expect(changed.has_value() && changed->size == 4 && changed->alignment == 4 &&
                      changed->fields[0].offset == 0 && changed->fields[1].offset == 0 &&
-                     changed->fields[2].offset == 2 && changed->fields[3].offset == 4 &&
-                     changed->fields[4].offset == 8,
-        "changing allocation-unit size closes and aligns the previous unit");
+                     changed->fields[2].offset == 0 && changed->fields[3].offset == 0 &&
+                     *changed->fields[1].bitOffset == 4 && *changed->fields[2].bitOffset == 8 &&
+                     *changed->fields[3].bitOffset == 11 && changed->fields[0].size == 2 &&
+                     changed->fields[4].offset == 2,
+        "changing the declared type keeps packing bits into the live System V unit");
 
     const std::array zeroWidth = {
         bitField(1, 1, 1), bitField(4, 4, 0, true),
         ordinary(1, 1)};
     const auto zero = target.layoutStruct(zeroWidth, {});
-    tests.expect(zero.has_value() && zero->size == 8 && zero->alignment == 4 &&
+    // Linux: an unnamed zero-width field does not raise the System V alignment (MSVC: size 8, alignment 4).
+    tests.expect(zero.has_value() && zero->size == 5 && zero->alignment == 1 &&
                      zero->fields[1].offset == 4 && zero->fields[2].offset == 4,
         "a zero-width declaration flushes a live unit and aligns the next field");
 
@@ -138,9 +147,10 @@ int main()
     StructLayoutOptions packedOptions;
     packedOptions.pack = 1;
     const auto packed = target.layoutStruct(packedFields, packedOptions);
-    tests.expect(packed.has_value() && packed->size == 5 && packed->alignment == 1 &&
-                     packed->fields[0].size == 4 && packed->fields[2].offset == 4,
-        "pack caps a bit-field unit's alignment without shrinking its storage");
+    // Linux: under pack System V packs bit-fields tightly (one-byte unit, Tail at 1); MSVC keeps a four-byte unit.
+    tests.expect(packed.has_value() && packed->size == 2 && packed->alignment == 1 &&
+                     packed->fields[0].size == 1 && packed->fields[2].offset == 1,
+        "pack caps a bit-field unit's alignment and packs its bits tightly");
 
     const std::array unionFields = {
         bitField(4, 4, 3), bitField(2, 2, 7),
@@ -148,10 +158,11 @@ int main()
     StructLayoutOptions unionOptions;
     unionOptions.isUnion = true;
     const auto unionLayout = target.layoutStruct(unionFields, unionOptions);
-    tests.expect(unionLayout.has_value() && unionLayout->size == 4 && unionLayout->alignment == 1 &&
+    // Linux: named union bit-fields raise the System V alignment to their type's (MSVC: alignment 1).
+    tests.expect(unionLayout.has_value() && unionLayout->size == 4 && unionLayout->alignment == 4 &&
                      unionLayout->fields[0].offset == 0 && unionLayout->fields[1].offset == 0 &&
                      *unionLayout->fields[0].bitOffset == 0 && *unionLayout->fields[1].bitOffset == 0,
-        "MSVC union bit-fields affect extent but not union alignment");
+        "System V union bit-fields start at bit 0 and give the union extent and alignment");
 
     const auto projectRoot = root / "project";
     writeProject(projectRoot, "BitFieldLayoutItem328", R"NS(
@@ -200,35 +211,36 @@ public class Api
     std::string output;
     std::string error;
     const bool layoutAccepted = runDriver(layoutArguments, output, error) == ExitCode::Success;
-    tests.expect(layoutAccepted, "project bit-fields receive physical MSVC layout (" + error + ")");
+    tests.expect(layoutAccepted, "project bit-fields receive physical System V layout (" + error + ")");
     if (layoutAccepted)
     {
-        tests.expect(output.find("struct type:BitFieldLayoutItem328::SameType size=12 align=4") !=
+        // Linux: the System V coordinates of the declarations checked above.
+        tests.expect(output.find("struct type:BitFieldLayoutItem328::SameType size=8 align=4") !=
                          std::string::npos &&
                          output.find("name=B type=builtin:int offset=0 size=4 align=4 bit-offset=1 bit-width=3") !=
                              std::string::npos &&
-                         output.find("name=D type=builtin:uint offset=4 size=4 align=4 bit-offset=0 bit-width=1") !=
+                         output.find("name=D type=builtin:uint offset=4 size=1 align=1 bit-offset=0 bit-width=1") !=
                              std::string::npos,
-            "signed and unsigned fields of equal width share the measured MSVC unit");
-        tests.expect(output.find("struct type:BitFieldLayoutItem328::ZeroWidth size=8 align=4") !=
+            "signed and unsigned fields of equal width share the measured System V unit");
+        tests.expect(output.find("struct type:BitFieldLayoutItem328::ZeroWidth size=5 align=1") !=
                          std::string::npos &&
                          output.find("offset=4 size=0 align=4 bit-offset=0 bit-width=0") !=
                              std::string::npos,
             "the project model publishes zero-width alignment barriers");
-        tests.expect(output.find("struct type:BitFieldLayoutItem328::Packed size=5 align=1") !=
+        tests.expect(output.find("struct type:BitFieldLayoutItem328::Packed size=2 align=1") !=
                          std::string::npos &&
-                         output.find("struct type:BitFieldLayoutItem328::UnionBits size=4 align=1") !=
+                         output.find("struct type:BitFieldLayoutItem328::UnionBits size=4 align=4") !=
                              std::string::npos,
-            "pack and union results agree with the MSVC oracle");
+            "pack and union results agree with the System V oracle");
         tests.expect(output.find("class type:BitFieldLayoutItem328::ClassBits size=16 align=8 header=8") !=
                          std::string::npos &&
-                         output.find("name=A type=builtin:uint offset=8 size=4 align=4 bit-offset=0 bit-width=3") !=
+                         output.find("name=A type=builtin:uint offset=8 size=1 align=1 bit-offset=0 bit-width=3") !=
                              std::string::npos &&
-                         output.find("name=B type=builtin:int offset=8 size=4 align=4 bit-offset=3 bit-width=5") !=
+                         output.find("name=B type=builtin:int offset=8 size=1 align=1 bit-offset=3 bit-width=5") !=
                              std::string::npos &&
-                         output.find("name=Tail type=builtin:byte offset=12 size=1 align=1") !=
+                         output.find("name=Tail type=builtin:byte offset=9 size=1 align=1") !=
                              std::string::npos,
-            "class bit-fields share the canonical MSVC layout after the object header");
+            "class bit-fields share the canonical System V layout after the object header");
     }
 
     expectRejected(tests, root, "FloatBase", "public float Value : 1;",
@@ -261,7 +273,7 @@ public class Api
                      headerText.find("int32_t B : 3;") != std::string::npos &&
                      headerText.find("uint32_t : 0;") != std::string::npos &&
                      headerText.find("offsetof(SameType, A)") == std::string::npos,
-        "the C/MSVC header spells named and unnamed bit-fields without illegal offsetof checks");
+        "the C header spells named and unnamed bit-fields without illegal offsetof checks");
 
     nativesharp::interop::LibraryMetadata metadata;
     nativesharp::interop::LibraryMetadataCodec codec;
@@ -330,9 +342,10 @@ public class Api
     writeFile(consumerRoot / "Main.ns", R"NS(
 public class Program
 {
-    public static int Main() { return sizeof(SameType) == 12 ? 0 : 1; }
+    public static int Main() { return sizeof(SameType) == 8 ? 0 : 1; }
 }
 )NS");
+    // Linux: SameType has its System V size, 8 (MSVC: 12).
     const std::string consumerProject = (consumerRoot / "BitFieldConsumer.nsproj").string();
     const std::array<std::string_view, 2> consumerArguments = {
         "--dump-project-layouts", consumerProject};
@@ -340,7 +353,7 @@ public class Program
     error.clear();
     const bool consumerAccepted = runDriver(consumerArguments, output, error) == ExitCode::Success;
     tests.expect(consumerAccepted &&
-                     output.find("SameType size=12 align=4") != std::string::npos &&
+                     output.find("SameType size=8 align=4") != std::string::npos &&
                      output.find("bit-offset=1 bit-width=3") != std::string::npos,
         "LibraryReference reconstructs the producer's bit-field layout (" + error + ")");
 

@@ -89,17 +89,17 @@ void expectReference(TestContext& context, const TargetDataLayout& layout,
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-113", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({1, 1})};
         expectReference(context, layout, fields, 0, "TF-TGT-113 minimum union must be exact");
     });
     addCase(registry, "TF-TGT-114", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({1, 1}), field({8, 8}), field({3, 2})};
         expectReference(context, layout, fields, 0, "TF-TGT-114 all implicit union fields must start at zero");
     });
     addCase(registry, "TF-TGT-115", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const std::array fields{field({4, 4}), field({2, 2})};
         expectReference(context, fresh, fields, 0, "TF-TGT-115 fresh union layout must require no external state");
     });
@@ -109,7 +109,7 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-116", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array zeroSize{field({0, 1})};
         const std::array zeroAlignment{field({1, 0})};
         const std::array overflow{field({2, 1}, maximum)};
@@ -119,7 +119,7 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
     });
     addCase(registry, "TF-TGT-117", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> empty{};
         const std::array duplicates{field({2, 2}), field({2, 2})};
         const std::array maximumMember{field({maximum, 1})};
@@ -135,7 +135,7 @@ void registerMatrixAndDeterminismCases(TestRegistry& registry)
         constexpr std::array sizes{1ULL, 3ULL, 5ULL, 17ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         constexpr std::array packs{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const auto pack : packs) for (const auto aSize : sizes) for (const auto aAlignment : alignments)
             for (const auto bSize : sizes) for (const auto bAlignment : alignments)
             {
@@ -144,7 +144,7 @@ void registerMatrixAndDeterminismCases(TestRegistry& registry)
             }
     });
     addCase(registry, "TF-TGT-119", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({3, 2}), field({5, 4}), field({17, 8})};
         for (const auto pack : {0ULL, 1ULL, 2ULL, 4ULL, 8ULL})
         {
@@ -165,7 +165,7 @@ void registerScaleCase(TestRegistry& registry)
         std::vector<StructFieldRequest> fields;
         fields.reserve(count);
         for (std::size_t index = 0; index < count; ++index) fields.push_back(field(cycle[index % cycle.size()]));
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto actual = layout.layoutStruct(fields, {true, 0, 0});
         const auto expected = reference(fields);
         const bool allOffsetsZero = actual && std::all_of(actual->fields.begin(), actual->fields.end(), [](const StructFieldLayout& item) { return item.offset == 0; });

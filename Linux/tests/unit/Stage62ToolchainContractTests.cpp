@@ -89,7 +89,8 @@ int main()
     tests.expect(contract.find("language=") == std::string::npos, "contract does not require a language version");
     tests.expect(contract.find("stage=" + std::string(kCompilerStage) + "\n") != std::string::npos,
         "contract identifies the current compiler stage");
-    tests.expect(contract.find("target=x86_64-pc-windows-msvc\n") != std::string::npos,
+    // Linux: the Linux compiler's contract names the Linux target triple.
+    tests.expect(contract.find("target=x86_64-unknown-linux-gnu\n") != std::string::npos,
         "contract identifies the supported target");
     tests.expect(contract.find("llvm=23.x\n") != std::string::npos, "contract identifies the qualified LLVM line");
     tests.expect(contract.find("nsmeta=content-compatible\n") != std::string::npos,

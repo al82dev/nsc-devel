@@ -60,7 +60,8 @@ int main()
     LibraryMetadata model;
     model.producerVersion = std::string(nativesharp::kCompilerVersion);
     model.moduleName = "HeaderTolerance";
-    model.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux: the model describes the current target, x86-64 Linux.
+    model.targetTriple = "x86_64-unknown-linux-gnu";
 
     LibraryMetadataCodec codec;
     std::string error;

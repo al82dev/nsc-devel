@@ -7,9 +7,7 @@ endif()
 if(NOT DEFINED CLANG_CXX OR NOT EXISTS "${CLANG_CXX}")
     message(FATAL_ERROR "CLANG_CXX must name the independent C++ host compiler")
 endif()
-if(NOT DEFINED NSLINK_EXECUTABLE OR NOT EXISTS "${NSLINK_EXECUTABLE}")
-    message(FATAL_ERROR "NSLINK_EXECUTABLE must name NSLink")
-endif()
+# Linux: the host shared libraries are linked by the C/C++ compiler driver; NSLINK_EXECUTABLE is not used.
 if(NOT DEFINED VARARG_ABI_SOURCE_DIR OR
    NOT EXISTS "${VARARG_ABI_SOURCE_DIR}/host.c" OR
    NOT EXISTS "${VARARG_ABI_SOURCE_DIR}/host.cpp" OR
@@ -31,21 +29,24 @@ foreach(language IN ITEMS c cpp)
         set(compiler "${CLANG_C}")
         set(source "${VARARG_ABI_SOURCE_DIR}/host.c")
         set(language_flags -std=c11)
-        set(HOST_DLL "Item333HostC.dll")
+        # Linux: the host is the shared library libItem333HostC.so (the Windows host is a DLL).
+        set(HOST_DLL "libItem333HostC.so")
         set(PROJECT_NAME "Item333ConsumerC")
     else()
         set(compiler "${CLANG_CXX}")
         set(source "${VARARG_ABI_SOURCE_DIR}/host.cpp")
         set(language_flags -std=c++20 -fno-exceptions -fno-rtti)
-        set(HOST_DLL "Item333HostCpp.dll")
+        set(HOST_DLL "libItem333HostCpp.so")
         set(PROJECT_NAME "Item333ConsumerCpp")
     endif()
 
-    set(host_object "${case_dir}/host.obj")
+    # Linux: the variadic host is compiled by clang for the System V ABI of x86_64-unknown-linux-gnu (position
+    # independent, for a shared library); the Windows host targets the MSVC ABI.
+    set(host_object "${case_dir}/host.o")
     set(host_dll "${case_dir}/${HOST_DLL}")
-    set(host_library "${case_dir}/Item333Host.lib")
+    set(host_library "${host_dll}")
     execute_process(
-        COMMAND "${compiler}" --target=x86_64-pc-windows-msvc -ffreestanding
+        COMMAND "${compiler}" --target=x86_64-unknown-linux-gnu -ffreestanding -fPIC
             -fno-stack-protector -Wall -Wextra -Werror ${language_flags}
             -c "${source}" -o "${host_object}"
         RESULT_VARIABLE compile_result
@@ -57,13 +58,14 @@ foreach(language IN ITEMS c cpp)
             "stdout:\n${compile_output}\nstderr:\n${compile_error}")
     endif()
 
+    # Linux: a shared library without C runtime dependencies, its soname the name the consumer imports from.
     execute_process(
-        COMMAND "${NSLINK_EXECUTABLE}" /dll /noentry /nodefaultlib /machine:x64
-            "/out:${host_dll}" "/implib:${host_library}" /export:NSVarargProbe "${host_object}"
+        COMMAND "${compiler}" --target=x86_64-unknown-linux-gnu -shared -nostdlib
+            "-Wl,-soname,${HOST_DLL}" "${host_object}" -o "${host_dll}"
         RESULT_VARIABLE link_result
         OUTPUT_VARIABLE link_output
         ERROR_VARIABLE link_error)
-    if(NOT link_result EQUAL 0 OR NOT EXISTS "${host_dll}" OR NOT EXISTS "${host_library}")
+    if(NOT link_result EQUAL 0 OR NOT EXISTS "${host_dll}")
         message(FATAL_ERROR
             "${language} variadic host linkage failed (${link_result})\n"
             "stdout:\n${link_output}\nstderr:\n${link_error}")
@@ -76,9 +78,12 @@ foreach(language IN ITEMS c cpp)
 
     foreach(optimization IN ITEMS O0 O2)
         set(executable "${case_dir}/${PROJECT_NAME}_${optimization}.exe")
+        # Linux: the ELF link resolves the import against the host shared library itself (`--link-lib`); the Windows
+        # compiler synthesizes the DLL import from the `extern C from` clause.
         execute_process(
             COMMAND "${NSC_EXECUTABLE}" --emit-project-oop-exe
                 "${case_dir}/${PROJECT_NAME}.nsproj" "-${optimization}" -o "${executable}"
+                --link-lib "${host_dll}"
             RESULT_VARIABLE producer_result
             OUTPUT_VARIABLE producer_output
             ERROR_VARIABLE producer_error)

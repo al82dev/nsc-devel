@@ -192,9 +192,11 @@ namespace CUnionAbi
 }
 )NS");
     const std::string producerProjectText = producerProject.string();
-    const std::string dllText = (producer / "CUnionAbi.dll").string();
+    // Linux: the DLL product is a shared library (`--emit-project-oop-so`), referenced by its .so where the Windows
+    // tree references the DLL's import library.
+    const std::string dllText = (producer / "CUnionAbi.so").string();
     const std::array<std::string_view, 5> dllArguments = {
-        "--emit-project-oop-dll", producerProjectText, "-O0", "-o", dllText};
+        "--emit-project-oop-so", producerProjectText, "-O0", "-o", dllText};
     std::string output;
     std::string error;
     const ExitCode dllResult = runDriver(dllArguments, output, error);
@@ -211,7 +213,7 @@ class Program { public static int Main() {
 } }
 )NS",
         "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"../Producer/CUnionAbi.lib\" />");
+        "<LibraryReference Include=\"../Producer/CUnionAbi.so\" Runtime=\"../Producer/CUnionAbi.so\" />");
     const std::string importedProjectText = importedProject.string();
     const std::array<std::string_view, 3> importedArguments = {
         "--check-project-oop-hir", importedProjectText, "-O0"};
@@ -238,7 +240,7 @@ class Program { public static int Main() {
             header.find("union NS_Word") != std::string::npos &&
             header.find("sizeof(NS_Word) == 4") != std::string::npos &&
             header.find("NS_ALIGNOF(NS_Word) == 4") != std::string::npos,
-        "the generated C header publishes the equivalent union with exact Windows x64 size and alignment (" +
+        "the generated C header publishes the equivalent union with exact x86-64 size and alignment (" +
             error + output + ")");
 
     const std::filesystem::path consumer = root / "dll" / "Consumer";
@@ -253,7 +255,7 @@ class Program { public static int Main() {
 } }
 )NS",
         "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"../Producer/CUnionAbi.lib\" />");
+        "<LibraryReference Include=\"../Producer/CUnionAbi.so\" Runtime=\"../Producer/CUnionAbi.so\" />");
     const std::string consumerProjectText = consumerProject.string();
     const std::string consumerExecutable = (consumer / "CUnionConsumer.exe").string();
     const std::array<std::string_view, 5> consumerArguments = {
@@ -263,9 +265,11 @@ class Program { public static int Main() {
     const ExitCode consumerResult = dllResult == ExitCode::Success
         ? runDriver(consumerArguments, output, error)
         : ExitCode::CompilationError;
-    if (dllResult == ExitCode::Success && std::filesystem::exists(producer / "CUnionAbi.dll"))
+    // Linux: the test deploys the shared library beside the executable under its soname (the name in DT_NEEDED),
+    // as the Windows test copies the DLL.
+    if (dllResult == ExitCode::Success && std::filesystem::exists(producer / "CUnionAbi.so.1"))
         std::filesystem::copy_file(
-            producer / "CUnionAbi.dll", consumer / "CUnionAbi.dll",
+            producer / "CUnionAbi.so.1", consumer / "CUnionAbi.so.1",
             std::filesystem::copy_options::overwrite_existing, cleanupError);
     tests.expect(
         consumerResult == ExitCode::Success &&

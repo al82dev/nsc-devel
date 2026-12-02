@@ -1,4 +1,5 @@
 #include "nsc_suite/TestRegistry.h"
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nativesharp/Target/TargetInfo.h"
 
 #include <array>
@@ -52,19 +53,26 @@ bool sameNames(const TargetInfo& left, const TargetInfo& right)
            left.objectFormatName() == right.objectFormatName();
 }
 
+// Linux (S1-11): the x64 target is spelled "linux" and "ELF" (A1/A11, src/Target/TargetInfo.cpp).
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-185", "PR", [](TestContext& context) {
-        expectNames(context, TargetInfo::WindowsX64(), {"x86-64", "windows", "COFF"},
+        expectNames(context, TargetInfo::DefaultX64(), {"x86-64", "linux", "ELF"},
             "TF-TGT-185 x64");
     });
     addCase(registry, "TF-TGT-186", "PR", [](TestContext& context) {
+#if defined(_WIN32)
         expectNames(context, TargetInfo::WindowsArm64(), {"arm64", "windows", "COFF"},
             "TF-TGT-186 ARM64");
+#else
+        // Linux (S1-11): the whole case is the Windows ARM64 target (A13).
+        notApplicableOnLinux(context, "TF-TGT-186",
+            "display names of the Windows ARM64 target; Linux destination: none (x86-64 only, TF-TGT-185)");
+#endif
     });
     addCase(registry, "TF-TGT-187", "PR", [](TestContext& context) {
-        const TargetInfo fresh = TargetInfo::WindowsX64();
-        expectNames(context, fresh, {"x86-64", "windows", "COFF"}, "TF-TGT-187 fresh target");
+        const TargetInfo fresh = TargetInfo::DefaultX64();
+        expectNames(context, fresh, {"x86-64", "linux", "ELF"}, "TF-TGT-187 fresh target");
     });
 }
 
@@ -72,20 +80,21 @@ void registerInvariantAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-188", "PR", [](TestContext& context) {
         const TargetInfo constrained =
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline);
-        expectNames(context, constrained, {"x86-64", "windows", "COFF"},
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline);
+        expectNames(context, constrained, {"x86-64", "linux", "ELF"},
             "TF-TGT-188 CPU-constrained x64");
     });
     addCase(registry, "TF-TGT-189", "PR", [](TestContext& context) {
-        const TargetInfo x64 = TargetInfo::WindowsX64();
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
-        context.expect(x64.architectureName().size() == 6 && arm64.architectureName().size() == 5,
+        const TargetInfo x64 = TargetInfo::DefaultX64();
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
+        // Linux (S1-11): "linux" and "ELF" (A1/A11) are 5 and 3 characters long.
+        context.expect(x64.architectureName().size() == 6,
             "TF-TGT-189 architecture lengths must be exact");
-        context.expect(x64.operatingSystemName().size() == 7 && arm64.operatingSystemName().size() == 7,
+        context.expect(x64.operatingSystemName().size() == 5,
             "TF-TGT-189 operating-system lengths must be exact");
-        context.expect(x64.objectFormatName().size() == 4 && arm64.objectFormatName().size() == 4,
+        context.expect(x64.objectFormatName().size() == 3,
             "TF-TGT-189 object-format lengths must be exact");
-        context.expect(!x64.architectureName().empty() && !arm64.architectureName().empty(),
+        context.expect(!x64.architectureName().empty(),
             "TF-TGT-189 architecture names must not be empty");
     });
 }
@@ -95,10 +104,9 @@ void registerVariantMatrixCase(TestRegistry& registry)
     addCase(registry, "TF-TGT-190", "PR", [](TestContext& context) {
         for (const CpuFeatureLevel preferred : kLevels)
             for (const CpuFeatureLevel available : kLevels)
-                expectNames(context, TargetInfo::WindowsX64(preferred, available),
-                    {"x86-64", "windows", "COFF"}, "TF-TGT-190 x64 matrix entry");
-        expectNames(context, TargetInfo::WindowsArm64(), {"arm64", "windows", "COFF"},
-            "TF-TGT-190 ARM64 variant");
+                expectNames(context, TargetInfo::DefaultX64(preferred, available),
+                    {"x86-64", "linux", "ELF"}, "TF-TGT-190 x64 matrix entry");
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -106,23 +114,22 @@ void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-191", "PR", [](TestContext& context) {
         std::array<TargetInfo, kLevels.size()> forward{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         std::array<TargetInfo, kLevels.size()> reverse{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         for (std::size_t index = 0; index < kLevels.size(); ++index)
-            forward[index] = TargetInfo::WindowsX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
+            forward[index] = TargetInfo::DefaultX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
         for (std::size_t index = kLevels.size(); index-- > 0;)
-            reverse[index] = TargetInfo::WindowsX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
+            reverse[index] = TargetInfo::DefaultX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
         for (std::size_t index = 0; index < kLevels.size(); ++index)
         {
             context.expect(sameNames(forward[index], reverse[index]) &&
-                sameNames(forward[index], TargetInfo::WindowsX64(kLevels[index], CpuFeatureLevel::X86_64_V4)),
+                sameNames(forward[index], TargetInfo::DefaultX64(kLevels[index], CpuFeatureLevel::X86_64_V4)),
                 "TF-TGT-191 names must be independent of order and repetition");
         }
-        context.expect(sameNames(TargetInfo::WindowsArm64(), TargetInfo::WindowsArm64()),
-            "TF-TGT-191 ARM64 names must be deterministic");
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -134,19 +141,13 @@ void registerScaleCase(TestRegistry& registry)
         {
             if ((index & 1U) == 0)
             {
-                const TargetInfo target = TargetInfo::WindowsX64(
+                const TargetInfo target = TargetInfo::DefaultX64(
                     kLevels[index % kLevels.size()], kLevels[(index / kLevels.size()) % kLevels.size()]);
                 const bool exact = target.architectureName() == "x86-64" &&
-                    target.operatingSystemName() == "windows" && target.objectFormatName() == "COFF";
+                    target.operatingSystemName() == "linux" && target.objectFormatName() == "ELF";
                 context.expect(exact, "TF-TGT-192 every scaled x64 spelling must be exact");
             }
-            else
-            {
-                const TargetInfo target = TargetInfo::WindowsArm64();
-                const bool exact = target.architectureName() == "arm64" &&
-                    target.operatingSystemName() == "windows" && target.objectFormatName() == "COFF";
-                context.expect(exact, "TF-TGT-192 every scaled ARM64 spelling must be exact");
-            }
+            // Linux: the Windows ARM64 half of the iterations is removed (A13).
         }
     });
 }

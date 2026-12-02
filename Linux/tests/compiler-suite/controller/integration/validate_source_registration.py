@@ -187,8 +187,14 @@ def validate(repository_root: Path, suite_root: Path) -> None:
         path.relative_to(repository_root).as_posix()
         for path in (repository_root / "tests/unit").glob("*.cpp")
     }
+    # Linux (S1-1, PARITY.md A12): the unit tests of the copy are registered by tests/CompilerSuite.cmake, which
+    # the root CMakeLists.txt includes, and not in the root file itself.
+    registration_text = root_cmake
+    suite_registration = repository_root / "tests" / "CompilerSuite.cmake"
+    if suite_registration.is_file():
+        registration_text += suite_registration.read_text(encoding="utf-8-sig")
     registered_unit_sources = _normalized_paths(
-        re.findall(r"tests/unit/[A-Za-z0-9_./-]+\.cpp", root_cmake)
+        re.findall(r"tests/unit/[A-Za-z0-9_./-]+\.cpp", registration_text)
     )
     _assert_equal("unit-test CMake registration", registered_unit_sources, unit_sources)
 

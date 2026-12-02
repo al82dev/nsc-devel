@@ -3,7 +3,8 @@
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <Windows.h>
+// Linux (S1-15): Windows.h on Windows, the POSIX meaning of its few names on Linux.
+#include "LinuxHostPortability.h"
 
 #include <filesystem>
 #include <fstream>
@@ -33,7 +34,8 @@ std::string expectedManifest()
 {
     return
         "NSSMARTPTR 1.0\n"
-        "target=x86_64-pc-windows-msvc\n"
+        // Linux (S1-20): the Linux triple (Windows: x86_64-pc-windows-msvc).
+        "target=x86_64-unknown-linux-gnu\n"
         "ownership_basis=owned-T\n"
         "null_access=checked-failure\n"
         "count_overflow=reject-before-wrap\n"
@@ -116,7 +118,8 @@ void registerManifestCase(TestRegistry& registry)
     addCase(registry, "TL-LANG-257", [](TestContext& context) {
         const std::string first = smartPointerContractManifest();
         const std::string second = smartPointerContractManifest();
-        context.expect(first == expectedManifest() && second == first && first.size() == 1157,
+        // Linux (S1-20): 1157 bytes on Windows; the Linux triple is two bytes longer.
+        context.expect(first == expectedManifest() && second == first && first.size() == 1159,
             "TL-LANG-257 manifest bytes, order, length and repeated output must be exact");
     });
 }
@@ -126,7 +129,8 @@ void registerFingerprintCase(TestRegistry& registry)
     addCase(registry, "TL-LANG-258", [](TestContext& context) {
         const std::string first = smartPointerContractFingerprintHex();
         const std::string second = smartPointerContractFingerprintHex();
-        context.expect(first == "b4cdf8ae6d2c4a10" && second == first,
+        // Linux (S1-20): FNV-1a 64 of the Linux manifest (Windows: b4cdf8ae6d2c4a10), recomputed independently.
+        context.expect(first == "6784a9e42315d521" && second == first,
             "TL-LANG-258 repeated fingerprints must equal the independently frozen FNV value");
     });
 }
@@ -193,7 +197,8 @@ void registerVerifyCase(TestRegistry& registry)
         writeFixture(altered, expectedManifest() + "altered=yes\n");
         context.expect(!verifySmartPointerContractFile(altered, error) &&
                 error == "incompatible smart pointer contract '" + altered.string() +
-                    "': expected fingerprint b4cdf8ae6d2c4a10",
+                    // Linux (S1-20): the fingerprint of the Linux manifest (Windows: b4cdf8ae6d2c4a10).
+                    "': expected fingerprint 6784a9e42315d521",
             "TL-LANG-260 any remaining byte difference must produce the exact fingerprint diagnostic");
     }, "NIGHTLY");
 }

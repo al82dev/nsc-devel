@@ -58,7 +58,7 @@ void expectEmpty(
 void registerMinimumCase(TestRegistry& registry)
 {
     addAggregateOptionsCase(registry, "TF-TGT-081", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         expectEmpty(
             context,
@@ -72,7 +72,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addAggregateOptionsCase(registry, "TF-TGT-082", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         expectEmpty(
             context,
@@ -86,7 +86,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addAggregateOptionsCase(registry, "TF-TGT-083", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         expectEmpty(
             context,
@@ -101,7 +101,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addAggregateOptionsCase(registry, "TF-TGT-084", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         context.expect(
             !layout.layoutStruct(fields, StructLayoutOptions{false, 3, 0}),
@@ -122,7 +122,7 @@ void registerBoundaryCase(TestRegistry& registry)
 {
     addAggregateOptionsCase(registry, "TF-TGT-085", "PR", [](TestContext& context) {
         constexpr std::uint64_t largestPower = std::uint64_t{1} << 63U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         expectEmpty(context, layout.layoutStruct(fields, {}), 1, 1, "TF-TGT-085 zero options must remain 1/1");
         expectEmpty(
@@ -144,8 +144,10 @@ void registerVariantMatrixCase(TestRegistry& registry)
 {
     addAggregateOptionsCase(registry, "TF-TGT-086", "PR", [](TestContext& context) {
         constexpr std::uint64_t largestPower = std::uint64_t{1} << 63U;
-        constexpr std::array values{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, largestPower};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        // Linux (S1-11): std::uint64_t is unsigned long on Linux, not unsigned long long as on Windows; the
+        // element type is named instead of deduced from mixed literals.
+        constexpr std::array<std::uint64_t, 6> values{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, largestPower};
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         std::uint64_t combinations = 0;
         for (const bool isUnion : {false, true})
@@ -180,7 +182,7 @@ void registerDeterminismCase(TestRegistry& registry)
             StructLayoutOptions{false, 16, 2},
             StructLayoutOptions{true, 1, 64},
         };
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         std::array<std::optional<StructLayout>, fixtures.size()> forward{};
         std::array<std::optional<StructLayout>, fixtures.size()> reverse{};
@@ -210,7 +212,7 @@ void registerScaleCase(TestRegistry& registry)
         constexpr std::array minimumAlignments{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, 16ULL, 32ULL, 64ULL};
         constexpr std::array packs{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> fields{};
         std::uint64_t checksum = 0;
         bool allExact = true;

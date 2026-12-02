@@ -35,7 +35,7 @@ class AnalyzerFixture final
 {
 public:
     explicit AnalyzerFixture(std::string source)
-        : layout_(nativesharp::target::TargetDataLayout::WindowsX64()),
+        : layout_(nativesharp::target::TargetDataLayout::DefaultX64()),
           analyzer_(types_, layout_, diagnostics_)
     {
         const auto fileId = sources_.addBuffer("sema-fixture.ns", std::move(source));
@@ -118,7 +118,7 @@ public:
         if (syntaxTree_ == nullptr || diagnostics_.hasErrors()) return false;
 
         analyzer_ = std::make_unique<nativesharp::sema::SemanticAnalyzer>(
-            types_, nativesharp::target::TargetDataLayout::WindowsX64(), diagnostics_);
+            types_, nativesharp::target::TargetDataLayout::DefaultX64(), diagnostics_);
         if (!analyzer_->analyze(syntaxTree_)) return false;
         return !requireMain || analyzer_->validateExecutableEntryPoint(syntaxTree_);
     }

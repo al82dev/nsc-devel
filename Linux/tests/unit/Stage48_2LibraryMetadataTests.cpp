@@ -118,20 +118,7 @@ void writeBytes(const std::filesystem::path& path, const std::vector<std::uint8_
     stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 }
 
-std::uint16_t readU16(const std::vector<std::uint8_t>& bytes, std::size_t offset)
-{
-    return static_cast<std::uint16_t>(bytes[offset]) |
-           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
-}
-
-std::uint32_t readU32(const std::vector<std::uint8_t>& bytes, std::size_t offset)
-{
-    return static_cast<std::uint32_t>(bytes[offset]) |
-           (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
-           (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
-           (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
-}
-
+// Linux: readU16/readU32 read PE headers in the Windows tree; the ELF checks write fixed header offsets only.
 void writeU16(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint16_t value)
 {
     bytes[offset] = static_cast<std::uint8_t>(value & 0xffU);
@@ -205,8 +192,11 @@ ExitCode verifyArtifacts(const std::filesystem::path& metadata, const std::files
         const std::array<std::string_view, 3> args = {"--verify-library-artifacts", metadataText, libraryText};
         return runDriver(args, output, error);
     }
+    // Linux: a shared library is both what a consumer links and what runs (there is no import archive), so the
+    // Windows tree's three-argument form (metadata, import archive, DLL) verifies the metadata against the shared
+    // library itself, where the exports are checked.
     const std::string runtimeText = runtime.string();
-    const std::array<std::string_view, 4> args = {"--verify-library-artifacts", metadataText, libraryText, runtimeText};
+    const std::array<std::string_view, 3> args = {"--verify-library-artifacts", metadataText, runtimeText};
     return runDriver(args, output, error);
 }
 
@@ -334,8 +324,10 @@ void testExplicitRoundTrip(TestContext& tests, const std::filesystem::path& root
         "round-tripped metadata is compatible with the current compiler/target");
     tests.expect(metadata.producerVersion == nativesharp::kCompilerVersion && metadata.moduleName == "MetaLib",
         "metadata persists exact producer and module identity");
-    tests.expect(metadata.targetTriple == "x86_64-pc-windows-msvc" && metadata.pointerSize == 8 && metadata.pointerAlignment == 8,
-        "metadata preserves the NativeSharp Windows x64 target contract");
+    // Linux: the target contract of the Linux compiler is x86-64 Linux.
+    tests.expect(metadata.targetTriple == "x86_64-unknown-linux-gnu" && metadata.pointerSize == 8 &&
+            metadata.pointerAlignment == 8,
+        "metadata preserves the NativeSharp x86-64 Linux target contract");
     tests.expect(metadata.types.size() == 10, "all root-module named types are persisted as compiler metadata");
     tests.expect(metadata.exports.size() == 3, "three explicit Stage47 C ABI exports are persisted");
     tests.expect(LibraryMetadataCodec::fingerprintHex(metadata.abiFingerprint).size() == 64,
@@ -589,23 +581,26 @@ void testAutomaticProducts(TestContext& tests, const std::filesystem::path& root
     writeProject(shared, "SharedMeta", "SharedLibrary", richSource());
     std::string output;
     std::string error;
-    tests.expect(emitProduct("--emit-project-oop-dll", shared / "SharedMeta.nsproj", shared / "SharedMeta.dll", output, error) == ExitCode::Success,
-                 "SharedLibrary product now composes DLL, import LIB, generated "
+    // Linux: the SharedLibrary product is a shared library (`--emit-project-oop-so`); it has no import archive, so
+    // its artifacts are the shared library, the generated header and the metadata.
+    tests.expect(emitProduct("--emit-project-oop-so", shared / "SharedMeta.nsproj", shared / "SharedMeta.so", output,
+                     error) == ExitCode::Success,
+                 "SharedLibrary product now composes the shared library, generated "
                  "header and metadata");
-    tests.expect(std::filesystem::is_regular_file(shared / "SharedMeta.dll") &&
-            std::filesystem::is_regular_file(shared / "SharedMeta.lib") &&
+    tests.expect(std::filesystem::is_regular_file(shared / "SharedMeta.so") &&
             std::filesystem::is_regular_file(shared / "SharedMeta.h") &&
             std::filesystem::is_regular_file(shared / "SharedMeta.nsmeta"),
-        "all four SharedLibrary artifacts exist after one product command");
+        "all three SharedLibrary artifacts exist after one product command");
     tests.expect(output.find("library-metadata:") != std::string::npos,
-        "DLL product reports its metadata sidecar");
+        "shared library product reports its metadata sidecar");
 
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", shared / "SharedMeta.dll",
+    // Linux: the shared library is verified alone; its product kind is "shared library".
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.so", {},
                                  output, error) == ExitCode::Success &&
                      output.find("NativeSharp library artifacts: valid") != std::string::npos &&
-                     output.find("product-kind: DLL plus import archive") != std::string::npos &&
+                     output.find("product-kind: shared library") != std::string::npos &&
                      output.find("native-abi: 1.0") != std::string::npos &&
                      output.find("delegate-cell-size: 32") != std::string::npos,
                  "E6 standalone verifier certifies metadata, import archive, DLL "
@@ -630,8 +625,9 @@ namespace GenericDll
 )NS");
     output.clear();
     error.clear();
-    tests.expect(emitProduct("--emit-project-oop-dll", genericShared / "GenericShared.nsproj",
-                             genericShared / "GenericShared.dll", output, error) == ExitCode::Success,
+    // Linux: a shared library product.
+    tests.expect(emitProduct("--emit-project-oop-so", genericShared / "GenericShared.nsproj",
+                             genericShared / "GenericShared.so", output, error) == ExitCode::Success,
                  "a DLL with an exported concrete generic struct constructor is emitted (" + error + ")");
     LibraryMetadataCodec genericCodec;
     LibraryMetadata genericMetadata;
@@ -644,8 +640,8 @@ namespace GenericDll
     }), "NSMETA records the public constructor of the concrete Box<int> specialization");
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(genericShared / "GenericShared.nsmeta", genericShared / "GenericShared.lib",
-                                 genericShared / "GenericShared.dll", output, error) == ExitCode::Success,
+    tests.expect(verifyArtifacts(genericShared / "GenericShared.nsmeta", genericShared / "GenericShared.so",
+                                 {}, output, error) == ExitCode::Success,
                  "an exported concrete generic struct constructor remains synchronized "
                  "between the DLL export table and NSMETA verification");
 
@@ -684,25 +680,31 @@ public class Math { public static int Internal(int value) { return value; } }
 
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(statik / "StaticMeta.nsmeta", statik / "StaticMeta.lib", shared / "SharedMeta.dll",
+    // Linux: the static metadata is verified against the shared library of another module (the Windows tree passes
+    // that module's DLL as the runtime); both sides of the mismatch must be reported: the symbols the metadata
+    // requires and the library lacks, and the exports the metadata does not publish.
+    tests.expect(verifyArtifacts(statik / "StaticMeta.nsmeta", statik / "StaticMeta.lib", shared / "SharedMeta.so",
                                  output, error) == ExitCode::CompilationError &&
-                     error.find("export table does not match metadata module 'StaticMeta'") != std::string::npos &&
+                     error.find("metadata module 'StaticMeta'") != std::string::npos &&
                      error.find("missing") != std::string::npos && error.find("unexpected") != std::string::npos,
                  "E6 reports both sides of a DLL/metadata export mismatch instead of a "
                  "generic contract failure");
 
-    std::vector<std::uint8_t> truncatedArchive = readBytes(shared / "SharedMeta.lib");
-    truncatedArchive.resize(20);
-    const auto truncatedArchivePath = shared / "Truncated.lib";
-    writeBytes(truncatedArchivePath, truncatedArchive);
+    // Linux: P6 on the ELF products. The truncated artifact is the shared library (the Windows tree truncates
+    // the DLL's import archive, which Linux does not have); the unsafe symbol index is the one of a static archive
+    // (the GNU archive symbol table: its count is the first word after the 60-byte member header at offset 8).
+    std::vector<std::uint8_t> truncatedLibrary = readBytes(shared / "SharedMeta.so");
+    truncatedLibrary.resize(truncatedLibrary.size() / 2U);
+    const auto truncatedLibraryPath = shared / "Truncated.so";
+    writeBytes(truncatedLibraryPath, truncatedLibrary);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", truncatedArchivePath, shared / "SharedMeta.dll",
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", truncatedLibraryPath, {},
                                  output, error) == ExitCode::CompilationError &&
-                     error.find("COFF archive") != std::string::npos && error.find("truncated") != std::string::npos,
-                 "P6 rejects a physically truncated import archive before inspecting the DLL");
+                     error.find("shared library") != std::string::npos && error.find("truncated") != std::string::npos,
+                 "P6 rejects a physically truncated shared library before inspecting its exports");
 
-    std::vector<std::uint8_t> corruptIndex = readBytes(shared / "SharedMeta.lib");
+    std::vector<std::uint8_t> corruptIndex = readBytes(statik / "StaticMeta.lib");
     if (corruptIndex.size() >= 72)
     {
         corruptIndex[68] = 0xffU;
@@ -710,45 +712,43 @@ public class Math { public static int Internal(int value) { return value; } }
         corruptIndex[70] = 0xffU;
         corruptIndex[71] = 0xffU;
     }
-    const auto corruptIndexPath = shared / "CorruptIndex.lib";
+    const auto corruptIndexPath = statik / "CorruptIndex.a";
     writeBytes(corruptIndexPath, corruptIndex);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", corruptIndexPath, shared / "SharedMeta.dll",
+    tests.expect(verifyArtifacts(statik / "StaticMeta.nsmeta", corruptIndexPath, {},
                                  output, error) == ExitCode::CompilationError &&
-                     error.find("COFF archive") != std::string::npos &&
-                     (error.find("symbol-offset table") != std::string::npos ||
-                      error.find("symbol-count safety limit") != std::string::npos),
-                 "P6 rejects an archive whose linker-member index claims an unsafe or unreadable symbol table");
+                     error.find("static archive") != std::string::npos &&
+                     error.find("symbol table") != std::string::npos,
+                 "P6 rejects an archive whose symbol index claims an unsafe or unreadable symbol table");
 
-    const std::vector<std::uint8_t> validDll = readBytes(shared / "SharedMeta.dll");
-    if (validDll.size() < 0x40U) return;
-    const std::size_t peOffset = static_cast<std::size_t>(readU32(validDll, 0x3c));
-    if (peOffset > validDll.size() || validDll.size() - peOffset < 24U) return;
+    // Linux: ELF identification instead of PE characteristics: e_type (offset 16) ET_EXEC is not a shared object,
+    // e_machine (offset 18) EM_386 is not x86-64.
+    const std::vector<std::uint8_t> validLibrary = readBytes(shared / "SharedMeta.so");
+    if (validLibrary.size() < 64U) return;
 
-    std::vector<std::uint8_t> executableImage = validDll;
-    const std::size_t characteristicsOffset = peOffset + 4U + 18U;
-    writeU16(executableImage, characteristicsOffset,
-             static_cast<std::uint16_t>(readU16(executableImage, characteristicsOffset) & ~0x2000U));
-    const auto notDllPath = shared / "NotADll.dll";
-    writeBytes(notDllPath, executableImage);
+    std::vector<std::uint8_t> executableImage = validLibrary;
+    writeU16(executableImage, 16U, 2U);
+    const auto notSharedPath = shared / "NotAShared.so";
+    writeBytes(notSharedPath, executableImage);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", notDllPath,
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", notSharedPath, {},
                                  output, error) == ExitCode::CompilationError &&
-                     error.find("not marked as a DLL") != std::string::npos,
-                 "P6 rejects a valid PE image whose physical characteristics do not identify a DLL");
+                     error.find("not a valid") != std::string::npos &&
+                     error.find("shared library") == std::string::npos,
+                 "P6 rejects a valid ELF image whose type does not identify a shared library");
 
-    std::vector<std::uint8_t> wrongMachine = validDll;
-    writeU16(wrongMachine, peOffset + 4U, 0x014cU);
-    const auto wrongMachinePath = shared / "WrongMachine.dll";
+    std::vector<std::uint8_t> wrongMachine = validLibrary;
+    writeU16(wrongMachine, 18U, 3U);
+    const auto wrongMachinePath = shared / "WrongMachine.so";
     writeBytes(wrongMachinePath, wrongMachine);
     output.clear();
     error.clear();
-    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", shared / "SharedMeta.lib", wrongMachinePath,
+    tests.expect(verifyArtifacts(shared / "SharedMeta.nsmeta", wrongMachinePath, {},
                                  output, error) == ExitCode::CompilationError &&
-                     error.find("machine is not AMD64") != std::string::npos,
-                 "P6 rejects a runtime DLL that advertises the wrong COFF machine before export comparison");
+                     error.find("not an x86-64 ELF file") != std::string::npos,
+                 "P6 rejects a shared library that advertises the wrong ELF machine before export comparison");
 }
 
 void testGenericCompilerMetadata(TestContext& tests, const std::filesystem::path& root)
@@ -1603,7 +1603,8 @@ void testIntegrityAndCompatibility(TestContext& tests, const std::filesystem::pa
     incompatible.targetTriple = "x86_64-unknown-windows";
     error.clear();
     tests.expect(!codec.verifyCurrentCompiler(incompatible, error) &&
-                     error.find("target triple expected 'x86_64-pc-windows-msvc'") != std::string::npos &&
+                     // Linux: the expected triple is the Linux compiler's; the foreign one stays foreign.
+                     error.find("target triple expected 'x86_64-unknown-linux-gnu'") != std::string::npos &&
                      error.find("found 'x86_64-unknown-windows'") != std::string::npos,
                  "E5 target diagnostics preserve expected and observed triples");
     incompatible = metadata;
@@ -1897,12 +1898,13 @@ namespace HiddenMemberSurface
 )NS");
 
     const auto project = directory / "PrivateStaticField.nsproj";
-    const auto library = directory / "PrivateStaticField.lib";
-    const auto runtime = directory / "PrivateStaticField.dll";
+    // Linux: one shared library is what links and what runs.
+    const auto library = directory / "PrivateStaticField.so";
+    const auto runtime = library;
     const auto metadataPath = directory / "PrivateStaticField.nsmeta";
     std::string output;
     std::string error;
-    tests.expect(emitProduct("--emit-project-oop-dll", project, runtime, output, error) == ExitCode::Success,
+    tests.expect(emitProduct("--emit-project-oop-so", project, runtime, output, error) == ExitCode::Success,
                  "producer with a private delegate-typed static field emits a DLL (" + error + ")");
 
     LibraryMetadataCodec codec;
@@ -1955,12 +1957,13 @@ namespace PublicInterfaceSurface
 )NS");
 
     const auto project = directory / "PublicInterfaceDllSurface.nsproj";
-    const auto library = directory / "PublicInterfaceDllSurface.lib";
-    const auto runtime = directory / "PublicInterfaceDllSurface.dll";
+    // Linux: one shared library is what links and what runs.
+    const auto library = directory / "PublicInterfaceDllSurface.so";
+    const auto runtime = library;
     const auto metadata = directory / "PublicInterfaceDllSurface.nsmeta";
     std::string output;
     std::string error;
-    tests.expect(emitProduct("--emit-project-oop-dll", project, runtime, output, error) == ExitCode::Success,
+    tests.expect(emitProduct("--emit-project-oop-so", project, runtime, output, error) == ExitCode::Success,
                  "DLL with a public interface in parameter and return positions is emitted (" + error + ")");
     output.clear(); error.clear();
     tests.expect(verifyArtifacts(metadata, library, runtime, output, error) == ExitCode::Success,
@@ -2005,12 +2008,13 @@ namespace PublicReferenceArraySurface
 )NS");
 
     const auto project = directory / "PublicReferenceArrayDllSurface.nsproj";
-    const auto library = directory / "PublicReferenceArrayDllSurface.lib";
-    const auto runtime = directory / "PublicReferenceArrayDllSurface.dll";
+    // Linux: one shared library is what links and what runs.
+    const auto library = directory / "PublicReferenceArrayDllSurface.so";
+    const auto runtime = library;
     const auto metadata = directory / "PublicReferenceArrayDllSurface.nsmeta";
     std::string output;
     std::string error;
-    tests.expect(emitProduct("--emit-project-oop-dll", project, runtime, output, error) == ExitCode::Success,
+    tests.expect(emitProduct("--emit-project-oop-so", project, runtime, output, error) == ExitCode::Success,
                  "DLL with public class and interface arrays in methods and properties is emitted (" +
                      error + ")");
     output.clear(); error.clear();
@@ -2098,15 +2102,16 @@ namespace DelegateAggregateContracts
 )NS");
 
     const auto project = producer / "DelegateAggregateProducer.nsproj";
-    const auto library = producer / "DelegateAggregateProducer.lib";
-    const auto runtime = producer / "DelegateAggregateProducer.dll";
+    // Linux: one shared library is what links and what runs.
+    const auto library = producer / "DelegateAggregateProducer.so";
+    const auto runtime = library;
     const auto metadataPath = producer / "DelegateAggregateProducer.nsmeta";
     std::string output;
     std::string error;
     const std::string producerProject = project.string();
     const std::string producerRuntime = runtime.string();
     const std::array<std::string_view, 5> producerArgs = {
-        "-O0", "--emit-project-oop-dll", producerProject, "-o", producerRuntime};
+        "-O0", "--emit-project-oop-so", producerProject, "-o", producerRuntime};
     tests.expect(runDriver(producerArgs, output, error) == ExitCode::Success,
                  "delegate-aggregate producer emits DLL/LIB/NSMETA (" + error + ")");
 

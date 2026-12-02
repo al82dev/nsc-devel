@@ -36,7 +36,8 @@ int main()
     interop::LibraryMetadataCodec codec;
     interop::LibraryMetadata metadata;
     metadata.moduleName = "PromotionCompatibility";
-    metadata.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux: the metadata describes the current target, x86-64 Linux.
+    metadata.targetTriple = "x86_64-unknown-linux-gnu";
     metadata.producerVersion = "development-build-a";
     std::string verificationError;
     tests.expect(codec.verifyCurrentCompiler(metadata, verificationError),

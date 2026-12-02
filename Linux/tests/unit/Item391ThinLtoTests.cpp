@@ -205,8 +205,8 @@ class Program
         // Two identical -O2 -g ThinLTO builds write the same executable and PDB: the backends record
         // no object path in CodeView. Dos builds ThinLTO -O2 -g identicos escriben el mismo ejecutable
         // y PDB: los backends no guardan ruta de objeto en CodeView.
+        // Linux: there is no PDB; the DWARF debug information is inside the executable compared below.
         std::string executables[2];
-        std::string pdbs[2];
         for (int run = 0; run < 2; ++run)
         {
             const std::filesystem::path directory = root / ("debug" + std::to_string(run));
@@ -221,12 +221,9 @@ class Program
                 "a -O2 -g ThinLTO build succeeds: " + error.str());
             std::ifstream executableStream(directory / "Thin.exe", std::ios::binary);
             executables[run].assign(std::istreambuf_iterator<char>(executableStream), {});
-            std::ifstream pdbStream(directory / "Thin.pdb", std::ios::binary);
-            pdbs[run].assign(std::istreambuf_iterator<char>(pdbStream), {});
         }
-        tests.expect(!executables[0].empty() && executables[0] == executables[1] &&
-                !pdbs[0].empty() && pdbs[0] == pdbs[1],
-            "identical -O2 -g ThinLTO builds write the same executable and PDB");
+        tests.expect(!executables[0].empty() && executables[0] == executables[1],
+            "identical -O2 -g ThinLTO builds write the same executable and debug information");
     }
     {
         // A static library built with ThinLTO publishes its sidecar, and a ThinLTO consumer at the same
@@ -327,8 +324,8 @@ class Program
         tests.expect(build(debugProducerArguments, text),
             "a -O2 -g ThinLTO static library builds: " + text);
         const std::string debugConsumerProject = (root / "ConsumerProducerDebug" / "ThinConsumer.nsproj").string();
+        // Linux: there is no PDB; the DWARF debug information is inside the executable compared below.
         std::string executables[2];
-        std::string pdbs[2];
         for (int run = 0; run < 2; ++run)
         {
             const std::filesystem::path directory = root / "ConsumerProducerDebug" / ("out" + std::to_string(run));
@@ -339,11 +336,9 @@ class Program
             tests.expect(build(arguments, text) && text.find("thinlto-libraries: 1") != std::string::npos,
                 "a -O2 -g ThinLTO consumer imports from the -g library sidecar: " + text);
             executables[run] = readBytes(directory / "Consumed.exe");
-            pdbs[run] = readBytes(directory / "Consumed.pdb");
         }
-        tests.expect(!executables[0].empty() && executables[0] == executables[1] &&
-                !pdbs[0].empty() && pdbs[0] == pdbs[1],
-            "identical -O2 -g builds that consume a library sidecar write the same executable and PDB");
+        tests.expect(!executables[0].empty() && executables[0] == executables[1],
+            "identical -O2 -g builds that consume a library sidecar write the same executable and debug information");
     }
     {
         // A sidecar binds the metadata of the libraries its library was built against (item 53):

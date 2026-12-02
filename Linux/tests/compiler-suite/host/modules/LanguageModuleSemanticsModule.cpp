@@ -22,15 +22,15 @@ void addCase(TestRegistry& registry, std::string id, std::string profile, TestFu
 void registerCanonicalIdentityCase(TestRegistry& registry)
 {
     addCase(registry, "TL-LANG-182", "PR", [](TestContext& context) {
-        context.expect(canonicalWindowsModuleIdentity("Demo", "Math\\Vectors") ==
+        context.expect(canonicalModuleIdentity("Demo", "Math\\Vectors") ==
                 "demo::math/vectors",
             "TL-LANG-182 Windows module identities must lowercase ASCII and normalize backslashes");
-        context.expect(canonicalWindowsModuleIdentity("DEMO", "MATH/VECTORS") ==
+        context.expect(canonicalModuleIdentity("DEMO", "MATH/VECTORS") ==
                 "demo::math/vectors",
             "TL-LANG-182 case and slash variants must produce identical canonical bytes");
-        context.expect(canonicalWindowsModuleIdentity("", "") == "::" &&
-                canonicalWindowsModuleIdentity("Demo", "") == "demo::" &&
-                canonicalWindowsModuleIdentity("", "Math\\Vector") == "::math/vector",
+        context.expect(canonicalModuleIdentity("", "") == "::" &&
+                canonicalModuleIdentity("Demo", "") == "demo::" &&
+                canonicalModuleIdentity("", "Math\\Vector") == "::math/vector",
             "TL-LANG-182 empty package and module boundaries must retain the separator exactly");
     });
 }

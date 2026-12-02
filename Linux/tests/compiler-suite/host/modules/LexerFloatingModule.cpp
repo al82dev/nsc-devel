@@ -273,6 +273,45 @@ void registerDecimalLocaleCase(TestRegistry& registry)
     registry.add(TestCase{
         "TL-LEX-055", "CL-LEX-007", "Host.Lexer", "component", "NIGHTLY", {"lexer", "floating", "locale"},
         [](TestContext& context) {
+#if !defined(_WIN32)
+            // Linux (S1-11): the thread-local locale of the UCRT (_configthreadlocale + setlocale) is the POSIX
+            // thread locale (newlocale + uselocale), which strtod honors; the comma-decimal candidates are the glibc
+            // spellings of the same German locale. The assertions are unchanged.
+            constexpr std::array<const char*, 3> linuxCandidates = {"de_DE.UTF-8", "de_DE.utf8", "de_DE"};
+            locale_t commaLocale = static_cast<locale_t>(nullptr);
+            for (const char* candidate : linuxCandidates)
+            {
+                commaLocale = newlocale(LC_NUMERIC_MASK, candidate, static_cast<locale_t>(nullptr));
+                if (commaLocale != static_cast<locale_t>(nullptr))
+                {
+                    break;
+                }
+            }
+            context.expect(commaLocale != static_cast<locale_t>(nullptr),
+                "TL-LEX-055 requires one deterministic comma-decimal UCRT locale");
+            if (commaLocale != static_cast<locale_t>(nullptr))
+            {
+                const locale_t previousLocale = uselocale(commaLocale);
+                SourceFile source(kLexerFileId, std::filesystem::path("TL-LEX-055.ns"), "1.5");
+                DiagnosticEngine diagnostics;
+                Lexer lexer(source, diagnostics);
+                const std::vector<Token> tokens = lexer.lexAll();
+                context.expect(tokens.size() == 2 && tokens[0].kind() == TokenKind::FloatingLiteral,
+                    "TL-LEX-055 scanner shape must remain one floating token and EOF");
+                if (tokens.size() == 2)
+                {
+                    const auto* value = std::get_if<double>(&tokens[0].value());
+                    context.expect(value != nullptr && *value == 1.0,
+                        "TL-LEX-055 comma-decimal strtod must currently stop at the source dot");
+                    context.expect(tokens[0].lexeme() == "1.5",
+                        "TL-LEX-055 lexer must still consume the complete source spelling");
+                }
+                context.expect(diagnostics.diagnostics().empty(),
+                    "TL-LEX-055 current locale-sensitive conversion must not emit diagnostics");
+                uselocale(previousLocale);
+                freelocale(commaLocale);
+            }
+#else
             const int previousMode = _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
             const char* previousNamePointer = std::setlocale(LC_NUMERIC, nullptr);
             const std::string previousName = previousNamePointer == nullptr ? "C" : previousNamePointer;
@@ -310,6 +349,7 @@ void registerDecimalLocaleCase(TestRegistry& registry)
             }
             std::setlocale(LC_NUMERIC, previousName.c_str());
             _configthreadlocale(previousMode);
+#endif
         },
     });
 }

@@ -169,10 +169,20 @@ namespace LayoutB.Api { public struct BValue { public AValue Other; } }
     writeProject(casePath / "App", "App.nsproj", "CasePathApp", "Exe",
         "public class Program { public static int Main() { return 0; } }",
         "<ProjectReference Include=\"../DEPENDENCY/DEPENDENCY.NSPROJ\" />");
+    // Linux: file names are case-sensitive, so the reference spelled in another case names a project that does not
+    // exist and is refused as such (Windows resolves it case-insensitively, a property of its file system); the same
+    // reference spelled in the file's own case resolves to the same two-module graph.
     error.clear();
     const auto caseGraph = loader.load(casePath / "App/App.nsproj", error);
-    tests.expect(caseGraph.has_value() && caseGraph->projects().size() == 2,
-        "Windows project paths resolve case-insensitively without changing module identity (" + error + ")");
+    tests.expect(!caseGraph.has_value() && error.find("referenced project does not exist") != std::string::npos,
+        "Linux project paths are case-sensitive: a wrong-case reference is refused as missing (" + error + ")");
+    writeProject(casePath / "App", "App.nsproj", "CasePathApp", "Exe",
+        "public class Program { public static int Main() { return 0; } }",
+        "<ProjectReference Include=\"../Dependency/Dependency.nsproj\" />");
+    error.clear();
+    const auto exactCaseGraph = loader.load(casePath / "App/App.nsproj", error);
+    tests.expect(exactCaseGraph.has_value() && exactCaseGraph->projects().size() == 2,
+        "project paths in their own case resolve without changing module identity (" + error + ")");
 
     const std::filesystem::path legacy = root / "legacy-cycle";
     writeFile(legacy / "A/A.nsproj",

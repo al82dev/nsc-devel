@@ -77,7 +77,7 @@ def validate_lineage(
     repository_root: Path,
     cases: list[dict[str, object]],
 ) -> tuple[dict[str, dict[str, str]], dict[str, dict[str, str]]]:
-    inventory = repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+    inventory = repository_root / "tests" / "compiler-suite" / "inventory"
     design = [
         row
         for row in read_csv(

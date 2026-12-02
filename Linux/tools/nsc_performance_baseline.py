@@ -21,6 +21,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -29,10 +30,16 @@ from typing import Iterable
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_NATIVE_SHARP_ROOT = Path(os.environ.get("NS_ROOT", r"C:\native-sharp"))
-DEFAULT_COMPILER = Path(os.environ.get("NSC_EXE", DEFAULT_NATIVE_SHARP_ROOT / "bin" / "nsc.exe"))
-DEFAULT_LLVM = Path(os.environ.get("NSC_LLVM_ROOT", r"C:\clang-llvm"))
-DEFAULT_NSLINK = Path(os.environ.get("NSLINK_EXE", DEFAULT_NATIVE_SHARP_ROOT / "bin" / "nslink.exe"))
+# Linux (S1-P1): the executables have no extension and the default installation and LLVM roots are the Linux ones;
+# lld-link is the LLD of the Clang tree under its ELF name (ld.lld) and NSLink is the Linux nslink.
+WINDOWS = os.name == "nt"
+EXECUTABLE_SUFFIX = ".exe" if WINDOWS else ""
+DEFAULT_NATIVE_SHARP_ROOT = Path(os.environ.get("NS_ROOT", r"C:\native-sharp" if WINDOWS else "/opt/native-sharp"))
+DEFAULT_COMPILER = Path(os.environ.get("NSC_EXE", DEFAULT_NATIVE_SHARP_ROOT / "bin" / ("nsc" + EXECUTABLE_SUFFIX)))
+DEFAULT_LLVM = Path(os.environ.get("NSC_LLVM_ROOT", r"C:\clang-llvm" if WINDOWS else "/opt/clang-llvm"))
+DEFAULT_NSLINK = Path(os.environ.get(
+    "NSLINK_EXE", DEFAULT_NATIVE_SHARP_ROOT / "bin" / ("nslink" + EXECUTABLE_SUFFIX)))
+LLD_NAME = "lld-link" + EXECUTABLE_SUFFIX if WINDOWS else "ld.lld"
 DEFAULT_CORPUS = ROOT / "tests" / "performance" / "p00" / "corpus.json"
 DEFAULT_OUTPUT = ROOT / "_nscbuilder" / "performance" / "p00"
 TIME_RE = re.compile(r"^timing phase=(\S+) us=(\d+)", re.MULTILINE)
@@ -127,7 +134,24 @@ def sample_peak_working_set(process: subprocess.Popen[str]) -> int | None:
     return int(counters.PeakWorkingSetSize) if ok else None
 
 
+def run_process_posix(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str, float, int | None]:
+    """Linux (S1-P2): the peak resident set of the compiler process, from its own resource usage (wait4)."""
+    started = time.perf_counter()
+    with open(os.devnull, "rb") as no_input, tempfile.TemporaryFile() as capture:
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdin=no_input, stdout=capture,
+                                   stderr=subprocess.STDOUT)
+        _, status, usage = os.wait4(process.pid, 0)
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        process.returncode = os.waitstatus_to_exitcode(status)
+        capture.seek(0)
+        output = capture.read().decode("utf-8", errors="replace")
+    # ru_maxrss is in KiB on Linux.
+    return process.returncode, output, elapsed_ms, int(usage.ru_maxrss) * 1024
+
+
 def run_process(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str, float, int | None]:
+    if not WINDOWS:
+        return run_process_posix(command, cwd, env)
     started = time.perf_counter()
     process = subprocess.Popen(
         command,
@@ -183,20 +207,29 @@ def make_environment(
     env = dict(os.environ)
     native_sharp_root = compiler.resolve().parent.parent
     env["NS_ROOT"] = str(native_sharp_root)
-    env["NS_LIB_ROOT"] = str(native_sharp_root / "lib")
+    # Linux (S1-P3, PARITY.md A14): a compiler of a build folder has no lib/ beside it; the library root that the
+    # suite gives every test (NS_LIB_ROOT) is kept when it is set.
+    if WINDOWS or not env.get("NS_LIB_ROOT"):
+        env["NS_LIB_ROOT"] = str(native_sharp_root / "lib")
     env["NS_LIB_READY"] = "1"
     env["NSC_TEST_NONINTERACTIVE"] = "1"
     env["CTEST_INTERACTIVE_DEBUG_MODE"] = "0"
-    env["NSC_LLVM_LIB"] = str(llvm_root / "bin" / "llvm-lib.exe")
-    env["NSC_LLD_LINK"] = str(
-        llvm_root / "bin" / "lld-link.exe" if linker == "lld-link" else nslink
-    )
+    if WINDOWS:
+        env["NSC_LLVM_LIB"] = str(llvm_root / "bin" / "llvm-lib.exe")
+        env["NSC_LLD_LINK"] = str(
+            llvm_root / "bin" / "lld-link.exe" if linker == "lld-link" else nslink
+        )
+    else:
+        # Linux (S1-P1): NSC_LINKER selects LLD (ld.lld) or NSLink (nslink).
+        env["NSC_LINKER"] = str(llvm_root / "bin" / LLD_NAME if linker == "lld-link" else nslink)
     env.pop("NSC_KEEP_LINK_TEMPS", None)
     return env
 
 
 def output_extension(artifact: str) -> str:
-    return ".obj" if artifact == "obj" else ".exe"
+    if WINDOWS:
+        return ".obj" if artifact == "obj" else ".exe"
+    return ".o" if artifact == "obj" else ""
 
 
 def compile_job(
@@ -429,9 +462,10 @@ def main() -> int:
     nslink = args.nslink.resolve()
     if not compiler.is_file():
         parser.error(f"compiler not found: {compiler}")
-    if not (llvm_root / "bin" / "lld-link.exe").is_file():
-        parser.error(f"lld-link not found below: {llvm_root}")
-    if not nslink.is_file():
+    if not (llvm_root / "bin" / LLD_NAME).is_file():
+        parser.error(f"{LLD_NAME} not found below: {llvm_root}")
+    # Linux (S1-P1): NSLink is needed only when it is one of the selected linkers.
+    if (WINDOWS or "NSLink" in split_values(args.linkers)) and not nslink.is_file():
         parser.error(f"NSLink not found: {nslink}")
     if args.iterations < 1 or args.warmups < 0:
         parser.error("iterations must be positive and warmups cannot be negative")
@@ -511,7 +545,7 @@ def main() -> int:
         "compiler_sha256": sha256_file(compiler),
         "llvm_root": str(llvm_root),
         "nslink": str(nslink),
-        "nslink_sha256": sha256_file(nslink),
+        "nslink_sha256": sha256_file(nslink) if nslink.is_file() else None,
         "machine": {
             "platform": platform.platform(),
             "processor": platform.processor(),

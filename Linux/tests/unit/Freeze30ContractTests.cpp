@@ -69,6 +69,13 @@ std::filesystem::path writeProject(
     return project;
 }
 
+// Linux: a process exit status has 8 bits, so a program whose Main returns `expected` exits with expected & 0xFF;
+// the Windows tree compares the full 32-bit exit code.
+int linuxExitStatus(int expected)
+{
+    return expected & 0xFF;
+}
+
 /// EN: Compiles `project` into `executable` at `level`; returns the exit code, `diagnostic` gets
 ///     the driver's output and error streams.
 /// ES: Compila `project` en `executable` con `level`; devuelve el codigo de salida y `diagnostic`
@@ -116,7 +123,7 @@ void expectRun(
         if (code != ExitCode::Success) continue;
         const std::string command = "\"\"" + executable.string() + "\"\"";
         const int observed = nsc_linux::system(command.c_str());
-        tests.expect(observed == expected,
+        tests.expect(observed == linuxExitStatus(expected),
             label + ": exits " + std::to_string(expected) + ", observed " + std::to_string(observed));
     }
 }
@@ -149,11 +156,12 @@ void expectRunOutput(
         tests.expect(code == ExitCode::Success, label + ": compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
         const std::string command =
-            "\"\"" + executable.string() + "\" > \"" + captured.string() + "\"\"";
+            // Linux: POSIX shell quoting of the redirection (the Windows tree wraps the cmd line in extra quotes).
+            "\"" + executable.string() + "\" > \"" + captured.string() + "\"";
         const int observed = nsc_linux::system(command.c_str());
         std::ifstream stream(captured, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-        tests.expect(observed == expected && text == output,
+        tests.expect(observed == linuxExitStatus(expected) && text == output,
             label + ": exits " + std::to_string(expected) + " printing '" + std::string(output) +
                 "', observed " + std::to_string(observed) + " printing '" + text + "'");
     }
@@ -3706,7 +3714,7 @@ class Program
         tests.expect(code == ExitCode::Success, "F130aLibrary: the consumer compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
         const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
-        tests.expect(observed == 3100, "F130aLibrary: exits 3100, observed " + std::to_string(observed));
+        tests.expect(observed == linuxExitStatus(3100), "F130aLibrary: exits 3100, observed " + std::to_string(observed));
     }
 }
 
@@ -3835,7 +3843,7 @@ void testPublishedSpecializationConstructors(TestContext& tests, const std::file
     tests.expect(code == ExitCode::Success, "F139Library: the consumer compiles: " + diagnostic);
     if (code != ExitCode::Success) return;
     const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
-    tests.expect(observed == 314971, "F139Library: exits 314971, observed " + std::to_string(observed));
+    tests.expect(observed == linuxExitStatus(314971), "F139Library: exits 314971, observed " + std::to_string(observed));
 }
 
 constexpr std::string_view kReferencePropertyLibrary = R"ns(
@@ -3894,7 +3902,7 @@ void testReferenceReturnPropertyLibrary(TestContext& tests, const std::filesyste
     tests.expect(code == ExitCode::Success, "F140Library: the consumer compiles: " + diagnostic);
     if (code != ExitCode::Success) return;
     const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
-    tests.expect(observed == 499, "F140Library: exits 499, observed " + std::to_string(observed));
+    tests.expect(observed == linuxExitStatus(499), "F140Library: exits 499, observed " + std::to_string(observed));
 }
 
 /// EN: P3. A generic `copy` struct is Copy only when its type arguments are: `Pair<int, int>` copies,
@@ -5282,7 +5290,8 @@ void testObjectAbiBoundary(TestContext& tests, const std::filesystem::path& root
     metadata.pointerSize = 8;
     metadata.pointerAlignment = 8;
     metadata.producerVersion = std::string(nativesharp::kCompilerVersion);
-    metadata.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux: the target triple of the Linux compiler (the Windows tree writes its own, x86_64-pc-windows-msvc).
+    metadata.targetTriple = "x86_64-unknown-linux-gnu";
     metadata.moduleName = "OldObjectAbi";
     metadata.objectAbiVersion = 2;
     std::string error;
@@ -6444,33 +6453,35 @@ struct Holder
     public int V;
     public owned Box B;
 }
+// Linux: C library imports stand for the kernel32 ones: abs takes the trivial struct by value and returns its value
+// (SetLastError/GetLastError), strlen reads through the pointer (lstrlenA), usleep and alarm take the rejected
+// by-value structs (Sleep, SetErrorMode).
 class Native
 {
-    extern C from "kernel32.dll"
+    extern C from "libc.so.6"
     {
-        public static void SetLastError(Code code);
-        public static int GetLastError();
+        public static int abs(Code code);
     }
 }
 class NativePointer
 {
-    extern C from "kernel32.dll"
+    extern C from "libc.so.6"
     {
-        public static int lstrlenA(Guard* text);
+        public static int strlen(Guard* text);
     }
 }
 class NativeGuard
 {
-    extern C from "kernel32.dll"
+    extern C from "libc.so.6"
     {
-        public static void Sleep(Guard milliseconds);
+        public static void usleep(Guard microseconds);
     }
 }
 class NativeHolder
 {
-    extern C from "kernel32.dll"
+    extern C from "libc.so.6"
     {
-        public static int SetErrorMode(Holder mode);
+        public static int alarm(Holder seconds);
     }
 }
 )ns";
@@ -6488,16 +6499,16 @@ void testImportedCArgumentTrivial(TestContext& tests, const std::filesystem::pat
     const std::string prelude(kImportPrelude);
     const std::string opening = "class Program\n{\n    public static int Main()\n    {\n";
     expectRun(tests, root, "F130bTrivialStruct", prelude + opening +
-        "        Code c;\n        c.V = 7;\n        Native.SetLastError(c);\n"
-        "        return Native.GetLastError();\n    }\n}\n", 7);
+        "        Code c;\n        c.V = 7;\n"
+        "        return Native.abs(c);\n    }\n}\n", 7);
     expectRun(tests, root, "F130bPointerToGuard", prelude + opening +
-        "        Guard g;\n        g.V = 3;\n        int length = NativePointer.lstrlenA(&g);\n"
+        "        Guard g;\n        g.V = 3;\n        int length = NativePointer.strlen(&g);\n"
         "        return length * 10 + g.V;\n    }\n}\n", 13);
     expectReject(tests, root, "F130bGuardByValue", prelude + opening +
-        "        Guard g;\n        g.V = 3;\n        NativeGuard.Sleep(move(g));\n"
+        "        Guard g;\n        g.V = 3;\n        NativeGuard.usleep(move(g));\n"
         "        return 0;\n    }\n}\n", "native code cannot run its destructor");
     expectReject(tests, root, "F130bOwnedFieldByValue", prelude + opening +
-        "        Holder h;\n        h.V = 1;\n        h.B = new Box(1);\n        NativeHolder.SetErrorMode(move(h));\n"
+        "        Holder h;\n        h.V = 1;\n        h.B = new Box(1);\n        NativeHolder.alarm(move(h));\n"
         "        return 0;\n    }\n}\n", "release its owned fields");
 }
 
@@ -7407,21 +7418,8 @@ class Program
 )ns", 0);
 }
 
-/// EN: `source` must compile; the program is not run (its imports may not exist on this machine).
-/// ES: `source` debe compilar; el programa no se ejecuta (sus imports pueden no existir aqui).
-void expectCompiles(
-    TestContext& tests,
-    const std::filesystem::path& root,
-    std::string_view name,
-    std::string_view source)
-{
-    const std::filesystem::path directory = root / std::string(name);
-    const std::filesystem::path project = writeProject(directory, name);
-    writeFile(directory / "Main.ns", source);
-    std::string diagnostic;
-    const ExitCode code = compile(project, directory / (std::string(name) + ".exe"), "-O0", diagnostic);
-    tests.expect(code == ExitCode::Success, std::string(name) + ": compiles: " + diagnostic);
-}
+// Linux: expectCompiles (a program whose imports may not exist compiles) served only DEC-13, replaced by
+// expectLinkRejectsImport (L16).
 
 // EN: Freeze (checked throw). C-13 left the `throw` statement unchecked. A thrown or rethrown
 //     exception must now be caught by an enclosing try or declared by the callable; a throw in an
@@ -7798,48 +7796,37 @@ class Program
 )ns", 678);
 }
 
-/// EN: Freeze DEC-13. Compiles `source` with --validate-system-imports and checks the outcome:
-///     success when `fragment` is empty, otherwise a failure whose diagnostic contains `fragment`.
-/// ES: Congelamiento DEC-13. Compila `source` con --validate-system-imports y comprueba el
-///     resultado: exito si `fragment` esta vacio; si no, un fallo cuyo diagnostico contiene `fragment`.
-void expectSystemImportValidation(
+// Linux: decision L16 (docs/DECISIONS.md). There is no --validate-system-imports on Linux: the executable is linked
+// without undefined symbols, so an import that no linked library defines is an error of the link, whether the named
+// library lacks the symbol or does not exist. The Windows DEC-13 contract (a build never reads host DLLs, a missing
+// symbol still compiles, and only the option judges it) is replaced by that link contract.
+void expectLinkRejectsImport(
     TestContext& tests,
     const std::filesystem::path& root,
     std::string_view name,
     std::string_view source,
-    std::string_view fragment)
+    std::string_view symbol)
 {
     const std::filesystem::path directory = root / std::string(name);
     const std::filesystem::path project = writeProject(directory, name);
     writeFile(directory / "Main.ns", source);
-    const std::string projectText = project.string();
-    const std::string executableText = (directory / (std::string(name) + ".exe")).string();
-    const std::array<std::string_view, 7> arguments = {"-O0", "--no-artifact-cache",
-        "--validate-system-imports", "--emit-project-oop-exe", projectText, "-o", executableText};
-    Driver driver;
-    std::ostringstream output;
-    std::ostringstream error;
-    const ExitCode code = driver.run(arguments, output, error);
-    const std::string diagnostic = output.str() + error.str();
-    const bool accepted = fragment.empty()
-        ? code == ExitCode::Success
-        : code != ExitCode::Success && diagnostic.find(fragment) != std::string::npos;
-    tests.expect(accepted, std::string(name) + ": --validate-system-imports outcome: " + diagnostic);
+    std::string diagnostic;
+    const ExitCode code = compile(project, directory / std::string(name), "-O0", diagnostic);
+    tests.expect(code != ExitCode::Success &&
+            diagnostic.find("undefined symbol: " + std::string(symbol)) != std::string::npos,
+        std::string(name) + ": the link rejects the import no library defines: " + diagnostic);
 }
 
 // EN: Freeze DEC-13 (unresolved DLL imports). By default the build never reads host DLLs, so a
 //     symbol the named DLL does not export still compiles. Under --validate-system-imports it is a
 //     compile error; a DLL that cannot be found at compile time is not judged even then.
-// ES: Congelamiento DEC-13 (imports de DLL sin resolver). Por defecto la compilacion nunca lee
-//     DLL del host, asi que un simbolo que la DLL nombrada no exporta compila. Con
-//     --validate-system-imports es error de compilacion; una DLL que no se encuentra al compilar no
-//     se juzga ni siquiera entonces.
+// Linux: see expectLinkRejectsImport (L16): both cases are link errors naming the symbol.
 void testExternalImports(TestContext& tests, const std::filesystem::path& root)
 {
     constexpr std::string_view missingSymbol = R"ns(
 class Native
 {
-    extern C from "kernel32.dll"
+    extern C from "libc.so.6"
     {
         public static int NoSuchFunctionAnywhere(int x);
     }
@@ -7849,13 +7836,11 @@ class Program
     public static int Main() { return Native.NoSuchFunctionAnywhere(3); }
 }
 )ns";
-    expectCompiles(tests, root, "P5DllCalled", missingSymbol);
-    expectSystemImportValidation(
-        tests, root, "P5DllCalledValidated", missingSymbol, "is not exported by 'kernel32.dll'");
-    expectSystemImportValidation(tests, root, "P5DllMissingValidated", R"ns(
+    expectLinkRejectsImport(tests, root, "P5DllCalled", missingSymbol, "NoSuchFunctionAnywhere");
+    expectLinkRejectsImport(tests, root, "P5DllMissing", R"ns(
 class Native
 {
-    extern C from "nosuchlibrary_xyz.dll"
+    extern C from "libnosuchlibrary_xyz.so"
     {
         public static int Anything(int x);
     }
@@ -7864,20 +7849,7 @@ class Program
 {
     public static int Main() { return Native.Anything(3); }
 }
-)ns", "");
-    expectCompiles(tests, root, "P5DllMissing", R"ns(
-class Native
-{
-    extern C from "nosuchlibrary_xyz.dll"
-    {
-        public static int Anything(int x);
-    }
-}
-class Program
-{
-    public static int Main() { return Native.Anything(3); }
-}
-)ns");
+)ns", "Anything");
 }
 
 int main()

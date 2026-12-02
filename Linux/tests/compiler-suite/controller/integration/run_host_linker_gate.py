@@ -36,8 +36,8 @@ def main() -> int:
 
     inventory = (
         options.repository_root
-        / "docs"
-        / "compiler-testing-reengineering"
+        / "tests"
+        / "compiler-suite"
         / "inventory"
     )
     manifest_path = options.source_root / "manifest" / "cases.jsonl"

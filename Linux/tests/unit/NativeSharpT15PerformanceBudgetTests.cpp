@@ -14,7 +14,8 @@ int main()
     for (const auto& profile : profiles) corpora.insert(profile.corpus);
     tests.expect(profiles.size() == 6 && corpora.size() == 6,
         "budgets cover giant, generic, macro, fanout, async, and diagnostic corpora exactly once");
-    tests.expect(profiles[0].referenceHardware.find("Windows-x64") != std::string::npos &&
+    // Linux: the reference hardware of the Linux budgets is a Linux x64 machine.
+    tests.expect(profiles[0].referenceHardware.find("Linux-x64") != std::string::npos &&
             profiles[0].minimumSamples == 7 && profiles[0].tolerancePercent == 5,
         "reference hardware, sample floor, and tolerance are explicit");
 

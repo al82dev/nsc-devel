@@ -1,4 +1,5 @@
 #include "nsc_suite/TestRegistry.h"
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nativesharp/Language/AbiSemantics.h"
 
 #include <array>
@@ -51,12 +52,14 @@ void registerInvalidRepresentationCase(TestRegistry& registry)
             std::string error;
             const RepresentationContract packing{Representation::Native, value, std::nullopt, 0};
             context.expect(!validateRepresentation(packing, error) &&
-                    error == "packing must be a power of two no larger than 16 on Windows x64" &&
+                    // Linux (S1-20): the target named by the diagnostic is x86-64 Linux.
+                    error == "packing must be a power of two no larger than 16 on x86-64 Linux" &&
                     packing.packing == value,
                 "TL-LANG-002 invalid packing must fail exactly without normalizing input");
             const RepresentationContract alignment{Representation::C, std::nullopt, value, 0};
             context.expect(!validateRepresentation(alignment, error) &&
-                    error == "alignment must be a power of two no larger than 16 on Windows x64" &&
+                    // Linux (S1-20): the target named by the diagnostic is x86-64 Linux.
+                    error == "alignment must be a power of two no larger than 16 on x86-64 Linux" &&
                     alignment.alignment == value,
                 "TL-LANG-002 invalid alignment must fail exactly without normalizing input");
         }
@@ -171,6 +174,7 @@ void registerPointerUnsafeCase(TestRegistry& registry)
 void registerCallingConventionCase(TestRegistry& registry)
 {
     addCase(registry, "TL-LANG-006", [](TestContext& context) {
+#if defined(_WIN32)
         const std::array conventions{
             AbiCallingConvention::Native, AbiCallingConvention::Cdecl, AbiCallingConvention::StdCall,
             AbiCallingConvention::VectorCall, AbiCallingConvention::Win64};
@@ -183,6 +187,11 @@ void registerCallingConventionCase(TestRegistry& registry)
             context.expect(callingConventionSupportedOnWindowsX64(convention, true) == expectedVariadic,
                 "TL-LANG-006 only cdecl and Win64 must support variadic calls");
         }
+#else
+        // Linux (S1-11): the Windows x64 calling-convention table has no Linux helper (A13).
+        notApplicableOnLinux(context, "TL-LANG-006",
+            "Windows x64 calling-convention support; Linux destination: SysV ABI tests");
+#endif
     });
 }
 

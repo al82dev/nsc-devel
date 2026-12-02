@@ -47,7 +47,7 @@ public:
         if (syntaxTree_ == nullptr || diagnostics_.hasErrors()) return false;
 
         analyzer_ = std::make_unique<nativesharp::sema::SemanticAnalyzer>(
-            types_, nativesharp::target::TargetDataLayout::WindowsX64(), diagnostics_);
+            types_, nativesharp::target::TargetDataLayout::DefaultX64(), diagnostics_);
         if (!analyzer_->analyze(syntaxTree_)) return false;
         return !requireMain || analyzer_->validateExecutableEntryPoint(syntaxTree_);
     }

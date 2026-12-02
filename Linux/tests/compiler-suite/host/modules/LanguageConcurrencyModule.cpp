@@ -3,7 +3,8 @@
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <Windows.h>
+// Linux (S1-15): Windows.h on Windows, the POSIX meaning of its few names on Linux.
+#include "LinuxHostPortability.h"
 
 #include <array>
 #include <filesystem>
@@ -294,7 +295,8 @@ std::string expectedConcurrencyManifest()
 {
     return
         "NSCONCURRENCY 1.0\n"
-        "target=x86_64-pc-windows-msvc\n"
+        // Linux (S1-20): the target line names the Linux triple (Windows: x86_64-pc-windows-msvc).
+        "target=x86_64-unknown-linux-gnu\n"
         "scheduler=explicit-job-system-only\n"
         "parallel-policy=caller-supplied-job-system+threshold+cancel\n"
         "future-start=lazy\n"
@@ -321,9 +323,12 @@ void registerConcurrencyIdentityCase(TestRegistry& registry)
         const std::string firstFingerprint = concurrencyContractFingerprintHex();
         const std::string secondFingerprint = concurrencyContractFingerprintHex();
         context.expect(firstManifest == expectedConcurrencyManifest() && secondManifest == firstManifest &&
-                firstManifest.size() == 695,
+                // Linux (S1-20): 695 bytes on Windows; the Linux triple is two bytes longer.
+                firstManifest.size() == 697,
             "TL-LANG-075 manifest bytes must equal the frozen concurrency contract");
-        context.expect(firstFingerprint == "7cb427840ab173ff" && secondFingerprint == firstFingerprint,
+        // Linux (S1-20): FNV-1a 64 of the Linux manifest above (Windows: 7cb427840ab173ff), recomputed
+        // independently from the expected bytes.
+        context.expect(firstFingerprint == "1a9b356c66bf23d0" && secondFingerprint == firstFingerprint,
             "TL-LANG-075 repeated fingerprints must equal the independently frozen FNV value");
     });
 }
@@ -410,7 +415,8 @@ void registerConcurrencyFileCase(TestRegistry& registry)
         writeFixture(altered, expectedConcurrencyManifest() + "altered=yes\n");
         context.expect(!verifyConcurrencyContractFile(altered, error) &&
                 error == "incompatible concurrency contract '" + altered.string() +
-                    "': expected fingerprint 7cb427840ab173ff",
+                    // Linux (S1-20): the fingerprint of the Linux manifest (Windows: 7cb427840ab173ff).
+                    "': expected fingerprint 1a9b356c66bf23d0",
             "TL-LANG-076 altered bytes must use the exact fingerprint diagnostic");
         context.expect(!writeConcurrencyContract({}, error) &&
                 error == "concurrency contract destination is empty",

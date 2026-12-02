@@ -392,13 +392,15 @@ namespace proj {
     expectContains(tests, header, "NS_ALIGNAS(16)", "HostHeaderLayout");
 
     writeFile(directory / "host.c", "#include \"hostlayout.h\"\nint main(void) { return 0; }\n");
+    // Linux: the host header is certified by clang for the System V ABI of x86_64-unknown-linux-gnu, the ABI the
+    // Linux compiler targets (the Windows tree certifies it for the MSVC ABI).
     const std::string command =
-        "clang --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
+        "clang --target=x86_64-unknown-linux-gnu -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
         (directory / "host.c").string() + "\" -o \"" + (directory / "host.obj").string() +
         "\" -I \"" + directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
     tests.expect(
         std::system(command.c_str()) == 0,
-        "HostHeaderLayout: clang agrees with every size/alignment/offset assertion (MSVC ABI, -Werror)");
+        "HostHeaderLayout: clang agrees with every size/alignment/offset assertion (System V ABI, -Werror)");
 }
 
 void testExplicitOffsetsAreRefusedAtTheHostBoundary(
@@ -502,13 +504,15 @@ namespace proj {
         "_Static_assert(sizeof(NS_S64) == 64, \"S64\");\n"
         "_Static_assert(sizeof(NS_S80) == 80, \"S80\");\n"
         "int main(void) { return 0; }\n");
+    // Linux: the host header is certified by clang for the System V ABI of x86_64-unknown-linux-gnu, the ABI the
+    // Linux compiler targets (the Windows tree certifies it for the MSVC ABI).
     const std::string command =
-        "clang --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
+        "clang --target=x86_64-unknown-linux-gnu -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
         (directory / "abi.c").string() + "\" -o \"" + (directory / "abi.obj").string() +
         "\" -I \"" + directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
     tests.expect(
         std::system(command.c_str()) == 0,
-        "ForeignAbiMatrix: clang agrees on 1/2/3/4/8/12/16/24/64/80-byte aggregates (MSVC ABI)");
+        "ForeignAbiMatrix: clang agrees on 1/2/3/4/8/12/16/24/64/80-byte aggregates (System V ABI)");
 }
 
 // --- C3: FFI aliases ------------------------------------------------------------------------------

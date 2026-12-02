@@ -120,7 +120,8 @@ bool testAssembly(std::string& detail)
     const std::size_t inputs = countKind(assembly, AstNodeKind::InlineAssemblyInputOperand);
     const std::size_t clobbers = countKind(assembly, AstNodeKind::InlineAssemblyClobber);
     const bool passed = assembly != nullptr &&
-        assembly->auxiliaryText() == "target:x86_64-pc-windows-msvc;dialect:intel" &&
+        // Linux (S1-20): target x64 canonicalizes to the Linux triple (Windows: x86_64-pc-windows-msvc).
+        assembly->auxiliaryText() == "target:x86_64-unknown-linux-gnu;dialect:intel" &&
         outputs == 1U && inputs == 2U && clobbers == 2U &&
         trailing != nullptr && trailing->kind() == AstNodeKind::ExpressionStatement &&
         fixture.parser().current().kind() == TokenKind::EndOfFile &&

@@ -4,10 +4,18 @@
 
 #include "../support/ControlledAvailableSpace.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
 #include <winioctl.h>
+#else
+// Linux (S1-12): the fixture calls of this module through the Win32 stand-in of the suite (POSIX meaning), and the
+// A: temporary environment as TMPDIR redirected to the absolute working folder (A10).
+#include "../support/LinuxTemporaryEnvironment.h"
+#include "../support/LinuxWin32Fixture.h"
+#include "../support/LinuxNotApplicableCase.h"
+#endif
 
 #include <algorithm>
 #include <cstddef>
@@ -44,6 +52,7 @@ void addCase(
     });
 }
 
+#if defined(_WIN32)
 // Reads one process-environment value while preserving absent versus present values.
 // The optional owns the UTF-16 buffer and requires O(n) time and memory.
 std::optional<std::wstring> environmentValue(const wchar_t* name)
@@ -120,7 +129,12 @@ private:
     std::optional<std::wstring> oldTmp_;
     std::filesystem::path root_;
 };
+#else
+// Linux (S1-12, A10): TMPDIR is redirected to the absolute working folder (LinuxTemporaryEnvironment.h).
+using ADriveTemporaryEnvironment = linux_support::TemporaryDirectoryEnvironment;
+#endif
 
+#if defined(_WIN32)
 class CaseTree
 {
 public:
@@ -479,14 +493,183 @@ void testLastSiblingCopyFailure(TestContext& context)
     context.expect(std::filesystem::remove(secondSibling), "fault fixture must be removable after the assertion");
     context.expect(!std::filesystem::exists(secondSibling), "no sibling may remain after fixture removal");
 }
+#else
+// Linux (S1-12): the Linux fixtures of this module. TB-BAS-064 uses a directory symbolic link, the Linux form of the
+// Windows directory junction (a link destination that is not a regular file); TB-BAS-067 is the same case over
+// std::filesystem fixtures. TB-BAS-065 (the 32767-character Win32 path boundary and its path-limit category) and
+// TB-BAS-066 (free space reported through the patched PE import GetDiskFreeSpaceExW) are n/a.
+class CaseTree
+{
+public:
+    explicit CaseTree(std::string_view caseId)
+        : root_(std::filesystem::current_path() /
+                (".nsc-suite-" + std::string(caseId) + "-" + std::to_string(GetCurrentProcessId())))
+    {
+        if (!std::filesystem::create_directory(root_))
+        {
+            throw std::runtime_error("cannot create controlled preflight fixture root");
+        }
+    }
+
+    CaseTree(const CaseTree&) = delete;
+    CaseTree& operator=(const CaseTree&) = delete;
+
+    // Removes the fixture tree; remove_all does not follow the directory link fixture.
+    ~CaseTree()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(root_, ignored);
+    }
+
+    [[nodiscard]] std::filesystem::path path(std::string_view relative)
+    {
+        return root_ / std::string(relative);
+    }
+
+    [[nodiscard]] std::filesystem::path directory(std::string_view relative)
+    {
+        const std::filesystem::path value = path(relative);
+        if (!std::filesystem::create_directory(value))
+        {
+            throw std::runtime_error("cannot create controlled preflight directory");
+        }
+        return value;
+    }
+
+    void track(const std::filesystem::path&)
+    {
+    }
+
+private:
+    std::filesystem::path root_;
+};
+
+void writeText(const std::filesystem::path& path, std::string_view text)
+{
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    stream.write(text.data(), static_cast<std::streamsize>(text.size()));
+    stream.close();
+    if (!stream)
+    {
+        throw std::runtime_error("cannot write controlled preflight fixture");
+    }
+}
+
+std::string readText(const std::filesystem::path& path)
+{
+    std::ifstream stream(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+}
+
+unsigned long long stagingOrdinal(const std::filesystem::path& stagingRoot)
+{
+    const std::string name = stagingRoot.filename().string();
+    const std::size_t attemptSeparator = name.rfind('-');
+    const std::size_t ordinalSeparator = name.rfind('-', attemptSeparator - 1);
+    if (attemptSeparator == std::string::npos || ordinalSeparator == std::string::npos)
+    {
+        throw std::runtime_error("staging root lacks ordinal fields");
+    }
+    return std::stoull(name.substr(ordinalSeparator + 1, attemptSeparator - ordinalSeparator - 1));
+}
+
+std::filesystem::path stagingRootFrom(const std::filesystem::path& stage)
+{
+    return stage.parent_path().parent_path();
+}
+
+std::filesystem::path siblingPath(
+    const std::filesystem::path& destination,
+    unsigned long long ordinal,
+    std::string_view extension)
+{
+    std::filesystem::path sibling = destination;
+    sibling += ".nsc-transaction-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(ordinal) +
+        std::string(extension);
+    return sibling;
+}
+
+// Linux (S1-12): the destination is a symbolic link to a directory instead of a Windows junction.
+void testReparsePointDestination(TestContext& context)
+{
+    const ADriveTemporaryEnvironment temporary;
+    CaseTree tree("TB-BAS-064");
+    const auto target = tree.directory("junction-target");
+    const auto destination = tree.path("destination-junction");
+    const auto stage = tree.path("stage.lib");
+    writeText(stage, "new bytes");
+    std::filesystem::create_directory_symlink(target, destination);
+    context.expect(std::filesystem::is_symlink(destination), "fixture must be a directory link");
+    nativesharp::basic::ArtifactTransaction transaction;
+    std::string error;
+    context.expect(transaction.addStaged(destination, stage, error), "reparse destination must register");
+    context.expect(!transaction.commit(error), "reparse destination must fail preflight");
+    context.expect(error.find("destination-not-regular") != std::string::npos, "reparse error category");
+    context.expect(std::filesystem::is_symlink(destination), "reparse destination must remain intact");
+    context.expect(std::filesystem::is_regular_file(stage), "reparse rejection must preserve the stage");
+}
+
+// Exercises all-or-nothing preflight when the last sibling name is occupied by a directory.
+void testLastSiblingCopyFailure(TestContext& context)
+{
+    const ADriveTemporaryEnvironment temporary;
+    CaseTree tree("TB-BAS-067");
+    const auto firstDestination = tree.path("first.lib");
+    const auto secondDestination = tree.path("second.lib");
+    const auto firstStage = tree.path("first-stage.lib");
+    const auto secondStage = tree.path("second-stage.lib");
+    writeText(firstDestination, "first original");
+    writeText(secondDestination, "second original");
+    writeText(firstStage, "first new");
+    writeText(secondStage, "second new");
+    nativesharp::basic::ArtifactTransaction probe;
+    std::filesystem::path probeStage;
+    std::string error;
+    if (!probe.add(tree.path("probe.lib"), probeStage, error))
+    {
+        throw std::runtime_error("cannot reveal controlled preflight ordinal: " + error);
+    }
+    const unsigned long long commitOrdinal = stagingOrdinal(stagingRootFrom(probeStage)) + 1ULL;
+    const auto firstSibling = siblingPath(firstDestination, commitOrdinal, ".new");
+    const auto secondSibling = siblingPath(secondDestination, commitOrdinal, ".new");
+    tree.track(firstSibling);
+    tree.track(secondSibling);
+    if (!std::filesystem::create_directory(secondSibling))
+    {
+        throw std::runtime_error("cannot create last-sibling directory fixture");
+    }
+    nativesharp::basic::ArtifactTransaction transaction;
+    context.expect(transaction.addStaged(firstDestination, firstStage, error), "first entry must register");
+    context.expect(transaction.addStaged(secondDestination, secondStage, error), "second entry must register");
+    context.expect(!transaction.commit(error), "last sibling copy must fail preflight");
+    context.expect(
+        error.find("permission-denied") != std::string::npos,
+        "last sibling copy must report the controlled directory collision");
+    context.expect(readText(firstDestination) == "first original", "first destination must remain unchanged");
+    context.expect(readText(secondDestination) == "second original", "second destination must remain unchanged");
+    context.expect(!std::filesystem::exists(firstSibling), "prepared first sibling must be cleaned");
+    context.expect(std::filesystem::is_directory(secondSibling), "fault fixture must remain distinguishable");
+    context.expect(std::filesystem::remove(secondSibling), "fault fixture must be removable after the assertion");
+    context.expect(!std::filesystem::exists(secondSibling), "no sibling may remain after fixture removal");
+}
+#endif
 }
 
 // Registers the controlled Windows half of CB-BAS-012 without modifying product behavior.
 void registerBasicArtifactControlledPreflightModule(TestRegistry& registry)
 {
     addCase(registry, "TB-BAS-064", "NIGHTLY", testReparsePointDestination);
+#if defined(_WIN32)
     addCase(registry, "TB-BAS-065", "WEEKLY", testExtendedPathLimit);
     addCase(registry, "TB-BAS-066", "WEEKLY", testInsufficientSpace);
+#else
+    addCase(registry, "TB-BAS-065", "WEEKLY", linux_support::notApplicableCase("TB-BAS-065",
+        "the 32767-character Win32 extended-path boundary and its path-limit category are Windows rules; Linux "
+        "destination: ENAMETOOLONG reported through the std::filesystem message of ArtifactTransaction"));
+    addCase(registry, "TB-BAS-066", "WEEKLY", linux_support::notApplicableCase("TB-BAS-066",
+        "the free space is reported through the patched PE import GetDiskFreeSpaceExW and the Linux product has "
+        "no free-space preflight; Linux destination: a Linux free-space preflight (not in the product)"));
+#endif
     addCase(registry, "TB-BAS-067", "NIGHTLY", testLastSiblingCopyFailure);
 }
 }

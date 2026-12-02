@@ -2,9 +2,17 @@
 
 #include "nativesharp/Basic/ArtifactTransaction.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the fixture calls of this module through the Win32 stand-in of the suite (POSIX meaning), and the
+// A: temporary environment as TMPDIR redirected to the absolute working folder (A10).
+#include "../support/LinuxTemporaryEnvironment.h"
+#include "../support/LinuxWin32Fixture.h"
+#include "nsc_suite/LinuxNotApplicable.h"
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -35,6 +43,7 @@ void addCase(TestRegistry& registry, std::string id, TestFunction function)
     });
 }
 
+#if defined(_WIN32)
 // Reads one process-environment value while preserving the distinction between absent and empty.
 // The returned optional owns its buffer; the operation is O(n) in the UTF-16 value length.
 std::optional<std::wstring> environmentValue(const wchar_t* name)
@@ -90,6 +99,10 @@ private:
     std::optional<std::wstring> oldTmp_;
     std::filesystem::path root_;
 };
+#else
+// Linux (S1-12, A10): TMPDIR is redirected to the absolute working folder (LinuxTemporaryEnvironment.h).
+using ADriveTemporaryEnvironment = linux_support::TemporaryDirectoryEnvironment;
+#endif
 
 class CaseTree
 {

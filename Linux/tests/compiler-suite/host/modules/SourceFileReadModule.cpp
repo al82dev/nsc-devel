@@ -7,6 +7,11 @@
 #include "../support/WriterCaseTree.h"
 #include "../support/WriterWin32Handle.h"
 
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/stat.h>
+#endif
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -69,6 +74,7 @@ bool containsOnlyZeroBytes(std::string_view bytes) noexcept
     return true;
 }
 
+#if defined(_WIN32)
 // Builds a process-unique named-pipe path whose stream opens but has no regular-file size.
 std::filesystem::path namedPipePath(std::string_view caseId)
 {
@@ -90,6 +96,23 @@ writer::Win32Handle createNamedPipe(const std::filesystem::path& path)
         0,
         nullptr));
 }
+#else
+// Linux (S1-12): the Windows named pipe becomes a FIFO in the case tree. The fixture keeps it open for reading and
+// writing (O_RDWR), so the product's stream opens without blocking, and the FIFO has no regular-file size.
+writer::Win32Handle createNamedPipe(const std::filesystem::path& path)
+{
+    if (::mkfifo(path.c_str(), 0600) != 0)
+    {
+        return writer::Win32Handle(INVALID_HANDLE_VALUE);
+    }
+    const int descriptor = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (descriptor < 0)
+    {
+        return writer::Win32Handle(INVALID_HANDLE_VALUE);
+    }
+    return writer::Win32Handle(nsc::suite::linux_win32::handleOf(descriptor));
+}
+#endif
 
 // Registers the empty-file success case and its engaged empty optional contract.
 void registerEmptyReadCase(TestRegistry& registry)
@@ -193,7 +216,12 @@ void registerUnknownSizeCase(TestRegistry& registry)
     registry.add(TestCase{
         "TS-SRC-039", "CS-SRC-006", "Host.Source", "component", "NIGHTLY", {"source", "read", "size"},
         [](TestContext& context) {
+#if defined(_WIN32)
             const auto path = namedPipePath("TS-SRC-039");
+#else
+            writer::CaseTree tree("TS-SRC-039");
+            const auto path = tree.path("source-pipe");
+#endif
             writer::Win32Handle pipe = createNamedPipe(path);
             context.expect(pipe.get() != INVALID_HANDLE_VALUE, "TS-SRC-039 must create the named-pipe fixture");
             if (pipe.get() == INVALID_HANDLE_VALUE)

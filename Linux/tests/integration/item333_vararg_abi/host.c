@@ -1,8 +1,8 @@
 #include <stdarg.h>
 
-int _fltused = 0;
+// Linux: no `_fltused` (a symbol of the MSVC C runtime); the export has default ELF visibility.
 
-__declspec(dllexport) int NSVarargProbe(int tag, ...)
+__attribute__((visibility("default"))) int NSVarargProbe(int tag, ...)
 {
     va_list arguments;
     va_start(arguments, tag);

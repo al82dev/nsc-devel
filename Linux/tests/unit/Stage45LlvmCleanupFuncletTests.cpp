@@ -42,30 +42,39 @@ void writeProject(const std::filesystem::path& directory, std::string_view name,
     writeFile(directory / "Main.ns", source);
 }
 
-std::uint16_t readU16(const std::array<unsigned char, 20>& bytes, std::size_t offset)
+// Linux: the object is ELF (A1); its section names come from the section header string table instead of the COFF
+// section table.
+std::uint64_t readLittleEndian(const std::string& bytes, std::size_t offset, std::size_t width)
 {
-    return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+    std::uint64_t value = 0;
+    for (std::size_t index = 0; index < width; ++index)
+    {
+        value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes[offset + index])) << (8U * index);
+    }
+    return value;
 }
 
-std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
+std::vector<std::string> elfSectionNames(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
-    std::array<unsigned char, 20> header{};
-    stream.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (!stream) return {};
-    const std::uint16_t sectionCount = readU16(header, 2);
-    const std::uint16_t optionalHeaderSize = readU16(header, 16);
-    stream.seekg(static_cast<std::streamoff>(20U + optionalHeaderSize), std::ios::beg);
-    std::vector<std::string> names;
-    for (std::uint16_t index = 0; index < sectionCount; ++index)
+    const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 64 || bytes.compare(0, 4, "\x7f" "ELF") != 0) return {};
+    const std::uint64_t sectionOffset = readLittleEndian(bytes, 0x28, 8);
+    const std::uint64_t entrySize = readLittleEndian(bytes, 0x3A, 2);
+    const std::uint64_t sectionCount = readLittleEndian(bytes, 0x3C, 2);
+    const std::uint64_t namesIndex = readLittleEndian(bytes, 0x3E, 2);
+    if (entrySize < 64 || namesIndex >= sectionCount || sectionOffset + sectionCount * entrySize > bytes.size())
     {
-        std::array<char, 40> section{};
-        stream.read(section.data(), static_cast<std::streamsize>(section.size()));
-        if (!stream) return {};
-        std::size_t length = 0;
-        while (length < 8 && section[length] != '\0') ++length;
-        names.emplace_back(section.data(), length);
+        return {};
+    }
+    const std::uint64_t namesHeader = sectionOffset + namesIndex * entrySize;
+    const std::uint64_t namesOffset = readLittleEndian(bytes, namesHeader + 0x18, 8);
+    std::vector<std::string> names;
+    for (std::uint64_t index = 0; index < sectionCount; ++index)
+    {
+        const std::uint64_t nameOffset = namesOffset + readLittleEndian(bytes, sectionOffset + index * entrySize, 4);
+        if (nameOffset >= bytes.size()) return {};
+        names.emplace_back(bytes.c_str() + nameOffset);
     }
     return names;
 }
@@ -205,20 +214,23 @@ class Runner
     tests.expect(verificationError.empty(), "verified Stage 45.10 module has no LLVM diagnostic");
 
     const std::string text = module->text();
-    tests.expect(text.find("personality ptr @__C_specific_handler") != std::string::npos,
-        "cleanup-bearing functions retain the Windows x64 EH personality");
-    tests.expect(text.find("cleanuppad within") != std::string::npos,
-        "exceptional using/finally paths contain real cleanuppad funclets");
-    tests.expect(text.find("cleanupret from") != std::string::npos,
-        "cleanup funclets continue unwinding with cleanupret");
-    tests.expect(text.find("\"funclet\"(token") != std::string::npos,
-        "calls emitted inside catch/cleanup funclets carry the required funclet operand bundle");
+    // Linux: Itanium unwinding; the personality is __nsrt_personality_v0 instead of __C_specific_handler.
+    tests.expect(text.find("personality ptr @__nsrt_personality_v0") != std::string::npos,
+        "cleanup-bearing functions retain the NativeSharp runtime EH personality");
+    // Linux: a cleanup is a landingpad with a `cleanup` clause instead of a cleanuppad funclet.
+    tests.expect(text.find("landingpad { ptr, i32 }\n          cleanup") != std::string::npos,
+        "exceptional using/finally paths contain real cleanup landing pads");
+    // Linux: `resume` continues the unwind where a cleanup funclet ends with cleanupret.
+    tests.expect(text.find("resume { ptr, i32 }") != std::string::npos,
+        "cleanup landing pads continue unwinding with resume");
+    // Linux: Itanium has no funclets, so calls in handlers carry no "funclet" operand bundle; that check is removed.
     tests.expect(text.find("invoke void @__nativesharp_throw(ptr") != std::string::npos,
         "explicit throw/rethrow uses invoke when a cleanup or handler remains active");
     tests.expect(text.find("@__nativesharp_exception_current") != std::string::npos,
         "catch funclets capture the thread-local current NativeSharp exception for rethrow");
-    tests.expect(text.find("catchret from") != std::string::npos,
-        "normal and structured catch exits leave the catch funclet through catchret");
+    // Linux: the handler ends the runtime catch with __nsrt_end_catch where Windows leaves the funclet with catchret.
+    tests.expect(text.find("call void @__nsrt_end_catch(ptr") != std::string::npos,
+        "normal and structured catch exits end the runtime catch through __nsrt_end_catch");
     tests.expect(text.find("eh.return.addr") != std::string::npos,
         "return values crossing catch/finally are spilled before cleanup traversal");
     tests.expect(text.find("Dispose") != std::string::npos,
@@ -246,9 +258,11 @@ class Runner
     tests.expect(emissionError.empty(), "Stage 45.10 COFF emission keeps the diagnostic empty");
     ElfObjectVerifier verifier;
     tests.expect(verifier.verify(objectPath), "COFF verifier accepts the Stage 45.10 cleanup object");
-    const std::vector<std::string> sections = coffSectionNames(objectPath);
-    tests.expect(containsName(sections, ".pdata"), "Stage 45.10 cleanup COFF retains .pdata unwind metadata");
-    tests.expect(containsName(sections, ".xdata"), "Stage 45.10 cleanup COFF retains .xdata language-specific metadata");
+    const std::vector<std::string> sections = elfSectionNames(objectPath);
+    // Linux: .eh_frame and .gcc_except_table carry the unwind and language-specific data of .pdata and .xdata.
+    tests.expect(containsName(sections, ".eh_frame"), "Stage 45.10 cleanup ELF retains .eh_frame unwind metadata");
+    tests.expect(containsName(sections, ".gcc_except_table"),
+        "Stage 45.10 cleanup ELF retains .gcc_except_table language-specific metadata");
 }
 
 void testTypedCatchIntegrated(TestContext& tests, const std::filesystem::path& root)

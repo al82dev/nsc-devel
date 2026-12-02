@@ -63,7 +63,7 @@ void expectArray(
 void registerMinimumCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-065", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectArray(context, layout.layoutArray({1, 1}, 1), 1, 1, 1, 1, "TF-TGT-065 minimum array layout must be exact");
     });
 }
@@ -71,7 +71,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-066", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectArray(context, layout.layoutArray({5, 4}, 3), 24, 4, 8, 3, "TF-TGT-066 representative array layout must be exact");
     });
 }
@@ -79,7 +79,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-067", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         expectArray(context, fresh.layoutArray({7, 8}, 2), 16, 8, 8, 2, "TF-TGT-067 a fresh layout value must create arrays without external state");
     });
 }
@@ -88,7 +88,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-068", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(!layout.layoutArray({1, 1}, 0), "TF-TGT-068 zero count must return no layout");
         context.expect(!layout.layoutArray({0, 1}, 1), "TF-TGT-068 zero element size must return no layout");
         context.expect(!layout.layoutArray({1, 0}, 1), "TF-TGT-068 zero element alignment must return no layout");
@@ -101,7 +101,7 @@ void registerBoundaryCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-069", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectArray(context, layout.layoutArray({1, 1}, maximum), maximum, 1, 1, maximum, "TF-TGT-069 maximum count of byte elements must remain exact");
         expectArray(context, layout.layoutArray({maximum, 1}, 1), maximum, 1, maximum, 1, "TF-TGT-069 maximum-size single element must remain exact");
         expectArray(context, layout.layoutArray({maximum - 15, 16}, 1), maximum - 15, 16, maximum - 15, 1, "TF-TGT-069 aligned near-maximum element must remain exact");
@@ -112,7 +112,7 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-070", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array sizes{1ULL, 3ULL, 5ULL, 17ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         constexpr std::array counts{1ULL, 2ULL, 3ULL, 17ULL};
@@ -133,7 +133,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addArrayLayoutCase(registry, "TF-TGT-071", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array elements{
             TypeLayout{3, 2}, TypeLayout{5, 4}, TypeLayout{17, 8},
             TypeLayout{33, 16}, TypeLayout{65, 64},
@@ -163,7 +163,7 @@ void registerScaleCase(TestRegistry& registry)
     addArrayLayoutCase(registry, "TF-TGT-072", "NIGHTLY", [](TestContext& context) {
         constexpr std::uint64_t iterationCount = 65536;
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL, 32ULL, 64ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         std::uint64_t checksum = 0;
         bool allExact = true;
         for (std::uint64_t index = 0; index < iterationCount; ++index)

@@ -81,8 +81,9 @@ int main()
             std::string verifierError;
             tests.expect(module->verify(verifierError), "LLVM verifier accepts simple lowered module");
             const std::string text = module->text();
-            tests.expect(text.find("target triple = \"x86_64-pc-windows-msvc\"") != std::string::npos,
-                "lowered module carries the Windows x64 target triple");
+            // Linux: the default target is x86-64 Linux, so the module carries its triple.
+            tests.expect(text.find("target triple = \"x86_64-unknown-linux-gnu\"") != std::string::npos,
+                "lowered module carries the x86-64 Linux target triple");
             tests.expect(text.find("add i32") != std::string::npos,
                 "NativeSharp integer addition becomes LLVM integer add");
             tests.expect(text.find(" nsw ") == std::string::npos && text.find(" nuw ") == std::string::npos,

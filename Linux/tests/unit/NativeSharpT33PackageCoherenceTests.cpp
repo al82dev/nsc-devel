@@ -85,13 +85,14 @@ int main()
   <ItemGroup><Compile Include="**/*.ns" /></ItemGroup>
 </Project>
 )XML");
+    // Linux: the Core.IO directory separator of the Linux library is '/' (the Windows tree checks '\\').
     writeFile(consumer / "Main.ns", R"NS(
 using NativeSharp.Core.IO;
 public class Program
 {
     public static int Main()
     {
-        return Path.DirectorySeparatorChar() == '\\' ? 0 : 1;
+        return Path.DirectorySeparatorChar() == '/' ? 0 : 1;
     }
 }
 )NS");
@@ -108,7 +109,8 @@ public class Program
         "Core.IO closure restores transactionally under a deterministic lock (" + error + output + ")");
 
     fs::remove_all(package, ignored);
-    const fs::path executable = consumer / "bin/Debug/CoreIOConsumer.exe";
+    // Linux: `build` names the executable after the module, without an extension.
+    const fs::path executable = consumer / "bin/Debug/CoreIOConsumer";
     for (const std::string level : {"-O0", "-O1", "-O2", "-O3"})
     {
         output.clear();
@@ -122,7 +124,8 @@ public class Program
             level + ": precompiled Core.IO closure retains its provenance (" + error + output + ")");
         if (built == ExitCode::Success)
         {
-            const std::string command = "cmd.exe /d /s /c \"\"" + executable.string() + "\"\"";
+            // Linux: the program runs directly; the Windows tree ran it through the command interpreter.
+            const std::string command = "\"" + executable.string() + "\"";
             tests.expect(nsc_linux::system(command.c_str()) == 0,
                 level + ": the exclusively precompiled Core.IO consumer executes successfully");
         }

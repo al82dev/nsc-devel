@@ -28,8 +28,9 @@ class CaseWorkspace:
 class WorkspaceManager:
     def __init__(self, root: Path) -> None:
         resolved = root.resolve()
-        if resolved.drive.upper() != "A:":
-            raise WorkspaceError(f"compiler suite workspace root must be on A: {resolved}")
+        # Linux (S1-9, PARITY.md A10): the isolated A: drive of the Windows tree is an existing absolute folder.
+        if not resolved.is_absolute():
+            raise WorkspaceError(f"compiler suite workspace root must be absolute: {resolved}")
         self.root = resolved
 
     def run_root(self, run_id: str) -> Path:

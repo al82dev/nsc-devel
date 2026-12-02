@@ -40,7 +40,7 @@ void expectLayout(
     const LayoutExpectation expectation)
 {
     const std::vector<VariantCase> input = cases(expectation.count);
-    const std::optional<VariantLayout> layout = computeWindowsX64VariantLayout(input);
+    const std::optional<VariantLayout> layout = computeVariantLayout(input);
     context.expect(layout.has_value() && layout->tagSize == expectation.tagSize &&
             layout->payloadOffset == expectation.tagSize && layout->size == expectation.tagSize &&
             layout->alignment == expectation.tagSize,
@@ -80,14 +80,14 @@ void registerOverflowRejectionCase(TestRegistry& registry)
             }};
             for (const auto& input : structurallyInvalid)
             {
-                context.expect(!computeWindowsX64VariantLayout(input).has_value(),
+                context.expect(!computeVariantLayout(input).has_value(),
                     "TL-LANG-262 every invalid name, alignment, or payload sum must be rejected");
             }
 
             const std::array<VariantCase, 1> finalAlignmentOverflow = {{
                 {"FinalAlignmentOverflow", maximum - 16U, 16},
             }};
-            context.expect(!computeWindowsX64VariantLayout(finalAlignmentOverflow).has_value(),
+            context.expect(!computeVariantLayout(finalAlignmentOverflow).has_value(),
                 "TL-LANG-262 final layout alignment must reject overflow instead of publishing a wrapped size");
         },
     });
@@ -98,12 +98,12 @@ void registerMixedPayloadCase(TestRegistry& registry)
     addCase(registry, "TL-LANG-263", [](TestContext& context) {
         const std::array<VariantCase, 4> input = {{{"Empty", 0, 1}, {"Byte", 1, 1},
             {"Word", 6, 2}, {"Wide", 17, 16}}};
-        const std::optional<VariantLayout> layout = computeWindowsX64VariantLayout(input);
+        const std::optional<VariantLayout> layout = computeVariantLayout(input);
         context.expect(layout.has_value() && layout->tagSize == 1 && layout->payloadOffset == 16 &&
                 layout->size == 48 && layout->alignment == 16,
             "TL-LANG-263 mixed payloads must use maximum payload size/alignment and exact final padding");
         const std::array<VariantCase, 2> historical = {{{"Ok", 4, 4}, {"Error", 16, 8}}};
-        const std::optional<VariantLayout> historicalLayout = computeWindowsX64VariantLayout(historical);
+        const std::optional<VariantLayout> historicalLayout = computeVariantLayout(historical);
         context.expect(historicalLayout.has_value() && historicalLayout->tagSize == 1 &&
                 historicalLayout->payloadOffset == 8 && historicalLayout->size == 24 &&
                 historicalLayout->alignment == 8,

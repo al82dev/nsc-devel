@@ -6,7 +6,14 @@
 #include "nativesharp/AST/AstDumper.h"
 #include "nativesharp/AST/TypeSyntax.h"
 
+#if defined(_WIN32)
 #include <Windows.h>
+#else
+// Linux (S1-12): the probe's stderr markers, ExitProcess and SetErrorMode through the Win32 stand-in of the suite
+// (write to descriptor 2, _exit, no dialogs to suppress). The isolated child's exit code is its exit status or
+// 128 plus the signal that ended it (LinuxProcessSupport.h).
+#include "../support/LinuxWin32Fixture.h"
+#endif
 
 #include <atomic>
 #include <chrono>

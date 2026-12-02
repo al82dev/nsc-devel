@@ -2,9 +2,17 @@
 
 #include "nativesharp/Basic/ArtifactTransaction.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the fixture calls of this module through the Win32 stand-in of the suite (POSIX meaning), and the
+// A: temporary environment as TMPDIR redirected to the absolute working folder (A10).
+#include "../support/LinuxTemporaryEnvironment.h"
+#include "../support/LinuxWin32Fixture.h"
+#include "nsc_suite/LinuxNotApplicable.h"
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -37,6 +45,12 @@ void addCase(TestRegistry& registry, std::string id, std::string profile, TestFu
 // Converts a path to the extended Win32 spelling used by ArtifactTransaction.
 std::filesystem::path extendedPath(const std::filesystem::path& input)
 {
+#if !defined(_WIN32)
+    // Linux (S1-12): there is no extended (\\?\) spelling; the absolute path is used.
+    std::error_code linuxError;
+    const std::filesystem::path linuxAbsolute = std::filesystem::absolute(input, linuxError);
+    return linuxError ? input : linuxAbsolute;
+#else
     std::error_code error;
     std::filesystem::path absolute = std::filesystem::absolute(input, error);
     if (error)
@@ -53,8 +67,10 @@ std::filesystem::path extendedPath(const std::filesystem::path& input)
         return std::filesystem::path(L"\\\\?\\UNC\\" + value.substr(2));
     }
     return std::filesystem::path(L"\\\\?\\" + value);
+#endif
 }
 
+#if defined(_WIN32)
 // Reads an environment value while preserving absent versus present state.
 std::optional<std::wstring> environmentValue(const wchar_t* name)
 {
@@ -107,6 +123,10 @@ private:
     std::optional<std::wstring> oldTmp_;
     std::filesystem::path root_;
 };
+#else
+// Linux (S1-12, A10): TMPDIR is redirected to the absolute working folder (LinuxTemporaryEnvironment.h).
+using ADriveTemporaryEnvironment = linux_support::TemporaryDirectoryEnvironment;
+#endif
 
 class CaseTree
 {
@@ -241,6 +261,42 @@ std::string readText(const std::filesystem::path& path)
     return value;
 }
 
+#if !defined(_WIN32)
+// Linux (S1-12): FindFirstFileW becomes a non-recursive directory_iterator over the same folder; a name matches
+// when it starts with the prefix and carries the transaction marker.
+bool hasLinuxTransactionResidue(const std::filesystem::path& directory, const std::string& prefix, bool throwIfMissing)
+{
+    std::error_code error;
+    std::filesystem::directory_iterator iterator(directory, error);
+    if (error)
+    {
+        if (throwIfMissing)
+        {
+            throw std::runtime_error("cannot enumerate artifact commit destination directory");
+        }
+        return false;
+    }
+    for (const std::filesystem::directory_entry& entry : iterator)
+    {
+        const std::string name = entry.path().filename().string();
+        if (name.starts_with(prefix) && name.find(".nsc-transaction-") != std::string::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool hasTransactionResidue(const std::filesystem::path& directory)
+{
+    return hasLinuxTransactionResidue(directory, std::string(), true);
+}
+
+bool hasTransactionResidueFor(const std::filesystem::path& directory, const std::wstring& name)
+{
+    return hasLinuxTransactionResidue(directory, std::filesystem::path(name).string(), false);
+}
+#else
 // Detects transaction-owned sibling or backup files without recursive enumeration.
 bool hasTransactionResidue(const std::filesystem::path& directory)
 {
@@ -291,6 +347,7 @@ bool hasTransactionResidueFor(const std::filesystem::path& directory, const std:
     FindClose(search);
     return residue;
 }
+#endif
 
 // Adds one product-owned stage and fills it with exact fixture bytes.
 std::filesystem::path prepare(

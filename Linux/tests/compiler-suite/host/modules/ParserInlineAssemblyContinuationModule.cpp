@@ -51,7 +51,8 @@ void testAssemblyTargetAndDialectMetadata(TestContext& context)
     AstNode* const node = parseAsm(fixture);
     const auto lines = childrenOfKind(node, AstNodeKind::InlineAssemblyLine);
     context.expect(node != nullptr && node->kind() == AstNodeKind::InlineAssemblyStatement &&
-            node->auxiliaryText() == "target:x86_64-pc-windows-msvc;dialect:intel" &&
+            // Linux (S1-20): target x64 canonicalizes to the Linux triple (Windows: x86_64-pc-windows-msvc).
+            node->auxiliaryText() == "target:x86_64-unknown-linux-gnu;dialect:intel" &&
             node->text() == " nop " && lines.size() == 1 && lines[0]->text() == "nop" &&
             fixture.parser().current().kind() == TokenKind::EndOfFile &&
             fixture.diagnostics().diagnostics().empty(),

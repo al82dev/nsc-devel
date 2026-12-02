@@ -246,9 +246,10 @@ namespace DynApi
 }
 )NS", "SharedLibrary");
     const std::string producerProjectText = producerProject.string();
-    const std::string dllText = (producer / "DynApi.dll").string();
+    // Linux: the DLL product is a shared library (`--emit-project-oop-so`).
+    const std::string dllText = (producer / "DynApi.so").string();
     const std::array<std::string_view, 5> producerArguments = {
-        "--emit-project-oop-dll", producerProjectText, "-O0", "-o", dllText};
+        "--emit-project-oop-so", producerProjectText, "-O0", "-o", dllText};
     std::string output;
     std::string error;
     const ExitCode producerResult = runDriver(producerArguments, output, error);
@@ -327,10 +328,11 @@ namespace DynApi
     tests.expect(dynRemovalIsSourceOnly,
         "removing explicit dyn is a source-contract change but keeps the one-word physical ABI");
 
+    // Linux: the consumer links the shared library itself (no import library).
     const std::string_view consumerItems =
         "<Compile Include=\"**/*.ns\" />"
-        "<LibraryReference Include=\"../Producer/DynApi.lib\" "
-        "Runtime=\"../Producer/DynApi.dll\" />";
+        "<LibraryReference Include=\"../Producer/DynApi.so\" "
+        "Runtime=\"../Producer/DynApi.so\" />";
     diagnostic.clear();
     const bool consumerPassed = producerResult == ExitCode::Success && compileAndRun(
         root / "dll" / "Consumer", "DynConsumer", R"NS(

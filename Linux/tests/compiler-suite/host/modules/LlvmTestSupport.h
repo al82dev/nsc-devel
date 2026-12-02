@@ -2,7 +2,10 @@
 
 #include "nsc_suite/TestRegistry.h"
 
+#if defined(_WIN32)
 #include "nativesharp/LLVM/CoffObjectVerifier.h"
+#endif
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nativesharp/LLVM/DebugInformationKind.h"
 #include "nativesharp/LLVM/DebugPrefixMap.h"
 #include "nativesharp/LLVM/FloatingPointMode.h"

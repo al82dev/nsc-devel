@@ -20,8 +20,8 @@ def expected_registry_rows(
 ) -> tuple[RegistryRow, ...]:
     design_path = (
         repository_root
-        / "docs"
-        / "compiler-testing-reengineering"
+        / "tests"
+        / "compiler-suite"
         / "inventory"
         / "test-case-design.csv"
     )
@@ -73,7 +73,7 @@ def external_inventory_rows(
     repository_root: Path, source_root: Path, expected: tuple[RegistryRow, ...]
 ) -> tuple[RegistryRow, ...]:
     inventory_root = (
-        repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+        repository_root / "tests" / "compiler-suite" / "inventory"
     )
     inventory = InventoryIndex.from_csv(
         inventory_root / "components.csv",

@@ -95,7 +95,7 @@ private:
     nativesharp::ast::AstNode* syntaxTree_ = nullptr;
     nativesharp::sema::TypeContext types_;
     nativesharp::target::TargetDataLayout dataLayout_ =
-        nativesharp::target::TargetDataLayout::WindowsX64();
+        nativesharp::target::TargetDataLayout::DefaultX64();
     std::unique_ptr<nativesharp::sema::SemanticAnalyzer> semanticAnalyzer_;
     nativesharp::hir::HirArena hirArena_;
     HirNode* hirRoot_ = nullptr;

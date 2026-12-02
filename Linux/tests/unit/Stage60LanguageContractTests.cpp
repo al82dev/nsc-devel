@@ -137,7 +137,8 @@ int main()
     tests.expect(mappedIds == specificationIds, "specification and conformance map contain the same clauses");
     tests.expect(mappedIds.size() >= 40, "contract covers at least 40 independently traceable rules");
     tests.expect(specification.find("debe") != std::string::npos, "specification uses normative language");
-    tests.expect(specification.find("x86_64-pc-windows-msvc") != std::string::npos,
+    // Linux: the supported target of the Linux compiler is x86-64 Linux.
+    tests.expect(specification.find("x86_64-unknown-linux-gnu") != std::string::npos,
                  "specification names the exact supported target");
     tests.expect(grammar.find("compilation-unit =") != std::string::npos, "grammar defines the compilation unit");
     tests.expect(grammar.find("assignment-expression =") != std::string::npos,

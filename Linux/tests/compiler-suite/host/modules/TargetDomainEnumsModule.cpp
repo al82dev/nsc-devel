@@ -20,9 +20,11 @@ using nativesharp::target::ObjectFormat;
 using nativesharp::target::OperatingSystem;
 using nativesharp::target::TargetInfo;
 
-constexpr std::array kArchitectures{Architecture::X86_64, Architecture::Arm64};
-constexpr std::array kOperatingSystems{OperatingSystem::Windows};
-constexpr std::array kObjectFormats{ObjectFormat::COFF};
+// Linux (S1-11): the Linux target domain has x86-64 only (no Windows ARM64, A13), the Linux operating system and
+// the ELF object format (A1/A11).
+constexpr std::array kArchitectures{Architecture::X86_64};
+constexpr std::array kOperatingSystems{OperatingSystem::Linux};
+constexpr std::array kObjectFormats{ObjectFormat::ELF};
 constexpr std::array kCpuFeatureLevels{
     CpuFeatureLevel::Baseline,
     CpuFeatureLevel::X86_64_V2,
@@ -77,27 +79,25 @@ bool hasSequentialValues(const std::array<Enum, Size>& values)
 void registerMinimumCase(TestRegistry& registry)
 {
     addEnumCase(registry, "TF-TGT-001", "PR", [](TestContext& context) {
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         context.expect(static_cast<int>(Architecture::X86_64) == 0, "TF-TGT-001 X86_64 must remain zero");
-        context.expect(static_cast<int>(OperatingSystem::Windows) == 0, "TF-TGT-001 Windows must remain zero");
-        context.expect(static_cast<int>(ObjectFormat::COFF) == 0, "TF-TGT-001 COFF must remain zero");
+        // Linux (S1-11): Windows -> Linux and COFF -> ELF (A1/A11).
+        context.expect(static_cast<int>(OperatingSystem::Linux) == 0, "TF-TGT-001 Linux must remain zero");
+        context.expect(static_cast<int>(ObjectFormat::ELF) == 0, "TF-TGT-001 ELF must remain zero");
         context.expect(static_cast<int>(CpuFeatureLevel::Baseline) == 0, "TF-TGT-001 baseline must remain zero");
         context.expect(static_cast<int>(BuiltinLayoutKind::Bool) == 0, "TF-TGT-001 Bool must remain zero");
         context.expect(target.architecture() == Architecture::X86_64, "TF-TGT-001 x64 factory must preserve architecture");
-        context.expect(target.operatingSystem() == OperatingSystem::Windows, "TF-TGT-001 x64 factory must preserve OS");
-        context.expect(target.objectFormat() == ObjectFormat::COFF, "TF-TGT-001 x64 factory must preserve format");
+        context.expect(target.operatingSystem() == OperatingSystem::Linux, "TF-TGT-001 x64 factory must preserve OS");
+        context.expect(target.objectFormat() == ObjectFormat::ELF, "TF-TGT-001 x64 factory must preserve format");
     });
 }
 
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addEnumCase(registry, "TF-TGT-002", "PR", [](TestContext& context) {
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
-        const TargetInfo selected = TargetInfo::WindowsX64(
+        // Linux: the Windows ARM64 identity assertions are removed (no Windows ARM64 target on Linux, A13).
+        const TargetInfo selected = TargetInfo::DefaultX64(
             CpuFeatureLevel::X86_64_V3, CpuFeatureLevel::X86_64_V4);
-        context.expect(arm64.architecture() == Architecture::Arm64, "TF-TGT-002 ARM64 identity must be exact");
-        context.expect(arm64.operatingSystem() == OperatingSystem::Windows, "TF-TGT-002 ARM64 OS must be Windows");
-        context.expect(arm64.objectFormat() == ObjectFormat::COFF, "TF-TGT-002 ARM64 format must be COFF");
         context.expect(selected.requestedCpuFeatureLevel() == CpuFeatureLevel::X86_64_V3, "TF-TGT-002 requested V3 must be exact");
         context.expect(selected.cpuFeatureLevel() == CpuFeatureLevel::X86_64_V3, "TF-TGT-002 selected V3 must be exact");
         context.expect(static_cast<int>(BuiltinLayoutKind::Pointer) == 17, "TF-TGT-002 Pointer must remain ordinal 17");
@@ -121,7 +121,7 @@ void registerUnknownValueCase(TestRegistry& registry)
         constexpr int unknownValue = 255;
         const BuiltinLayoutKind builtin = std::bit_cast<BuiltinLayoutKind>(unknownValue);
         const nativesharp::target::TypeLayout layout =
-            nativesharp::target::TargetDataLayout::WindowsX64().layoutOf(builtin);
+            nativesharp::target::TargetDataLayout::DefaultX64().layoutOf(builtin);
         context.expect(layout.size == 0, "TF-TGT-004 unknown builtin kind must use zero size fallback");
         context.expect(layout.alignment == 1, "TF-TGT-004 unknown builtin kind must use alignment-one fallback");
     });
@@ -130,7 +130,8 @@ void registerUnknownValueCase(TestRegistry& registry)
 void registerBoundaryCase(TestRegistry& registry)
 {
     addEnumCase(registry, "TF-TGT-005", "PR", [](TestContext& context) {
-        context.expect(static_cast<int>(kArchitectures.front()) == 0 && static_cast<int>(kArchitectures.back()) == 1, "TF-TGT-005 architecture boundaries must be 0..1");
+        // Linux (S1-11): x86-64 is the only architecture (A13), so the boundaries are 0..0.
+        context.expect(static_cast<int>(kArchitectures.front()) == 0 && static_cast<int>(kArchitectures.back()) == 0, "TF-TGT-005 architecture boundaries must be 0..0");
         context.expect(static_cast<int>(kCpuFeatureLevels.front()) == 0 && static_cast<int>(kCpuFeatureLevels.back()) == 3, "TF-TGT-005 CPU boundaries must be 0..3");
         context.expect(static_cast<int>(kBuiltinLayoutKinds.front()) == 0 && static_cast<int>(kBuiltinLayoutKinds.back()) == 18, "TF-TGT-005 builtin boundaries must be 0..18");
         context.expect(static_cast<int>(kOperatingSystems.front()) == 0 && static_cast<int>(kOperatingSystems.back()) == 0, "TF-TGT-005 OS boundary must be zero");
@@ -141,7 +142,8 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addEnumCase(registry, "TF-TGT-006", "PR", [](TestContext& context) {
-        context.expect(kArchitectures.size() == 2 && hasSequentialValues(kArchitectures), "TF-TGT-006 architecture table must be exact");
+        // Linux (S1-11): one architecture (no Windows ARM64, A13).
+        context.expect(kArchitectures.size() == 1 && hasSequentialValues(kArchitectures), "TF-TGT-006 architecture table must be exact");
         context.expect(kOperatingSystems.size() == 1 && hasSequentialValues(kOperatingSystems), "TF-TGT-006 OS table must be exact");
         context.expect(kObjectFormats.size() == 1 && hasSequentialValues(kObjectFormats), "TF-TGT-006 format table must be exact");
         context.expect(kCpuFeatureLevels.size() == 4 && hasSequentialValues(kCpuFeatureLevels), "TF-TGT-006 CPU table must be exact");
@@ -154,8 +156,8 @@ void registerDeterminismCase(TestRegistry& registry)
     addEnumCase(registry, "TF-TGT-007", "PR", [](TestContext& context) {
         const auto firstKinds = kBuiltinLayoutKinds;
         const auto secondKinds = kBuiltinLayoutKinds;
-        const TargetInfo first = TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2);
-        const TargetInfo second = TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2);
+        const TargetInfo first = TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2);
+        const TargetInfo second = TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2);
         context.expect(firstKinds == secondKinds, "TF-TGT-007 repeated enum tables must be identical");
         context.expect(first.architecture() == second.architecture(), "TF-TGT-007 repeated architecture must be identical");
         context.expect(first.operatingSystem() == second.operatingSystem(), "TF-TGT-007 repeated OS must be identical");
@@ -178,7 +180,8 @@ void registerScaleCase(TestRegistry& registry)
             for (const CpuFeatureLevel value : kCpuFeatureLevels) checksum += static_cast<std::uint64_t>(value);
             for (const BuiltinLayoutKind value : kBuiltinLayoutKinds) checksum += static_cast<std::uint64_t>(value);
         }
-        context.expect(checksum == 5832704, "TF-TGT-008 exhaustive repeated enum checksum must remain exact");
+        // Linux (S1-11): without Architecture::Arm64 (ordinal 1, A13) each iteration adds 177 instead of 178.
+        context.expect(checksum == 5799936, "TF-TGT-008 exhaustive repeated enum checksum must remain exact");
     });
 }
 }

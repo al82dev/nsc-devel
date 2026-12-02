@@ -120,11 +120,10 @@ void testEditedBodyMatchesCleanBuild(
     tests.expect(code == nativesharp::ExitCode::Success,
         std::string(name) + ": the clean build of the edited sources succeeds: " + error);
     const std::string warmExecutable = readBytes(root / "warm" / "Edit.exe");
-    const std::string warmPdb = readBytes(root / "warm" / "Edit.pdb");
     tests.expect(!warmExecutable.empty() && warmExecutable == readBytes(root / "clean" / "Edit.exe"),
         std::string(name) + ": the reused build links the same executable as the clean build");
-    tests.expect(!warmPdb.empty() && warmPdb == readBytes(root / "clean" / "Edit.pdb"),
-        std::string(name) + ": the reused build writes the same PDB as the clean build");
+    // Linux: there is no PDB; the DWARF debug information is inside the executable, whose bytes the previous
+    // check already compares with the clean build.
     const std::string command = "\"" + (root / "warm" / "Edit.exe").string() + "\"";
     tests.expect(nsc_linux::system(command.c_str()) == expectedExit,
         std::string(name) + ": the reused build runs the edited body");

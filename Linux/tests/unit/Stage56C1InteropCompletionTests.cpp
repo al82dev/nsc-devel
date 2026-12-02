@@ -30,12 +30,14 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -66,29 +68,13 @@ std::filesystem::path writeProject(
     return directory / (std::string(name) + ".nsproj");
 }
 
-bool commandAvailable(std::string_view command)
+// Linux: the programs built here are native Linux programs and run directly (LinuxParity.h runNative) where the
+// Windows tree ran them under Wine; the Wine probe is gone and no execution is skipped.
+int runProgram(const std::filesystem::path& exePath)
 {
-    return std::system(("command -v " + std::string(command) + " >/dev/null 2>&1").c_str()) == 0;
-}
-
-std::string wineCommand()
-{
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
-    return {};
-}
-
-int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
-{
-    const std::string command =
-        "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
-    const int raw = std::system(command.c_str());
-#ifdef WIFEXITED
-    return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
-#else
-    return raw & 0xFF;
-#endif
+    const nativesharp::tests::linux_parity::NativeRun run = nativesharp::tests::linux_parity::runNative(
+        exePath.parent_path(), exePath, exePath.parent_path() / (exePath.filename().string() + ".log"));
+    return run.started ? run.exitCode : -1;
 }
 
 // The IR text for a project, straight from the driver's own dump action. Used for the "IR shape"
@@ -160,13 +146,8 @@ void compileAndRun(
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
     if (result != ExitCode::Success) return;
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, std::string(label) + ": Wine unavailable -- execution skipped");
-        return;
-    }
-    const int observed = runUnderWine(wine, exePath);
+    // Linux: native run instead of Wine.
+    const int observed = runProgram(exePath);
     tests.expect(
         observed == expected,
         std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
@@ -314,13 +295,13 @@ void testFunctionPointerReturnFromImport(TestContext& tests, const std::filesyst
 namespace proj {
     extern C delegate int GlFunc(int slot);
     public class Loader {
-        extern C from "kernel32.dll" {
-            public nint GetModuleHandleA(byte* name);
+        extern C from "libc.so.6" {
+            public nint dlopen(byte* name, int flags);
         }
     }
     public class Api {
-        extern C from "opengl32.dll" {
-            public GlFunc wglGetProcAddress(byte* name);
+        extern C from "libGL.so.1" {
+            public GlFunc glXGetProcAddress(byte* name);
         }
     }
     class Program { public static int Main() { return 42; } }
@@ -330,7 +311,9 @@ namespace proj {
     const std::string ir = dumpIr(tests, projectPath, "FunctionPointerReturnImport");
     // The import's LLVM prototype returns `ptr` -- a raw function pointer -- and nothing else:
     // no cell, no wrapper, no special case naming the API.
-    expectIrContains(tests, ir, "declare ptr @wglGetProcAddress(ptr)", "FunctionPointerReturnImport");
+    // Linux: glXGetProcAddress (libGL) and dlopen (libc) stand for wglGetProcAddress (opengl32) and GetModuleHandleA
+    // (kernel32).
+    expectIrContains(tests, ir, "declare ptr @glXGetProcAddress(ptr)", "FunctionPointerReturnImport");
 }
 
 void testFunctionPointerParameterAndReturnOnExport(
@@ -424,8 +407,10 @@ namespace proj {
     expectIrContains(tests, ir, "define i32 @__nsc_import_b_dll__Init()", "TwoLibrariesSameSymbol");
     expectIrContains(tests, ir, "@__nsc_import_a_dll__Init__address", "TwoLibrariesSameSymbol");
     expectIrContains(tests, ir, "@__nsc_import_b_dll__Init__address", "TwoLibrariesSameSymbol");
-    expectIrContains(tests, ir, "declare ptr @LoadLibraryA(ptr)", "TwoLibrariesSameSymbol");
-    expectIrContains(tests, ir, "declare ptr @GetProcAddress(ptr, ptr)", "TwoLibrariesSameSymbol");
+    // Linux: the first call binds through the runtime's dynamic loader entry points (dlopen/dlsym in
+    // LinuxRuntimeLibraries.c) where Windows calls LoadLibraryA/GetProcAddress.
+    expectIrContains(tests, ir, "declare ptr @__nsrt_library_open(ptr)", "TwoLibrariesSameSymbol");
+    expectIrContains(tests, ir, "declare ptr @__nsrt_library_symbol(ptr, ptr)", "TwoLibrariesSameSymbol");
     expectIrLacks(tests, ir, "@Init.1", "TwoLibrariesSameSymbol");
 
     // And it LINKS -- the half that actually failed before. The fixture DLLs do not exist on this
@@ -452,14 +437,15 @@ void testSingleClaimantStaysStaticallyBound(TestContext& tests, const std::files
     // narrow exception, not a new default.
     const std::string source = R"NS(
 namespace proj {
-    public class User32 { extern C from "user32.dll" { public int GetSystemMetrics(int index); } }
-    class Program { public static int Main() { return User32.GetSystemMetrics(0); } }
+    public class LibM { extern C from "libm.so.6" { public int ilogb(double value); } }
+    class Program { public static int Main() { return LibM.ilogb(8.0); } }
 }
 )NS";
     const auto projectPath = writeProject(root, "SingleClaimantStaticImport", source);
     const std::string ir = dumpIr(tests, projectPath, "SingleClaimantStaticImport");
-    expectIrContains(tests, ir, "declare i32 @GetSystemMetrics(i32)", "SingleClaimantStaticImport");
-    expectIrLacks(tests, ir, "LoadLibraryA", "SingleClaimantStaticImport");
+    // Linux: libm's ilogb stands for user32's GetSystemMetrics; no runtime binding means no __nsrt_library_open.
+    expectIrContains(tests, ir, "declare i32 @ilogb(double)", "SingleClaimantStaticImport");
+    expectIrLacks(tests, ir, "__nsrt_library_open", "SingleClaimantStaticImport");
     expectIrLacks(tests, ir, "__nsc_import_", "SingleClaimantStaticImport");
 
     const auto exePath = projectPath.parent_path() / "static.exe";
@@ -474,9 +460,16 @@ namespace proj {
     tests.expect(
         result == ExitCode::Success,
         "SingleClaimantStaticImport: links (" + err.str() + ")");
+    // Linux: the executable imports libm.so.6 by name (a DT_NEEDED entry, whose name lives in .dynstr) where the PE
+    // imports user32.dll; the static link is also run natively (ilogb(8.0) == 3).
+    std::ifstream image(exePath, std::ios::binary);
+    const std::string imageBytes((std::istreambuf_iterator<char>(image)), std::istreambuf_iterator<char>());
     tests.expect(
-        out.str().find("user32.dll") != std::string::npos,
-        "SingleClaimantStaticImport: the PE still imports user32.dll by name");
+        result == ExitCode::Success && imageBytes.find("libm.so.6") != std::string::npos,
+        "SingleClaimantStaticImport: the executable still imports libm.so.6 by name");
+    tests.expect(
+        result == ExitCode::Success && runProgram(exePath) == 3,
+        "SingleClaimantStaticImport: the statically bound import runs");
 }
 
 void testConflictingSignaturesForOneIdentityAreRejected(
@@ -504,11 +497,11 @@ void testSameIdentityDeclaredTwiceIsAccepted(TestContext& tests, const std::file
     // case-insensitively, exactly as the linker's import-library planner merges them.
     const std::string source = R"NS(
 namespace proj {
-    public class A { extern C from "kernel32.dll" { public uint GetCurrentProcessId(); } }
-    public class B { extern C from "KERNEL32.DLL" { public uint GetCurrentProcessId(); } }
+    public class A { extern C from "libc.so.6" { public uint getpid(); } }
+    public class B { extern C from "LIBC.SO.6" { public uint getpid(); } }
     class Program {
         public static int Main() {
-            if (A.GetCurrentProcessId() == B.GetCurrentProcessId()) { return 42; }
+            if (A.getpid() == B.getpid()) { return 42; }
             return 1;
         }
     }
@@ -517,9 +510,10 @@ namespace proj {
     runBoth(tests, root, "SameIdentityTwice", source, 42);
     const std::string ir =
         dumpIr(tests, root / "SameIdentityTwice" / "SameIdentityTwice.nsproj", "SameIdentityTwice");
-    expectIrLacks(tests, ir, "LoadLibraryA", "SameIdentityTwice");
+    // Linux: libc's getpid stands for kernel32's GetCurrentProcessId; runtime binding is __nsrt_library_open.
+    expectIrLacks(tests, ir, "__nsrt_library_open", "SameIdentityTwice");
     tests.expect(
-        countOccurrences(ir, "declare i32 @GetCurrentProcessId()") == 1,
+        countOccurrences(ir, "declare i32 @getpid()") == 1,
         "SameIdentityTwice: one identity, one declaration");
 }
 
@@ -562,10 +556,15 @@ namespace proj {
     const std::string ir =
         dumpIr(tests, root / "CallbackGuardThunk" / "CallbackGuardThunk.nsproj", "CallbackGuardThunk");
     expectIrContains(tests, ir, "__c_boundary", "CallbackGuardThunk");
-    expectIrContains(tests, ir, "catchpad within %boundary.catchswitch [ptr @__nativesharp_eh_filter]", "CallbackGuardThunk");
+    // Linux: Itanium EH. The thunk's landing pad catches through the NativeSharp domain filter (the clause
+    // `catch ptr @__nativesharp_eh_filter` leading to the boundary.exception.catchpad block) where Windows has a
+    // catchpad within %boundary.catchswitch.
+    expectIrContains(tests, ir, "catch ptr @__nativesharp_eh_filter", "CallbackGuardThunk");
+    expectIrContains(tests, ir, "boundary.exception.catchpad", "CallbackGuardThunk");
     expectIrContains(tests, ir, "call void @__nativesharp_trap(i32 13)", "CallbackGuardThunk");
     // "unwind to caller", not to a handler of ours: a foreign exception is none of our business.
-    expectIrContains(tests, ir, "unwind to caller", "CallbackGuardThunk");
+    // Linux: an exception the filters do not claim leaves the thunk through `resume` (Windows: unwind to caller).
+    expectIrContains(tests, ir, "resume { ptr, i32 }", "CallbackGuardThunk");
 }
 
 void testTheSameMethodAlwaysYieldsTheSameCallbackAddress(
@@ -692,11 +691,13 @@ void testInteropContractFixturesCompile(TestContext& tests)
 // from the compiler it documents.
 void testPackagedExampleCompiles(TestContext& tests)
 {
-    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples" /
-        "project_stage56_c1" / "Stage56C1InteropCompletion.nsproj";
+    // Linux: the Windows example imports kernel32 and was not copied to tests/examples; its Linux port (libc imports)
+    // is the fixture tests/integration/stage56_c1_example.
+    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "tests/integration" /
+        "stage56_c1_example" / "Stage56C1InteropCompletion.nsproj";
     if (!std::filesystem::exists(projectPath))
     {
-        tests.expect(false, "examples/project_stage56_c1 exists in the source tree");
+        tests.expect(false, "tests/integration/stage56_c1_example exists in the source tree");
         return;
     }
     const auto root = std::filesystem::temp_directory_path() / "nsc-stage56-c1-example";
@@ -715,14 +716,9 @@ void testPackagedExampleCompiles(TestContext& tests)
         tests.expect(
             driver.run(args, out, err) == ExitCode::Success,
             "packaged example compiles [" + std::string(level) + "] (" + err.str() + ")");
-        const std::string wine = wineCommand();
-        if (wine.empty())
-        {
-            tests.expect(true, "packaged example [" + std::string(level) + "]: Wine unavailable -- execution skipped");
-            continue;
-        }
+        // Linux: native run instead of Wine.
         tests.expect(
-            runUnderWine(wine, exeText) == 0,
+            runProgram(exeText) == 0,
             "packaged example runs clean [" + std::string(level) + "]");
     }
 }

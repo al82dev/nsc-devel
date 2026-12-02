@@ -182,8 +182,8 @@ def component_manifest_cases(
     manifest = source_root / "manifest" / "cases.jsonl"
     inventory_root = (
         repository_root
-        / "docs"
-        / "compiler-testing-reengineering"
+        / "tests"
+        / "compiler-suite"
         / "inventory"
     )
     inventory = InventoryIndex.from_csv(
@@ -216,8 +216,8 @@ def component_manifest_rows(
     manifest = source_root / "manifest" / "cases.jsonl"
     inventory_root = (
         repository_root
-        / "docs"
-        / "compiler-testing-reengineering"
+        / "tests"
+        / "compiler-suite"
         / "inventory"
     )
     inventory = InventoryIndex.from_csv(

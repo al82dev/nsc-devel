@@ -154,7 +154,8 @@ public class Program
         "cross-module rank-two and local rank-three arrays compile/link at O0 (" + error + output + ")");
     if (emitted)
     {
-        const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\"\"";
+        // Linux: the program runs directly; the Windows tree ran it through the command interpreter.
+        const std::string command = "\"" + executable + "\"";
         tests.expect(nsc_linux::system(command.c_str()) == 0,
             "row-major indexing, total Length and rectangular destruction execute correctly");
     }
@@ -186,10 +187,13 @@ public class Program
     error.clear();
     const bool debugEmitted = runDriver(debugArguments, output, error) == ExitCode::Success;
     const std::string debugBytes = debugEmitted ? readFile(debugObject) : std::string{};
-    tests.expect(debugEmitted && debugBytes.find("builtin:int[,]" ) != std::string::npos &&
+    // Linux: the debug information is DWARF, which names the rectangular header by its source spelling
+    // (`int[,]`); CodeView also recorded the type's unique identifier `builtin:int[,]`, which DWARF has no
+    // attribute for. The header type, its dimensions and its strides are still required.
+    tests.expect(debugEmitted && debugBytes.find(std::string("int[,]") + '\0') != std::string::npos &&
             debugBytes.find("Dimension0") != std::string::npos &&
             debugBytes.find("Stride1") != std::string::npos,
-        "CodeView retains rectangular type, dimensions and strides (" + error + output + ")");
+        "DWARF retains rectangular type, dimensions and strides (" + error + output + ")");
 
     const std::filesystem::path invalid = root / "invalid";
     writeProject(invalid, "InvalidRange", "StaticLibrary");
@@ -227,7 +231,8 @@ public class Program
     tests.expect(boundsEmitted, "bounds fixture compiles (" + error + output + ")");
     if (boundsEmitted)
     {
-        const std::string command = "cmd.exe /d /s /c \"\"" + boundsExe + "\"\"";
+        // Linux: the program runs directly; the Windows tree ran it through the command interpreter.
+        const std::string command = "\"" + boundsExe + "\"";
         tests.expect(nsc_linux::system(command.c_str()) != 0,
             "each rectangular dimension is bounds checked at runtime");
     }

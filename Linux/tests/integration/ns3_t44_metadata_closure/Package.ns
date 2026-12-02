@@ -9,9 +9,10 @@ namespace T44.Package
 
     internal class Kernel
     {
-        extern C from "kernel32.dll"
+        // Linux: getpid of the C library stands for GetCurrentProcessId of kernel32.
+        extern C from "libc.so.6"
         {
-            public static uint GetCurrentProcessId();
+            public static uint getpid();
         }
     }
 
@@ -19,9 +20,9 @@ namespace T44.Package
     {
         public static int Answer()
         {
-            unsafe("invoke non-unwinding Win32 process-id import")
+            unsafe("invoke non-unwinding libc process-id import")
             {
-                if (Kernel.GetCurrentProcessId() == 0u) { return 1; }
+                if (Kernel.getpid() == 0u) { return 1; }
             }
             return Session.Finish(ValueProvider.Forty());
         }

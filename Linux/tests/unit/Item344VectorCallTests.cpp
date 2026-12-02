@@ -148,8 +148,9 @@ public class Api
     const bool emitted = run(libArguments, out, err) == ExitCode::Success;
     tests.expect(emitted, "vectorcall contract emits library, header, and metadata (" + err + ")");
     const std::string header = readFile(contract / "VectorContract.h");
+    // Linux: the Linux header spells the convention with the Clang attribute (`__vectorcall` is the MSVC keyword).
     tests.expect(header.find("NS_VECTORCALL *NS_VectorSum") != std::string::npos &&
-            header.find("#define NS_VECTORCALL __vectorcall") != std::string::npos,
+            header.find("#define NS_VECTORCALL __attribute__((vectorcall))") != std::string::npos,
         "generated C header publishes the vectorcall function-pointer typedef");
 
     nativesharp::interop::LibraryMetadata metadata;

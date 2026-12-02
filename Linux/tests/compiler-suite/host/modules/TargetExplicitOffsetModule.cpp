@@ -108,17 +108,17 @@ void expectReference(TestContext& context, const TargetDataLayout& layout,
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-105", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{request({4, 4}, 1)};
         expectReference(context, layout, fields, "TF-TGT-105 misaligned natural offset without override must be accepted");
     });
     addCase(registry, "TF-TGT-106", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{request({4, 4}, 8), request({8, 8}, 4), request({1, 1})};
         expectReference(context, layout, fields, "TF-TGT-106 explicit overlap and following implicit field must be exact");
     });
     addCase(registry, "TF-TGT-107", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const std::array fields{request({2, 2}, 3)};
         expectReference(context, fresh, fields, "TF-TGT-107 fresh value must require no external state");
     });
@@ -128,7 +128,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-108", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array misaligned{request({4, 4}, 2, 4)};
         const std::array overflow{request({2, 1}, maximum)};
         context.expect(!layout.layoutStruct(misaligned, {}), "TF-TGT-108 explicit minimum alignment must reject misalignment");
@@ -140,7 +140,7 @@ void registerBoundaryCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-109", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array zero{request({1, 1}, 0)};
         const std::array duplicates{request({2, 1}, 0), request({3, 1}, 0)};
         const std::array maximumEnd{request({1, 1}, maximum - 1)};
@@ -156,7 +156,7 @@ void registerMatrixAndDeterminismCases(TestRegistry& registry)
         constexpr std::array sizes{1ULL, 3ULL, 5ULL, 9ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL};
         constexpr std::array offsets{0ULL, 1ULL, 2ULL, 7ULL, 16ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const auto size : sizes) for (const auto alignment : alignments) for (const auto offset : offsets)
         {
             const std::array fields{request({size, alignment}, offset)};
@@ -164,7 +164,7 @@ void registerMatrixAndDeterminismCases(TestRegistry& registry)
         }
     });
     addCase(registry, "TF-TGT-111", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{request({3, 2}, 8), request({5, 4}, 2), request({1, 1})};
         const auto expected = reference(fields);
         const auto first = layout.layoutStruct(fields, {});
@@ -181,7 +181,7 @@ void registerScaleCase(TestRegistry& registry)
         std::vector<StructFieldRequest> fields;
         fields.reserve(count);
         for (std::size_t index = 0; index < count; ++index) fields.push_back(request({1, 1}, index % 1024));
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto actual = layout.layoutStruct(fields, {});
         const auto expected = reference(fields);
         context.expect(actual && expected && actual->size == 1024 && actual->alignment == 1 && actual->fields.size() == count && same(*actual, *expected), "TF-TGT-112 all overlapping fields must match reference");

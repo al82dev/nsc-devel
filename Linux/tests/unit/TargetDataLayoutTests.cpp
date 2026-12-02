@@ -40,9 +40,10 @@ void testTargetInfo()
 {
     const TargetInfo target = TargetInfo::DefaultX64();
     expect(target.architectureName() == "x86-64", "target architecture");
-    expect(target.operatingSystemName() == "windows", "target operating system");
-    expect(target.objectFormatName() == "COFF", "target object format");
-    expect(target.llvmTriple() == "x86_64-pc-windows-msvc", "target LLVM triple");
+    // Linux: the default target is x86-64 Linux (ELF, System V); the Windows tree's is Windows x64 (COFF).
+    expect(target.operatingSystemName() == "linux", "target operating system");
+    expect(target.objectFormatName() == "ELF", "target object format");
+    expect(target.llvmTriple() == "x86_64-unknown-linux-gnu", "target LLVM triple");
     expect(target.cpuBaselineName() == "x86-64-v1", "target CPU baseline");
     expect(target.supportsCpuFeature("sse2"), "baseline supports SSE2");
     expect(!target.supportsCpuFeature("avx"), "baseline does not silently assume AVX");

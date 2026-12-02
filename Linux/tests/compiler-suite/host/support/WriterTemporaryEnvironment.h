@@ -7,8 +7,16 @@
 #include <stdexcept>
 #include <string>
 
+#if !defined(_WIN32)
+#include "LinuxTemporaryEnvironment.h"
+#endif
+
 namespace nsc::suite::writer
 {
+#if !defined(_WIN32)
+// Linux (S1-12, A10): TMPDIR is redirected to the absolute working folder (LinuxTemporaryEnvironment.h).
+using ADriveTemporaryEnvironment = linux_support::TemporaryDirectoryEnvironment;
+#else
 class ADriveTemporaryEnvironment
 {
 public:
@@ -74,4 +82,5 @@ private:
     std::optional<std::wstring> oldTmp_;
     std::filesystem::path root_;
 };
+#endif
 }

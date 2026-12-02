@@ -149,10 +149,14 @@ public class Program
     diagnostic.clear();
     const std::string ir = dumpIr(root / "panic" / "ComThunk.nsproj", diagnostic);
     tests.expect(!ir.empty(), "COM thunk fixture lowers to LLVM (" + diagnostic + ")");
-    tests.expect(ir.find("boundary.catchswitch") != std::string::npos &&
+    // Linux: Itanium unwinding; the thunk's landing pad names both NativeSharp filters as catch clauses and branches
+    // to the boundary dispatch block (boundary.unwind) instead of a catchswitch; the handler blocks keep their names.
+    tests.expect(ir.find("catch ptr @__nativesharp_eh_filter\n          catch ptr @__nativesharp_panic_eh_filter") !=
+                std::string::npos &&
+            ir.find("boundary.unwind") != std::string::npos &&
             ir.find("boundary.exception.catchpad") != std::string::npos &&
             ir.find("boundary.panic.catchpad") != std::string::npos,
-        "COM thunk contains the foreign-boundary catchswitch and both NativeSharp catchpads");
+        "COM thunk contains the foreign-boundary dispatch and both NativeSharp catch handlers");
     tests.expect(ir.find("call void @__nativesharp_trap(i32 13)") != std::string::npos,
         "COM thunk keeps the CallbackExceptionEscape trap as the boundary guard");
     diagnostic.clear();

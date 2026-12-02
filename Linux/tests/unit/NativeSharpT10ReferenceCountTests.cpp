@@ -205,9 +205,10 @@ public class Program
     writeFile(producer / "Atomics.ns", readFile(threading / "Atomics.ns"));
     writeFile(producer / "ReferenceCounting.ns", readFile(threading / "ReferenceCounting.ns"));
     const std::string producerProject = (producer / "ReferenceCountProducer.nsproj").string();
-    const std::string producerDll = (producer / "ReferenceCountProducer.dll").string();
+    // Linux: the DLL product is a shared library (`--emit-project-oop-so`), linked by the LLD inside nsc.
+    const std::string producerDll = (producer / "ReferenceCountProducer.so").string();
     const std::array<std::string_view, 5> producerArgs = {
-        "--emit-project-oop-dll", producerProject, "-O0", "-o", producerDll};
+        "--emit-project-oop-so", producerProject, "-O0", "-o", producerDll};
     output.clear();
     error.clear();
     const bool producerLinked = runDriver(producerArgs, output, error) == ExitCode::Success;
@@ -218,7 +219,9 @@ public class Program
     writeFile(consumer / "ReferenceCountConsumer.nsproj",
         "<Project><PropertyGroup><Name>ReferenceCountConsumer</Name>"
         "</PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup><ItemGroup>"
-        "<LibraryReference Include=\"../producer/ReferenceCountProducer.lib\" />"
+        // Linux: the consumer links the shared library itself (no import library).
+        "<LibraryReference Include=\"../producer/ReferenceCountProducer.so\" "
+        "Runtime=\"../producer/ReferenceCountProducer.so\" />"
         "</ItemGroup></Project>");
     writeFile(consumer / "Main.ns", R"NS(
 using NativeSharp.Core.Threading;
@@ -245,9 +248,11 @@ public class Program
         "LibraryReference reconstructs ReferenceCounts across the DLL boundary (" + error + ")");
     if (consumerLinked)
     {
+        // Linux: the test deploys the shared library beside the executable under its soname (the name in
+        // DT_NEEDED), as the Windows test copies the DLL.
         std::filesystem::copy_file(
-            producer / "ReferenceCountProducer.dll",
-            consumer / "ReferenceCountProducer.dll",
+            producer / "ReferenceCountProducer.so.1",
+            consumer / "ReferenceCountProducer.so.1",
             std::filesystem::copy_options::overwrite_existing,
             ignored);
         tests.expect(nsc_linux::system(("\"" + consumerExe + "\"").c_str()) == 0,

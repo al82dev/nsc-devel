@@ -258,11 +258,8 @@ public class Program
     tests.expect(originalEmitted, "historical plain-array example compiles (" + error + output + ")");
     if (originalEmitted)
     {
-#if defined(NSC_TEST_CONSOLIDATED_HOST)
+        // Linux: the program runs directly; the Windows tree ran it through the command interpreter.
         const std::string originalCommand = "\"" + originalExecutable + "\"";
-#else
-        const std::string originalCommand = "cmd.exe /d /s /c \"\"" + originalExecutable + "\"\"";
-#endif
         const int originalResult = nsc_linux::system(originalCommand.c_str());
         tests.expect(originalResult == 5,
             "historical plain-array example reaches its old destruction expectation (exit=" +
@@ -290,11 +287,8 @@ public class Program
         "T31 consumer compiles and links jagged arrays, views and owning initializers at O0 (" + error + output + ")");
     if (consumerEmitted)
     {
-#if defined(NSC_TEST_CONSOLIDATED_HOST)
+        // Linux: the program runs directly; the Windows tree ran it through the command interpreter.
         const std::string command = "\"" + executable + "\"";
-#else
-        const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\"\"";
-#endif
         const int executionResult = nsc_linux::system(command.c_str());
         tests.expect(executionResult == 0,
             "jagged destruction, slot clearing, owning initializer cleanup and borrows execute exactly once (exit=" +
@@ -328,10 +322,13 @@ public class Program
     error.clear();
     const bool debugEmitted = runDriver(debugArguments, output, error) == ExitCode::Success;
     const std::string debugBytes = debugEmitted ? readFile(debugObject) : std::string{};
+    // Linux: the debug information is DWARF, which names each array header by its source spelling (`int[][]`,
+    // `int[]`, NUL-terminated in the string table); CodeView also recorded the unique identifiers
+    // `builtin:int[][]` and `builtin:int[]`, which DWARF has no attribute for.
     tests.expect(debugEmitted &&
-            debugBytes.find("builtin:int[][]") != std::string::npos &&
-            debugBytes.find("builtin:int[]") != std::string::npos,
-        "CodeView object preserves both jagged header type names (" + error + output + ")");
+            debugBytes.find(std::string("int[][]") + '\0') != std::string::npos &&
+            debugBytes.find(std::string("\0int[]", 6) + '\0') != std::string::npos,
+        "DWARF object preserves both jagged header type names (" + error + output + ")");
 
     expectRejected(tests, root, "BorrowEscape", std::string(kBorrowedPrelude) + R"NS(
 public class Case

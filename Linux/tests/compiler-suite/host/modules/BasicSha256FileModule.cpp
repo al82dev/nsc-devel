@@ -2,9 +2,16 @@
 
 #include "nativesharp/Basic/Sha256.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the process id comes from getpid; TB-BAS-039 (an exclusive share-mode lock) is n/a.
+#include "../support/LinuxNotApplicableCase.h"
+
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -48,7 +55,11 @@ public:
     explicit IsolatedCaseDirectory(std::string_view caseId)
         : root_(std::filesystem::current_path() /
                 (".nsc-suite-" + std::string(caseId) + "-" +
+#if defined(_WIN32)
                  std::to_string(GetCurrentProcessId())))
+#else
+                 std::to_string(::getpid())))
+#endif
     {
         if (!std::filesystem::create_directory(root_))
         {
@@ -217,6 +228,12 @@ void registerFailureCases(TestRegistry& registry)
         expectControlledFailure(
             context, path, originalDigest, originalSize, succeeded, digest, size, error, "directory path");
     });
+#if !defined(_WIN32)
+    // Linux (S1-12): Linux has no mandatory share-mode locks; another reader cannot make sha256File fail.
+    addCase(registry, "TB-BAS-039", "NIGHTLY", linux_support::notApplicableCase("TB-BAS-039",
+        "an exclusive Win32 share-mode lock (CreateFileW with share mode 0) has no Linux equivalent; Linux "
+        "destination: the open and read failures of TB-BAS-037/038"));
+#else
     addCase(registry, "TB-BAS-039", "NIGHTLY", [](TestContext& context) {
         IsolatedCaseDirectory workspace("TB-BAS-039");
         const auto path = workspace.file("locked.bin");
@@ -246,6 +263,7 @@ void registerFailureCases(TestRegistry& registry)
         expectControlledFailure(
             context, path, originalDigest, originalSize, succeeded, digest, size, error, "exclusively locked file");
     });
+#endif
 }
 
 void registerMutationCase(TestRegistry& registry)

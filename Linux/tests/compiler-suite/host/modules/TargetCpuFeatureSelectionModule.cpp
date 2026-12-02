@@ -73,18 +73,18 @@ void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-177", "PR", [](TestContext& context) {
         expectSelection(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline),
+            TargetInfo::DefaultX64(CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline),
             {CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline, false},
             "TF-TGT-177 baseline selection");
     });
     addCase(registry, "TF-TGT-178", "PR", [](TestContext& context) {
         expectSelection(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2),
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2),
             {CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2, true},
             "TF-TGT-178 representative fallback");
     });
     addCase(registry, "TF-TGT-179", "PR", [](TestContext& context) {
-        expectSelection(context, TargetInfo::WindowsX64(),
+        expectSelection(context, TargetInfo::DefaultX64(),
             {CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline, false},
             "TF-TGT-179 implicit baseline");
     });
@@ -93,26 +93,26 @@ void registerNominalCases(TestRegistry& registry)
 void registerUnknownAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-180", "PR", [](TestContext& context) {
-        expectSelection(context, TargetInfo::WindowsX64(kUnknownLevel, CpuFeatureLevel::X86_64_V3),
+        expectSelection(context, TargetInfo::DefaultX64(kUnknownLevel, CpuFeatureLevel::X86_64_V3),
             {kUnknownLevel, CpuFeatureLevel::X86_64_V3, true},
             "TF-TGT-180 unknown preferred level");
-        expectSelection(context, TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V3, kUnknownLevel),
+        expectSelection(context, TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V3, kUnknownLevel),
             {CpuFeatureLevel::X86_64_V3, CpuFeatureLevel::X86_64_V3, false},
             "TF-TGT-180 unknown available level");
-        expectSelection(context, TargetInfo::WindowsX64(kUnknownLevel, kUnknownLevel),
+        expectSelection(context, TargetInfo::DefaultX64(kUnknownLevel, kUnknownLevel),
             {kUnknownLevel, kUnknownLevel, false}, "TF-TGT-180 matching unknown levels");
     });
     addCase(registry, "TF-TGT-181", "PR", [](TestContext& context) {
         expectSelection(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::Baseline, CpuFeatureLevel::X86_64_V4),
+            TargetInfo::DefaultX64(CpuFeatureLevel::Baseline, CpuFeatureLevel::X86_64_V4),
             {CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline, false},
             "TF-TGT-181 lower preferred boundary");
         expectSelection(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline),
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline),
             {CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline, true},
             "TF-TGT-181 lower available boundary");
         expectSelection(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V4),
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V4),
             {CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V4, false},
             "TF-TGT-181 equal upper boundary");
     });
@@ -125,7 +125,7 @@ void registerMatrixCase(TestRegistry& registry)
         {
             for (const CpuFeatureLevel available : kKnownLevels)
             {
-                expectSelection(context, TargetInfo::WindowsX64(preferred, available),
+                expectSelection(context, TargetInfo::DefaultX64(preferred, available),
                     expectedFor(preferred, available), "TF-TGT-182 known-level matrix entry");
             }
         }
@@ -136,19 +136,19 @@ void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-183", "PR", [](TestContext& context) {
         std::array<TargetInfo, kKnownLevels.size()> forward{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         std::array<TargetInfo, kKnownLevels.size()> reverse{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         for (std::size_t index = 0; index < kKnownLevels.size(); ++index)
-            forward[index] = TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, kKnownLevels[index]);
+            forward[index] = TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, kKnownLevels[index]);
         for (std::size_t index = kKnownLevels.size(); index-- > 0;)
-            reverse[index] = TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, kKnownLevels[index]);
+            reverse[index] = TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, kKnownLevels[index]);
         for (std::size_t index = 0; index < kKnownLevels.size(); ++index)
         {
             const TargetInfo repeated =
-                TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, kKnownLevels[index]);
+                TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, kKnownLevels[index]);
             context.expect(sameSelection(forward[index], reverse[index]) &&
                 sameSelection(forward[index], repeated),
                 "TF-TGT-183 selection must be independent of order and repetition");
@@ -171,7 +171,7 @@ void registerScaleCase(TestRegistry& registry)
         {
             const CpuFeatureLevel preferred = levels[index % levels.size()];
             const CpuFeatureLevel available = levels[(index / levels.size()) % levels.size()];
-            const TargetInfo target = TargetInfo::WindowsX64(preferred, available);
+            const TargetInfo target = TargetInfo::DefaultX64(preferred, available);
             const ExpectedSelection expected = expectedFor(preferred, available);
             const bool exact = target.requestedCpuFeatureLevel() == expected.requested &&
                 target.cpuFeatureLevel() == expected.selected &&

@@ -113,17 +113,17 @@ void expectReference(TestContext& context, const TargetDataLayout& layout,
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-097", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{request({1, 1}, 2)};
         expectReference(context, layout, fields, {}, "TF-TGT-097 minimum field alignment must raise layout");
     });
     addCase(registry, "TF-TGT-098", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{request({1, 1}), request({8, 8}, 8)};
         expectReference(context, layout, fields, {false, 2, 16}, "TF-TGT-098 field and aggregate minimums must compose");
     });
     addCase(registry, "TF-TGT-099", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const std::array fields{request({2, 2}, 4)};
         expectReference(context, fresh, fields, {false, 0, 8}, "TF-TGT-099 fresh value must require no external state");
     });
@@ -133,7 +133,7 @@ void registerInvalidCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-100", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array zero{request({1, 1}, 0)};
         const std::array three{request({1, 1}, 3)};
         const std::array maximumOdd{request({1, 1}, maximum)};
@@ -151,7 +151,7 @@ void registerBoundaryAndMatrixCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-101", "PR", [](TestContext& context) {
         constexpr std::uint64_t largestPower = std::uint64_t{1} << 63U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array ordinary{request({1, 1})};
         const std::array raised{request({1, 1}, largestPower)};
         expectReference(context, layout, ordinary, {false, 0, largestPower}, "TF-TGT-101 aggregate maximum power must remain exact");
@@ -161,7 +161,7 @@ void registerBoundaryAndMatrixCases(TestRegistry& registry)
         constexpr std::array packs{0ULL, 1ULL, 2ULL, 4ULL, 8ULL};
         constexpr std::array fieldMinimums{1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         constexpr std::array aggregateMinimums{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const auto pack : packs) for (const auto fieldMinimum : fieldMinimums)
             for (const auto aggregateMinimum : aggregateMinimums)
             {
@@ -174,7 +174,7 @@ void registerBoundaryAndMatrixCases(TestRegistry& registry)
 void registerDeterminismAndScaleCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-103", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{request({3, 2}, 4), request({5, 8}, 16)};
         for (const auto pack : {0ULL, 1ULL, 2ULL, 4ULL, 8ULL})
         {
@@ -192,7 +192,7 @@ void registerDeterminismAndScaleCases(TestRegistry& registry)
         std::vector<StructFieldRequest> fields;
         fields.reserve(count);
         for (std::size_t index = 0; index < count; ++index) fields.push_back(request({1, 1}, minimums[index % minimums.size()]));
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const StructLayoutOptions options{false, 1, 64};
         const auto actual = layout.layoutStruct(fields, options);
         const auto expected = reference(fields, 1, 64);

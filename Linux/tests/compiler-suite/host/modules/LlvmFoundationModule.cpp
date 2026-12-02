@@ -17,6 +17,13 @@ using namespace nativesharp::llvm_backend;
 
 void coffContract(TestContext& context, std::size_t variant)
 {
+#if !defined(_WIN32)
+    // Linux (S1-13): the contract is the byte layout of a COFF header (machine 0x8664, section count, optional
+    // header size); Linux objects are ELF and the Linux tree has no COFF verifier.
+    notApplicableOnLinux(context, caseId(1, variant),
+        "COFF object header contract (Windows object format); Linux destination: the ELF object checks of "
+        "ElfObjectVerifier in the A1-adapted tests/unit executables");
+#else
     const std::filesystem::path path = std::filesystem::temp_directory_path() /
         ("nsc-host-llvm-coff-" + std::to_string(variant) + ".obj");
     std::array<unsigned char, 20> bytes{};
@@ -43,6 +50,7 @@ void coffContract(TestContext& context, std::size_t variant)
         context.expect(!verifier.error().empty(), "rejected COFF object must retain a diagnostic");
     std::error_code ignored;
     std::filesystem::remove(path, ignored);
+#endif
 }
 
 void debugKindContract(TestContext& context, std::size_t variant)

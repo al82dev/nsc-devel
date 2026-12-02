@@ -8,6 +8,8 @@
 #include "../support/WriterWin32Path.h"
 #include "../support/WriterWriteFailure.h"
 
+#include "nsc_suite/LinuxNotApplicable.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,7 +44,8 @@ void addCase(
 }
 
 // Writes a bounded fixture through an extended path and flushes it before returning.
-void writeBytes(const std::filesystem::path& path, std::span<const std::uint8_t> bytes)
+// Linux (S1-12): used only by the Windows-only TB-BAS-082 body.
+[[maybe_unused]] void writeBytes(const std::filesystem::path& path, std::span<const std::uint8_t> bytes)
 {
     writer::Win32Handle file(CreateFileW(
         writer::extendedPath(path).c_str(),
@@ -148,7 +151,13 @@ void testStageOpenFailure(TestContext& context)
 {
     const writer::ADriveTemporaryEnvironment temporary;
     writer::CaseTree tree("TB-BAS-081");
+#if defined(_WIN32)
     const auto destination = tree.path("invalid?.bin");
+#else
+    // Linux (S1-12): '?' is a valid Linux file name; the Linux file name the creation rules reject is one longer
+    // than NAME_MAX (255 bytes), which fails the same stage open.
+    const auto destination = tree.path(std::string(256, 'n') + ".bin");
+#endif
     const std::array<std::uint8_t, 1> bytes{0x42};
     std::string error;
     const bool written = nativesharp::basic::writeFileTransactionally(destination, bytes, error);
@@ -161,6 +170,13 @@ void testStageOpenFailure(TestContext& context)
 // Verifies post-open write failure with a process-local import hook restored before assertions.
 void testStageFinishFailure(TestContext& context)
 {
+#if !defined(_WIN32)
+    // Linux (S1-12): the write fault patches the WriteFile import of the PE executable (WriterWriteFailure.h).
+    notApplicableOnLinux(context, "TB-BAS-082",
+        "the stage write fault is injected through the PE import table (WriteFile), a Windows mechanism; Linux "
+        "destination: a Linux fault injection of the staged write (not built)");
+    return;
+#else
     const writer::ADriveTemporaryEnvironment temporary;
     writer::CaseTree tree("TB-BAS-082");
     const auto destination = tree.path("finish-failure.bin");
@@ -186,6 +202,7 @@ void testStageFinishFailure(TestContext& context)
     context.expect(
         readBytes(destination) == std::vector(original.begin(), original.end()),
         "failed staged write must preserve the prior destination bytes");
+#endif
 }
 }
 

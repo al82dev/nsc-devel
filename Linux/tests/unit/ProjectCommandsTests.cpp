@@ -340,9 +340,10 @@ int main(int argc, char** argv)
     }
 
     const fs::path package = root / "packages" / "NativeSharp.Test" / "2.0.0";
-    writeFile(package / "NativeSharp.Test.lib", "archive");
+    // Linux: a shared-library package is the shared library and its metadata; the `.so` is both what the link
+    // reads and what runs (the Windows package has an import library, the metadata and the DLL).
+    writeFile(package / "NativeSharp.Test.so", "runtime");
     writeFile(package / "NativeSharp.Test.nsmeta", "metadata");
-    writeFile(package / "NativeSharp.Test.dll", "runtime");
 
     {
         std::ostringstream output;
@@ -359,9 +360,10 @@ int main(int argc, char** argv)
         const ExitCode code = run({"restore", project.string(), "--output-format=json"}, output, error);
         tests.expect(code == ExitCode::Success && fs::is_regular_file(projectRoot / "NativeSharp.lock.json"),
                      "restore writes a deterministic lock file");
-        tests.expect(fs::is_regular_file(projectRoot / "obj/nativesharp/packages/NativeSharp.Test/2.0.0/NativeSharp.Test.lib"),
+        tests.expect(fs::is_regular_file(projectRoot / "obj/nativesharp/packages/NativeSharp.Test/2.0.0/NativeSharp.Test.so"),
                      "restore materializes package artifacts under obj");
-        tests.expect(output.str().find("\"verified\":3") != std::string::npos,
+        // Linux: two artifacts (the shared library and its metadata) where the Windows package has three.
+        tests.expect(output.str().find("\"verified\":2") != std::string::npos,
                      "restore reports copied artifacts through JSON");
     }
 
@@ -390,7 +392,7 @@ int main(int argc, char** argv)
             tests.expect(code != ExitCode::Success && expected &&
                     error.str().find(expected.message()) != std::string::npos,
                 "restore reports the original rename error after cleaning staging");
-            tests.expect(fs::is_regular_file(installed / "NativeSharp.Test/2.0.0/NativeSharp.Test.lib"),
+            tests.expect(fs::is_regular_file(installed / "NativeSharp.Test/2.0.0/NativeSharp.Test.so"),
                 "failed restore keeps the previously published package");
         }
     }
@@ -409,13 +411,14 @@ int main(int argc, char** argv)
             run({"new", "console", "-n", "ThinRestore", "-o", thinRoot.string()}, newOutput, newError);
         tests.expect(created == ExitCode::Success, "new creates the ThinLTO restore project");
         const fs::path staticPackage = root / "packages" / "NativeSharp.Thin" / "1.0.0";
-        writeFile(staticPackage / "NativeSharp.Thin.lib", "archive");
+        // Linux: a static archive `.a`; the shared-library package has the `.so` in place of the import library
+        // and the DLL.
+        writeFile(staticPackage / "NativeSharp.Thin.a", "archive");
         writeFile(staticPackage / "NativeSharp.Thin.nsmeta", "metadata");
         writeFile(staticPackage / "NativeSharp.Thin.nsthinlto", "sidecar");
         const fs::path dllPackage = root / "packages" / "NativeSharp.ThinDll" / "1.0.0";
-        writeFile(dllPackage / "NativeSharp.ThinDll.lib", "import");
+        writeFile(dllPackage / "NativeSharp.ThinDll.so", "runtime");
         writeFile(dllPackage / "NativeSharp.ThinDll.nsmeta", "metadata");
-        writeFile(dllPackage / "NativeSharp.ThinDll.dll", "runtime");
         writeFile(dllPackage / "NativeSharp.ThinDll.nsthinlto", "sidecar");
         for (const auto& [id, source] : {std::pair{std::string("NativeSharp.Thin"), staticPackage},
                                          std::pair{std::string("NativeSharp.ThinDll"), dllPackage}})
@@ -443,7 +446,7 @@ int main(int argc, char** argv)
     {
         const fs::path lock = projectRoot / "NativeSharp.lock.json";
         const fs::path cached = projectRoot /
-            "obj/nativesharp/packages/NativeSharp.Test/2.0.0/NativeSharp.Test.lib";
+            "obj/nativesharp/packages/NativeSharp.Test/2.0.0/NativeSharp.Test.so";
         const auto lockTime = fs::last_write_time(lock);
         const auto cacheTime = fs::last_write_time(cached);
         const auto compile = [](std::span<const std::string_view> arguments,

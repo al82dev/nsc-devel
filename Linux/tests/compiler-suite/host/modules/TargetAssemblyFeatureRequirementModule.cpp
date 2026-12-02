@@ -47,7 +47,7 @@ void addCase(TestRegistry& registry, std::string id, std::string profile, TestFu
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-233", "PR", [](TestContext& context) {
-        context.expect(TargetInfo::WindowsX64().requiredAssemblyFeature("popcnt") == "popcnt",
+        context.expect(TargetInfo::DefaultX64().requiredAssemblyFeature("popcnt") == "popcnt",
             "TF-TGT-233 popcnt must require the popcnt feature");
     });
     addCase(registry, "TF-TGT-234", "PR", [](TestContext& context) {
@@ -57,13 +57,13 @@ void registerNominalCases(TestRegistry& registry)
             Mapping{"crc32", "sse4.2"}, Mapping{"pcmpestri", "sse4.2"},
             Mapping{"andn", "bmi"},
         };
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (const Mapping& mapping : representatives)
             context.expect(target.requiredAssemblyFeature(mapping.first) == mapping.second,
                 "TF-TGT-234 every representative mnemonic must map to its exact feature");
     });
     addCase(registry, "TF-TGT-235", "PR", [](TestContext& context) {
-        const TargetInfo fresh = TargetInfo::WindowsX64();
+        const TargetInfo fresh = TargetInfo::DefaultX64();
         context.expect(fresh.requiredAssemblyFeature("vaddps") == "avx",
             "TF-TGT-235 the default factory must classify mnemonics without metadata");
     });
@@ -76,13 +76,13 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
         constexpr std::array invalid{
             "VADDPS", "POPCNT", " popcnt", "popcnt ", "popcntx", "crc32x", "unknown",
         };
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (const std::string_view mnemonic : invalid)
             context.expect(target.requiredAssemblyFeature(mnemonic).empty(),
                 "TF-TGT-236 noncanonical or unknown mnemonics must return an empty feature");
     });
     addCase(registry, "TF-TGT-237", "PR", [](TestContext& context) {
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         context.expect(target.requiredAssemblyFeature("").empty() &&
             target.requiredAssemblyFeature("v") == "avx" &&
             target.requiredAssemblyFeature("aes") == "aes" &&
@@ -100,14 +100,12 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
 void registerMatrixCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-238", "PR", [](TestContext& context) {
-        const TargetInfo x64 = TargetInfo::WindowsX64();
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
+        const TargetInfo x64 = TargetInfo::DefaultX64();
+        // Linux: the Windows ARM64 assertions are removed (no Windows ARM64 target on Linux, A13).
         for (const Mapping& mapping : kMappings)
         {
             context.expect(x64.requiredAssemblyFeature(mapping.first) == mapping.second,
                 "TF-TGT-238 every x64 mnemonic must map to the independent table");
-            context.expect(arm64.requiredAssemblyFeature(mapping.first).empty(),
-                "TF-TGT-238 every ARM64 mnemonic must return an empty feature");
         }
         for (const std::string_view mnemonic : kUnknownMnemonics)
             context.expect(x64.requiredAssemblyFeature(mnemonic).empty(),
@@ -125,7 +123,7 @@ void registerDeterminismCase(TestRegistry& registry)
         };
         std::array<std::string_view, corpus.size()> forward{};
         std::array<std::string_view, corpus.size()> reverse{};
-        const TargetInfo target = TargetInfo::WindowsX64();
+        const TargetInfo target = TargetInfo::DefaultX64();
         for (std::size_t index = 0; index < corpus.size(); ++index)
             forward[index] = target.requiredAssemblyFeature(corpus[index]);
         for (std::size_t index = corpus.size(); index-- > 0;)
@@ -142,8 +140,8 @@ void registerScaleCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-240", "NIGHTLY", [](TestContext& context) {
         constexpr std::size_t iterationCount = 65536;
-        const TargetInfo x64 = TargetInfo::WindowsX64();
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
+        const TargetInfo x64 = TargetInfo::DefaultX64();
+        // Linux: the Windows ARM64 third of the iterations is skipped (no Windows ARM64 target on Linux, A13).
         for (std::size_t index = 0; index < iterationCount; ++index)
         {
             if ((index % 3) == 0)
@@ -158,12 +156,7 @@ void registerScaleCase(TestRegistry& registry)
                 context.expect(x64.requiredAssemblyFeature(mnemonic).empty(),
                     "TF-TGT-240 every scaled unknown x64 mnemonic must remain empty");
             }
-            else
-            {
-                const Mapping& mapping = kMappings[(index / 3) % kMappings.size()];
-                context.expect(arm64.requiredAssemblyFeature(mapping.first).empty(),
-                    "TF-TGT-240 every scaled ARM64 mnemonic must remain empty");
-            }
+
         }
     });
 }

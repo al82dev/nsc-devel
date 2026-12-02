@@ -105,8 +105,10 @@ public class Program
         tests.expect(lowered, std::string(optimization) + " volatile bit fields lower (" + error + ")");
         if (lowered)
         {
-            tests.expect(output.find("load volatile i32") != std::string::npos &&
-                             output.find("store volatile i32") != std::string::npos,
+            // Linux: the System V allocation unit of these 8 bits is one byte, as clang for x86_64-unknown-linux-gnu
+            // accesses it (`load volatile i8`); MSVC's unit is the 32-bit declared type.
+            tests.expect(output.find("load volatile i8") != std::string::npos &&
+                             output.find("store volatile i8") != std::string::npos,
                 std::string(optimization) + " accesses the complete allocation unit as volatile");
             tests.expect(output.find("load atomic") == std::string::npos &&
                              output.find("store atomic") == std::string::npos &&
@@ -170,8 +172,9 @@ public class Consumer
     const bool consumed = producerEmitted &&
         runDriver(consumerArguments, output, error) == ExitCode::Success;
     tests.expect(consumed, "LibraryReference reconstructs volatile bit fields (" + error + ")");
-    tests.expect(consumed && output.find("load volatile i32") != std::string::npos &&
-                     output.find("store volatile i32") != std::string::npos,
+    // Linux: the System V unit of `Ready : 1; Code : 7` is one byte (clang: `load volatile i8`).
+    tests.expect(consumed && output.find("load volatile i8") != std::string::npos &&
+                     output.find("store volatile i8") != std::string::npos,
         "precompiled volatile bit fields retain unit-level volatile accesses");
 
     return tests.resultKeeping(root);

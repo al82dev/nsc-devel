@@ -243,7 +243,7 @@ class ComponentInventory:
 
 def load_component_inventory(repository_root: Path, component: str) -> ComponentInventory:
     inventory_root = (
-        repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+        repository_root / "tests" / "compiler-suite" / "inventory"
     )
     design = tuple(
         row
@@ -554,7 +554,7 @@ def validate_empty_component_universe(
     fragment_name: str,
 ) -> None:
     inventory_root = (
-        repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+        repository_root / "tests" / "compiler-suite" / "inventory"
     )
     for filename, required in (
         ("test-case-design.csv", ("case_id", "component")),

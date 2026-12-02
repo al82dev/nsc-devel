@@ -101,13 +101,14 @@ namespace FfiPositive
 {
     public class Program
     {
-        extern C from "kernel32.dll"
+        // Linux: getpid of the C library stands for GetCurrentProcessId of kernel32.
+        extern C from "libc.so.6"
         {
-            public uint GetCurrentProcessId() unwind(forbidden);
+            public uint getpid() unwind(forbidden);
         }
         public static int Main()
         {
-            uint process = GetCurrentProcessId();
+            uint process = getpid();
             return process == 0 ? 1 : 42;
         }
     }

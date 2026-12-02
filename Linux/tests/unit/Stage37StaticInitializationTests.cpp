@@ -604,7 +604,12 @@ void testInitializerOrderingAndTypeInit(TestContext& tests, const std::filesyste
     tests.expect(stateFailed != std::string::npos &&
             llvm.find("cctor.fast_failed") != std::string::npos &&
             llvm.find("cctor.cas_failed") != std::string::npos &&
-            llvm.find("cleanupret from %cctor.failure.pad unwind to caller") != std::string::npos,
+            // Linux: the failure landing pad (`cleanup`) continues to the caller with `resume` where the Windows
+            // cleanup funclet ends with `cleanupret ... unwind to caller`.
+            llvm.find("landingpad { ptr, i32 }\n          cleanup\n  br label %cctor.failure_unwind") !=
+                std::string::npos &&
+            llvm.find("resume { ptr, i32 }", llvm.find("store atomic i8 3", llvm.find("cctor.failure_unwind"))) !=
+                std::string::npos,
         "a failed type initializer publishes terminal state=3, wakes waiters, and preserves unwind");
 
     std::string targetError;
@@ -656,15 +661,18 @@ void testTerminalFailureUsesPanicProfile(TestContext& tests, const std::filesyst
     const std::size_t invokeBody = llvm.find("invoke void @\"__nsc_cctor_body_");
     const std::size_t failurePad = llvm.find("cctor.failure_unwind", invokeBody);
     const std::size_t failedState = llvm.find("store atomic i8 3", failurePad);
-    const std::size_t cleanupRet = llvm.find(
-        "cleanupret from %cctor.failure.pad unwind to caller", failedState);
+    // Linux: `resume` (no enclosing handler: the unwind continues in the caller) instead of
+    // `cleanupret from %cctor.failure.pad unwind to caller`.
+    const std::size_t cleanupRet = llvm.find("resume { ptr, i32 }", failedState);
     tests.expect(invokeBody != std::string::npos && failurePad != std::string::npos &&
             failedState != std::string::npos &&
             cleanupRet != std::string::npos,
         "cctor invokes its body through a failure pad that records state=3 before rethrowing");
 
     const std::size_t failedBlock = llvm.find("cctor.failed", invokeBody);
-    const std::size_t failurePanic = llvm.find("@RaiseException", failedBlock);
+    // Linux: the native-unwind panic raises through the runtime's __nsrt_raise_exception instead of kernel32
+    // RaiseException.
+    const std::size_t failurePanic = llvm.find("@__nsrt_raise_exception", failedBlock);
     const std::size_t unexpectedReturnTrap = llvm.find("@__nativesharp_trap", failurePanic);
     const std::size_t cleanupBlock = llvm.find("cctor.failure_unwind", unexpectedReturnTrap);
     tests.expect(failedBlock != std::string::npos && failurePanic != std::string::npos &&

@@ -23,7 +23,7 @@ def main() -> int:
     parser.add_argument("--build-mode", choices=("Debug", "Release"), required=True)
     options = parser.parse_args()
     options.work_parent.mkdir(parents=True, exist_ok=True)
-    inventory = options.repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+    inventory = options.repository_root / "tests" / "compiler-suite" / "inventory"
     with tempfile.TemporaryDirectory(
         prefix="host-source-offset-position-", dir=options.work_parent
     ) as temporary:

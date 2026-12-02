@@ -356,7 +356,8 @@ void testBackwardCompatibleRead(TestContext& tests, const std::filesystem::path&
     nativesharp::interop::LibraryMetadata older;
     older.producerVersion = std::string(nativesharp::kCompilerVersion);
     older.moduleName = "OldFormat";
-    older.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux: the model describes the current target, x86-64 Linux.
+    older.targetTriple = "x86_64-unknown-linux-gnu";
 
     nativesharp::interop::LibraryMetadataType enumType;
     enumType.kind = nativesharp::interop::LibraryMetadataTypeKind::Enum;
@@ -402,7 +403,8 @@ void testBackwardCompatibleRead(TestContext& tests, const std::filesystem::path&
     nativesharp::interop::LibraryMetadata previous;
     previous.producerVersion = std::string(nativesharp::kCompilerVersion);
     previous.moduleName = "PreviousFormat";
-    previous.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux: the model describes the current target, x86-64 Linux.
+    previous.targetTriple = "x86_64-unknown-linux-gnu";
     nativesharp::interop::LibraryMetadataMember callable;
     callable.name = "Optional";
     nativesharp::interop::LibraryMetadataParameter oldParameter;
@@ -610,7 +612,8 @@ void testBackwardCompatibleRead(TestContext& tests, const std::filesystem::path&
         nativesharp::interop::LibraryMetadata one;
         one.producerVersion = std::string(nativesharp::kCompilerVersion);
         one.moduleName = "Sign";
-        one.targetTriple = "x86_64-pc-windows-msvc";
+        // Linux: the model describes the current target, x86-64 Linux.
+        one.targetTriple = "x86_64-unknown-linux-gnu";
         nativesharp::interop::LibraryMetadataType t;
         t.kind = nativesharp::interop::LibraryMetadataTypeKind::Enum;
         t.identityKey = "Sign.E";
@@ -640,21 +643,22 @@ void testBackwardCompatibleRead(TestContext& tests, const std::filesystem::path&
     tests.expect(decoded.targetId == 1 && decoded.pointerSize == 8 && decoded.pointerAlignment == 8,
         "the written model's target survives the round-trip");
 
+    // Linux: the writer names the one target of the Linux compiler, x86-64 Linux.
     nativesharp::interop::LibraryMetadata foreign = older;
     foreign.targetId = 7;
     error.clear();
     tests.expect(
         !codec.writeModel(foreign, root / "foreign.nsmeta", error) &&
-            error.find("Windows x64") != std::string::npos,
+            error.find("x86-64 Linux") != std::string::npos,
                  "a model naming another target is refused, not silently "
-                 "rewritten to Windows x64");
+                 "rewritten to x86-64 Linux");
 
     nativesharp::interop::LibraryMetadata narrowPointer = older;
     narrowPointer.pointerSize = 4;
     error.clear();
     tests.expect(
         !codec.writeModel(narrowPointer, root / "narrow.nsmeta", error) &&
-            error.find("Windows x64") != std::string::npos,
+            error.find("x86-64 Linux") != std::string::npos,
         "a model with a foreign pointer width is refused too");
 }
 
@@ -666,7 +670,8 @@ void testContentCompatibilityGate(TestContext& tests, const std::filesystem::pat
     metadata.pointerSize = 8;
     metadata.pointerAlignment = 8;
     metadata.producerVersion = std::string(nativesharp::kCompilerVersion);
-    metadata.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux: the model describes the current target, x86-64 Linux.
+    metadata.targetTriple = "x86_64-unknown-linux-gnu";
     std::string error;
     // A model without module identity is invalid; adding the identity is the positive control.
     const bool minimalAccepted = codec.verifyCurrentCompiler(metadata, error);

@@ -1,4 +1,5 @@
 #include "nsc_suite/TestRegistry.h"
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nativesharp/Language/MemoryModel.h"
 
 #include <array>
@@ -125,6 +126,7 @@ void registerDataRaceCase(TestRegistry& registry)
 void registerLockFreeCase(TestRegistry& registry)
 {
     addCase(registry, "TL-LANG-169", [](TestContext& context) {
+#if defined(_WIN32)
         constexpr std::array<std::uint32_t, 6> widths = {0, 8, 16, 32, 64, 128};
         constexpr std::array expectedAligned = {false, true, true, true, true, false};
         for (std::size_t index = 0; index < widths.size(); ++index)
@@ -134,6 +136,11 @@ void registerLockFreeCase(TestRegistry& registry)
             context.expect(!atomicAccessIsLockFreeWindowsX64(widths[index], false),
                 "TL-LANG-169 no misaligned access may be classified as lock-free");
         }
+#else
+        // Linux (S1-11): the Windows x64 lock-free table has no Linux helper (A13).
+        notApplicableOnLinux(context, "TL-LANG-169",
+            "Windows x64 atomic lock-free classification; Linux destination: none in the Linux language helpers");
+#endif
     });
 }
 
@@ -158,7 +165,8 @@ void registerManifestCase(TestRegistry& registry)
     addCase(registry, "TL-LANG-171", [](TestContext& context) {
         const std::string expected =
             "NSMEMORY\n"
-            "target=x86_64-pc-windows-msvc\n"
+            // Linux (S1-20): the Linux triple (Windows: x86_64-pc-windows-msvc).
+            "target=x86_64-unknown-linux-gnu\n"
             "data-race=undefined-behavior\n"
             "atomic-load=relaxed|acquire|seq-cst\n"
             "atomic-store=relaxed|release|seq-cst\n"

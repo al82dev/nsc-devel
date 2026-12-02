@@ -147,7 +147,8 @@ void identityContract(TestContext& context, std::size_t variant)
     });
     context.expect(first.compilerRelease == second.compilerRelease && !first.compilerRelease.empty() &&
             first.compilerStage == second.compilerStage && !first.compilerStage.empty() &&
-            first.target == "x86_64-pc-windows-msvc" && first.analysisAbi == kAnalysisAbiVersion &&
+            // Linux (S1-20): the analysis target is the Linux triple (Windows: x86_64-pc-windows-msvc).
+            first.target == "x86_64-unknown-linux-gnu" && first.analysisAbi == kAnalysisAbiVersion &&
             first.buildId.size() == 16U && hexadecimal && variant <= 8U,
         "language-service identity exposes stable compiler, target, build, and analysis ABI fields");
 }

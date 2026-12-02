@@ -36,7 +36,7 @@ def main() -> int:
     options.work_parent.mkdir(parents=True, exist_ok=True)
 
     manifest_path = options.source_root / "manifest" / "cases.jsonl"
-    inventory = options.repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+    inventory = options.repository_root / "tests" / "compiler-suite" / "inventory"
 
     for component in COMPONENTS:
         component_manifests = component_manifest_cases(

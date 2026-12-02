@@ -10,6 +10,12 @@ namespace nsc::suite::writer
 // It performs no filesystem mutation and requires O(path length) time and memory.
 inline std::filesystem::path extendedPath(const std::filesystem::path& input)
 {
+#if !defined(_WIN32)
+    // Linux (S1-12): there is no extended (\\?\) spelling and no MAX_PATH limit; the absolute path is used.
+    std::error_code linuxError;
+    const std::filesystem::path linuxAbsolute = std::filesystem::absolute(input, linuxError);
+    return linuxError ? input : linuxAbsolute;
+#else
     std::error_code error;
     std::filesystem::path absolute = std::filesystem::absolute(input, error);
     if (error)
@@ -26,6 +32,7 @@ inline std::filesystem::path extendedPath(const std::filesystem::path& input)
         return std::filesystem::path(L"\\\\?\\UNC\\" + value.substr(2));
     }
     return std::filesystem::path(L"\\\\?\\" + value);
+#endif
 }
 
 // Orders cleanup paths from deepest to shallowest without capturing mutable fixture state.

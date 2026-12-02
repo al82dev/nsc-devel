@@ -64,6 +64,7 @@ endif()
 
 # The consumer names only T44Package. NSMETA must locate T44Dependency, link both archives,
 # retain the package's private kernel32 import, and produce a runnable executable.
+# Linux: the private import is libc's getpid (the Windows fixture imports kernel32).
 execute_process(
     COMMAND "${NSC_EXECUTABLE}" build "${OUTPUT_DIR}/Consumer/T44Consumer.nsproj"
         --no-restore --linker NSLink -O0 --library-reference-root "${OUTPUT_DIR}"

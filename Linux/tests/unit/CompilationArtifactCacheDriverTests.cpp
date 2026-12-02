@@ -247,7 +247,8 @@ int main()
         std::ostringstream output;
         std::ostringstream error;
         const std::vector<std::string_view> arguments = {
-            "--version", "--artifact-cache=A:/cache"};
+            // Linux: a POSIX absolute directory stands for the Windows drive path A:/cache.
+            "--version", "--artifact-cache=/nsc-artifact-cache"};
         tests.expect(run(arguments, output, error) == ExitCode::CommandLineError &&
                 error.str().find("supported when emitting") != std::string::npos,
             "artifact cache cannot silently attach to a non-codegen action");
@@ -257,7 +258,8 @@ int main()
         std::ostringstream error;
         const std::vector<std::string_view> arguments = {
             "--emit-project-oop-lib", "input.nsproj", "-o", "output.lib",
-            "--artifact-cache=A:/one", "--artifact-cache=A:/two"};
+            // Linux: POSIX absolute directories stand for the Windows drive paths A:/one and A:/two.
+            "--artifact-cache=/nsc-artifact-cache-one", "--artifact-cache=/nsc-artifact-cache-two"};
         tests.expect(run(arguments, output, error) == ExitCode::CommandLineError &&
                 error.str().find("conflicting artifact-cache policy") != std::string::npos,
             "conflicting artifact-cache roots are rejected deterministically");

@@ -78,7 +78,7 @@ void addBuiltinLayoutCase(
 void registerMinimumCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-033", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(sameLayout(layout.layoutOf(BuiltinLayoutKind::Bool), {1, 1}), "TF-TGT-033 Bool must have layout 1/1");
     });
 }
@@ -86,7 +86,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-034", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(sameLayout(layout.layoutOf(BuiltinLayoutKind::Int), {4, 4}), "TF-TGT-034 Int must have layout 4/4");
         context.expect(sameLayout(layout.layoutOf(BuiltinLayoutKind::Pointer), {8, 8}), "TF-TGT-034 Pointer must have layout 8/8");
         context.expect(sameLayout(layout.layoutOf(BuiltinLayoutKind::Int128), {16, 16}), "TF-TGT-034 Int128 must have layout 16/16");
@@ -96,7 +96,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-035", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         context.expect(sameLayout(fresh.layoutOf(BuiltinLayoutKind::Byte), {1, 1}), "TF-TGT-035 a fresh layout value must answer without external state");
     });
 }
@@ -104,7 +104,7 @@ void registerNoPrerequisiteCase(TestRegistry& registry)
 void registerInvalidCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-036", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const int value : std::array{-1, 19, 255})
         {
             context.expect(sameLayout(layout.layoutOf(unknownKind(value)), {0, 1}), "TF-TGT-036 unknown enum values must use the documented 0/1 fallback");
@@ -115,7 +115,7 @@ void registerInvalidCase(TestRegistry& registry)
 void registerBoundaryCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-037", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(sameLayout(layout.layoutOf(kBuiltinKinds.front()), kExpectedLayouts.front()), "TF-TGT-037 first known kind must be exact");
         context.expect(sameLayout(layout.layoutOf(kBuiltinKinds.back()), kExpectedLayouts.back()), "TF-TGT-037 last known kind must be exact");
         context.expect(sameLayout(layout.layoutOf(unknownKind(std::numeric_limits<int>::min())), {0, 1}), "TF-TGT-037 minimum underlying value must use fallback");
@@ -126,7 +126,7 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-038", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (std::size_t index = 0; index < kBuiltinKinds.size(); ++index)
         {
             context.expect(sameLayout(layout.layoutOf(kBuiltinKinds[index]), kExpectedLayouts[index]), "TF-TGT-038 every known builtin kind must match the exact table");
@@ -137,7 +137,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-039", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         std::array<TypeLayout, kBuiltinKinds.size()> forward{};
         std::array<TypeLayout, kBuiltinKinds.size()> reverse{};
         for (std::size_t index = 0; index < kBuiltinKinds.size(); ++index)
@@ -161,7 +161,7 @@ void registerScaleCase(TestRegistry& registry)
 {
     addBuiltinLayoutCase(registry, "TF-TGT-040", "NIGHTLY", [](TestContext& context) {
         constexpr std::size_t iterationCount = 65536;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         std::uint64_t checksum = 0;
         for (std::size_t index = 0; index < iterationCount; ++index)
         {

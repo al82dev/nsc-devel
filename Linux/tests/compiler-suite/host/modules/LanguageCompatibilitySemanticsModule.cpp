@@ -20,7 +20,8 @@ void addCase(TestRegistry& registry, std::string id, TestFunction function)
 
 BinaryModuleContract module(std::string fingerprint = "abi")
 {
-    return {"windows-x64", std::move(fingerprint), true};
+    // Linux (S1-20): the only target the Linux compiler accepts is x86_64-unknown-linux-gnu (Windows: windows-x64).
+    return {"x86_64-unknown-linux-gnu", std::move(fingerprint), true};
 }
 
 CompilationUnitContract unit(
@@ -40,10 +41,11 @@ void registerRejectedCompatibilityCase(TestRegistry& registry)
         context.expect(classifyModuleCompatibility(changed, valid) == ModuleCompatibility::Rejected &&
                 classifyModuleCompatibility(valid, changed) == ModuleCompatibility::Rejected,
             "TL-LANG-040 either structurally invalid side must reject compatibility");
-        changed = valid; changed.target = "linux-x64";
+        // Linux (S1-20): the foreign target is the Windows one (on Windows it was linux-x64).
+        changed = valid; changed.target = "windows-x64";
         context.expect(classifyModuleCompatibility(changed, valid) == ModuleCompatibility::Rejected &&
                 classifyModuleCompatibility(valid, changed) == ModuleCompatibility::Rejected,
-            "TL-LANG-040 either non-Windows-x64 target must reject compatibility");
+            "TL-LANG-040 either non-Linux-x64 target must reject compatibility");
         context.expect(classifyModuleCompatibility(module("abi"), module("other")) ==
                 ModuleCompatibility::ExplicitAdapterRequired,
             "TL-LANG-040 different fingerprints must require explicit adaptation");

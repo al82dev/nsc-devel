@@ -2,9 +2,16 @@
 
 #include "nativesharp/Basic/ArtifactTransaction.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the Linux product has no Win32 error classifier (classifyWindowsOutputError); its outputs fail
+// through std::filesystem error codes. TB-BAS-041..047 classify Win32 error codes and are n/a; TB-BAS-048 (the
+// stable name fallback) runs.
+#include "../support/LinuxNotApplicableCase.h"
+#endif
 
 #include <array>
 #include <string>
@@ -30,6 +37,7 @@ void addCase(TestRegistry& registry, std::string id, TestFunction function)
     });
 }
 
+#if defined(_WIN32)
 template<std::size_t Size>
 void expectClassification(
     TestContext& context,
@@ -47,10 +55,19 @@ void expectClassification(
             std::string(description) + " must use the expected stable name");
     }
 }
+#else
+void addNotApplicableCase(TestRegistry& registry, const char* id)
+{
+    addCase(registry, id, linux_support::notApplicableCase(id,
+        "classifies Win32 error codes (classifyWindowsOutputError), which the Linux product does not have; "
+        "Linux destination: the std::filesystem error messages of ArtifactTransaction"));
+}
+#endif
 }
 
 void registerBasicOutputFailureModule(TestRegistry& registry)
 {
+#if defined(_WIN32)
     addCase(registry, "TB-BAS-041", [](TestContext& context) {
         expectClassification(
             context,
@@ -126,6 +143,13 @@ void registerBasicOutputFailureModule(TestRegistry& registry)
             "io-error",
             "unclassified Win32 result");
     });
+#else
+    for (const char* id : {"TB-BAS-041", "TB-BAS-042", "TB-BAS-043", "TB-BAS-044", "TB-BAS-045", "TB-BAS-046",
+             "TB-BAS-047"})
+    {
+        addNotApplicableCase(registry, id);
+    }
+#endif
     addCase(registry, "TB-BAS-048", [](TestContext& context) {
         const auto invalid = static_cast<OutputFailureKind>(0xff);
         context.expect(

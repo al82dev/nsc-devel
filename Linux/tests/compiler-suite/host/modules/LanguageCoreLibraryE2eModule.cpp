@@ -1,4 +1,5 @@
 #include "ExternalProgramTestSupport.h"
+#include "LinuxHostPortability.h"
 #include "nsc_suite/TestRegistry.h"
 
 #include <cstdlib>
@@ -168,14 +169,17 @@ PreparedProgram prepareProgram(std::string_view caseId, std::string_view fixture
 
     const fs::path compiler(NSC_SUITE_NSC_EXECUTABLE);
     const std::vector<std::wstring> arguments = {
-        L"build", projectFile.wstring(), L"-O0", L"-g0", L"--linker", L"NSLink"};
+        L"build", projectFile.wstring(), L"-O0", L"-g0", L"--linker",
+        host_portability::suiteLinkerSelection(NSC_SUITE_NSLINK_EXECUTABLE)};
     const std::vector<std::pair<std::wstring, std::wstring>> environment = {
         {L"NSC_LINKER", fs::path(NSC_SUITE_NSLINK_EXECUTABLE).wstring()},
         {L"NSC_WINDOWS_RUNTIME_LIBRARY",
             fs::path(NSC_SUITE_WINDOWS_RUNTIME_LIBRARY).wstring()}};
     prepared.compilation = external_program_support::run(
         compiler, arguments, {}, prepared.project.path(), environment);
-    prepared.executable = prepared.project.path() / "bin/Debug" / (projectName + ".exe");
+    // Linux (S1-15): the published executable has no extension on Linux.
+    prepared.executable = prepared.project.path() / "bin/Debug" /
+        (projectName + host_portability::kExecutableSuffix);
     return prepared;
 }
 

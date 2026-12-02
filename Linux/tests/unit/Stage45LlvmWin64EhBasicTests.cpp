@@ -41,30 +41,39 @@ void writeProject(const std::filesystem::path& directory, std::string_view name,
     writeFile(directory / "Main.ns", source);
 }
 
-std::uint16_t readU16(const std::array<unsigned char, 20>& bytes, std::size_t offset)
+// Linux: the object is ELF (A1); its section names come from the section header string table instead of the COFF
+// section table.
+std::uint64_t readLittleEndian(const std::string& bytes, std::size_t offset, std::size_t width)
 {
-    return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+    std::uint64_t value = 0;
+    for (std::size_t index = 0; index < width; ++index)
+    {
+        value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes[offset + index])) << (8U * index);
+    }
+    return value;
 }
 
-std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
+std::vector<std::string> elfSectionNames(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
-    std::array<unsigned char, 20> header{};
-    stream.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (!stream) return {};
-    const std::uint16_t sectionCount = readU16(header, 2);
-    const std::uint16_t optionalHeaderSize = readU16(header, 16);
-    stream.seekg(static_cast<std::streamoff>(20U + optionalHeaderSize), std::ios::beg);
-    std::vector<std::string> names;
-    for (std::uint16_t index = 0; index < sectionCount; ++index)
+    const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 64 || bytes.compare(0, 4, "\x7f" "ELF") != 0) return {};
+    const std::uint64_t sectionOffset = readLittleEndian(bytes, 0x28, 8);
+    const std::uint64_t entrySize = readLittleEndian(bytes, 0x3A, 2);
+    const std::uint64_t sectionCount = readLittleEndian(bytes, 0x3C, 2);
+    const std::uint64_t namesIndex = readLittleEndian(bytes, 0x3E, 2);
+    if (entrySize < 64 || namesIndex >= sectionCount || sectionOffset + sectionCount * entrySize > bytes.size())
     {
-        std::array<char, 40> section{};
-        stream.read(section.data(), static_cast<std::streamsize>(section.size()));
-        if (!stream) return {};
-        std::size_t length = 0;
-        while (length < 8 && section[length] != '\0') ++length;
-        names.emplace_back(section.data(), length);
+        return {};
+    }
+    const std::uint64_t namesHeader = sectionOffset + namesIndex * entrySize;
+    const std::uint64_t namesOffset = readLittleEndian(bytes, namesHeader + 0x18, 8);
+    std::vector<std::string> names;
+    for (std::uint64_t index = 0; index < sectionCount; ++index)
+    {
+        const std::uint64_t nameOffset = namesOffset + readLittleEndian(bytes, sectionOffset + index * entrySize, 4);
+        if (nameOffset >= bytes.size()) return {};
+        names.emplace_back(bytes.c_str() + nameOffset);
     }
     return names;
 }
@@ -138,22 +147,30 @@ class Runner
     tests.expect(verificationError.empty(), "verified Stage 45.9 module has no LLVM diagnostic");
 
     const std::string text = module->text();
-    tests.expect(text.find("@__C_specific_handler") != std::string::npos &&
-            text.find("personality ptr @__C_specific_handler") != std::string::npos,
-        "EH function uses the Windows x64 __C_specific_handler personality");
+    // Linux: Itanium unwinding; the personality is the runtime's __nsrt_personality_v0 instead of
+    // __C_specific_handler.
+    tests.expect(text.find("@__nsrt_personality_v0") != std::string::npos &&
+            text.find("personality ptr @__nsrt_personality_v0") != std::string::npos,
+        "EH function uses the NativeSharp runtime personality");
     tests.expect(text.find("invoke void @__nativesharp_throw(ptr") != std::string::npos,
         "explicit NativeSharp throw becomes an LLVM invoke");
-    tests.expect(text.find("unwind label %eh.catch.dispatch") != std::string::npos,
+    // Linux: the exceptional edge reaches a landing pad (eh.landing) that branches to the catch dispatch, where
+    // Windows unwinds straight into the catchswitch block.
+    tests.expect(text.find("unwind label %eh.landing") != std::string::npos &&
+            text.find("br label %eh.catch.dispatch") != std::string::npos,
         "throw invoke has an explicit exceptional edge to catch dispatch");
-    tests.expect(text.find("catchswitch within none") != std::string::npos,
-        "basic protected region lowers to catchswitch within none");
-    tests.expect(text.find("catchpad within") != std::string::npos &&
-            text.find("@__nativesharp_eh_filter") != std::string::npos,
-        "catch handler begins with catchpad using the NativeSharp domain filter");
-    tests.expect(text.find("catchret from") != std::string::npos,
-        "normal catch completion exits its funclet through catchret");
+    // Linux: a landingpad stands for the catchswitch of the protected region.
+    tests.expect(text.find("landingpad { ptr, i32 }") != std::string::npos,
+        "basic protected region lowers to a landing pad");
+    // Linux: the catch clause of the landingpad names the domain filter, as the catchpad does on Windows.
+    tests.expect(text.find("catch ptr @__nativesharp_eh_filter") != std::string::npos,
+        "catch handler is selected by a catch clause using the NativeSharp domain filter");
+    // Linux: the handler leaves the runtime's catch with __nsrt_end_catch where Windows leaves its funclet through
+    // catchret.
+    tests.expect(text.find("call void @__nsrt_end_catch(ptr") != std::string::npos,
+        "normal catch completion ends the runtime catch through __nsrt_end_catch");
     tests.expect(text.find("call void @__nativesharp_exception_clear()") != std::string::npos,
-        "handled catch clears the thread-local current exception after catchret");
+        "handled catch clears the thread-local current exception after leaving the runtime catch");
     // EN: Since 8b128ac6b the implicit constructor of Runner restores the base descriptor in a cleanup
     //     funclet, so the module has cleanup pads; the catch-all function under test still has none.
     // ES: Desde 8b128ac6b el constructor implícito de Runner restaura el descriptor base en un funclet
@@ -162,8 +179,9 @@ class Runner
     const std::size_t runEnd = runBegin == std::string::npos ? std::string::npos : text.find("\n}\n", runBegin);
     const std::string runText = runBegin == std::string::npos ? std::string{}
         : text.substr(runBegin, runEnd == std::string::npos ? std::string::npos : runEnd - runBegin);
-    tests.expect(!runText.empty() && runText.find("cleanuppad") == std::string::npos &&
-            runText.find("cleanupret") == std::string::npos,
+    // Linux: a cleanup is a `cleanup` clause of a landingpad (the `resume` of the dispatch's no-match path is not a
+    // cleanup: it continues the unwind of an exception the domain filter declined).
+    tests.expect(!runText.empty() && runText.find(" cleanup\n") == std::string::npos,
         "Stage 45.9 does not prematurely implement Stage 45.10 cleanup funclets");
 
     std::string targetError;
@@ -179,12 +197,15 @@ class Runner
     tests.expect(emissionError.empty(), "Stage 45.9 COFF emission keeps the diagnostic empty");
     ElfObjectVerifier verifier;
     tests.expect(verifier.verify(objectPath), "COFF verifier accepts the Stage 45.9 object");
-    const std::vector<std::string> sections = coffSectionNames(objectPath);
-    tests.expect(containsName(sections, ".pdata"), "Win64 EH object contains .pdata unwind metadata");
-    tests.expect(containsName(sections, ".xdata"), "Win64 EH object contains .xdata language-specific metadata");
+    const std::vector<std::string> sections = elfSectionNames(objectPath);
+    // Linux: .eh_frame and .gcc_except_table carry the unwind and language-specific data of .pdata and .xdata.
+    tests.expect(containsName(sections, ".eh_frame"), "EH object contains .eh_frame unwind metadata");
+    tests.expect(containsName(sections, ".gcc_except_table"),
+        "EH object contains .gcc_except_table language-specific metadata");
     const std::string objectBytes = readBinary(objectPath);
-    tests.expect(objectBytes.find("__C_specific_handler") != std::string::npos,
-        "COFF symbol table retains the __C_specific_handler dependency");
+    // Linux: the personality symbol is __nsrt_personality_v0.
+    tests.expect(objectBytes.find("__nsrt_personality_v0") != std::string::npos,
+        "ELF symbol table retains the __nsrt_personality_v0 dependency");
     tests.expect(objectBytes.find("__nativesharp_eh_filter") != std::string::npos,
         "COFF symbol table retains the NativeSharp filter dependency");
 }
@@ -265,8 +286,9 @@ class Runner
         // The behaviour this shape must preserve -- that the `finally` really does run whether the
         // catch matches or not -- is verified by REAL EXECUTION, not by IR text, in
         // tests/unit/Stage45_10EhRaiiReuseAfterCatchTests.cpp (scenario 13).
-        tests.expect(cleanupText.find("catchret from") != std::string::npos,
-            "inherited finally sample still exits its Windows funclet through catchret");
+        // Linux: __nsrt_end_catch instead of catchret.
+        tests.expect(cleanupText.find("call void @__nsrt_end_catch(ptr") != std::string::npos,
+            "inherited finally sample still ends the runtime catch through __nsrt_end_catch");
         tests.expect(cleanupText.find("eh.catch.select") != std::string::npos &&
                 cleanupText.find("eh.catch.unmatched") != std::string::npos,
             "inherited finally sample routes clause selection and the unmatched path through "

@@ -49,7 +49,7 @@ std::uint64_t referenceAlign(std::uint64_t value, std::uint64_t alignment)
 void registerMinimumCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-049", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(observedAlign(layout, 1, 1) == 1, "TF-TGT-049 minimum alignment must preserve one");
     });
 }
@@ -57,7 +57,7 @@ void registerMinimumCase(TestRegistry& registry)
 void registerRepresentativeCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-050", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(observedAlign(layout, 5, 4) == 8, "TF-TGT-050 five aligned to four must be eight");
     });
 }
@@ -65,7 +65,7 @@ void registerRepresentativeCase(TestRegistry& registry)
 void registerNoPrerequisiteCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-051", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         context.expect(observedAlign(fresh, 3, 2) == 4, "TF-TGT-051 a fresh layout value must align without external state");
     });
 }
@@ -73,7 +73,7 @@ void registerNoPrerequisiteCase(TestRegistry& registry)
 void registerInvalidCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-052", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const std::uint64_t alignment : std::array{0ULL, 3ULL, 6ULL})
         {
             context.expect(!observedAlign(layout, 5, alignment), "TF-TGT-052 zero and non-power-of-two alignments must return no value");
@@ -85,7 +85,7 @@ void registerBoundaryCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-053", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         context.expect(!observedAlign(layout, 0, 1), "TF-TGT-053 the public stride consumer must reject zero size");
         context.expect(observedAlign(layout, 1, 1) == 1, "TF-TGT-053 one aligned to one must remain one");
         context.expect(observedAlign(layout, maximum, 1) == maximum, "TF-TGT-053 maximum aligned to one must remain maximum");
@@ -97,7 +97,7 @@ void registerBoundaryCase(TestRegistry& registry)
 void registerVariantMatrixCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-054", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL, 32ULL, 64ULL};
         constexpr std::array values{1ULL, 2ULL, 3ULL, 5ULL, 17ULL, 33ULL, 65ULL};
         for (const std::uint64_t alignment : alignments)
@@ -115,7 +115,7 @@ void registerVariantMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addAlignmentCase(registry, "TF-TGT-055", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array values{3ULL, 5ULL, 17ULL, 65ULL, 129ULL};
         constexpr std::array alignments{2ULL, 4ULL, 8ULL, 16ULL, 64ULL};
         std::array<std::optional<std::uint64_t>, values.size()> forward{};
@@ -142,7 +142,7 @@ void registerScaleCase(TestRegistry& registry)
     addAlignmentCase(registry, "TF-TGT-056", "NIGHTLY", [](TestContext& context) {
         constexpr std::uint64_t iterationCount = 65536;
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL, 32ULL, 64ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         std::uint64_t checksum = 0;
         bool allExact = true;
         for (std::uint64_t index = 1; index <= iterationCount; ++index)

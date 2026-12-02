@@ -68,7 +68,7 @@ using nativesharp::target::TypeLayout;
 struct SemaFixture
 {
     TypeContext types;
-    TargetDataLayout layout = TargetDataLayout::WindowsX64();
+    TargetDataLayout layout = TargetDataLayout::DefaultX64();
     DiagnosticEngine diagnostics;
     SemanticAnalyzer analyzer{types, layout, diagnostics};
     AstArena arena;

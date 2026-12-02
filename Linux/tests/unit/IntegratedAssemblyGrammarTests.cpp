@@ -450,8 +450,10 @@ int Main()
         !nonvolatileClobber.diagnostics.hasErrors() && nonvolatileAssembly != nullptr &&
             nonvolatileAssembly->children().size() == 3 &&
             nonvolatileAssembly->children()[1]->flag() &&
-            nonvolatileAssembly->children()[2]->flag(),
-        "Windows x64 nonvolatile register clobbers carry an explicit preservation marker");
+            !nonvolatileAssembly->children()[2]->flag(),
+        // Linux: under the System V AMD64 ABI rbx is callee-saved (marked) and every XMM register is
+        // caller-saved (unmarked); on Windows x64 xmm15 is nonvolatile too.
+        "System V callee-saved register clobbers carry an explicit preservation marker");
 
     ParsedSyntax stackPointerClobber;
     parse(stackPointerClobber, "int Main() { asm { nop } clobber(\"rsp\"); return 0; }");

@@ -84,23 +84,23 @@ void expectReference(TestContext& context, const TargetDataLayout& layout,
 void registerCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-089", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({8, 8})};
         expectReference(context, layout, fields, 1, "TF-TGT-089 minimum packed field must be exact");
     });
     addCase(registry, "TF-TGT-090", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({1, 1}), field({8, 8}), field({2, 2})};
         expectReference(context, layout, fields, 2, "TF-TGT-090 representative packed fields must be exact");
     });
     addCase(registry, "TF-TGT-091", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         const std::array fields{field({4, 4}), field({8, 8})};
         expectReference(context, fresh, fields, 4, "TF-TGT-091 fresh layout must require no external state");
     });
     addCase(registry, "TF-TGT-092", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array zeroSize{field({0, 1})};
         const std::array zeroAlignment{field({1, 0})};
         const std::array alignmentOverflow{field({maximum - 7, 8}), field({1, 16})};
@@ -112,7 +112,7 @@ void registerCases(TestRegistry& registry)
     });
     addCase(registry, "TF-TGT-093", "PR", [](TestContext& context) {
         constexpr std::uint64_t largestPower = std::uint64_t{1} << 63U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({1, 1}), field({8, 8}), field({2, 2})};
         expectReference(context, layout, fields, 0, "TF-TGT-093 natural packing must be exact");
         expectReference(context, layout, fields, 1, "TF-TGT-093 byte packing must be exact");
@@ -122,7 +122,7 @@ void registerCases(TestRegistry& registry)
         constexpr std::array sizes{1ULL, 3ULL, 5ULL, 17ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         constexpr std::array packs{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const auto pack : packs) for (const auto aSize : sizes) for (const auto aAlign : alignments)
             for (const auto bSize : sizes) for (const auto bAlign : alignments)
             {
@@ -131,7 +131,7 @@ void registerCases(TestRegistry& registry)
             }
     });
     addCase(registry, "TF-TGT-095", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({3, 2}), field({5, 4}), field({17, 8})};
         for (const auto pack : {0ULL, 1ULL, 2ULL, 4ULL, 8ULL})
         {
@@ -148,7 +148,7 @@ void registerCases(TestRegistry& registry)
         std::vector<StructFieldRequest> fields;
         fields.reserve(count);
         for (std::size_t index = 0; index < count; ++index) fields.push_back(field(cycle[index % cycle.size()]));
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto actual = layout.layoutStruct(fields, {false, 1, 0});
         context.expect(actual && actual->size == 406318 && actual->alignment == 1 && actual->fields.size() == count && actual->fields.back().offset == 406317, "TF-TGT-096 scale summary must be exact");
         const std::array overflow{field({maximum, 1}), field({1, 1})};

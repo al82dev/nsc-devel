@@ -7,9 +7,7 @@ endif()
 if(NOT DEFINED CLANG_CXX OR NOT EXISTS "${CLANG_CXX}")
     message(FATAL_ERROR "CLANG_CXX must name the independent C++ host compiler")
 endif()
-if(NOT DEFINED NSLINK_EXECUTABLE OR NOT EXISTS "${NSLINK_EXECUTABLE}")
-    message(FATAL_ERROR "NSLINK_EXECUTABLE must name NSLink")
-endif()
+# Linux: the hosts are linked by the C/C++ compiler driver with the system linker; NSLINK_EXECUTABLE is not used.
 if(NOT DEFINED ASSEMBLY_ABI_SOURCE_DIR OR
    NOT EXISTS "${ASSEMBLY_ABI_SOURCE_DIR}/AssemblyAbi.nsproj" OR
    NOT EXISTS "${ASSEMBLY_ABI_SOURCE_DIR}/host.c" OR
@@ -22,12 +20,14 @@ endif()
 
 file(REMOVE_RECURSE "${ASSEMBLY_ABI_OUTPUT_DIR}")
 file(MAKE_DIRECTORY "${ASSEMBLY_ABI_OUTPUT_DIR}")
-set(dll "${ASSEMBLY_ABI_OUTPUT_DIR}/AssemblyAbi.dll")
-set(import_library "${ASSEMBLY_ABI_OUTPUT_DIR}/AssemblyAbi.lib")
+# Linux: the DLL and its import library become one shared library (`--emit-project-oop-so`), which the hosts link
+# directly.
+set(dll "${ASSEMBLY_ABI_OUTPUT_DIR}/AssemblyAbi.so")
+set(import_library "${dll}")
 set(header "${ASSEMBLY_ABI_OUTPUT_DIR}/AssemblyAbi.h")
 
 execute_process(
-    COMMAND "${NSC_EXECUTABLE}" --emit-project-oop-dll
+    COMMAND "${NSC_EXECUTABLE}" --emit-project-oop-so
         "${ASSEMBLY_ABI_SOURCE_DIR}/AssemblyAbi.nsproj" -O0 -o "${dll}"
     RESULT_VARIABLE producer_result
     OUTPUT_VARIABLE producer_output
@@ -49,10 +49,12 @@ foreach(language IN ITEMS c cpp)
         set(source "${ASSEMBLY_ABI_SOURCE_DIR}/host.cpp")
         set(language_flags -std=c++20 -fno-exceptions -fno-rtti)
     endif()
-    set(object "${ASSEMBLY_ABI_OUTPUT_DIR}/host_${language}.obj")
-    set(executable "${ASSEMBLY_ABI_OUTPUT_DIR}/host_${language}.exe")
+    set(object "${ASSEMBLY_ABI_OUTPUT_DIR}/host_${language}.o")
+    set(executable "${ASSEMBLY_ABI_OUTPUT_DIR}/host_${language}")
+    # Linux: System V hosts for x86_64-unknown-linux-gnu, hosted programs linked with the C library (the Windows hosts
+    # are freestanding MSVC-ABI images without a C runtime).
     execute_process(
-        COMMAND "${compiler}" --target=x86_64-pc-windows-msvc -ffreestanding
+        COMMAND "${compiler}" --target=x86_64-unknown-linux-gnu
             -fno-stack-protector -Wall -Wextra -Werror ${language_flags}
             -I "${ASSEMBLY_ABI_OUTPUT_DIR}" -c "${source}" -o "${object}"
         RESULT_VARIABLE host_compile_result
@@ -64,9 +66,10 @@ foreach(language IN ITEMS c cpp)
             "stdout:\n${host_compile_output}\nstderr:\n${host_compile_error}")
     endif()
 
+    # Linux: the compiler driver links the host against the shared library, found at run time beside the host.
     execute_process(
-        COMMAND "${NSLINK_EXECUTABLE}" /entry:main /subsystem:console /nodefaultlib /machine:x64
-            "/out:${executable}" "${object}" "${import_library}"
+        COMMAND "${compiler}" --target=x86_64-unknown-linux-gnu "${object}" "${import_library}"
+            "-Wl,-rpath,$ORIGIN" -o "${executable}"
         RESULT_VARIABLE host_link_result
         OUTPUT_VARIABLE host_link_output
         ERROR_VARIABLE host_link_error)

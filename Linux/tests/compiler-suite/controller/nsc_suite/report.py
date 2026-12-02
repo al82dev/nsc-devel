@@ -83,8 +83,9 @@ class ReportWriter:
 
     def __init__(self, run_root: Path) -> None:
         self.run_root = run_root.resolve()
-        if self.run_root.drive.upper() != "A:":
-            raise ReportError(f"compiler suite reports must be on A: {self.run_root}")
+        # Linux (S1-9, PARITY.md A10): the isolated A: drive of the Windows tree is an absolute folder.
+        if not self.run_root.is_absolute():
+            raise ReportError(f"compiler suite reports must be under an absolute folder: {self.run_root}")
 
     def write(self, metadata: RunMetadata, results: Iterable[CaseResult]) -> None:
         ordered = tuple(sorted(results, key=lambda result: result.case_id))

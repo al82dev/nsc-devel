@@ -315,9 +315,11 @@ void testOwnershipIr(TestContext& tests, const std::filesystem::path& root)
         "LLVM move(ownedParameter) loads the owned pointer and nulls callee storage before cleanup");
     tests.expect(ir.find("borrow.cleanup") == std::string::npos,
         "borrowed values introduce no LLVM destruction path or hidden lifetime runtime");
-    tests.expect(ir.find("personality ptr @__C_specific_handler") != std::string::npos &&
-            ir.find("cleanuppad within none") != std::string::npos,
-        "owned-parameter cleanups reuse the existing Win64 exceptional cleanup machinery");
+    // Linux: personality __nsrt_personality_v0 and a landing pad with a `cleanup` clause instead of
+    // __C_specific_handler and a top-level cleanuppad funclet.
+    tests.expect(ir.find("personality ptr @__nsrt_personality_v0") != std::string::npos &&
+            ir.find("landingpad { ptr, i32 }\n          cleanup") != std::string::npos,
+        "owned-parameter cleanups reuse the existing exceptional cleanup machinery");
     tests.expect(ir.find("string.concat") != std::string::npos &&
             ir.find("raii.owner.cleanup") != std::string::npos,
         "LLVM materializes and releases the fresh string owner on the successful call path");

@@ -504,8 +504,10 @@ namespace proj {
         "_Static_assert(sizeof(NS_Matrix4) == 64, \"a rich struct is still sixteen floats\");\n"
         "_Static_assert(offsetof(NS_Vector3, z) == 8, \"members added no hidden field\");\n"
         "int main(void) { return 0; }\n");
+    // Linux: clang certifies the header for the System V ABI of x86_64-unknown-linux-gnu, the ABI the Linux compiler
+    // targets (the Windows tree certifies it for the MSVC ABI).
     const std::string command =
-        "clang --target=x86_64-pc-windows-msvc -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
+        "clang --target=x86_64-unknown-linux-gnu -ffreestanding -std=c11 -Wall -Wextra -Werror -c \"" +
         (directory / "host.c").string() + "\" -o \"" + (directory / "host.obj").string() +
         "\" -I \"" + directory.string() + "\" > \"" + (directory / "clang.log").string() + "\" 2>&1";
     tests.expect(

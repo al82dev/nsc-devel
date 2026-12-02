@@ -60,7 +60,8 @@ void manifestContract(TestContext& context, std::size_t variant)
         context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=6\n"),
             "manifest must start with the frozen ABI and symbol-set versions");
     else if (variant == 2)
-        context.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
+        // Linux (S1-20): the Linux triple (Windows: x86_64-pc-windows-msvc).
+        context.expect(manifest.find("target=x86_64-unknown-linux-gnu\n") != std::string::npos &&
             manifest.find("calling_convention=sysv-c\n") != std::string::npos,
             "manifest must serialize target and calling convention");
     else if (variant == 3)

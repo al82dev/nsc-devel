@@ -82,6 +82,8 @@ bool hasDiagnosticText(const ProjectCompilation& compilation, std::string_view t
     return false;
 }
 
+// Linux: Itanium has no catchpad instruction; the entry block of a catch clause's handler (`eh.catchpad.entry.N:`,
+// reached when the landing pad's selector matches the clause) is its counterpart, so those labels are collected.
 std::vector<std::string> catchPadLines(const std::string& text)
 {
     std::vector<std::string> lines;
@@ -91,37 +93,46 @@ std::vector<std::string> catchPadLines(const std::string& text)
         const std::size_t end = text.find('\n', offset);
         const std::size_t length = end == std::string::npos ? text.size() - offset : end - offset;
         std::string line = text.substr(offset, length);
-        if (line.find("catchpad within") != std::string::npos) lines.push_back(std::move(line));
+        if (line.starts_with("eh.catchpad.entry.")) lines.push_back(std::move(line));
         if (end == std::string::npos) break;
         offset = end + 1;
     }
     return lines;
 }
 
-std::uint16_t readU16(const std::array<unsigned char, 20>& bytes, std::size_t offset)
+// Linux: the object is ELF (A1); its section names come from the section header string table instead of the COFF
+// section table.
+std::uint64_t readLittleEndian(const std::string& bytes, std::size_t offset, std::size_t width)
 {
-    return static_cast<std::uint16_t>(bytes[offset]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+    std::uint64_t value = 0;
+    for (std::size_t index = 0; index < width; ++index)
+    {
+        value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes[offset + index])) << (8U * index);
+    }
+    return value;
 }
 
-std::vector<std::string> coffSectionNames(const std::filesystem::path& path)
+std::vector<std::string> elfSectionNames(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
-    std::array<unsigned char, 20> header{};
-    stream.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (!stream) return {};
-    const std::uint16_t sectionCount = readU16(header, 2);
-    const std::uint16_t optionalHeaderSize = readU16(header, 16);
-    stream.seekg(static_cast<std::streamoff>(20U + optionalHeaderSize), std::ios::beg);
-    std::vector<std::string> names;
-    for (std::uint16_t index = 0; index < sectionCount; ++index)
+    const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 64 || bytes.compare(0, 4, "\x7f" "ELF") != 0) return {};
+    const std::uint64_t sectionOffset = readLittleEndian(bytes, 0x28, 8);
+    const std::uint64_t entrySize = readLittleEndian(bytes, 0x3A, 2);
+    const std::uint64_t sectionCount = readLittleEndian(bytes, 0x3C, 2);
+    const std::uint64_t namesIndex = readLittleEndian(bytes, 0x3E, 2);
+    if (entrySize < 64 || namesIndex >= sectionCount || sectionOffset + sectionCount * entrySize > bytes.size())
     {
-        std::array<char, 40> section{};
-        stream.read(section.data(), static_cast<std::streamsize>(section.size()));
-        if (!stream) return {};
-        std::size_t length = 0;
-        while (length < 8 && section[length] != '\0') ++length;
-        names.emplace_back(section.data(), length);
+        return {};
+    }
+    const std::uint64_t namesHeader = sectionOffset + namesIndex * entrySize;
+    const std::uint64_t namesOffset = readLittleEndian(bytes, namesHeader + 0x18, 8);
+    std::vector<std::string> names;
+    for (std::uint64_t index = 0; index < sectionCount; ++index)
+    {
+        const std::uint64_t nameOffset = namesOffset + readLittleEndian(bytes, sectionOffset + index * entrySize, 4);
+        if (nameOffset >= bytes.size()) return {};
+        names.emplace_back(bytes.c_str() + nameOffset);
     }
     return names;
 }
@@ -268,12 +279,13 @@ class Runner
     //     catch de reemplazo), así que aquí solo se cuenta el pad propio de las cláusulas catch.
     std::vector<std::string> padLines = catchPadLines(text);
     std::erase_if(padLines, [](const std::string& line) { return line.find("%eh.finally") != std::string::npos; });
-    tests.expect(padLines.size() == 1, "LLVM catchswitch owns exactly one catchpad handler");
+    tests.expect(padLines.size() == 1, "LLVM landing pad dispatch owns exactly one catch handler entry");
     if (padLines.size() == 1)
     {
-        tests.expect(padLines[0].find("@__nativesharp_eh_filter") != std::string::npos &&
-                padLines[0].find("_type_") == std::string::npos,
-            "the single catchpad screens on the NativeSharp domain filter, not on one clause's type");
+        // Linux: the screening filter is named by the landingpad's catch clauses instead of the catchpad line.
+        tests.expect(text.find("catch ptr @__nativesharp_eh_filter\n") != std::string::npos &&
+                text.find("catch ptr @__nativesharp_eh_filter_type_") == std::string::npos,
+            "the single catch handler screens on the NativeSharp domain filter, not on one clause's type");
     }
     const std::size_t derivedTest = text.find("i64 " + llvmI64Literal(derivedId));
     const std::size_t baseTest = text.find("i64 " + llvmI64Literal(baseId));
@@ -285,11 +297,13 @@ class Runner
         "clause dispatch keeps an explicit no-clause-matched path for enclosing cleanups + rethrow");
     tests.expect(text.find("store ptr %eh.caught.exception") != std::string::npos,
         "entered typed catch stores the current exception object into its catch-local storage");
-    tests.expect(text.find("cleanuppad within") != std::string::npos &&
-            text.find("cleanupret from") != std::string::npos,
+    // Linux: cleanup landing pad (`cleanup` clause) and `resume` instead of cleanuppad and cleanupret.
+    tests.expect(text.find("landingpad { ptr, i32 }\n          cleanup") != std::string::npos &&
+            text.find("resume { ptr, i32 }") != std::string::npos,
         "typed catch dispatch composes with the Stage 45.10 finally cleanup path");
-    tests.expect(text.find("catchret from") != std::string::npos,
-        "typed handlers still exit Windows funclets through catchret");
+    // Linux: __nsrt_end_catch instead of catchret.
+    tests.expect(text.find("call void @__nsrt_end_catch(ptr") != std::string::npos,
+        "typed handlers still end the runtime catch through __nsrt_end_catch");
 
     std::string targetError;
     std::unique_ptr<LlvmTargetMachine> target = LlvmTargetMachine::createDefaultX64(targetError);
@@ -302,12 +316,14 @@ class Runner
     tests.expect(emissionError.empty(), "Stage 45.11 typed EH COFF emission has no diagnostic");
     ElfObjectVerifier verifier;
     tests.expect(verifier.verify(objectPath), "COFF verifier accepts the Stage 45.11 typed EH object");
-    const std::vector<std::string> sections = coffSectionNames(objectPath);
-    tests.expect(containsName(sections, ".pdata") && containsName(sections, ".xdata"),
-        "typed EH COFF retains Win64 .pdata/.xdata metadata");
+    const std::vector<std::string> sections = elfSectionNames(objectPath);
+    // Linux: .eh_frame/.gcc_except_table and the __nsrt_personality_v0 personality instead of .pdata/.xdata and
+    // __C_specific_handler.
+    tests.expect(containsName(sections, ".eh_frame") && containsName(sections, ".gcc_except_table"),
+        "typed EH ELF retains .eh_frame/.gcc_except_table metadata");
     const std::string objectBytes = readBinary(objectPath);
-    tests.expect(objectBytes.find("__C_specific_handler") != std::string::npos,
-        "typed EH COFF retains the Windows language-specific handler dependency");
+    tests.expect(objectBytes.find("__nsrt_personality_v0") != std::string::npos,
+        "typed EH ELF retains the runtime personality dependency");
     tests.expect(objectBytes.find("__nativesharp_rtti_is_class") != std::string::npos,
         "typed EH COFF retains the native RTTI ancestry helper");
 }
@@ -342,8 +358,12 @@ class Runner
     std::string verifyError;
     tests.expect(module->verify(verifyError), "typed-only catch LLVM verifies");
     const std::string text = module->text();
-    tests.expect(text.find("catchswitch within none") != std::string::npos &&
-            text.find("unwind to caller") != std::string::npos,
+    // Linux: no enclosing handler, so the landing pad has no `cleanup` clause; an exception the domain filter
+    // declines resumes, and one the RTTI test rejects is rethrown by a plain call (no invoke), both to the caller.
+    tests.expect(text.find("landingpad { ptr, i32 }\n          catch ptr @__nativesharp_eh_filter") !=
+                std::string::npos &&
+            text.find("resume { ptr, i32 }") != std::string::npos &&
+            text.find("  call void @__nativesharp_throw(ptr %eh.caught.exception)") != std::string::npos,
         "a typed-only catch continues unwinding to the caller when its RTTI filter rejects the exception");
 }
 

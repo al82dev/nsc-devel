@@ -36,8 +36,8 @@ def main() -> int:
 
     inventory = (
         options.repository_root
-        / "docs"
-        / "compiler-testing-reengineering"
+        / "tests"
+        / "compiler-suite"
         / "inventory"
     )
     with tempfile.TemporaryDirectory(

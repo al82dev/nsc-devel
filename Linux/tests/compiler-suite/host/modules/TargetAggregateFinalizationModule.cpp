@@ -60,12 +60,12 @@ void expectProperties(TestContext& context, const TargetDataLayout& layout, std:
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-161", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectSingle(context, layout, 3, 2, 0, "TF-TGT-161 final padding must round three to four");
         expectProperties(context, layout, "TF-TGT-161");
     });
     addCase(registry, "TF-TGT-162", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({1, 1}), field({3, 2}), field({5, 4})};
         const auto actual = layout.layoutStruct(fields, {false, 0, 16});
         context.expect(actual && actual->size == 16 && actual->alignment == 16,
@@ -73,7 +73,7 @@ void registerNominalCases(TestRegistry& registry)
         expectProperties(context, layout, "TF-TGT-162");
     });
     addCase(registry, "TF-TGT-163", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         expectSingle(context, fresh, 5, 4, 0, "TF-TGT-163 fresh value must finalize without external state");
         expectProperties(context, fresh, "TF-TGT-163");
     });
@@ -83,13 +83,13 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-164", "PR", [](TestContext& context) {
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fields{field({maximum, 16})};
         context.expect(!layout.layoutStruct(fields, {}), "TF-TGT-164 final padding overflow must fail");
     });
     addCase(registry, "TF-TGT-165", "PR", [](TestContext& context) {
         constexpr std::uint64_t hugeAlignment = std::uint64_t{1} << 63U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array<StructFieldRequest, 0> empty{};
         const auto hugeEmpty = layout.layoutStruct(empty, {false, 0, hugeAlignment});
         context.expect(hugeEmpty && hugeEmpty->size == hugeAlignment && hugeEmpty->alignment == hugeAlignment,
@@ -105,7 +105,7 @@ void registerMatrixCase(TestRegistry& registry)
         constexpr std::array sizes{1ULL, 3ULL, 5ULL, 17ULL};
         constexpr std::array alignments{1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
         constexpr std::array minimumAlignments{0ULL, 1ULL, 2ULL, 4ULL, 8ULL, 16ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const auto size : sizes)
             for (const auto alignment : alignments)
                 for (const auto minimumAlignment : minimumAlignments)
@@ -118,7 +118,7 @@ void registerMatrixCase(TestRegistry& registry)
 void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-167", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         constexpr std::array fixtures{TypeLayout{1, 1}, TypeLayout{3, 2}, TypeLayout{5, 4},
             TypeLayout{17, 8}, TypeLayout{31, 16}};
         std::array<std::optional<StructLayout>, fixtures.size()> forward{};
@@ -154,7 +154,7 @@ void registerScaleCase(TestRegistry& registry)
         constexpr std::size_t count = 65536;
         constexpr std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
         std::vector<StructFieldRequest> fields(count, field({1, 1}));
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const auto actual = layout.layoutStruct(fields, {});
         context.expect(actual && actual->size == count && actual->alignment == 1 &&
             actual->fields.size() == count, "TF-TGT-168 large aggregate must finalize exactly");

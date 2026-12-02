@@ -27,6 +27,11 @@ if(NSC_NSLINK_EXECUTABLE)
 else()
     get_filename_component(_nsc_suite_clang_folder "${CMAKE_C_COMPILER}" DIRECTORY)
     set(NSC_SUITE_LINKER "${_nsc_suite_clang_folder}/ld.lld")
+    # The LLD that links nsc (--ld-path of the linker flags) runs on every machine that builds nsc; the one of the
+    # Clang tree may need shared libraries the machine lacks.
+    if(CMAKE_EXE_LINKER_FLAGS MATCHES "--ld-path=([^ ]+)")
+        set(NSC_SUITE_LINKER "${CMAKE_MATCH_1}")
+    endif()
 endif()
 set(NSC_TEST_NSASM "" CACHE FILEPATH "Optional NSAsm executable for the specialized code integration gate")
 if(NOT DEFINED NSC_REFERENCE_EXAMPLES)
@@ -8280,6 +8285,27 @@ function(nsc_parity_add_compiler_suite)
         nsc_component_tests nsc_component_tests_destructive nsc_component_tests_source_extended)
 endfunction()
 nsc_parity_add_compiler_suite()
+
+# tests/performance: the Windows tree has no CTest test for its corpus baselines; tests/performance/p00/README.md and
+# tests/performance/p305/README.md give the commands that are run by hand. The closest faithful equivalent here runs
+# those commands with the nsc of this build folder: a run fails when a compilation fails, an artifact is missing or a
+# program does not return the exit code of its corpus (the timings are recorded, not asserted). p00 runs its whole
+# matrix (O0-O3, the three debug modes, objects and executables) once per job instead of 5 samples plus a warmup;
+# p305 runs its README command as written. NSLink is not selected: Linux has no nslink here, executables are linked by
+# LLD (tools/nsc_performance_baseline.py, Linux S1-P1..P3).
+add_test(NAME nsc.performance.p00-baseline CONFIGURATIONS Parity
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/nsc_performance_baseline.py"
+        --compiler $<TARGET_FILE:nsc> --llvm-root "${_nsc_suite_llvm_tools}/.."
+        --corpus-file "${CMAKE_CURRENT_SOURCE_DIR}/tests/performance/p00/corpus.json"
+        --output "${CMAKE_BINARY_DIR}/performance/p00" --linkers lld-link --iterations 1 --warmups 0)
+set_tests_properties(nsc.performance.p00-baseline PROPERTIES TIMEOUT 3600 RUN_SERIAL TRUE)
+add_test(NAME nsc.performance.p305-baseline CONFIGURATIONS Parity
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/nsc_performance_baseline.py"
+        --compiler $<TARGET_FILE:nsc> --llvm-root "${_nsc_suite_llvm_tools}/.."
+        --corpus-file "${CMAKE_CURRENT_SOURCE_DIR}/tests/performance/p305/corpus.json"
+        --output "${CMAKE_BINARY_DIR}/performance/p305" --levels O0 --debug=-g0 --artifacts exe --linkers lld-link
+        --iterations 5 --warmups 1)
+set_tests_properties(nsc.performance.p305-baseline PROPERTIES TIMEOUT 3600 RUN_SERIAL TRUE)
 
 # The copied sources call a few C runtime functions by their Windows names; tests/support/LinuxPortability.h gives
 # them their Linux meaning and is included first in every test executable.

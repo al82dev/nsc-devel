@@ -29,6 +29,7 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
@@ -44,39 +45,8 @@ using nativesharp::ExitCode;
 using nativesharp::driver::Driver;
 using nativesharp::tests::TestContext;
 
-#ifndef _WIN32
-bool commandAvailable(std::string_view command)
-{
-    return std::system(("command -v " + std::string(command) + " >/dev/null 2>&1").c_str()) == 0;
-}
-#endif
-
-std::string wineCommand()
-{
-#ifdef _WIN32
-    // On Windows there is nothing to emulate, and probing with `command -v` -- a POSIX shell
-    // builtin -- makes cmd print "The system cannot find the path specified" once per probe.
-    // Thirty-four lines of that in the ctest log is noise that hides real output.
-    return {};
-#else
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
-    return {};
-#endif
-}
-
-int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
-{
-    const std::string command =
-        "WINEDEBUG=-all " + wine + " " + exePath.string() + " >/dev/null 2>&1";
-    const int raw = std::system(command.c_str());
-#ifdef WIFEXITED
-    return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
-#else
-    return raw & 0xFF;
-#endif
-}
+// Linux: the programs built here are native Linux programs and run directly (LinuxParity.h runNative); the
+// Wine probe of the Windows tree is gone.
 
 // `expected` < 0 means "build and link only, never execute" -- the two-libraries case links on
 // purpose against DLLs that do not exist.
@@ -120,16 +90,12 @@ void checkFixture(
             continue;
         }
 
-        const std::string wine = wineCommand();
-        if (wine.empty())
-        {
-            // Not a silent pass: the execution half is run by run_bug_triage.bat on Windows.
-            tests.expect(true, scenario + ": Wine unavailable -- execution skipped");
-            continue;
-        }
+        // Linux: the program runs natively instead of under Wine.
+        const nativesharp::tests::linux_parity::NativeRun run = nativesharp::tests::linux_parity::runNative(
+            outputRoot, exePath, outputRoot / (std::string(label) + std::string(optimizationFlag.substr(1)) + ".log"));
         tests.expect(
-            runUnderWine(wine, exePath) == expected,
-            scenario + ": exits with " + std::to_string(expected));
+            run.started && run.exitCode == expected,
+            scenario + ": exits with " + std::to_string(expected) + " (observed " + std::to_string(run.exitCode) + ")");
     }
 }
 

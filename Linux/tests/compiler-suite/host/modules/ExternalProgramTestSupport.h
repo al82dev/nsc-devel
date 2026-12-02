@@ -1,5 +1,6 @@
 #pragma once
 
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -184,3 +185,52 @@ inline Result run(const std::filesystem::path& executable,
     return result;
 }
 }
+#else
+// Linux (S1-7): the same interface over LinuxProcessSupport.h.
+#include "LinuxProcessSupport.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace nsc::suite::external_program_support
+{
+struct Result
+{
+    bool started = false;
+    std::uint32_t exitCode = 0;
+    std::string output;
+    std::string error;
+};
+
+// Runs one explicitly selected executable with captured stdout/stderr and optional stdin.
+inline Result run(const std::filesystem::path& executable,
+    const std::vector<std::wstring>& arguments, std::string_view input,
+    const std::filesystem::path& workingDirectory,
+    const std::vector<std::pair<std::wstring, std::wstring>>& environment = {})
+{
+    Result result;
+    std::vector<std::string> narrowArguments;
+    for (const std::wstring& argument : arguments)
+    {
+        narrowArguments.push_back(std::filesystem::path(argument).string());
+    }
+    std::vector<std::pair<std::string, std::string>> overrides;
+    for (const std::pair<std::wstring, std::wstring>& item : environment)
+    {
+        overrides.emplace_back(std::filesystem::path(item.first).string(),
+            std::filesystem::path(item.second).string());
+    }
+    linux_process_support::ProcessResult process = linux_process_support::runProcess(
+        executable, narrowArguments, input, workingDirectory, overrides);
+    result.started = process.started;
+    result.exitCode = process.exitCode;
+    result.output = std::move(process.output);
+    result.error = std::move(process.error);
+    return result;
+}
+}
+#endif

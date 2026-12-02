@@ -111,8 +111,14 @@ void projectReferenceSchemaContract(TestContext& context, std::size_t variant)
             "<ProjectReference Include=\"Dep.nsproj\"/>";
     std::string error;
     const auto project = loadDocument(tree, projectDocument({}, item), error);
+#if defined(_WIN32)
     const bool expected = variant == 1 || variant == 2 || variant == 6 ||
         variant == 7 || variant == 8;
+#else
+    // Linux (S1-19): "DEP.nsproj" names Dep.nsproj only on a case-insensitive Windows file system; on Linux the
+    // reference names a project that does not exist and is rejected.
+    const bool expected = variant == 1 || variant == 2 || variant == 7 || variant == 8;
+#endif
     context.expect(project.has_value() == expected,
         "CF-COMPILATION-031 ProjectReference is closed, non-empty, and accepts one path per item");
 }
@@ -122,13 +128,21 @@ void libraryReferenceSchemaContract(TestContext& context, std::size_t variant)
     TemporaryTree tree("library_ref_schema");
     tree.write("Core.lib", "archive");
     tree.write("Core.nsmeta", "metadata");
+#if defined(_WIN32)
     tree.write("Core.dll", "runtime");
+#define NSC_SUITE_CORE_RUNTIME "Core.dll"
+#else
+    // Linux (S1-19, PARITY.md A13): the runtime of a library is a shared library (.so) instead of a DLL.
+    tree.write("Core.so", "runtime");
+#define NSC_SUITE_CORE_RUNTIME "Core.so"
+#endif
     const std::string item = variant == 1 ? "<LibraryReference Include=\"Core.lib\"/>" :
-        variant == 2 ? "<LibraryReference Include=\"Core.lib\" Metadata=\"Core.nsmeta\" Runtime=\"Core.dll\"/>" :
+        variant == 2 ? "<LibraryReference Include=\"Core.lib\" Metadata=\"Core.nsmeta\" Runtime=\""
+            NSC_SUITE_CORE_RUNTIME "\"/>" :
         variant == 3 ? "<LibraryReference/>" :
         variant == 4 ? "<LibraryReference Include=\"Core.lib;Other.lib\"/>" :
         variant == 5 ? "<LibraryReference Include=\"Core.lib\" Metadata=\"\"/>" :
-        variant == 6 ? "<LibraryReference Include=\"Core.lib\" Runtime=\"Core.dll\"/>" :
+        variant == 6 ? "<LibraryReference Include=\"Core.lib\" Runtime=\"" NSC_SUITE_CORE_RUNTIME "\"/>" :
         variant == 7 ? "<LibraryReference Include=\"Core.lib\" Metadata=\"Core.nsmeta\"/>" :
             "<LibraryReference Include=\"Core.lib\"/>";
     std::string error;

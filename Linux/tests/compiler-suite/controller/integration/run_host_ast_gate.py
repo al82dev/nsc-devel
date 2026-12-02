@@ -35,7 +35,7 @@ def main() -> int:
         options.build_mode,
     )
 
-    inventory = options.repository_root / "docs" / "compiler-testing-reengineering" / "inventory"
+    inventory = options.repository_root / "tests" / "compiler-suite" / "inventory"
     with tempfile.TemporaryDirectory(prefix="host-ast-", dir=options.work_parent) as temporary:
         root = Path(temporary)
         code = run([

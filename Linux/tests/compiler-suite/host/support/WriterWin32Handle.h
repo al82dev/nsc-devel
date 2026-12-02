@@ -1,8 +1,13 @@
 #pragma once
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#else
+// Linux (S1-12): the fixture handles are POSIX descriptors through the Win32 stand-in of the suite.
+#include "LinuxWin32Fixture.h"
+#endif
 
 namespace nsc::suite::writer
 {

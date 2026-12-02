@@ -41,10 +41,11 @@ void expectIdentity(TestContext& context, const TargetInfo& target,
 {
     context.expect(target.architecture() == expected.architecture,
         prefix + " architecture must be exact");
-    context.expect(target.operatingSystem() == OperatingSystem::Windows,
-        prefix + " operating system must be Windows");
-    context.expect(target.objectFormat() == ObjectFormat::COFF,
-        prefix + " object format must be COFF");
+    // Linux (S1-11): the x64 target is Linux/ELF (A1/A11).
+    context.expect(target.operatingSystem() == OperatingSystem::Linux,
+        prefix + " operating system must be Linux");
+    context.expect(target.objectFormat() == ObjectFormat::ELF,
+        prefix + " object format must be ELF");
     context.expect(target.requestedCpuFeatureLevel() == expected.requested,
         prefix + " requested CPU level must be exact");
     context.expect(target.cpuFeatureLevel() == expected.selected,
@@ -68,22 +69,20 @@ bool sameIdentity(const TargetInfo& left, const TargetInfo& right)
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-169", "PR", [](TestContext& context) {
-        expectIdentity(context, TargetInfo::WindowsX64(), {Architecture::X86_64,
+        expectIdentity(context, TargetInfo::DefaultX64(), {Architecture::X86_64,
             CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline}, "TF-TGT-169 default x64");
     });
     addCase(registry, "TF-TGT-170", "PR", [](TestContext& context) {
         expectIdentity(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V3, CpuFeatureLevel::X86_64_V4),
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V3, CpuFeatureLevel::X86_64_V4),
             {Architecture::X86_64, CpuFeatureLevel::X86_64_V3, CpuFeatureLevel::X86_64_V3},
             "TF-TGT-170 custom x64");
     });
     addCase(registry, "TF-TGT-171", "PR", [](TestContext& context) {
-        const TargetInfo x64 = TargetInfo::WindowsX64();
-        const TargetInfo arm64 = TargetInfo::WindowsArm64();
+        const TargetInfo x64 = TargetInfo::DefaultX64();
         expectIdentity(context, x64, {Architecture::X86_64,
             CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline}, "TF-TGT-171 fresh x64");
-        expectIdentity(context, arm64, {Architecture::Arm64,
-            CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline}, "TF-TGT-171 fresh ARM64");
+        // Linux: the Windows ARM64 assertion is removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -91,22 +90,21 @@ void registerInvariantAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-172", "PR", [](TestContext& context) {
         const TargetInfo constrained =
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline);
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline);
         expectIdentity(context, constrained, {Architecture::X86_64,
             CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::Baseline},
             "TF-TGT-172 constrained x64");
     });
     addCase(registry, "TF-TGT-173", "PR", [](TestContext& context) {
         expectIdentity(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::Baseline, CpuFeatureLevel::X86_64_V4),
+            TargetInfo::DefaultX64(CpuFeatureLevel::Baseline, CpuFeatureLevel::X86_64_V4),
             {Architecture::X86_64, CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline},
             "TF-TGT-173 lower boundary");
         expectIdentity(context,
-            TargetInfo::WindowsX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V4),
+            TargetInfo::DefaultX64(CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V4),
             {Architecture::X86_64, CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V4},
             "TF-TGT-173 upper boundary");
-        expectIdentity(context, TargetInfo::WindowsArm64(), {Architecture::Arm64,
-            CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline}, "TF-TGT-173 ARM64 boundary");
+        // Linux: the Windows ARM64 assertion is removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -117,13 +115,12 @@ void registerVariantMatrixCase(TestRegistry& registry)
         {
             for (const CpuFeatureLevel available : kLevels)
             {
-                expectIdentity(context, TargetInfo::WindowsX64(preferred, available),
+                expectIdentity(context, TargetInfo::DefaultX64(preferred, available),
                     {Architecture::X86_64, preferred, minimumLevel(preferred, available)},
                     "TF-TGT-174 x64 matrix entry");
             }
         }
-        expectIdentity(context, TargetInfo::WindowsArm64(), {Architecture::Arm64,
-            CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline}, "TF-TGT-174 ARM64 variant");
+        // Linux: the Windows ARM64 assertion is removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -131,25 +128,24 @@ void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-175", "PR", [](TestContext& context) {
         std::array<TargetInfo, kLevels.size()> forward{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         std::array<TargetInfo, kLevels.size()> reverse{
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64(),
-            TargetInfo::WindowsX64(), TargetInfo::WindowsX64()};
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64(),
+            TargetInfo::DefaultX64(), TargetInfo::DefaultX64()};
         for (std::size_t index = 0; index < kLevels.size(); ++index)
-            forward[index] = TargetInfo::WindowsX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
+            forward[index] = TargetInfo::DefaultX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
         for (std::size_t index = kLevels.size(); index-- > 0;)
-            reverse[index] = TargetInfo::WindowsX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
+            reverse[index] = TargetInfo::DefaultX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
         for (std::size_t index = 0; index < kLevels.size(); ++index)
         {
             const TargetInfo repeated =
-                TargetInfo::WindowsX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
+                TargetInfo::DefaultX64(kLevels[index], CpuFeatureLevel::X86_64_V4);
             context.expect(sameIdentity(forward[index], reverse[index]) &&
                 sameIdentity(forward[index], repeated),
                 "TF-TGT-175 factory identity must be independent of order and repetition");
         }
-        context.expect(sameIdentity(TargetInfo::WindowsArm64(), TargetInfo::WindowsArm64()),
-            "TF-TGT-175 ARM64 factory must be deterministic");
+        // Linux: the Windows ARM64 assertion is removed (no Windows ARM64 target on Linux, A13).
     });
 }
 
@@ -161,16 +157,15 @@ void registerScaleCase(TestRegistry& registry)
         {
             const CpuFeatureLevel preferred = kLevels[index % kLevels.size()];
             const CpuFeatureLevel available = kLevels[(index / kLevels.size()) % kLevels.size()];
-            const TargetInfo target = TargetInfo::WindowsX64(preferred, available);
+            const TargetInfo target = TargetInfo::DefaultX64(preferred, available);
             const bool exact = target.architecture() == Architecture::X86_64 &&
-                target.operatingSystem() == OperatingSystem::Windows &&
-                target.objectFormat() == ObjectFormat::COFF &&
+                target.operatingSystem() == OperatingSystem::Linux &&
+                target.objectFormat() == ObjectFormat::ELF &&
                 target.requestedCpuFeatureLevel() == preferred &&
                 target.cpuFeatureLevel() == minimumLevel(preferred, available);
             context.expect(exact, "TF-TGT-176 every scaled factory result must preserve identity");
         }
-        expectIdentity(context, TargetInfo::WindowsArm64(), {Architecture::Arm64,
-            CpuFeatureLevel::Baseline, CpuFeatureLevel::Baseline}, "TF-TGT-176 ARM64 after scale");
+        // Linux: the Windows ARM64 assertion is removed (no Windows ARM64 target on Linux, A13).
     });
 }
 }

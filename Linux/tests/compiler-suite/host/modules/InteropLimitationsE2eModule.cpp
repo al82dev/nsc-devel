@@ -7,10 +7,13 @@
 //     (@FIXTURE@ es el directorio de la copia), lo compila con el nsc de la suite y comprueba el codigo de salida
 //     del ejecutable, o el diagnostico exacto del caso negativo.
 #include "ExternalProgramTestSupport.h"
+#include "LinuxHostPortability.h"
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nsc_suite/TestRegistry.h"
 
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -108,7 +111,8 @@ Built build(const IsolatedFixture& isolated, std::string_view fixtureName, bool 
         stream << project;
     }
     const std::vector<std::wstring> arguments = {L"build", projectFile.wstring(), L"-O0", debugInformation ? L"-g" : L"-g0",
-        L"--linker", L"NSLink", L"--cpp-clang-root=" + fs::path(NSC_SUITE_CLANG_ROOT).wstring()};
+        L"--linker", host_portability::suiteLinkerSelection(NSC_SUITE_NSLINK_EXECUTABLE),
+        L"--cpp-clang-root=" + fs::path(NSC_SUITE_CLANG_ROOT).wstring()};
     // EN: NativeSharp links only with nslink: the suite's nslink is configured explicitly (as
     //     LanguageCoreLibraryE2eModule does), so the cases do not depend on the caller's NSC_LINKER.
     // ES: NativeSharp enlaza solo con nslink: se configura explicitamente el nslink de la suite (como
@@ -118,7 +122,9 @@ Built build(const IsolatedFixture& isolated, std::string_view fixtureName, bool 
         {L"NSC_WINDOWS_RUNTIME_LIBRARY", fs::path(NSC_SUITE_WINDOWS_RUNTIME_LIBRARY).wstring()}};
     built.compilation = external_program_support::run(
         fs::path(NSC_SUITE_NSC_EXECUTABLE), arguments, {}, isolated.path(), environment);
-    built.executable = isolated.path() / "bin/Debug/InteropLimitation.exe";
+    // Linux (S1-15): the published executable has no extension on Linux.
+    built.executable = isolated.path() / "bin/Debug" /
+        (std::string("InteropLimitation") + host_portability::kExecutableSuffix);
     return built;
 }
 
@@ -265,7 +271,15 @@ void registerInteropLimitationsE2eModule(TestRegistry& registry)
     addCase(registry, "TF-INTEROP-444", {"language", "string", "comparison", "l-046", "e2e"},
         [](TestContext& context) { expectExit(context, "TF-INTEROP-444", "string-ordinal-comparison", 42); });
     addCase(registry, "TF-INTEROP-445", {"interop", "c", "builtin", "msvc", "l-057", "e2e"},
+#if defined(_WIN32)
         [](TestContext& context) { expectExit(context, "TF-INTEROP-445", "c-builtin-declared", 42); });
+#else
+        // Linux (S1-23): __debugbreak and __lzcnt are Clang builtins only in Microsoft compatibility mode (the
+        // Windows MSVC target); for x86_64-unknown-linux-gnu they are ordinary undeclared C functions.
+        std::bind(notApplicableOnLinux, std::placeholders::_1, "TF-INTEROP-445",
+            "MSVC intrinsics (__debugbreak, __lzcnt) declared without a definition; Linux destination: the GCC/Clang "
+            "builtins (__builtin_trap, __builtin_clz) through the same C wrapper"));
+#endif
     addCase(registry, "TF-INTEROP-446", {"language", "borrow", "borrowed-return", "l-044", "e2e"},
         [](TestContext& context) { expectExit(context, "TF-INTEROP-446", "borrowed-method-return", 42); });
     addCase(registry, "TF-INTEROP-447", {"language", "borrow", "borrowed-return", "diagnostic", "l-044", "e2e"},

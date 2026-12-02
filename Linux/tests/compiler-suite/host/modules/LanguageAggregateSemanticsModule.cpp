@@ -1,4 +1,5 @@
 #include "nsc_suite/TestRegistry.h"
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nativesharp/Language/AggregateSemantics.h"
 
 #include <array>
@@ -80,14 +81,14 @@ void registerAggregateLayoutCase(TestRegistry& registry)
 {
     addCase(registry, "TL-LANG-018", [](TestContext& context) {
         const std::vector<AggregateFieldLayout> empty;
-        const auto emptyLayout = computeWindowsX64AggregateLayout(empty);
+        const auto emptyLayout = computeAggregateLayout(empty);
         context.expect(emptyLayout.has_value() && emptyLayout->offsets.empty() &&
                 emptyLayout->size == 0 && emptyLayout->alignment == 1,
             "TL-LANG-018 an empty aggregate must have the exact neutral layout");
 
         const std::array fields{
             AggregateFieldLayout{1, 1}, AggregateFieldLayout{4, 4}, AggregateFieldLayout{2, 2}};
-        const auto layout = computeWindowsX64AggregateLayout(fields);
+        const auto layout = computeAggregateLayout(fields);
         const std::vector<std::size_t> expectedOffsets{0, 4, 8};
         context.expect(layout.has_value() && layout->offsets == expectedOffsets &&
                 layout->size == 12 && layout->alignment == 4,
@@ -95,7 +96,7 @@ void registerAggregateLayoutCase(TestRegistry& registry)
 
         const std::array wide{
             AggregateFieldLayout{3, 1}, AggregateFieldLayout{8, 8}, AggregateFieldLayout{1, 16}};
-        const auto wideLayout = computeWindowsX64AggregateLayout(wide);
+        const auto wideLayout = computeAggregateLayout(wide);
         const std::vector<std::size_t> wideOffsets{0, 8, 16};
         context.expect(wideLayout.has_value() && wideLayout->offsets == wideOffsets &&
                 wideLayout->size == 32 && wideLayout->alignment == 16,
@@ -114,35 +115,35 @@ void registerInvalidAggregateLayoutCase(TestRegistry& registry)
         {"language", "aggregate"},
         [](TestContext& context) {
             const std::array zeroSize{AggregateFieldLayout{0, 1}};
-            context.expect(!computeWindowsX64AggregateLayout(zeroSize).has_value(),
+            context.expect(!computeAggregateLayout(zeroSize).has_value(),
                 "TL-LANG-019 a zero-size field must return nullopt");
 
             const std::array zeroAlignment{AggregateFieldLayout{1, 0}};
-            context.expect(!computeWindowsX64AggregateLayout(zeroAlignment).has_value(),
+            context.expect(!computeAggregateLayout(zeroAlignment).has_value(),
                 "TL-LANG-019 a zero field alignment must return nullopt");
 
             const std::array nonPowerOfTwoAlignment{AggregateFieldLayout{1, 3}};
-            context.expect(!computeWindowsX64AggregateLayout(nonPowerOfTwoAlignment).has_value(),
+            context.expect(!computeAggregateLayout(nonPowerOfTwoAlignment).has_value(),
                 "TL-LANG-019 a non-power-of-two field alignment must return nullopt");
 
             const std::array excessiveAlignment{AggregateFieldLayout{1, 32}};
-            context.expect(!computeWindowsX64AggregateLayout(excessiveAlignment).has_value(),
+            context.expect(!computeAggregateLayout(excessiveAlignment).has_value(),
                 "TL-LANG-019 an alignment above the Windows x64 limit must return nullopt");
 
             const std::size_t maximum = std::numeric_limits<std::size_t>::max();
             const std::array fieldEndOverflow{
                 AggregateFieldLayout{maximum, 1}, AggregateFieldLayout{1, 1}};
-            context.expect(!computeWindowsX64AggregateLayout(fieldEndOverflow).has_value(),
+            context.expect(!computeAggregateLayout(fieldEndOverflow).has_value(),
                 "TL-LANG-019 field-end overflow must return nullopt instead of a wrapped layout");
 
             const std::array alignedOffsetOverflow{
                 AggregateFieldLayout{maximum - 7U, 1}, AggregateFieldLayout{1, 16}};
-            context.expect(!computeWindowsX64AggregateLayout(alignedOffsetOverflow).has_value(),
+            context.expect(!computeAggregateLayout(alignedOffsetOverflow).has_value(),
                 "TL-LANG-019 aligned-offset overflow must return nullopt instead of a partial layout");
 
             const std::array finalPaddingOverflow{
                 AggregateFieldLayout{maximum - 7U, 16}};
-            context.expect(!computeWindowsX64AggregateLayout(finalPaddingOverflow).has_value(),
+            context.expect(!computeAggregateLayout(finalPaddingOverflow).has_value(),
                 "TL-LANG-019 final-padding overflow must return nullopt instead of a wrapped size");
         },
     });
@@ -151,6 +152,7 @@ void registerInvalidAggregateLayoutCase(TestRegistry& registry)
 void registerAggregateReturnCase(TestRegistry& registry)
 {
     addCase(registry, "TL-LANG-020", [](TestContext& context) {
+#if defined(_WIN32)
         for (std::size_t size = 0; size <= 16; ++size)
         {
             const bool direct = size == 1 || size == 2 || size == 4 || size == 8;
@@ -162,6 +164,11 @@ void registerAggregateReturnCase(TestRegistry& registry)
         context.expect(classifyWindowsX64AggregateReturn(std::numeric_limits<std::size_t>::max()) ==
                 WindowsX64AggregateReturn::IndirectSRet,
             "TL-LANG-020 the maximum size must use indirect sret");
+#else
+        // Linux (S1-11): the Windows x64 aggregate-return table has no Linux helper (A13).
+        notApplicableOnLinux(context, "TL-LANG-020",
+            "Windows x64 aggregate return classification; Linux destination: SysV aggregate classification tests");
+#endif
     });
 }
 

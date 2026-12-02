@@ -1,5 +1,6 @@
 #include "nsc_suite/TestRegistry.h"
 #include "nativesharp/Target/TargetDataLayout.h"
+#include "LinuxSysVBitFieldLookup.h"
 
 #include <array>
 #include <cstdint>
@@ -57,7 +58,7 @@ bool acceptedByTruthTable(const StructFieldRequest& request)
     return (request.layout.alignment & (request.layout.alignment - 1)) == 0;
 }
 
-std::optional<StructLayout> exactSingleFieldOracle(const StructFieldRequest& request)
+std::optional<StructLayout> msvcSingleFieldOracle(const StructFieldRequest& request)
 {
     if (!acceptedByTruthTable(request)) return std::nullopt;
     const std::uint64_t width = request.bitWidth.value_or(0);
@@ -69,6 +70,23 @@ std::optional<StructLayout> exactSingleFieldOracle(const StructFieldRequest& req
         return std::nullopt;
     return StructLayout{request.layout.size + padding, request.layout.alignment,
         {{0, request.layout.size, request.layout.alignment, 0, width}}};
+}
+
+// Linux (S1-21): the function above is the MSVC model; Linux nsc lays bit-fields out by the System V x86-64
+// rules, so on Linux the expected layout of a valid request is the Clang System V layout
+// (LinuxSysVBitFieldLookup.h), and the requests without a layout are still the ones the MSVC model rejects.
+std::optional<StructLayout> exactSingleFieldOracle(const StructFieldRequest& request)
+{
+#if defined(_WIN32)
+    return msvcSingleFieldOracle(request);
+#else
+    if (!msvcSingleFieldOracle(request))
+    {
+        return std::nullopt;
+    }
+    const std::array fields{request};
+    return sysv_bitfield_oracle::sysvLayout(fields, {});
+#endif
 }
 
 void expectSingle(TestContext& context, const TargetDataLayout& layout,
@@ -84,17 +102,17 @@ void expectSingle(TestContext& context, const TargetDataLayout& layout,
 void registerNominalCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-129", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectSingle(context, layout, bitField({1, 1}, 1), "TF-TGT-129 minimum bit-field must be exact");
     });
     addCase(registry, "TF-TGT-130", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectSingle(context, layout, bitField({2, 2}, 16), "TF-TGT-130 16-bit allocation unit must be accepted");
         expectSingle(context, layout, bitField({4, 4}, 31), "TF-TGT-130 partial 32-bit allocation unit must be accepted");
         expectSingle(context, layout, bitField({8, 8}, 64), "TF-TGT-130 full 64-bit allocation unit must be accepted");
     });
     addCase(registry, "TF-TGT-131", "PR", [](TestContext& context) {
-        const TargetDataLayout fresh = TargetDataLayout::WindowsX64();
+        const TargetDataLayout fresh = TargetDataLayout::DefaultX64();
         expectSingle(context, fresh, bitField({4, 4}, 7), "TF-TGT-131 fresh layout must require no external prerequisite");
     });
 }
@@ -102,7 +120,7 @@ void registerNominalCases(TestRegistry& registry)
 void registerInvalidAndBoundaryCases(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-132", "PR", [](TestContext& context) {
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array explicitOffset{StructFieldRequest{{4, 4}, 0, std::nullopt, false, 1, false}};
         const std::array minimumAlignment{StructFieldRequest{{4, 4}, std::nullopt, 4, false, 1, false}};
         const std::array flexibleArray{StructFieldRequest{{4, 4}, std::nullopt, std::nullopt, true, 1, false}};
@@ -114,7 +132,7 @@ void registerInvalidAndBoundaryCases(TestRegistry& registry)
     });
     addCase(registry, "TF-TGT-133", "PR", [](TestContext& context) {
         constexpr std::uint64_t overflowSize = std::numeric_limits<std::uint64_t>::max() / 8U + 1U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         expectSingle(context, layout, bitField({4, 4}, 32), "TF-TGT-133 exact unit width must be accepted");
         expectSingle(context, layout, bitField({4, 4}, 0, true), "TF-TGT-133 unnamed zero width must be accepted");
         expectSingle(context, layout, bitField({4, 4}, 0), "TF-TGT-133 named zero width must be rejected");
@@ -127,10 +145,12 @@ void registerMatrixCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-134", "PR", [](TestContext& context) {
         constexpr std::array sizes{1ULL, 2ULL, 4ULL, 8ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (const auto size : sizes)
         {
-            const std::array widths{0ULL, 1ULL, size * 8U, size * 8U + 1U};
+            // Linux (S1-11): std::uint64_t is unsigned long on Linux, not unsigned long long as on Windows;
+            // the element type is named instead of deduced from mixed literals.
+            const std::array<std::uint64_t, 4> widths{0ULL, 1ULL, size * 8U, size * 8U + 1U};
             for (const auto width : widths)
                 for (unsigned flags = 0; flags < 16; ++flags)
                 {
@@ -148,7 +168,7 @@ void registerDeterminismCase(TestRegistry& registry)
 {
     addCase(registry, "TF-TGT-135", "PR", [](TestContext& context) {
         constexpr std::uint64_t overflowSize = std::numeric_limits<std::uint64_t>::max() / 8U + 1U;
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         const std::array fixtures{
             bitField({1, 1}, 1), bitField({2, 2}, 0, true), bitField({4, 4}, 32),
             bitField({4, 4}, 33), bitField({4, 4}, 0), bitField({4, 0}, 1),
@@ -185,11 +205,11 @@ void registerScaleCase(TestRegistry& registry)
     addCase(registry, "TF-TGT-136", "NIGHTLY", [](TestContext& context) {
         constexpr std::size_t count = 65536;
         constexpr std::array sizes{1ULL, 2ULL, 4ULL, 8ULL};
-        const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+        const TargetDataLayout layout = TargetDataLayout::DefaultX64();
         for (std::size_t index = 0; index < count; ++index)
         {
             const std::uint64_t size = sizes[index % sizes.size()];
-            const std::array widths{0ULL, 1ULL, size * 8U, size * 8U + 1U};
+            const std::array<std::uint64_t, 4> widths{0ULL, 1ULL, size * 8U, size * 8U + 1U};
             const std::uint64_t width = widths[(index / sizes.size()) % widths.size()];
             const auto request = bitField({size, size}, width, (index & 1U) != 0);
             const std::array field{request};

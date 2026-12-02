@@ -41,7 +41,10 @@ def main():
         assert result.returncode == 0, (result.stdout, result.stderr)
         result = run([panic_exe, "original"], root)
         # An uncaught NativeSharp exception retains the process's existing SEH exit code.
-        assert result.returncode == 0xE04E5301, (result.returncode, result.stdout, result.stderr)
+        # Linux: there is no SEH exit code; the Linux runtime reports an uncaught NativeSharp exception on stderr and
+        # aborts (SIGABRT), as LinuxRuntimeExceptions.c nsrt_unhandled_exception does for every program.
+        assert result.returncode == -6, (result.returncode, result.stdout, result.stderr)
+        assert "Unhandled NativeSharp exception." in result.stderr, (result.stdout, result.stderr)
 
         source.write_text('public class Program { public static int Main(string[] args) { '
                           'args[0] = "replacement"; panic(); return 0; } }', encoding="utf-8")

@@ -84,8 +84,9 @@ int main()
     std::filesystem::create_directories(root, filesystemError);
 
     const std::string manifest = nativesharp::language::languageSurfaceManifest();
+    // Linux: the manifest names the Linux target triple.
     tests.expect(manifest.starts_with("NSLANGSURFACE\n") &&
-            manifest.find("target=x86_64-pc-windows-msvc") != std::string::npos &&
+            manifest.find("target=x86_64-unknown-linux-gnu") != std::string::npos &&
             manifest.find("raw-string-literals=implemented") != std::string::npos &&
             manifest.find("record-structs=implemented") != std::string::npos &&
             manifest.find("primary-constructors=implemented") != std::string::npos &&

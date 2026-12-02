@@ -28,32 +28,23 @@ void writeFile(const std::filesystem::path& path, std::string_view text)
     stream << text;
 }
 
-void writeCoffArchive(
-    const std::filesystem::path& path,
-    std::string_view symbol)
+// Linux: the Windows tree hand-writes a COFF archive whose symbol table names the accessor; the Linux
+// library-reference validation reads a real ELF archive (object members and their symbol index), so the
+// producer project is emitted as an ELF static library by nsc itself. Returns the driver's diagnostics.
+std::string emitElfArchive(const std::filesystem::path& project, const std::filesystem::path& archive)
 {
-    std::string payload(8, '\0');
-    payload[3] = 1;
-    payload.append(symbol);
-    payload.push_back('\0');
-
-    std::string archive = "!<arch>\n";
-    const auto appendField = [&](std::string_view value, std::size_t width)
+    const std::string projectText = project.string();
+    const std::string archiveText = archive.string();
+    const std::array<std::string_view, 4> arguments = {
+        "--emit-project-oop-lib", projectText, "-o", archiveText};
+    nativesharp::driver::Driver driver;
+    std::ostringstream output;
+    std::ostringstream diagnostics;
+    if (driver.run(arguments, output, diagnostics) != nativesharp::ExitCode::Success)
     {
-        archive.append(value);
-        archive.append(width - value.size(), ' ');
-    };
-    appendField("/", 16);
-    appendField("0", 12);
-    appendField("0", 6);
-    appendField("0", 6);
-    appendField("0", 8);
-    appendField(std::to_string(payload.size()), 10);
-    archive.push_back(static_cast<char>(96));
-    archive.push_back('\n');
-    archive.append(payload);
-    if ((payload.size() & 1U) != 0U) archive.push_back('\n');
-    writeFile(path, archive);
+        return diagnostics.str().empty() ? std::string("archive emission failed") : diagnostics.str();
+    }
+    return {};
 }
 
 std::filesystem::path createProject(
@@ -227,19 +218,19 @@ int main()
                 codec.verifyCurrentCompiler(decoded, error) &&
                 decoded.namespaceStates.size() == 2,
             "public namespace state survives verified NSMETA round trip");
+        // Linux: an ELF archive (`.a`) in its own folder, so its emitted NSMETA does not replace the one
+        // written above through the codec.
         const std::filesystem::path libraryPath =
-            projectRoot / "StateMetadata.lib";
+            projectRoot / "archive" / "StateMetadata.a";
         const auto mutableState = std::ranges::find_if(
             decoded.namespaceStates,
             [](const auto& state) { return (state.flags & 1U) == 0U; });
         tests.expect(mutableState != decoded.namespaceStates.end() &&
                 !mutableState->accessorName.empty(),
             "mutable public namespace state publishes its physical accessor");
-        writeCoffArchive(
-            libraryPath,
-            mutableState != decoded.namespaceStates.end()
-                ? std::string_view(mutableState->accessorName)
-                : std::string_view("__missing_namespace_state_accessor"));
+        const std::string archiveError = emitElfArchive(projectRoot / "State.nsproj", libraryPath);
+        tests.expect(archiveError.empty(),
+            "the namespace-state producer emits its ELF archive (" + archiveError + ")");
         const std::filesystem::path consumerRoot = root / "metadata-consumer";
         std::filesystem::remove_all(consumerRoot, ignored);
         std::filesystem::create_directories(consumerRoot, ignored);

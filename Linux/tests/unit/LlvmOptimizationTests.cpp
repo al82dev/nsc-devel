@@ -485,11 +485,15 @@ int main(int argc, char** argv)
         {
             LlvmOptimizationObservation observation;
             std::string optimizationError;
+            // Linux: the pass trace is captured in this process (the Windows tree switches it on in a child
+            // process whose standard error it owns, below); the switch is what `--llvm-pass-trace` sets.
+            nativesharp::llvm_backend::setLlvmProcessTraceActive(true);
             tests.expect(
                 optimizer.optimize(
                     *module, *targetMachine, LlvmOptimizationLevel::O2, &observation,
                     optimizationError),
                 "the observed overload optimizes exactly like the plain one");
+            nativesharp::llvm_backend::setLlvmProcessTraceActive(false);
 
             // 1. LLVM, pipeline y nivel: los tres datos sin los cuales dos corridas que difieren
             //    no se pueden ni comparar.
@@ -503,7 +507,8 @@ int main(int argc, char** argv)
             // 2. Triple y data layout DEL MODULO, leidos tras configureModuleForTarget. El IR de
             //    `--dump-project-oop-llvm` no es el que ve la API C, y reproducir la llamada en
             //    `opt.exe` con otro triple no reproduce nada.
-            tests.expect(observation.moduleTriple.find("windows-msvc") != std::string::npos,
+            // Linux: the default target is x86-64 Linux, so the module triple is the Linux one.
+            tests.expect(observation.moduleTriple.find("linux-gnu") != std::string::npos,
                 "the observation records the module triple, not the requested one");
             tests.expect(!observation.moduleDataLayout.empty(),
                 "the observation records the module data layout");
@@ -582,8 +587,9 @@ int main(int argc, char** argv)
                 "the report says 'last observed pass'");
             tests.expect(report.find("culpable") == std::string::npos,
                 "and never calls it a culprit: a log proves order, not causality");
+            // Linux: the report names the Linux module triple.
             tests.expect(report.find("default<O2>") != std::string::npos &&
-                    report.find("windows-msvc") != std::string::npos,
+                    report.find("linux-gnu") != std::string::npos,
                 "the report carries LLVM, pipeline and module identity in one line");
         }
     }

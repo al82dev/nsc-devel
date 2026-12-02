@@ -1,4 +1,5 @@
 #include "nsc_suite/TestRegistry.h"
+#include "nsc_suite/LinuxNotApplicable.h"
 #include "nativesharp/Target/TargetInfo.h"
 
 #include <array>
@@ -9,6 +10,7 @@
 
 namespace nsc::suite
 {
+#if defined(_WIN32)
 namespace
 {
 using nativesharp::target::TargetInfo;
@@ -171,4 +173,48 @@ void registerTargetArm64AssemblyRegisterModule(TestRegistry& registry)
     registerDeterminismCase(registry);
     registerScaleCase(registry);
 }
+#else
+// Linux (S1-11): every case of CF-TGT-029 checks the register catalog of the Windows ARM64 target, which the Linux
+// compiler does not have (A13). The cases stay registered and report N/A; the Linux x86-64 register catalog is
+// covered by CF-TGT-028 (TargetX64AssemblyRegisterModule.cpp).
+namespace
+{
+struct Arm64NotApplicableCase
+{
+    std::string id;
+
+    void operator()(TestContext& context) const
+    {
+        notApplicableOnLinux(context, id,
+            "Windows ARM64 assembly register catalog; Linux destination: none (x86-64 only, CF-TGT-028)");
+    }
+};
+
+struct Arm64CaseRow
+{
+    const char* id;
+    const char* profile;
+};
+
+constexpr std::array kArm64Cases{
+    Arm64CaseRow{"TF-TGT-225", "PR"},
+    Arm64CaseRow{"TF-TGT-226", "PR"},
+    Arm64CaseRow{"TF-TGT-227", "PR"},
+    Arm64CaseRow{"TF-TGT-228", "PR"},
+    Arm64CaseRow{"TF-TGT-229", "PR"},
+    Arm64CaseRow{"TF-TGT-230", "PR"},
+    Arm64CaseRow{"TF-TGT-231", "PR"},
+    Arm64CaseRow{"TF-TGT-232", "NIGHTLY"},
+};
+}
+
+void registerTargetArm64AssemblyRegisterModule(TestRegistry& registry)
+{
+    for (const Arm64CaseRow& row : kArm64Cases)
+    {
+        registry.add(TestCase{row.id, "CF-TGT-029", "Host.Target", "unit", row.profile,
+            {"target", "arm64-assembly-register"}, Arm64NotApplicableCase{row.id}});
+    }
+}
+#endif
 }

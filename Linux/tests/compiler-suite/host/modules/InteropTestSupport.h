@@ -61,7 +61,8 @@ inline interop::LibraryMetadata minimalMetadata(std::string module = "Test.Modul
     interop::LibraryMetadata metadata;
     metadata.producerVersion = "fixture-producer";
     metadata.moduleName = std::move(module);
-    metadata.targetTriple = "x86_64-pc-windows-msvc";
+    // Linux (S1-20): metadata of the current compiler names the Linux triple (Windows: x86_64-pc-windows-msvc).
+    metadata.targetTriple = "x86_64-unknown-linux-gnu";
     return metadata;
 }
 

@@ -25,7 +25,13 @@ void globNormalizationContract(TestContext& context, std::size_t variant)
         return;
     }
     const bool normalized = variant != 2 || glob.pattern() == "src/**/*.ns";
+#if defined(_WIN32)
     const bool caseFolded = variant != 6 || glob.matches("models/PLAYER.ns");
+#else
+    // Linux (S1-19): globs fold case on Windows, whose file names are case-insensitive; the Linux product matches
+    // case-sensitively (src/Compilation/GlobPattern.cpp), so a name that differs only in case must not match.
+    const bool caseFolded = variant != 6 || !glob.matches("models/PLAYER.ns");
+#endif
     const GlobPattern parentGlob("../Shared/*.ns");
     const bool parentRelative = parentGlob.isValid() && parentGlob.matches("../Shared/Main.ns");
     context.expect(glob.isValid() && normalized && caseFolded && parentRelative,
@@ -39,7 +45,12 @@ void globSegmentContract(TestContext& context, std::size_t variant)
         {"Player.ns", variant == 1},
         {"Models/Player1.ns", variant != 1},
         {"Models/Player10.ns", false},
+#if defined(_WIN32)
         {"Models/playerA.NS", variant != 1},
+#else
+        // Linux (S1-19): case-sensitive file names; a name that differs only in case does not match.
+        {"Models/playerA.NS", false},
+#endif
         {"Models/Nested/Player1.ns", false}};
     bool exact = glob.isValid();
     const std::size_t repetitions = variant == 8 ? 256U : 1U;
