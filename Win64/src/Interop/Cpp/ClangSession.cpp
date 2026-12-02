@@ -3561,6 +3561,75 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     }
                     value.methods.push_back(std::move(projected));
                 }
+                // EN: CS1. A record without `operator[]` whose only public, non-explicit, non-const conversion to a
+                //     pointer to a non-const arithmetic type (`btVector3::operator btScalar*()`) is subscripted in C++
+                //     through that conversion (`v[i]`). It gets an `operator[](int)` returning the element by
+                //     reference, called through an adapter that subscripts the converted pointer, so `v[i]` reads and
+                //     writes the element as in C++.
+                // ES: CS1. Un record sin `operator[]` con una sola conversion publica no explicita y no const a puntero
+                //     a un tipo aritmetico no const se indexa en C++ a traves de esa conversion (`v[i]`). Recibe un
+                //     `operator[](int)` que devuelve el elemento por referencia, llamado mediante un adaptador que
+                //     indexa el puntero convertido, asi `v[i]` lee y escribe el elemento como en C++.
+                if (ownerUsr && !cppRecord->isDependentContext())
+                {
+                    bool subscript = false;
+                    std::vector<const clang::CXXRecordDecl*> subscriptScopes{cppRecord};
+                    while (!subscriptScopes.empty() && !subscript)
+                    {
+                        const auto* scope = subscriptScopes.back();
+                        subscriptScopes.pop_back();
+                        for (const auto* method : scope->methods())
+                            if (method->getOverloadedOperator() == clang::OO_Subscript) subscript = true;
+                        for (const auto& base : scope->bases())
+                            if (const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
+                                baseRecord && baseRecord->isCompleteDefinition()) subscriptScopes.push_back(baseRecord);
+                    }
+                    // CS1: one subscript for the non-const conversion and, beside it, one for a const conversion to
+                    //     the const element (`operator const btScalar*() const`), which a readonly receiver selects.
+                    //     / Uno para la conversion no const y otro para una conversion const al elemento const, que
+                    //     elige un receptor de solo lectura.
+                    for (const bool constReceiver : {false, true})
+                    {
+                        const clang::CXXConversionDecl* conversion = nullptr;
+                        std::size_t candidates = 0;
+                        for (const auto* found : cppRecord->getVisibleConversionFunctions())
+                        {
+                            const auto* candidate =
+                                llvm::dyn_cast<clang::CXXConversionDecl>(found->getUnderlyingDecl());
+                            if (!candidate || candidate->getAccess() != clang::AS_public || candidate->isExplicit() ||
+                                candidate->isConst() != constReceiver) continue;
+                            const auto target = candidate->getConversionType();
+                            if (!target->isPointerType()) continue;
+                            const auto pointee = target->getPointeeType();
+                            if (pointee.isConstQualified() != constReceiver || !pointee->isArithmeticType()) continue;
+                            conversion = candidate;
+                            ++candidates;
+                        }
+                        const auto conversionUsr = conversion ? declarationUsr(conversion) : std::nullopt;
+                        if (subscript || candidates != 1 || !conversionUsr) continue;
+                        const auto element = conversion->getConversionType()->getPointeeType();
+                        const auto reference = astContext.getLValueReferenceType(element);
+                        CppMethodDeclaration subscriptMethod;
+                        subscriptMethod.clangUsr = *conversionUsr + "#conv-subscript";
+                        subscriptMethod.kind = CppMethodKind::Method;
+                        subscriptMethod.name = "operator[]";
+                        subscriptMethod.qualifiedName = cppRecord->getQualifiedNameAsString() + "::operator[]";
+                        clang::FunctionProtoType::ExtProtoInfo prototype;
+                        if (constReceiver) prototype.TypeQuals.addConst();
+                        subscriptMethod.canonicalFunctionType = astContext.getFunctionType(reference,
+                            {astContext.IntTy}, prototype).getCanonicalType().getAsString();
+                        subscriptMethod.callingConvention = "cdecl";
+                        subscriptMethod.returnType = describeType(reference, astContext);
+                        subscriptMethod.access = CppAccess::Public;
+                        subscriptMethod.isConst = constReceiver;
+                        subscriptMethod.parameters.push_back(CppFunctionParameter{"i", "int", "int",
+                            describeType(astContext.IntTy, astContext), false});
+                        const auto symbol = cppMemberOperatorSymbol(*ownerUsr, *conversionUsr + "#conv-subscript");
+                        subscriptMethod.externalSymbol = symbol;
+                        subscriptMethod.dispatchSymbol = symbol;
+                        value.methods.push_back(std::move(subscriptMethod));
+                    }
+                }
                 std::set<std::string> ownNames;
                 for (const auto& field : value.fields) ownNames.insert(field.name);
                 for (const auto& method : value.methods) ownNames.insert(method.name);
@@ -4926,7 +4995,10 @@ public:
                          std::string rewrittenComparison{};
                          // HN1: `return new T(args)` / `delete self`. / Los adaptadores de heap.
                          bool heapNew = false;
-                         bool heapDelete = false; };
+                         bool heapDelete = false;
+                         // CS1: `return &(*self)[i];` through the record's pointer conversion. / A traves de la
+                         //     conversion a puntero del record.
+                         bool conversionSubscript = false; };
         const auto defaultArities = [](const clang::FunctionDecl& function) {
             std::vector<std::size_t> arities;
             for (unsigned index = 0; index < function.getNumParams(); ++index)
@@ -5023,6 +5095,16 @@ public:
                                 // X2: a conversion operator too. / Tambien un operador de conversion.
                                 // X2: an inherited operator too, called on the derived object. / Tambien un operador
                                 //     heredado, llamado sobre el objeto derivado.
+                                // CS1: the subscript adapter of a conversion to an arithmetic pointer. / El adaptador
+                                //     de subindice de una conversion a puntero aritmetico.
+                                if (llvm::isa<clang::CXXConversionDecl>(method))
+                                    if (auto subscriptSymbol = cppMemberOperatorSymbol(*recordUsr, *usr + "#conv-subscript");
+                                        wanted.contains(subscriptSymbol) && found.insert(subscriptSymbol).second)
+                                    {
+                                        Request request{std::move(subscriptSymbol), record, method};
+                                        request.conversionSubscript = true;
+                                        requests.push_back(std::move(request));
+                                    }
                                 if (!method->isOverloadedOperator() &&
                                     (current != record || !llvm::isa<clang::CXXConversionDecl>(method))) continue;
                                 auto operatorSymbol = cppMemberOperatorSymbol(*recordUsr, *usr);
@@ -5222,6 +5304,24 @@ public:
             const auto& request = requests[requestIndex];
             const auto* method = request.method;
             const auto& name = request.symbol;
+            // CS1: `&(*self)[i]` subscripts the pointer the record converts to, as `v[i]` does in C++. / Indexa el
+            //     puntero al que convierte el record, como `v[i]` en C++.
+            if (request.conversionSubscript)
+            {
+                const auto* conversion = llvm::dyn_cast<clang::CXXConversionDecl>(method);
+                if (!conversion) continue;
+                const auto spelling = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
+                const auto element =
+                    conversion->getConversionType()->getPointeeType().getCanonicalType().getAsString(policy);
+                if (spelling.find("(anonymous") != std::string::npos ||
+                    spelling.find("(unnamed") != std::string::npos ||
+                    spelling.find("(lambda") != std::string::npos || !written.insert(name).second) continue;
+                const std::string constSelf = conversion->isConst() ? "const " : "";
+                snippets.emplace_back(requestIndex, "using " + name + "_s = " + spelling + ";\nusing " + name +
+                    "_e = " + element + ";\nextern \"C\" inline " + name + "_e* " + name + "(" + constSelf + name +
+                    "_s* self, int i) { return &(*self)[i]; }\n");
+                continue;
+            }
             // HN1: `delete self`, with the record named by its canonical spelling. / Con el record por su escritura.
             if (request.heapDelete)
             {
