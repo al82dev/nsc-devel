@@ -27,7 +27,7 @@ updated every session.
 
 ## Table
 
-Measure 4 (2026-12-02, with compiler-suite and performance registered and the fourth pass of adaptations; build
+Measure 5 (2026-12-02 (3), after round 5 points 1 and 2 and the Linux specification; build
 `/root/nsc-build-linux-compiler`, `-j10`; the binary-current guards are not counted):
 
 | Area | Tests | Pass | Fail | Not run | n/a on Linux |
@@ -37,18 +37,24 @@ Measure 4 (2026-12-02, with compiler-suite and performance registered and the fo
 | bug triage | 12 | 12 | 0 | 0 | 0 |
 | integration scripts | 176 | 166 | 7 | 0 | 3 |
 | manifest cases (tests/cases) | 1 | 0 | 1 | 0 | 0 |
-| compiler-suite | 118 | 75 | 43 | 0 | 0 |
+| compiler-suite | 118 | 78 | 40 | 0 | 0 |
 | self-hosting | 63 | 6 | 57 | 0 | 0 |
 | cc1 fixtures | 73 | 72 | 1 | 0 | 0 |
 | SDK | 64 | 45 | 1 | 15 | 3 |
-| stages | 150 | 127 | 23 | 0 | 0 |
-| items | 92 | 82 | 8 | 0 | 2 |
+| stages | 150 | 131 | 19 | 0 | 0 |
+| items | 92 | 84 | 6 | 0 | 2 |
 | compiler | 124 | 105 | 5 | 14 | 0 |
 | driver, diagnostics and debug | 45 | 35 | 0 | 5 | 5 |
 | frontend, IR and backend units | 134 | 127 | 6 | 0 | 1 |
-| **total** | **1225** | **1021** | **154** | **34** | **16** |
+| **total** | **1225** | **1030** | **145** | **34** | **16** |
 
-- Without self-hosting (the later step): 1015 of 1146 applicable tests pass, 88.6 % (goal before step 5: 95 %).
+- Without self-hosting: 1024 of 1146 applicable tests pass, 89.4 % (measure 4: 1015, 88.6 %). About 50 of the
+  failures are in code identical in both trees ("probably failing on Windows too" below, the 22 controllers stopped
+  by the suite's own CSV data); without them the Linux distance is near 93 %. They count as failures until
+  `/root/nsc-linux-work/win64-ctest.xml` exists and is crossed with this measure (owner decision (c)).
+- `nsc.item375.work-stealing` times out: its O1 program hangs on Linux (measures 3, 4 and 5); a Linux runtime
+  candidate for point 3.
+- Measure 4: without self-hosting 1015 of 1146 applicable tests pass, 88.6 % (goal before step 5: 95 %).
   Several failures are counted although the owner asked not to count them as Linux distance until confirmed on
   Windows: the in-process library metadata (stage tests), the missing diagnostics and the other items marked
   "probably failing on Windows too" below.
