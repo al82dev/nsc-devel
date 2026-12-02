@@ -19,6 +19,7 @@
 #include "nativesharp/AST/AstArena.h"
 #include "nativesharp/AST/AstNode.h"
 #include "nativesharp/AST/TypeSyntax.h"
+#include "nativesharp/Parser/Parser.h"
 #include "nativesharp/Lexer/TokenKind.h"
 #include "nativesharp/Source/SourceFile.h"
 #include "nativesharp/Source/SourcePosition.h"
@@ -1369,6 +1370,125 @@ bool ProjectCompilation::compileProjectNames(
     return enterStage(CompilationStage::Binding, loadError);
 }
 
+namespace
+{
+// EN: NSC-STRUCT-BASE. `struct Derived : Base` where Base is a struct of the source corpus is C/C++
+//     struct inheritance: Derived begins with Base's members, so Base's layout is a prefix of
+//     Derived's and Base's fields and instance methods are reached through Derived. The members are
+//     copied (instance fields, instance methods, properties and indexers, in declaration order,
+//     the base's own bases first) to the front of Derived and Base leaves the list of traits.
+//     Static members, constants, constructors and destructors are not copied: in C++ they are not
+//     inherited as members of the derived object. A base that is not a source struct (a trait, an
+//     interface, a precompiled type) is left untouched.
+// ES: NSC-STRUCT-BASE. `struct Derivado : Base` con Base un struct del corpus fuente es la herencia
+//     de structs de C/C++: Derivado empieza con los miembros de Base, de modo que el layout de Base
+//     es prefijo del de Derivado. Se copian al inicio de Derivado los campos y metodos de instancia
+//     (y propiedades e indexadores), en orden, y Base sale de la lista de traits. No se copian
+//     estaticos, constantes, constructores ni destructores. Una base que no es un struct fuente se
+//     deja intacta.
+struct SourceStructDeclaration final
+{
+    ast::AstNode* node = nullptr;
+    std::string qualifiedName;
+    std::string namespaceName;
+    ast::AstArena* arena = nullptr;
+};
+
+void collectSourceStructs(
+    ast::AstNode* node,
+    const std::string& namespaceName,
+    ast::AstArena& arena,
+    std::vector<SourceStructDeclaration>& out)
+{
+    if (node == nullptr) return;
+    if (node->kind() == ast::AstNodeKind::NamespaceDeclaration)
+    {
+        const std::string nested = namespaceName.empty() ? node->text() : namespaceName + "." + node->text();
+        for (ast::AstNode* child : node->children()) collectSourceStructs(child, nested, arena, out);
+        return;
+    }
+    if (node->kind() == ast::AstNodeKind::StructDeclaration)
+    {
+        out.push_back({node, namespaceName.empty() ? node->text() : namespaceName + "." + node->text(),
+                       namespaceName, &arena});
+        return;
+    }
+    if (node->kind() == ast::AstNodeKind::CompilationUnit || node->kind() == ast::AstNodeKind::BlockStatement)
+        for (ast::AstNode* child : node->children()) collectSourceStructs(child, namespaceName, arena, out);
+}
+
+const SourceStructDeclaration* findBaseStruct(
+    const std::vector<SourceStructDeclaration>& structs,
+    const SourceStructDeclaration& derived,
+    const std::string& baseName)
+{
+    if (baseName.find('.') != std::string::npos)
+    {
+        for (const SourceStructDeclaration& candidate : structs)
+            if (candidate.qualifiedName == baseName) return &candidate;
+        return nullptr;
+    }
+    const SourceStructDeclaration* unique = nullptr;
+    std::size_t matches = 0;
+    for (const SourceStructDeclaration& candidate : structs)
+    {
+        if (candidate.node->text() != baseName) continue;
+        if (candidate.namespaceName == derived.namespaceName) return &candidate;
+        unique = &candidate;
+        ++matches;
+    }
+    return matches == 1 ? unique : nullptr;
+}
+
+bool isInheritedStructMember(const ast::AstNode* member)
+{
+    if (member == nullptr || member->hasModifier(lexer::TokenKind::KwStatic) ||
+        member->hasModifier(lexer::TokenKind::KwConst))
+        return false;
+    return member->kind() == ast::AstNodeKind::FieldDeclaration ||
+        member->kind() == ast::AstNodeKind::MethodDeclaration ||
+        member->kind() == ast::AstNodeKind::PropertyDeclaration ||
+        member->kind() == ast::AstNodeKind::IndexerDeclaration;
+}
+
+void expandStructBase(
+    const std::vector<SourceStructDeclaration>& structs,
+    const SourceStructDeclaration& derived,
+    std::vector<const ast::AstNode*>& expanding,
+    std::vector<const ast::AstNode*>& expanded)
+{
+    if (std::find(expanded.begin(), expanded.end(), derived.node) != expanded.end()) return;
+    // A cycle (struct A : B, struct B : A) is not expanded; the trait checker reports it.
+    if (std::find(expanding.begin(), expanding.end(), derived.node) != expanding.end()) return;
+    expanding.push_back(derived.node);
+    std::vector<ast::TypeSyntax*> remaining;
+    std::vector<ast::AstNode*> inherited;
+    for (ast::TypeSyntax* baseType : derived.node->typeSyntaxes())
+    {
+        const SourceStructDeclaration* base = baseType != nullptr && baseType->typeArguments().empty() &&
+                baseType->modifiers().empty()
+            ? findBaseStruct(structs, derived, baseType->baseName()) : nullptr;
+        if (base == nullptr || base->node == derived.node)
+        {
+            remaining.push_back(baseType);
+            continue;
+        }
+        expandStructBase(structs, *base, expanding, expanded);
+        for (const ast::AstNode* member : base->node->children())
+            if (isInheritedStructMember(member))
+                inherited.push_back(parser::cloneSyntaxSubtree(*derived.arena, member));
+    }
+    expanding.pop_back();
+    expanded.push_back(derived.node);
+    if (inherited.empty()) return;
+    derived.node->clearTypeSyntaxes();
+    derived.node->setTypeSyntax(remaining.empty() ? nullptr : remaining.front());
+    for (ast::TypeSyntax* baseType : remaining) derived.node->addTypeSyntax(baseType);
+    for (std::size_t index = 0; index < inherited.size(); ++index)
+        derived.node->insertChild(index, inherited[index]);
+}
+}
+
 bool ProjectCompilation::compileProjectGenerics(
     const std::filesystem::path& projectFile,
     std::string& loadError)
@@ -1378,6 +1498,17 @@ bool ProjectCompilation::compileProjectGenerics(
         return false;
     }
     if (cancellationRequested(loadError, "generics")) return false;
+    {
+        // NSC-STRUCT-BASE: expanded once on the parsed corpus, before generics, names and members.
+        std::vector<SourceStructDeclaration> structs;
+        for (const auto& unit : units_)
+            if (unit != nullptr && unit->syntaxTree() != nullptr)
+                collectSourceStructs(unit->syntaxTree(), std::string(), unit->arena(), structs);
+        std::vector<const ast::AstNode*> expanding;
+        std::vector<const ast::AstNode*> expanded;
+        for (const SourceStructDeclaration& structDeclaration : structs)
+            expandStructBase(structs, structDeclaration, expanding, expanded);
+    }
 
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "generics");
     genericModel_ = std::make_unique<ProjectGenericModel>(

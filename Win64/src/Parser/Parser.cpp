@@ -250,6 +250,11 @@ std::string operatorMethodName(TokenKind kind, std::size_t arity)
 }
 }
 
+ast::AstNode* cloneSyntaxSubtree(ast::AstArena& arena, const ast::AstNode* node)
+{
+    return cloneParsedNode(arena, node);
+}
+
 ast::AstNode* Parser::cloneDeclarationNode(const ast::AstNode* node)
 {
     return cloneParsedNode(arena_, node);
