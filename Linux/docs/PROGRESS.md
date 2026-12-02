@@ -622,9 +622,17 @@ compiler-suite defects; (3) the other Linux-only stage/item/driver failures one 
   struct reached by C and C++ references (TF-INTEROP-453), `5ebc9b5c1`. Open: TF-INTEROP-406/425 (a C++
   specialization reached by two references loses its fields and constructors; same code in both trees).
 - [V] Decision (b): `Linux/spec` is the Linux specification; stage60/61 pass.
+- [V] Measure 5: 1030 of 1225; without self-hosting 1024 of 1146 (89.4 %), about 93 % without the failures in code
+  identical in both trees (`PARITY.md`).
+- [ ] Next, point 3 (Linux-only stage/item/driver failures, one cause at a time): first `nsc.item375.work-stealing`
+  (its O1 program hangs on Linux, a runtime candidate); then the stage list of `tools/parity_report.py --output`;
+  TF-INTEROP-406/425 (a C++ specialization reached by two references keeps no fields or constructors: records
+  inside a specialization have no ODR hash, so the L-018 rule does not reach them).
 - [ ] Decision (a) (owner question, LANGUAGE-CHANGES 4): the alias store is in the library's `TryGetValue`, not
   in the program; the owner chooses between rejecting the store and cloning in the library, or a caller-side
   interprocedural rule.
+- [V] Close of the session 2026-12-02 (3): ctest 324/324, `ctest -C Long` 325/325, g10 dynamic and static
+  NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED.
 - [V] Close of the session 2026-12-02 (2): ctest 324/324, `ctest -C Long` 325/325, g10 dynamic and static
   NO_REGRESSION, ThinLTO cc1 O2 70/70, nsc static with 0 NEEDED.
 
