@@ -325,6 +325,23 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
         if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier)
             return false;
         ++cursor;
+        // EN: QD1. A qualified name the parser does not know (a nested C++ type, `btGjkPairDetector.ClosestPointInput
+        //     input = ...;`) and a `const` pointee (`btConvexHullComputer.Edge const* edge = ...;`) are declaration
+        //     prefixes too: `a.b name` and `name const` are never expressions. `A.B* p` stays ambiguous with a product.
+        // ES: QD1. Un nombre calificado que el parser no conoce y un apuntado `const` tambien son prefijos de
+        //     declaracion: `a.b nombre` y `nombre const` nunca son expresiones. `A.B* p` sigue ambiguo con un producto.
+        while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
+               tokens_[cursor + 1U].kind() == TokenKind::Identifier)
+        {
+            cursor += 2U;
+        }
+        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst)
+        {
+            ++cursor;
+            if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star) return false;
+            while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
+            return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Identifier;
+        }
         // C-style declaration/expression disambiguation needs a typedef-like known name for
         // pointer declarators. If the leading identifier is unknown, `x * x;` is multiplication,
         // not a declaration of the second x. Known types already take the scanTypeAt path above.
