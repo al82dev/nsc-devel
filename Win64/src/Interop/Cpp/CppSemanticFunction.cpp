@@ -2333,11 +2333,35 @@ bool provideExperimentalCppStaticMethods(
                     method.access == CppAccess::Public && !method.isDeleted && method.clangUsr &&
                     entry.declaration.clangUsr && entry.targetTriple == "x86_64-pc-windows-msvc")
                 {
+                    // EN: NSC-CONV-PTR. A conversion to a pointer to a builtin scalar (`operator btScalar*()` of
+                    //     btQuadWord, inherited by btQuaternion) is the same explicit conversion `(float*)q`. The
+                    //     operand travels by `in` (its address), so the pointer the operator returns points into the
+                    //     original object, as in C++. Only a non-const pointee is mapped: the const overload
+                    //     (`operator const btScalar*() const`) would get the same NativeSharp signature, and on a
+                    //     non-const object C++ selects the non-const one.
+                    // ES: NSC-CONV-PTR. Una conversion a puntero a escalar builtin es la misma conversion explicita
+                    //     `(float*)q`. El operando viaja por `in` (su direccion), asi que el puntero devuelto apunta
+                    //     al objeto original, como en C++. Solo se mapea el pointee no const.
+                    const bool pointerResult = method.returnType.kind == CppTypeKind::Pointer;
                     const auto mapped = method.returnType.kind == CppTypeKind::LValueReference ||
                             method.returnType.kind == CppTypeKind::RValueReference
-                        ? std::optional<CppScalarTypeMapping>{} : mapCppScalarType(method.returnType);
-                    if (mapped && mapped->nativeSharpTypeKey.starts_with("builtin:") &&
-                        !mapped->nativeSharpTypeKey.ends_with('*'))
+                        ? std::optional<CppScalarTypeMapping>{}
+                        : pointerResult
+                            ? mapFunctionType(method.returnType, false, nullptr,
+                                  graph.projects()[group.projectOrdinal].moduleName(), 0, &lookup,
+                                  group.projectOrdinal)
+                            : mapCppScalarType(method.returnType);
+                    const bool scalarPointer = pointerResult && mapped && !mapped->isConst &&
+                        mapped->nativeSharpTypeKey.starts_with("builtin:") &&
+                        mapped->nativeSharpTypeKey.ends_with('*') &&
+                        !mapped->nativeSharpTypeKey.ends_with("**");
+                    const bool alreadyMapped = mapped && std::any_of(
+                        families[Family{group.identity.key(), "op_Explicit"}].begin(),
+                        families[Family{group.identity.key(), "op_Explicit"}].end(),
+                        [&](const frontend::CppImportedStaticMethod& existing)
+                        { return existing.returnTypeKey == mapped->nativeSharpTypeKey; });
+                    if (mapped && mapped->nativeSharpTypeKey.starts_with("builtin:") && !alreadyMapped &&
+                        (scalarPointer || (!pointerResult && !mapped->nativeSharpTypeKey.ends_with('*'))))
                     {
                         frontend::CppImportedStaticMethod conversion{};
                         conversion.projectOrdinal = group.projectOrdinal;
