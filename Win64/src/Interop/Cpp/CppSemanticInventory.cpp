@@ -193,8 +193,16 @@ namespace
 std::optional<CppScalarTypeMapping> mapGlobalType(const CppType& type, std::size_t projectOrdinal,
     std::string_view moduleName, const frontend::ProjectNameLookup* lookup, bool cLanguage)
 {
-    if (cLanguage)
-        if (auto callback = projectCppStoredFunctionPointer(type, projectOrdinal, moduleName, lookup)) return callback;
+    // EN: NSC-CPP-GLOBAL-FNPTR. A global that holds a function pointer is projected as the stored callback type in a
+    //     C++ header too (Bullet's `extern ContactProcessedCallback gContactProcessedCallback;`), as a C++ alias of
+    //     a function pointer is: C++ mode maps trivial C++ record values and passes reference parameters as
+    //     pointers (Item 9.14). Before, only a C header's global was mapped and a C++ one stayed "not yet mapped".
+    // ES: NSC-CPP-GLOBAL-FNPTR. Una global que guarda un puntero a funcion se proyecta como el tipo de callback
+    //     almacenado tambien en un encabezado C++, como un alias C++ de puntero a funcion: el modo C++ mapea valores
+    //     de records C++ triviales y pasa los parametros referencia como punteros (Item 9.14). Antes solo se mapeaba
+    //     la global de un encabezado C y la de uno C++ quedaba "not yet mapped".
+    if (auto callback = projectCppStoredFunctionPointer(type, projectOrdinal, moduleName, lookup, !cLanguage))
+        return callback;
     if (cLanguage && type.kind == CppTypeKind::Array && type.isIncompleteArray)
     {
         // `extern T name[];` has no storage of known size: project it as the zero-storage T[*] already used
