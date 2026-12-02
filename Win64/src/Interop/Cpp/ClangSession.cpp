@@ -3777,6 +3777,35 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 if (exposed.contains(method)) inherited.access = CppAccess::Public; // UD1
                                 inherited.dllImport = false;
                                 inherited.dispatchSymbol = cppMemberThunkSymbol(*recordUsr, *usr);
+                                // EN: ID1. An inherited public method with default arguments is called with fewer
+                                //     arguments too (`body->activate()` for btCollisionObject::activate(bool = false)
+                                //     on a btRigidBody*): one member adapter of the derived record per number of
+                                //     written arguments, as for the record's own methods (T19-006).
+                                // ES: ID1. Un metodo publico heredado con argumentos predeterminados tambien se
+                                //     llama con menos argumentos: un adaptador de miembro del record derivado por
+                                //     cada numero de argumentos escritos, como los metodos propios (T19-006).
+                                const auto inheritedThunkStart = inherited.kind == CppMethodKind::Method &&
+                                        !inherited.isStatic && !inherited.variadic &&
+                                        inherited.refQualifier == CppMethodRefQualifier::None
+                                    ? defaultArgumentThunkStart(inherited.parameters, true) : std::nullopt;
+                                if (inheritedThunkStart)
+                                {
+                                    for (std::size_t arity = *inheritedThunkStart; arity < inherited.parameters.size();
+                                         ++arity)
+                                    {
+                                        CppMethodDeclaration thunk = inherited;
+                                        thunk.parameters.resize(arity);
+                                        thunk.dispatchSymbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity);
+                                        thunk.isTrivial = false;
+                                        thunk.clangUsr = cppDefaultArgumentThunkUsr(*usr, arity);
+                                        thunk.canonicalFunctionType =
+                                            truncatedCanonicalFunctionType(*method, arity, astContext);
+                                        thunk.isVirtual = false;
+                                        thunk.isPureVirtual = false;
+                                        value.methods.push_back(std::move(thunk));
+                                    }
+                                    for (auto& parameter : inherited.parameters) clearDefaultArgument(parameter);
+                                }
                                 value.methods.push_back(std::move(inherited));
                             }
                         }
@@ -4981,7 +5010,8 @@ public:
                                         }
                                 }
                                 // T19-006: the record's own methods with default arguments. / Los propios.
-                                if (current == record)
+                                // ID1: and the inherited ones, called on the derived object. / Y los heredados.
+                                if (current == record || !llvm::isa<clang::CXXConstructorDecl>(method))
                                     for (const auto arity : defaultArities(*method))
                                     {
                                         auto adapter = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity);
