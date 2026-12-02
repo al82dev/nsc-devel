@@ -251,6 +251,7 @@ add_library(nsc_compilation STATIC
     src/Language/MemoryModel.cpp
     src/Language/LanguageSurface.cpp
     src/Language/OwnershipSemantics.cpp
+    src/Language/ReleaseSemantics.cpp
     src/Language/SmartPointerSemantics.cpp
     src/Language/SumTypeSemantics.cpp
     src/Language/TraitSemantics.cpp
@@ -811,7 +812,8 @@ if(LLVM_FOUND)
             src/Interop/Cpp/CppSpecializationNames.cpp src/Interop/Cpp/ClangThreadLocalAccess.cpp)
         target_include_directories(nsc_cpp_interop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
         target_include_directories(nsc_cpp_interop SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
-        target_link_libraries(nsc_cpp_interop PRIVATE nsc_compilation clangTooling clangCodeGen clangUnifiedSymbolResolution)
+        target_link_libraries(nsc_cpp_interop PRIVATE nsc_compilation nsc_frontend clangTooling clangCodeGen
+            clangUnifiedSymbolResolution)
         # LLVM and Clang built without RTTI provide no type information. The sources that
         # derive from their classes are compiled without RTTI too, so they do not reference it.
         if(NOT LLVM_ENABLE_RTTI)
@@ -1065,6 +1067,7 @@ nsc_enable_warnings(nsc_driver)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlatformLinuxTargets.cmake")
 
 add_executable(nsc
+    src/nsc/Internal/CompilerThreadStack.cpp
     src/nsc/Internal/TeeBuffer.cpp
     src/nsc/main.cpp)
 target_link_libraries(nsc PRIVATE nsc_driver)

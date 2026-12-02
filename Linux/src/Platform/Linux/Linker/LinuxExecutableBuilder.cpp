@@ -153,6 +153,14 @@ bool LinuxExecutableBuilder::buildObjects(
         error = "linux-x64 executable output path is empty";
         return false;
     }
+    // The folder of the executable is the caller's: it is not created here (the Windows builder refuses it too).
+    std::error_code folderError;
+    const std::filesystem::path outputFolder = std::filesystem::absolute(outputPath).parent_path();
+    if (!std::filesystem::is_directory(outputFolder, folderError))
+    {
+        error = "linux-x64 executable output folder does not exist: '" + outputFolder.string() + "'";
+        return false;
+    }
     LinuxToolchain toolchain;
     if (!toolchain.locate(linkMode_, error))
     {

@@ -56,7 +56,11 @@ bool LinuxSharedLibraryBuilder::writeVersionScript(const std::filesystem::path& 
         error = "cannot write the version script '" + path.string() + "'";
         return false;
     }
-    script << "{\n  global:\n";
+    script << "{\n";
+    if (!exports_.empty())
+    {
+        script << "  global:\n";
+    }
     for (const std::string& symbol : exports_)
     {
         script << "    " << symbol << ";\n";
@@ -85,11 +89,8 @@ bool LinuxSharedLibraryBuilder::buildObjects(
         error = "linux-x64 shared library output path is empty";
         return false;
     }
-    if (exports_.empty())
-    {
-        error = "a shared library needs a public type, method or `export extern C` function in its root project";
-        return false;
-    }
+    // A library whose public surface is only metadata (enums, generic types, interfaces, generic methods) exports no
+    // symbol; it is still a library that NativeSharp projects reference through its metadata.
     LinuxToolchain toolchain;
     if (!toolchain.locate(LinuxLinkMode::Dynamic, error))
     {

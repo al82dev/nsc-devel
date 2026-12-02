@@ -666,7 +666,7 @@ bool verifyPlan(const RestorePlan& plan, std::size_t& verified, std::string& err
 bool materialize(const RestorePlan& plan, std::size_t& copied, fs::path& publishedBackup, std::string& error)
 {
     const fs::path parent = plan.root.parent_path();
-    const std::string token = "transaction";
+    const std::string token = std::to_string(getpid());
     const fs::path staging = parent / ("packages.stage." + token);
     const fs::path backup = parent / ("packages.backup." + token);
     std::error_code fileError;
@@ -884,7 +884,7 @@ bool makeGeneratedProject(const fs::path& project, const RestorePlan& plan, fs::
     }
     references << "  </ItemGroup>\n";
     if (any) xml.insert(closing, references.str());
-    const std::string token = "generated";
+    const std::string token = std::to_string(getpid());
     generated = project.parent_path() / (".nspm." + project.stem().string() + "." + token + ".nsproj");
     return atomicWrite(generated, xml, error);
 }
@@ -1017,7 +1017,7 @@ bool publishContentDirectory(const fs::path& projectRoot, const fs::path& output
         return false;
     }
 
-    const std::string token = "content";
+    const std::string token = std::to_string(getpid());
     const fs::path destination = outputDirectory / "Content";
     const fs::path staging = outputDirectory / (".nspm.Content.stage." + token);
     const fs::path backup = outputDirectory / (".nspm.Content.backup." + token);

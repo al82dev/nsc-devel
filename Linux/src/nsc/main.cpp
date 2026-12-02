@@ -1,5 +1,6 @@
 #include "nativesharp/Driver/CrashBoundary.h"
 #include "Internal/CompilerRunConfiguration.h"
+#include "Internal/CompilerThreadStack.h"
 #include "Internal/TeeBuffer.h"
 #include "nativesharp/Driver/CompilerConsole.h"
 #include "nativesharp/Driver/CompilationTelemetry.h"
@@ -464,8 +465,16 @@ int runCompiler(int argc, char** argv)
 }
 }
 
-int main(int argc, char** argv)
+namespace
+{
+int runGuardedCompiler(int argc, char** argv)
 {
     return nativesharp::driver::runWithCrashBoundary(
         [&]() { return runCompiler(argc, argv); }, std::cerr);
+}
+}
+
+int main(int argc, char** argv)
+{
+    return nsc_internal::runOnCompilerStack(runGuardedCompiler, argc, argv);
 }

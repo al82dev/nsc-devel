@@ -200,7 +200,7 @@ std::string runtimeAbiContractManifest()
     result += "symbol_set=" + std::to_string(kRuntimeSymbolSetVersion) + "\n";
     result += "target=x86_64-unknown-linux-gnu\n";
     result += "pointer_model=llvm-opaque\n";
-    result += "calling_convention=win64-c\n";
+    result += "calling_convention=sysv-c\n";
     for (const RuntimeAbiSymbol& symbol : kRuntimeAbiSymbols)
     {
         result += symbol.kind == RuntimeAbiSymbolKind::Function ? "function " : "data ";

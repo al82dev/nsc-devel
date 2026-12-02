@@ -4,9 +4,16 @@
 
 namespace nativesharp::driver
 {
+// The running nsc, read from /proc/self/exe; empty when the link cannot be read.
 std::filesystem::path compilerExecutablePath()
 {
-    return {};
+    std::error_code error;
+    const std::filesystem::path executable = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (error)
+    {
+        return {};
+    }
+    return executable;
 }
 
 std::string jsonEscape(std::string_view value)

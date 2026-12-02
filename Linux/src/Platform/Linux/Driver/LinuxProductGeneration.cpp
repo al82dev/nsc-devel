@@ -64,6 +64,34 @@ std::vector<std::string> collectSharedLibraryExports(const frontend::ProjectComp
     return symbols;
 }
 
+// EN: The shared libraries that referenced packages need at run time are copied beside the executable, which finds
+//     them through its $ORIGIN run path (the Windows compiler copies their DLLs beside the program the same way).
+// ES: Las bibliotecas compartidas que los paquetes referenciados necesitan al ejecutar se copian junto al ejecutable,
+//     que las encuentra por su ruta de ejecucion $ORIGIN (el compilador de Windows copia sus DLL igual).
+bool copyRuntimeLibrariesBesideExecutable(const std::filesystem::path &executable,
+                                          const std::vector<std::filesystem::path> &runtimeLibraries,
+                                          std::string &error)
+{
+    const std::filesystem::path folder = std::filesystem::absolute(executable).parent_path();
+    for (const std::filesystem::path &runtime : runtimeLibraries)
+    {
+        const std::filesystem::path target = folder / runtime.filename();
+        std::error_code failure;
+        if (std::filesystem::equivalent(runtime, target, failure))
+        {
+            continue;
+        }
+        failure.clear();
+        std::filesystem::copy_file(runtime, target, std::filesystem::copy_options::overwrite_existing, failure);
+        if (failure)
+        {
+            error = "cannot copy '" + pathToUtf8(runtime) + "' beside the executable: " + failure.message();
+            return false;
+        }
+    }
+    return true;
+}
+
 bool projectAsksForStaticExecutable(std::string_view inputPath)
 {
     std::string loadError;
@@ -76,10 +104,12 @@ bool projectAsksForStaticExecutable(std::string_view inputPath)
     return project->staticExecutable();
 }
 
-// EN: The program objects, the precompiled libraries and the runtime module are linked into a static ELF
-//     executable.
+// EN: The program objects, the precompiled libraries and the runtime module are linked into an ELF executable (a
+//     PIE, or static with -static). Its report carries the artifact cache and ThinLTO counters, as the other
+//     products do.
 // ES: Los objetos del programa, las bibliotecas precompiladas y el modulo del runtime se enlazan en un ejecutable
-//     ELF estatico.
+//     ELF (un PIE, o estatico con -static). Su reporte lleva los contadores de la cache de artefactos y de ThinLTO,
+//     como los otros productos.
 bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLinkMode linkMode,
                                     const frontend::ProjectOopMirFunction &entryFunction,
                                     const llvm_backend::ProjectOopObjectBundle &objectBundle,
@@ -118,10 +148,20 @@ bool publishLinuxExecutableArtifact(std::string_view outputPath, linker::LinuxLi
         return false;
     }
     output << "project OOP executable emission: ok\n"
-           << "format: static ELF executable (linux-x64)\n"
+           << "format: "
+           << (linkMode == linker::LinuxLinkMode::Static ? "static ELF executable"
+                                                         : "ELF position-independent executable")
+           << " (linux-x64)\n"
            << "entry: " << entryFunction.mangledName << '\n'
            << "optimization: " << llvm_backend::llvmOptimizationLevelName(optimizationLevel) << '\n'
            << "code-units: " << objectBundle.codeUnitCount() << '\n'
+           << "artifact-cache-hits: " << objectBundle.cacheHitCount() << '\n'
+           << "artifact-cache-misses: " << objectBundle.cacheMissCount() << '\n'
+           << "thinlto-summaries: " << objectBundle.thinLtoSummaryCount() << '\n'
+           << "thinlto-index: "
+           << (objectBundle.thinLtoIndexDigest().empty() ? "none" : objectBundle.thinLtoIndexDigest()) << '\n'
+           << "thinlto-imports: " << objectBundle.thinLtoImportCount() << '\n'
+           << "thinlto-cached-backends: " << objectBundle.thinLtoCachedBackendCount() << '\n'
            << "link-libraries: " << linkLibraries.size() << '\n';
     if (!builder.linkerMessages().empty())
     {
@@ -346,6 +386,11 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
         explainMissingCppSymbols(compilation, objectBundle->objectFiles(), linkLibraries, error);
         return ExitCode::CompilationError;
     }
+    if (!copyRuntimeLibrariesBesideExecutable(pathFromUtf8(outputPath), runtimeLibraries, referenceError))
+    {
+        error << "nsc: error: runtime library publication failed: " << referenceError << '\n';
+        return ExitCode::CompilationError;
+    }
     thinLtoLibraries.printResult(resultOutput);
     manifest->setBundleResultOutput(resultOutput.str());
     publishCompilationBundle(*manifest);
@@ -513,8 +558,21 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
         return ExitCode::CompilationError;
     }
     publishPrecompiledSnapshot(compilation, metadataPath);
+    // EN: The C header of its exported surface, next to it (lib<name>.h), as for a static library.
+    // ES: El encabezado C de su superficie exportada, junto a ella (lib<nombre>.h), como para una biblioteca estatica.
+    std::filesystem::path headerPath = destination;
+    headerPath.replace_extension(".h");
+    interop::CHeaderGenerator headerGenerator;
+    std::string headerError;
+    if (!headerGenerator.writeHeader(compilation, headerPath, headerError))
+    {
+        error << "nsc: error: shared library C header generation failed: " << headerError << '\n';
+        return ExitCode::CompilationError;
+    }
     std::ostringstream resultOutput;
     resultOutput << "linux-x64 shared library: ok\n"
+                 << "host-header: " << pathToUtf8(headerPath) << '\n'
+                 << "library-metadata: " << pathToUtf8(metadataPath) << '\n'
                  << "soname: " << builder.info().soname << '\n'
                  << "version: " << compilation.projectGraph()->projects().back().version() << '\n'
                  << "exports: " << exports.size() << '\n'

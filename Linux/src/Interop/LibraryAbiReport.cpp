@@ -75,14 +75,14 @@ std::string flagsHex(std::uint64_t flags)
 const char* delegateConvention(const LibraryMetadataType& type) noexcept
 {
     if ((type.delegateFlags & 2U) != 0U) return "vectorcall";
-    if ((type.delegateFlags & 1U) != 0U) return "win64-c";
+    if ((type.delegateFlags & 1U) != 0U) return "sysv-c";
     return "managed";
 }
 
 const char* memberConvention(const LibraryMetadataMember& member) noexcept
 {
     constexpr std::uint32_t kExternC = 1U << 8U;
-    return (member.flags & kExternC) != 0U ? "win64-c" : "native-win64";
+    return (member.flags & kExternC) != 0U ? "sysv-c" : "native-win64";
 }
 
 // EN: T08-D02. Spelling of the pointee qualifiers in the report; empty when there are none.
@@ -340,7 +340,7 @@ void writeExports(const LibraryMetadata& metadata, std::ostream& output)
     for (const LibraryMetadataExport* exported : exports)
     {
         output << "  export " << exported->cAbiName
-               << " calling-convention=win64-c"
+               << " calling-convention=sysv-c"
                << " owner=" << exported->declaringTypeKey
                << " return=" << exported->returnTypeKey
                << " native=" << exported->nativeMangledName << '\n';

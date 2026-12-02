@@ -214,12 +214,19 @@ std::vector<std::string> LinuxToolchain::linkArguments(
     {
         arguments.push_back(object.string());
     }
+    // A referenced shared library becomes a run-time dependency only when the program uses one of its symbols, as
+    // the Windows compiler imports only the DLLs a program uses.
+    if (mode == LinuxLinkMode::Dynamic)
+    {
+        arguments.push_back("--as-needed");
+    }
     for (const std::filesystem::path& library : libraries)
     {
         arguments.push_back(library.string());
     }
     if (mode == LinuxLinkMode::Dynamic)
     {
+        arguments.push_back("--no-as-needed");
         appendDynamicEnd(arguments);
     }
     else
@@ -252,10 +259,12 @@ std::vector<std::string> LinuxToolchain::sharedLibraryArguments(
     {
         arguments.push_back(object.string());
     }
+    arguments.push_back("--as-needed");
     for (const std::filesystem::path& library : libraries)
     {
         arguments.push_back(library.string());
     }
+    arguments.push_back("--no-as-needed");
     appendDynamicEnd(arguments);
     return arguments;
 }
