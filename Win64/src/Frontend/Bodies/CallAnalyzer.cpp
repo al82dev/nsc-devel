@@ -9868,11 +9868,40 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
                        .cppCanonicalIdentity.empty())))
                 conversion = {ProjectConversionKind::StringLiteralToCharPointer, 4, arguments[argumentOrdinal].typeKey,
                               std::string(conversionTarget), std::nullopt};
+            // EN: OC1. A C++ operator's `const T&` operand of an arithmetic type binds a converted value, as C++
+            //     materializes it (`v * 0.5`, `v * 3` for `operator*(const btVector3&, const btScalar&)`): the same
+            //     implicit numeric conversion a C++ call's argument gets, applied before the temporary is materialized.
+            // ES: OC1. Un operando `const T&` de tipo aritmetico de un operador C++ enlaza un valor convertido, como lo
+            //     materializa C++ (`v * 0.5`, `v * 3`): la misma conversion numerica implicita que recibe el argumento
+            //     de una llamada C++, aplicada antes de materializar el temporal.
+            const bool cppOperatorFunction = namespaceFunctionModel_ != nullptr &&
+                candidateOrdinal >= namespaceCallableBase_ &&
+                candidateOrdinal - namespaceCallableBase_ < namespaceFunctionModel_->functions().size() &&
+                !namespaceFunctionModel_->functions()[candidateOrdinal - namespaceCallableBase_]
+                     .cppCanonicalIdentity.empty();
+            // OC1: C++'s standard arithmetic conversions, as a C++ call's argument (T2). / Las conversiones
+            //     aritmeticas estandar de C++, como el argumento de una llamada C++ (T2).
+            if (!conversion.exists() && implicitOperatorReference && candidate.isUserOperator &&
+                parameter.passKind == ParameterPassKind::In && parameter.cppConstReference &&
+                !parameter.cppImplicitObject && cppOperatorFunction &&
+                arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
+                conversionTarget.starts_with("builtin:") && !conversionTarget.ends_with('*'))
+                conversion = classifyCppArithmeticArgumentConversion(
+                    arguments[argumentOrdinal].typeKey, conversionTarget);
+            const bool cppArithmeticOperandConversion = implicitOperatorReference && candidate.isUserOperator &&
+                parameter.passKind == ParameterPassKind::In && parameter.cppConstReference &&
+                !parameter.cppImplicitObject && conversion.exists() &&
+                conversionTarget.starts_with("builtin:") && !conversionTarget.ends_with('*') && cppOperatorFunction &&
+                (conversion.kind == ProjectConversionKind::IntegralPromotion ||
+                 conversion.kind == ProjectConversionKind::ConstantInteger ||
+                 conversion.kind == ProjectConversionKind::Numeric ||
+                 conversion.kind == ProjectConversionKind::ForeignNumeric);
             if (!conversion.exists() ||
                 (arguments[argumentOrdinal].readonlyBorrowedObject &&
                  !(implicitOperatorReference && parameter.passKind == ParameterPassKind::In)) ||
                 (implicitOperatorReference && conversion.kind != ProjectConversionKind::Identity &&
-                 conversion.kind != ProjectConversionKind::CppPointerUpcast) || // OU1
+                 conversion.kind != ProjectConversionKind::CppPointerUpcast && // OU1
+                 !cppArithmeticOperandConversion) || // OC1
                 (candidate.isUserOperator && parameter.passKind == ParameterPassKind::In &&
                  !arguments[argumentOrdinal].addressable &&
                  (typeKeyIsViewLike(candidate.declaredTypeKey) ||
