@@ -839,6 +839,19 @@ bool ProjectOopHirModel::boundCallArgumentNeedsAddress(
         target->parameters[argumentIndex].passKind != ParameterPassKind::Value;
 }
 
+// EN: OC1. The selected conversion of a C++ operator's operand is an arithmetic one (see CallAnalyzer OC1).
+// ES: OC1. La conversion seleccionada del operando de un operador C++ es aritmetica (ver OC1 en CallAnalyzer).
+static bool cppArithmeticOperandConversion(const MethodCallBinding& binding, std::size_t argumentIndex)
+{
+    if (argumentIndex >= binding.selectedConversions.size()) return false;
+    const ProjectImplicitConversion& conversion = binding.selectedConversions[argumentIndex];
+    return conversion.targetTypeKey.starts_with("builtin:") && !conversion.targetTypeKey.ends_with('*') &&
+        (conversion.kind == ProjectConversionKind::IntegralPromotion ||
+         conversion.kind == ProjectConversionKind::ConstantInteger ||
+         conversion.kind == ProjectConversionKind::Numeric ||
+         conversion.kind == ProjectConversionKind::ForeignNumeric);
+}
+
 std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
     const MethodCallBinding& binding,
     std::size_t selectedMemberOrdinal,
@@ -848,10 +861,22 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
     bool& hasOwnedTemporary)
 {
     const ClassMemberSymbol* target = callableSymbol(selectedMemberOrdinal);
+    // EN: OC1. A converted arithmetic value for a C++ operator's `const T&` operand is converted first and the
+    //     converted value is materialized, whether or not the source is a place (C++ binds a temporary).
+    // ES: OC1. Un valor aritmetico convertido para un operando `const T&` de un operador C++ se convierte primero y
+    //     se materializa el valor convertido, sea o no un lugar el origen (C++ enlaza un temporal).
+    const bool arithmeticOperandConversion = argument != nullptr && target != nullptr && target->isUserOperator &&
+        argumentIndex < target->parameters.size() &&
+        target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
+        target->parameters[argumentIndex].cppConstReference &&
+        cppArithmeticOperandConversion(binding, argumentIndex);
+    if (arithmeticOperandConversion)
+        argument = wrapImplicitConversion(
+            std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
     if (argument != nullptr && target != nullptr && target->isUserOperator &&
         argumentIndex < target->parameters.size() &&
         target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
-        !isNaturallyAddressable(argumentSyntax))
+        (!isNaturallyAddressable(argumentSyntax) || arithmeticOperandConversion))
     {
         const bool needsDrop = memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(argument->typeKey);
         auto temporary = makeNode(
@@ -886,7 +911,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         address->children.push_back(std::move(argument));
         argument = std::move(address);
     }
-    if (argumentIndex < binding.selectedConversions.size() &&
+    if (!arithmeticOperandConversion && argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind != ProjectConversionKind::Identity)
     {
         argument = wrapImplicitConversion(

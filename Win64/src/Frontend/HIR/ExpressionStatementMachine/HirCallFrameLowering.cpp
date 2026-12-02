@@ -176,6 +176,22 @@ bool ProjectOopHirModel::nextBoundCallChild(
     if (addressContext && call.nextArgument < target->parameters.size() &&
         target->parameters[call.nextArgument].passKind == ParameterPassKind::In &&
         !isNaturallyAddressable(syntax)) addressContext = false;
+    // EN: OC1. A place converted for a C++ operator's arithmetic `const T&` operand is read as a value, converted and
+    //     materialized (prepareBoundCallArgument). / Un lugar convertido para un operando aritmetico `const T&` de
+    //     un operador C++ se lee como valor, se convierte y se materializa.
+    if (addressContext && call.binding != nullptr && call.nextArgument < target->parameters.size() &&
+        target->parameters[call.nextArgument].passKind == ParameterPassKind::In &&
+        target->parameters[call.nextArgument].cppConstReference &&
+        call.nextArgument < call.binding->selectedConversions.size())
+    {
+        const ProjectImplicitConversion& conversion = call.binding->selectedConversions[call.nextArgument];
+        if (conversion.targetTypeKey.starts_with("builtin:") && !conversion.targetTypeKey.ends_with('*') &&
+            (conversion.kind == ProjectConversionKind::IntegralPromotion ||
+             conversion.kind == ProjectConversionKind::ConstantInteger ||
+             conversion.kind == ProjectConversionKind::Numeric ||
+             conversion.kind == ProjectConversionKind::ForeignNumeric))
+            addressContext = false;
+    }
     return true;
 }
 
@@ -237,7 +253,13 @@ void ProjectOopHirModel::acceptBoundCallChild(
         address->children.push_back(std::move(argument));
         argument = std::move(address);
     }
-    else if (temporaryOperand || rvalueValue || inTemporary)
+    // EN: OC1. An operand prepareBoundCallArgument already materialized is not materialized again (a scalar
+    //     temporary's address would be stored as its value).
+    // ES: OC1. Un operando que prepareBoundCallArgument ya materializo no se vuelve a materializar (la direccion de
+    //     un temporal escalar se guardaria como su valor).
+    else if ((temporaryOperand || rvalueValue || inTemporary) &&
+             !(argument != nullptr && (argument->kind == ProjectOopHirNodeKind::TemporaryAddress ||
+                                       argument->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow)))
     {
         auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, call.argumentSyntaxes[index],
                                   std::string(parameter->pointeeTypeKey));
