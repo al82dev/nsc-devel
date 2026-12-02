@@ -3757,6 +3757,7 @@ struct NativeTypeShape
         std::string structure;
         unsigned pointerDepth = 0;
         std::vector<std::uint64_t> arrayExtents; // NA1
+        bool pointeeConst = false; // MM2
     };
     std::vector<Field> fields;
     // MM1: a public instance method its C++ mirror declares. / Un metodo de instancia publico que declara su espejo.
@@ -3767,6 +3768,7 @@ struct NativeTypeShape
         unsigned pointerDepth = 0;
         bool reference = false;
         bool constReference = false;
+        bool pointeeConst = false; // MM2
     };
     struct Method
     {
@@ -3774,6 +3776,8 @@ struct NativeTypeShape
         std::string returnBuiltin;
         std::vector<Parameter> parameters;
         bool isConst = false;
+        // MM2: a result that is not a builtin scalar. / Un resultado que no es un escalar builtin.
+        std::optional<Parameter> result;
     };
     std::vector<Method> methods;
 };
@@ -3906,6 +3910,18 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 member = skipBalanced(member, K::LeftBrace, K::RightBrace);
                 continue;
             }
+            // EN: MM2. `ref T` / `ref readonly T` before a method's result type: it returns `T&` / `const T&`.
+            // ES: MM2. `ref T` / `ref readonly T` antes del tipo de resultado de un metodo: devuelve `T&` / `const T&`.
+            bool returnReference = false;
+            bool returnConstReference = false;
+            if (kindAt(member) == K::Identifier && tokens[member].lexeme() == "ref" &&
+                (kindAt(member + 1) == K::KwReadonly || kindAt(member + 1) == K::Identifier ||
+                 !nativeBuiltinCppName(kindAt(member + 1)).empty()))
+            {
+                returnReference = true;
+                ++member;
+                if (kindAt(member) == K::KwReadonly) { returnConstReference = true; ++member; }
+            }
             // Type. / Tipo.
             NativeTypeShape::Field field;
             bool knownType = true;
@@ -3925,6 +3941,9 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 }
             }
             else knownType = false;
+            // MM2: `T const* f`. / Un apuntado const.
+            if (knownType && kindAt(member) == K::KwConst && kindAt(member + 1) == K::Star)
+            { field.pointeeConst = true; ++member; }
             while (kindAt(member) == K::Star) { ++field.pointerDepth; ++member; }
             // EN: NA1. A fixed array field (`float[4] xyzw;`, `int[2][3] m;`) with integer literal extents: Clang lays
             //     out the C++ array `float xyzw[4]`, as NativeSharp lays out the fixed array inline.
@@ -3958,11 +3977,22 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             // ES: MM1. La firma de un metodo de instancia publico (el operador de llamada es op_Call): su espejo C++
             //     la declara cuando cada parte tiene escritura C++.
             const auto captureMethod = [&](std::string name, std::size_t open) {
-                if (isStatic || !isPublic || field.pointerDepth != 0 || !field.structure.empty() ||
-                    !field.arrayExtents.empty()) return;
+                if (isStatic || !isPublic || !field.arrayExtents.empty()) return;
                 NativeTypeShape::Method method;
                 method.name = std::move(name);
-                method.returnBuiltin = field.builtin == "void" ? std::string() : field.builtin;
+                // MM2: a result that is not a builtin scalar is spelled as a parameter. / Se escribe como un parametro.
+                if (field.pointerDepth != 0 || !field.structure.empty() || returnReference)
+                {
+                    NativeTypeShape::Parameter result;
+                    result.builtin = field.builtin;
+                    result.structure = field.structure;
+                    result.pointerDepth = field.pointerDepth;
+                    result.pointeeConst = field.pointeeConst;
+                    result.reference = returnReference;
+                    result.constReference = returnConstReference;
+                    method.result = std::move(result);
+                }
+                else method.returnBuiltin = field.builtin == "void" ? std::string() : field.builtin;
                 method.isConst = isReadonly;
                 const std::size_t close = skipBalanced(open, K::LeftParen, K::RightParen) - 1;
                 std::size_t at = open + 1;
@@ -3986,6 +4016,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                         }
                     }
                     else return;
+                    // MM2: `T const* p`. / Un apuntado const.
+                    if (kindAt(at) == K::KwConst && kindAt(at + 1) == K::Star) { parameter.pointeeConst = true; ++at; }
                     while (kindAt(at) == K::Star) { ++parameter.pointerDepth; ++at; }
                     if (kindAt(at) != K::Identifier) return;
                     ++at;
@@ -4009,7 +4041,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
                 continue;
             }
-            if (!knownType || kindAt(member) != K::Identifier)
+            if (!knownType || kindAt(member) != K::Identifier ||
+                (returnReference && kindAt(member + 1) != K::LeftParen)) // MM2: no `ref` field. / Sin campo ref.
             {
                 if (shape.unsupported.empty())
                     shape.unsupported = kindAt(member - 1) == K::KwString || kindAt(member) == K::KwString ?
@@ -5405,6 +5438,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
         mirrored.name = field.name;
         mirrored.builtin = field.builtin;
         mirrored.pointerDepth = field.pointerDepth;
+        mirrored.pointeeConst = field.pointeeConst; // MM2
         mirrored.arrayExtents = field.arrayExtents; // NA1
         if (!field.structure.empty())
         {
@@ -5443,13 +5477,18 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
         mirrored.returnBuiltin = method.returnBuiltin;
         mirrored.isConst = method.isConst;
         bool spellable = true;
-        for (const auto& parameter : method.parameters)
+        // MM2: the result is resolved as a parameter. / El resultado se resuelve como un parametro.
+        std::vector<NativeTypeShape::Parameter> parts = method.parameters;
+        if (method.result) parts.push_back(*method.result);
+        for (std::size_t part = 0; part < parts.size(); ++part)
         {
+            const auto& parameter = parts[part];
             interop::CppNativeStructParameter mirroredParameter;
             mirroredParameter.builtin = parameter.builtin;
             mirroredParameter.pointerDepth = parameter.pointerDepth;
             mirroredParameter.reference = parameter.reference;
             mirroredParameter.constReference = parameter.constReference;
+            mirroredParameter.pointeeConst = parameter.pointeeConst; // MM2
             if (!parameter.structure.empty())
             {
                 if (parameter.structure == shape->name || parameter.structure == key)
@@ -5471,7 +5510,8 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
                 }
                 else { spellable = false; break; }
             }
-            mirrored.parameters.push_back(std::move(mirroredParameter));
+            if (method.result && part + 1 == parts.size()) mirrored.result = std::move(mirroredParameter); // MM2
+            else mirrored.parameters.push_back(std::move(mirroredParameter));
         }
         if (spellable) structure->methods.push_back(std::move(mirrored));
     }

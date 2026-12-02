@@ -10034,6 +10034,7 @@ private:
             else type = builtinTemplateArgumentType(context, field.builtin);
             auto* name = identifier(field.name);
             if (type.isNull() || !name || (type->isVoidType() && field.pointerDepth == 0)) return {};
+            if (field.pointeeConst && field.pointerDepth > 0) type.addConst(); // MM2
             for (unsigned level = 0; level < field.pointerDepth; ++level) type = context.getPointerType(type);
             // NA1: a fixed array field, built from the innermost extent. / Un campo arreglo fijo, desde la extension
             //     interior.
@@ -10110,6 +10111,7 @@ private:
                 }
                 else type = builtinTemplateArgumentType(context, parameter.builtin);
                 if (type.isNull()) return {};
+                if (parameter.pointeeConst && parameter.pointerDepth > 0) type.addConst(); // MM2
                 for (unsigned level = 0; level < parameter.pointerDepth; ++level) type = context.getPointerType(type);
                 if (parameter.reference)
                 {
@@ -10118,8 +10120,10 @@ private:
                 }
                 return type;
             };
-            const auto result = method.returnBuiltin.empty() ? context.VoidTy
-                                                              : builtinTemplateArgumentType(context, method.returnBuiltin);
+            // MM2: a result that is not a builtin scalar is spelled as a parameter. / Se escribe como un parametro.
+            const auto result = method.result ? parameterType(*method.result)
+                : method.returnBuiltin.empty() ? context.VoidTy
+                                               : builtinTemplateArgumentType(context, method.returnBuiltin);
             if (result.isNull()) continue;
             std::vector<clang::QualType> parameterTypes;
             bool spellable = true;
