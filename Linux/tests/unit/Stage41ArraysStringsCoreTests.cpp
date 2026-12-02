@@ -11,8 +11,9 @@
 #include "nativesharp/LLVM/LlvmOptimizer.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/LLVM/ProjectOopLlvmLowerer.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <algorithm>
@@ -346,32 +347,38 @@ namespace Demo
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createDefaultX64(
         nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError);
-    tests.expect(target != nullptr && targetError.empty(), "Stage 41 obtains Windows x64 target machine");
+    tests.expect(target != nullptr && targetError.empty(), "Stage 41 obtains x86-64 Linux target machine");
     if (target == nullptr) return;
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 41 applies Windows x64 data layout");
+        "Stage 41 applies x86-64 Linux data layout");
     nativesharp::llvm_backend::LlvmOptimizer optimizer;
     tests.expect(optimizer.optimize(*module, *target, nativesharp::llvm_backend::LlvmOptimizationLevel::O2, targetError),
         "Stage 41 array/string lowering survives LLVM O2");
     tests.expect(module->verify(verifyError), "optimized Stage 41 LLVM remains verifier-clean");
-    const auto object = directory / "stage41.obj";
+    const auto object = directory / "stage41.o";
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 41 emits Windows x64 COFF");
+        "Stage 41 emits an x86-64 ELF object");
     nativesharp::llvm_backend::ElfObjectVerifier verifier;
-    tests.expect(verifier.verify(object), "Stage 41 object passes structural COFF verification");
-    tests.expect(verifier.info().machine == 62, "Stage 41 object machine is AMD64 / 0x8664");
+    tests.expect(verifier.verify(object), "Stage 41 object passes structural ELF verification");
+    tests.expect(verifier.info().machine == 62, "Stage 41 object machine is x86-64 / EM_X86_64");
 }
 
 void testCoreRuntimeBridge(TestContext& tests)
 {
-    nativesharp::runtime::WindowsRuntimeBuilder builder;
+    nativesharp::runtime::LinuxRuntimeBuilder builder;
     std::string error;
     auto runtime = builder.build(error);
-    tests.expect(runtime != nullptr && error.empty(), "Windows runtime builds with NativeSharp.Core Console bridge");
+    tests.expect(runtime != nullptr && error.empty(), "Linux runtime builds with NativeSharp.Core Console bridge");
     if (runtime == nullptr) return;
     std::string verifyError;
-    tests.expect(runtime->verify(verifyError), "Windows runtime remains LLVM-verifier clean");
-    const std::string llvm = runtime->text();
+    tests.expect(runtime->verify(verifyError), "Linux runtime remains LLVM-verifier clean");
+    // Linux: the bridge is C compiled to LLVM IR (LinuxRuntimeFoundation.c); its checks look at the body of
+    // __nativesharp_console_write only.
+    const std::string module = runtime->text();
+    const std::size_t bodyStart = module.find("define void @__nativesharp_console_write(ptr");
+    const std::size_t bodyEnd = bodyStart == std::string::npos ? bodyStart : module.find("\n}\n", bodyStart);
+    const std::string llvm =
+        bodyStart == std::string::npos ? std::string() : module.substr(bodyStart, bodyEnd - bodyStart);
     // SHR-022. El simbolo se llamaba `__nativesharp_console_writeline` y ahora se llama
     // `__nativesharp_console_write`, con DOS parametros. No es un renombre cosmetico: la funcion ya
     // no escribe siempre una linea ni siempre por la salida estandar -- el segundo argumento es una
@@ -390,18 +397,19 @@ void testCoreRuntimeBridge(TestContext& tests)
         "Console bridge reads the channel bit from the second parameter");
     tests.expect(llvm.find("and i32 %1, 1") != std::string::npos,
         "Console bridge reads the newline bit from the second parameter");
-    tests.expect(llvm.find("select i1") != std::string::npos,
-        "Console bridge picks STD_OUTPUT_HANDLE / STD_ERROR_HANDLE from the channel bit");
-    tests.expect(llvm.find("i32 -11") != std::string::npos && llvm.find("i32 -12") != std::string::npos,
-        "Console bridge names both standard handles, not just stdout");
-    tests.expect(llvm.find("%length64 = load i64") != std::string::npos,
+    // Linux: the standard handles of GetStdHandle (STD_OUTPUT_HANDLE -11, STD_ERROR_HANDLE -12) become the file
+    // descriptors 1 and 2, WriteFile becomes write, and a line ends with LF instead of CRLF.
+    tests.expect(llvm.find("select i1 %4, i32 1, i32 2") != std::string::npos,
+        "Console bridge picks standard output / standard error from the channel bit");
+    tests.expect(llvm.find("load i64, ptr %0") != std::string::npos,
         "Console bridge reads the native string length header");
-    tests.expect(llvm.find("getelementptr i8, ptr %0, i64 8") != std::string::npos,
+    tests.expect(llvm.find("getelementptr inbounds nuw i8, ptr %0, i64 8") != std::string::npos,
         "Console bridge reads UTF-8 bytes at fixed string data offset 8");
-    tests.expect(llvm.find("@WriteFile") != std::string::npos,
-        "Console bridge writes through the existing Win32 WriteFile runtime import");
-    tests.expect(llvm.find("i32 2") != std::string::npos,
-        "Console bridge emits CRLF after exact-length string bytes");
+    tests.expect(nativesharp::tests::linux_parity::irCalls(llvm, "write"),
+        "Console bridge writes through the write system call of the C library");
+    tests.expect(llvm.find("i64 noundef 1)") != std::string::npos &&
+            module.find("constant [2 x i8] c\"\\0A\\00\"") != std::string::npos,
+        "Console bridge emits LF after exact-length string bytes");
 }
 
 void testNullAndNegativeBoundaries(TestContext& tests, const std::filesystem::path& root)

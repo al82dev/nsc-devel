@@ -43,7 +43,7 @@ def main():
     if len(sys.argv) != 5:
         raise SystemExit('expected nsc, Core.lib, Core.nsmeta and new evidence directory')
     compiler, core, metadata, root = (absolute_a(value) for value in sys.argv[1:])
-    if any(path.drive.lower() != 'a:' for path in (compiler, core, metadata, root)):
+    if os.name == 'nt' and any(path.drive.lower() != 'a:' for path in (compiler, core, metadata, root)):
         raise SystemExit('compiler, Core, metadata and evidence must be on A:')
     environment = setup(root, REPOSITORY)
     environment['NS_LIB_ROOT'] = str(core.parent)

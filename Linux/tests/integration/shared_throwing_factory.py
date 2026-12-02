@@ -123,7 +123,12 @@ class Program { public static int Main() {
         assert result.returncode == 0, result.stdout + result.stderr
         body = re.search(r'define[^\n]*SharedControlStorage__CreateThrowing__g1__Bad__[^\n]*\{(.*?)\n\}',
                          result.stdout, re.DOTALL)
-        assert body and 'cleanuppad' in body.group(1) and '@__nativesharp_free' in body.group(1), 'missing block cleanup in factory IR'
+        # EN: Windows EH cleans up in a cleanuppad funclet; Linux EH in a landingpad marked `cleanup`.
+        if os.name == 'nt':
+            has_pad = body and 'cleanuppad' in body.group(1)
+        else:
+            has_pad = body and re.search(r'= landingpad [^\n]*\n\s*cleanup\n', body.group(1))
+        assert has_pad and '@__nativesharp_free' in body.group(1), 'missing block cleanup in factory IR'
         assert 'placement.fields.failure' in result.stdout, 'missing owned-field cleanup in placement IR'
         if os.name == 'nt':
             for level in ('O0', 'O2'):

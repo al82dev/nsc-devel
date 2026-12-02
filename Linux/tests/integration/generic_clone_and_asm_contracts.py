@@ -15,6 +15,7 @@
   two-dimensional array and tuple deconstruction behave as declared.
 Each program exits with its expected code at O0 and O2 or is rejected with the exact diagnostic.
 """
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -34,6 +35,10 @@ NULL_MAIN = ('public static int Main() { raii NullAllocator na = new NullAllocat
 P = 'class P { public static int Drops = 0; public int V = 1; ~P() { Drops = Drops + 1; } }\n'
 CATCH_MAIN = ('public static int Main() { int t = 0; try { foreach (int x in Gen()) { t = t + x; } } '
               'catch (Exception e) { t = t + 10; } return BASE + t + EXTRA; } }')
+
+
+# EN: The layout limits name the target size model: Windows x64 on Windows, x86-64 (System V) elsewhere.
+SIZE_MODEL = 'Windows x64' if os.name == 'nt' else 'x86-64'
 
 
 def main_body(body):
@@ -69,10 +74,10 @@ CASES = {
     # LKF-117
     'inline array layout overflow': (False, 'struct Big { public long[1152921504606846976] V; '
         'public long[1152921504606846976] W; }\n' + main_body('return 42;'),
-        'struct layout overflows the Windows x64 value-size model'),
+        'struct layout overflows the ' + SIZE_MODEL + ' value-size model'),
     'inline array field overflow': (False, 'struct Huge { public long[2305843009213693952] V; }\n' +
         main_body('return sizeof(Huge) > 0 ? 42 : 1;'),
-        'field array layout overflows the Windows x64 object-size model'),
+        'field array layout overflows the ' + SIZE_MODEL + ' object-size model'),
     # LKF-120
     'bit-field wider than its storage': (False, 'struct S { public long A : 65; }\n' + main_body('return 42;'),
         'bit-field width exceeds its storage type'),

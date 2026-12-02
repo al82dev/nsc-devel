@@ -367,8 +367,9 @@ void testCppConsumerVolatileModeGraph(TestContext& tests, const std::filesystem:
     writeFile(dep / "Dep.nsproj", "<Project><PropertyGroup><Name>Dep</Name>"
         "<CppConsumerVolatileMode>ISO</CppConsumerVolatileMode></PropertyGroup></Project>");
     writeFile(app / "Main.ns", "int Main() { return 0; }\n");
-    writeFile(app / "App.nsproj", "<Project><PropertyGroup><Name>App</Name>"
-        "<CppConsumerVolatileMode>Microsoft</CppConsumerVolatileMode></PropertyGroup>"
+    // Linux: the Microsoft consumer volatile mode was removed (L12); the root leaves the mode unspecified, so the
+    // graph still has two projects with different modes.
+    writeFile(app / "App.nsproj", "<Project><PropertyGroup><Name>App</Name></PropertyGroup>"
         "<ItemGroup><ProjectReference Include=\"../VolatileDep/Dep.nsproj\"/></ItemGroup></Project>");
     ProjectGraphLoader loader;
     std::string error;
@@ -377,12 +378,12 @@ void testCppConsumerVolatileModeGraph(TestContext& tests, const std::filesystem:
     if (!graph || graph->projects().size() != 2) return;
     tests.expect(graph->projects()[0].cppConsumerVolatileMode() == CppConsumerVolatileMode::Iso,
         "dependency keeps ISO consumer mode during graph loading");
-    tests.expect(graph->rootProject()->cppConsumerVolatileMode() == CppConsumerVolatileMode::Microsoft,
-        "root keeps Microsoft consumer mode during graph loading");
+    tests.expect(!graph->rootProject()->cppConsumerVolatileMode().has_value(),
+        "root keeps its unspecified consumer mode during graph loading");
     writeFile(app / "Aux.nsmeta", "fixture");
     const std::vector<PrecompiledProjectDescriptor> metadata = {{app / "App.nsproj", app / "Aux.nsmeta", "Aux"}};
     tests.expect(graph->addPrecompiledProjects(metadata, error), "metadata graph expands");
-    tests.expect(graph->rootProject()->cppConsumerVolatileMode() == CppConsumerVolatileMode::Microsoft,
+    tests.expect(!graph->rootProject()->cppConsumerVolatileMode().has_value(),
         "root keeps consumer mode after precompiled graph expansion");
 }
 }

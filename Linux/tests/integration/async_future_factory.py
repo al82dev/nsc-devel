@@ -40,8 +40,6 @@ class Program { public static async int Slow(int value) { yield; return value; }
 
 
 def main():
-    if os.name != 'nt':
-        return 77
     compiler = Path(sys.argv[1]).resolve()
     repo_root = Path(__file__).resolve().parents[2]
     failures = []

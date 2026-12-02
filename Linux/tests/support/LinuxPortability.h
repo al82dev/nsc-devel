@@ -4,9 +4,12 @@
 // Windows names. Every test executable of tests/CompilerSuite.cmake is compiled with this header included first, so
 // the copied sources stay as they are (docs/PARITY.md, "Adaptations").
 
+// The Windows C++ library reaches <algorithm> through other standard headers; the copied sources rely on that.
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <sys/wait.h>
 #include <unistd.h>
 
 // Sets or removes an environment variable; an empty value removes it, as the Windows call does.
@@ -63,4 +66,31 @@ inline int _dup2(int from, int to)
 inline int _getpid()
 {
     return static_cast<int>(getpid());
+}
+
+namespace nsc_linux
+{
+// std::system as the Windows C runtime returns it: the exit code of the command, not its wait status. A command ended
+// by a signal returns 128 plus the signal number, as the shell reports it.
+inline int system(const char* command)
+{
+    const int raw = std::system(command);
+    if (raw == -1)
+    {
+        return -1;
+    }
+    if (command == nullptr)
+    {
+        return raw;
+    }
+    if (WIFEXITED(raw))
+    {
+        return WEXITSTATUS(raw);
+    }
+    if (WIFSIGNALED(raw))
+    {
+        return 128 + WTERMSIG(raw);
+    }
+    return raw;
+}
 }

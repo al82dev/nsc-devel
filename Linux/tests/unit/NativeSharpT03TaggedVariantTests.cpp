@@ -146,7 +146,7 @@ namespace TaggedVariants
     if (directResult == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + directExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + directExecutable + "\"").c_str()) == 42,
             "tag construction, tests and generic payload extraction execute correctly");
     }
 
@@ -195,7 +195,7 @@ public class Program
     if (owningResult == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + owningExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + owningExecutable + "\"").c_str()) == 42,
             "changing the active case drops the displaced payload and scope exit drops the "
             "remaining payload exactly once");
     }
@@ -382,7 +382,7 @@ class Program
     if (consumerResult == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
             "variant identity and CaseTag order survive the NSMETA producer/consumer boundary");
     }
 

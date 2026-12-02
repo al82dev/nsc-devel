@@ -6,12 +6,18 @@ import subprocess
 import sys
 import tempfile
 
-if len(sys.argv) != 2 or os.name != 'nt':
-    raise SystemExit('expected Windows nsc on A:')
+if len(sys.argv) != 2:
+    raise SystemExit('expected nsc')
 compiler = Path(sys.argv[1]).resolve()
-temporary = Path(os.environ['TEMP']).resolve()
-if compiler.drive.upper() != 'A:' or temporary.drive.upper() != 'A:':
-    raise ValueError('compiler and temporary directory must be on A:')
+# EN: The isolated A: drive exists only on Windows; elsewhere the system temporary directory is used.
+if os.name != 'nt':
+    temporary = Path(tempfile.gettempdir()).resolve()
+    if not compiler.is_file() or not temporary.is_dir():
+        raise ValueError('compiler and temporary directory must exist')
+else:
+    temporary = Path(os.environ['TEMP']).resolve()
+    if compiler.drive.upper() != 'A:' or temporary.drive.upper() != 'A:':
+        raise ValueError('compiler and temporary directory must be on A:')
 repository = Path(__file__).resolve().parents[2]
 fixture = runpy.run_path(str(Path(__file__).with_name('view_ref_owner_replacement.py')))
 prefix = fixture['TYPES'] + '''

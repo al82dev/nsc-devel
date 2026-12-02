@@ -67,9 +67,15 @@ def invoke(command):
 
 def main():
     compiler = Path(sys.argv[1]).resolve()
-    temporary = Path(os.environ.get('NSC_TEST_TEMP_ROOT') or os.environ['TEMP']).resolve()
-    if temporary.drive.upper() != 'A:' or not temporary.is_dir():
-        raise ValueError('temporary root must be an existing directory on A:')
+    # EN: Off Windows there is no isolated A: drive; an existing absolute directory is required instead.
+    if os.name != 'nt':
+        temporary = Path(os.environ.get('NSC_TEST_TEMP_ROOT') or tempfile.gettempdir()).resolve()
+        if not temporary.is_dir():
+            raise ValueError('temporary root must be an existing directory')
+    else:
+        temporary = Path(os.environ.get('NSC_TEST_TEMP_ROOT') or os.environ['TEMP']).resolve()
+        if temporary.drive.upper() != 'A:' or not temporary.is_dir():
+            raise ValueError('temporary root must be an existing directory on A:')
     failures = []
     with tempfile.TemporaryDirectory(prefix='nsc-inline-tuple-view-', dir=temporary) as directory:
         root = Path(directory)

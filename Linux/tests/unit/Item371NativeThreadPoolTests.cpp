@@ -41,7 +41,7 @@ bool compileAndRun(
         diagnostic = error.str() + output.str();
         return false;
     }
-    const int exitCode = std::system(("\"" + executableText + "\"").c_str());
+    const int exitCode = nsc_linux::system(("\"" + executableText + "\"").c_str());
     diagnostic = "exit=" + std::to_string(exitCode);
     return exitCode == 42;
 }

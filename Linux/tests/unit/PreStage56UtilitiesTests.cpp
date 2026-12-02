@@ -210,7 +210,7 @@ class Program
 void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path project = std::filesystem::path(NSC_SOURCE_DIR) /
-        "examples/project_prestage56_utilidades/PreStage56Utilidades.nsproj";
+        "tests/examples/project_prestage56_utilidades/PreStage56Utilidades.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Pre-Stage-56 utilities example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

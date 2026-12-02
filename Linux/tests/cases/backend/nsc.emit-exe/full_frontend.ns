@@ -2,7 +2,7 @@ using NativeSharp.Core;
 
 class Native
 {
-    extern C from "kernel32.dll" { public uint GetCurrentProcessId(); }
+    extern C from "libc.so.6" { public uint getpid(); }
 }
 
 struct Point
@@ -54,7 +54,7 @@ int Main()
         return 2;
     }
 
-    uint process = Native.GetCurrentProcessId();
+    uint process = Native.getpid();
     Console.WriteLine("NativeSharp frontend");
     int result = temp[0];
     delete[] heap;

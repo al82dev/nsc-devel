@@ -535,7 +535,7 @@ void testMathFixtureAndExampleCompile(TestContext& tests)
             "contract fixture lowers and verifies: c6_struct_math (" + err.str() + ")");
     }
 
-    const auto example = std::filesystem::path(NSC_SOURCE_DIR) / "examples" /
+    const auto example = std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples" /
         "project_stage56_c6" / "Stage56C6StructMath.nsproj";
     if (!std::filesystem::exists(example))
     {

@@ -140,15 +140,11 @@ int main()
         tests.expect(node != nullptr, "cache identity test has a MIR body");
         if (node != nullptr)
         {
-            const auto savedMode = node->cppMicrosoftVolatileSemantics;
+            // Linux: the MSVC volatile mode of a MIR node (cppMicrosoftVolatileSemantics) is removed on Linux (no
+            // MSVC interop), so the identity is checked for proven alignment and C atomic access only.
             const auto savedAlignment = node->cppAtomicAlignmentBytes;
-            node->cppMicrosoftVolatileSemantics.reset();
             node->cppAtomicAlignmentBytes.reset();
             const auto unknown = projectOopMirCacheIdentity(mir, ordinals, ordinals);
-            node->cppMicrosoftVolatileSemantics = false;
-            const auto disabled = projectOopMirCacheIdentity(mir, ordinals, ordinals);
-            node->cppMicrosoftVolatileSemantics = true;
-            const auto enabled = projectOopMirCacheIdentity(mir, ordinals, ordinals);
             node->cppAtomicAlignmentBytes = 1;
             const auto alignedOne = projectOopMirCacheIdentity(mir, ordinals, ordinals);
             node->cppAtomicAlignmentBytes = 4;
@@ -156,9 +152,8 @@ int main()
             const auto savedAtomic = node->cppAtomicAccess;
             node->cppAtomicAccess = !savedAtomic;
             const auto changedAtomic = projectOopMirCacheIdentity(mir, ordinals, ordinals);
-            tests.expect(unknown != disabled && unknown != enabled && disabled != enabled &&
-                    enabled != alignedOne && alignedOne != alignedFour && alignedFour != changedAtomic,
-                "code cache identity distinguishes volatile mode, proven alignment and C atomic access");
+            tests.expect(unknown != alignedOne && alignedOne != alignedFour && alignedFour != changedAtomic,
+                "code cache identity distinguishes proven alignment and C atomic access");
             node->cppAtomicAccess = savedAtomic;
             const auto beforeCBool = projectOopMirCacheIdentity(mir, ordinals, ordinals);
             const bool savedCBool = node->cppCBoolStorage;
@@ -167,7 +162,6 @@ int main()
             tests.expect(beforeCBool != afterCBool,
                 "code cache identity distinguishes C bool access storage");
             node->cppCBoolStorage = savedCBool;
-            node->cppMicrosoftVolatileSemantics = savedMode;
             node->cppAtomicAlignmentBytes = savedAlignment;
         }
     }

@@ -155,7 +155,7 @@ public class Program
     if (emitted)
     {
         const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\"\"";
-        tests.expect(std::system(command.c_str()) == 0,
+        tests.expect(nsc_linux::system(command.c_str()) == 0,
             "row-major indexing, total Length and rectangular destruction execute correctly");
     }
 
@@ -228,7 +228,7 @@ public class Program
     if (boundsEmitted)
     {
         const std::string command = "cmd.exe /d /s /c \"\"" + boundsExe + "\"\"";
-        tests.expect(std::system(command.c_str()) != 0,
+        tests.expect(nsc_linux::system(command.c_str()) != 0,
             "each rectangular dimension is bounds checked at runtime");
     }
 

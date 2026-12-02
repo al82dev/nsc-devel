@@ -800,7 +800,7 @@ void testInteropContractFixturesCompile(TestContext& tests)
 
 void testPackagedExampleCompiles(TestContext& tests)
 {
-    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "examples" /
+    const auto projectPath = std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples" /
         "project_stage56_c2c4" / "Stage56C2C4LanguageCompletion.nsproj";
     if (!std::filesystem::exists(projectPath))
     {

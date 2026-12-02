@@ -11,9 +11,9 @@ if len(sys.argv) != 3:
     raise SystemExit('expected nsc and a new evidence directory on A:')
 compiler, root = map(absolute_a, sys.argv[1:])
 repository = Path(__file__).resolve().parents[2]
-if os.name != 'nt':
-    raise SystemExit(2)
-ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+# EN: Windows only: silence the crash dialogs; Linux has none to silence.
+if os.name == 'nt':
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
 environment = setup(root, repository)
 producer_source = '''public class Reader {
     public static int Read((simd<int, 4>, int) pair) {

@@ -110,7 +110,7 @@ public class Program { public static int Main() { return Value.Read(); } }
     tests.expect(compiled, "facade alias compiles at O0 through the production lookup (" +
             error + output + ")");
     if (compiled)
-        tests.expect(std::system(("\"" + appExe + "\"").c_str()) == 42,
+        tests.expect(nsc_linux::system(("\"" + appExe + "\"").c_str()) == 42,
             "facade alias reaches the original implementation without a duplicate symbol");
 
     const std::filesystem::path diamond = root / "Diamond";

@@ -148,7 +148,7 @@ void testSourceToSemaOwnershipTypes(TestContext& tests)
     nativesharp::ast::AstArena arena;
     TypeContext types;
     const nativesharp::target::TargetDataLayout layout =
-        nativesharp::target::TargetDataLayout::WindowsX64();
+        nativesharp::target::TargetDataLayout::DefaultX64();
 
     const nativesharp::FileId fileId = sources.addBuffer(
         "stage50_2_sema.ns",

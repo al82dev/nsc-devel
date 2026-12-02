@@ -15,7 +15,7 @@ int main()
     tests.expect(validateRepresentation({Representation::C, 8, 16, 3}, error) &&
             validateRepresentation({Representation::Transparent, {}, {}, 1}, error) &&
             !validateRepresentation({Representation::Transparent, 1, {}, 1}, error),
-        "representation attributes accept only coherent Windows x64 contracts");
+        "representation attributes accept only coherent x86-64 contracts");
     const auto mask = bitFieldMask({32, 4, 3, false, true});
     tests.expect(mask == 0x70 && !bitFieldMask({8, 7, 2, false, false}).has_value(),
         "declared-layout bitfields have bounded deterministic masks");
@@ -24,9 +24,7 @@ int main()
     const PointerContract strong{false, true, true, 16, 0};
     tests.expect(pointerCastRequiresUnsafe(weak, strong) && !pointerCastRequiresUnsafe(strong, weak),
         "pointer casts that invent nullability, mutability, provenance, or alignment require unsafe");
-    tests.expect(callingConventionSupportedOnWindowsX64(AbiCallingConvention::VectorCall, false) &&
-            !callingConventionSupportedOnWindowsX64(AbiCallingConvention::VectorCall, true),
-        "calling conventions are type-level and variadic support is checked on Windows x64");
+    // Linux: callingConventionSupportedOnWindowsX64 (Win64-only helper, removed on Linux) not checked.
     tests.expect(unsafeOperationRequiresContext(UnsafeOperation::RawDereference) &&
             unsafeOperationRequiresContext(UnsafeOperation::InlineAssembly) &&
             unsafeBlockTooBroad(12, false) && !unsafeBlockTooBroad(12, true),
@@ -44,7 +42,7 @@ int main()
 
     LibraryMetadata metadata;
     metadata.moduleName = "T13Abi";
-    metadata.targetTriple = "x86_64-pc-windows-msvc";
+    metadata.targetTriple = "x86_64-unknown-linux-gnu";
     LibraryMetadataType bits;
     bits.kind = LibraryMetadataTypeKind::Struct;
     bits.accessibility = 3;
@@ -99,7 +97,7 @@ int main()
             reportText.find("bit-offset=4 bit-width=3") != std::string::npos,
         "ABI report publishes exact bitfield storage coordinates");
     tests.expect(reportText.find("calling-convention=vectorcall") != std::string::npos &&
-            reportText.find("calling-convention=win64-c") != std::string::npos,
+            reportText.find("calling-convention=sysv-c") != std::string::npos,
         "ABI report distinguishes vectorcall delegates and C exports");
     tests.expect(reportText.find("destruction-entry=__nsc_destroy_owner") != std::string::npos,
         "ABI report exposes the cross-module object destruction entry");

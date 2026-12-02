@@ -37,8 +37,8 @@ def invoke(command, root, label):
 
 def main():
     """Check matching and mismatching runtime contents in O0 and O2."""
-    if len(sys.argv) != 4 or os.name != 'nt':
-        raise SystemExit('usage on Windows: asan_runtime_path_validation.py <nsc> <clang> <runtime>')
+    if len(sys.argv) != 4:
+        raise SystemExit('usage: asan_runtime_path_validation.py <nsc> <clang> <runtime>')
     log = os.environ.get('NSC_DIRECTED_LOG')
     if log:
         Path(log).open('x', encoding='utf-8').close()

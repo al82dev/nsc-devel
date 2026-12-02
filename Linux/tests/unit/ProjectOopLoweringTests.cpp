@@ -20,9 +20,8 @@
 #include "nativesharp/LLVM/ProjectOopLlvmLowerer.h"
 #include "nativesharp/LLVM/ProjectOopMirCacheIdentity.h"
 #include "nativesharp/LLVM/ProjectOopObjectGenerator.h"
-#include "nativesharp/Linker/WindowsExecutableBuilder.h"
-#include "nativesharp/Linker/WindowsLibraryBuilder.h"
-#include "nativesharp/Linker/WindowsRuntimeLibrary.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxExecutableBuilder.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxSharedLibraryBuilder.h"
 
 #include "../support/TestContext.h"
 
@@ -2585,16 +2584,17 @@ void testEndToEndOopLowering(TestContext& tests, const std::filesystem::path& ro
                 "O0 keeps the requested worker pool but caps cold LLVM code-unit granularity at eight" +
                     (objectGenerationError.empty() ? std::string{} : ": " + objectGenerationError));
 
-            nativesharp::linker::WindowsLibraryBuilder partitionedBuilder;
+            // Linux: the partitioned code units link into a shared library (LinuxSharedLibraryBuilder) where the
+            // Windows tree linked a DLL and its import library.
+            nativesharp::linker::LinuxSharedLibraryBuilder partitionedBuilder;
             const std::vector<std::string> exports = {mir.functions()[1].mangledName};
+            partitionedBuilder.setExports(exports);
             std::string linkError;
-            const bool linked = partitionedBuilder.buildDynamicObjects(
-                objectBundle->objectFiles(), objectBundle->combinedLlvmText(), exports,
-                directory / "Stage30Partitioned.dll", directory / "Stage30Partitioned.lib",
-                nativesharp::llvm_backend::LlvmOptimizationLevel::O0,
-                nativesharp::llvm_backend::DebugInformationKind::None, linkError);
+            const bool linked = partitionedBuilder.buildObjects(
+                objectBundle->objectFiles(), directory / "libStage30Partitioned.so",
+                nativesharp::llvm_backend::LlvmOptimizationLevel::O0, linkError);
             tests.expect(linked && linkError.empty(),
-                "partitioned code units link into one native DLL without duplicate or missing symbols" +
+                "partitioned code units link into one shared library without duplicate or missing symbols" +
                     (linkError.empty() ? std::string{} : ": " + linkError));
 
             objectGenerationError.clear();
@@ -2611,12 +2611,9 @@ void testEndToEndOopLowering(TestContext& tests, const std::filesystem::path& ro
             if (optimizedBundle != nullptr)
             {
                 linkError.clear();
-                const bool optimizedLinked = partitionedBuilder.buildDynamicObjects(
-                    optimizedBundle->objectFiles(), optimizedBundle->combinedLlvmText(), exports,
-                    directory / "Stage30PartitionedO2.dll",
-                    directory / "Stage30PartitionedO2.lib",
-                    nativesharp::llvm_backend::LlvmOptimizationLevel::O2,
-                    nativesharp::llvm_backend::DebugInformationKind::None, linkError);
+                const bool optimizedLinked = partitionedBuilder.buildObjects(
+                    optimizedBundle->objectFiles(), directory / "libStage30PartitionedO2.so",
+                    nativesharp::llvm_backend::LlvmOptimizationLevel::O2, linkError);
                 tests.expect(optimizedLinked && linkError.empty(),
                     "parallel O2 code units retain all cross-unit and exported symbols at link" +
                         (linkError.empty() ? std::string{} : ": " + linkError));
@@ -2652,8 +2649,8 @@ void testEndToEndOopLowering(TestContext& tests, const std::filesystem::path& ro
     tests.expect(verificationError.empty(), "verified Stage 30 LLVM module has no verifier diagnostics");
 
     const std::string llvm = module->text();
-    tests.expect(llvm.find("target triple = \"x86_64-pc-windows-msvc\"") != std::string::npos,
-        "OOP LLVM module uses NativeSharp Windows x64 target triple");
+    tests.expect(llvm.find("target triple = \"x86_64-unknown-linux-gnu\"") != std::string::npos,
+        "OOP LLVM module uses NativeSharp x86-64 Linux target triple");
     tests.expect(llvm.find("declare ptr @__nativesharp_alloc(i64)") != std::string::npos,
         "OOP LLVM module declares the existing NativeSharp allocation hook");
     tests.expect(llvm.find("declare void @__nativesharp_free(ptr)") != std::string::npos,
@@ -3122,17 +3119,16 @@ bool linkedArtifactBytes(
     std::error_code ignored;
     std::filesystem::remove_all(directory, ignored);
     std::filesystem::create_directories(directory, ignored);
-    nativesharp::linker::WindowsExecutableBuilder builder;
-    builder.setRuntimeLibrary(nativesharp::linker::configuredWindowsRuntimeLibrary());
-    builder.setDebugInformation(nativesharp::llvm_backend::DebugInformationKind::Full);
-    const std::filesystem::path executable = directory / "WorkerIndependent.exe";
-    if (!builder.buildObjects(bundle.objectFiles(), bundle.combinedLlvmText(), executable,
+    // Linux: the executable is linked by LinuxExecutableBuilder; there is no PDB, the DWARF of the objects is
+    // inside the executable, so `pdbBytes` stays empty and the executable bytes carry the debug information.
+    nativesharp::linker::LinuxExecutableBuilder builder;
+    const std::filesystem::path executable = directory / "WorkerIndependent";
+    if (!builder.buildObjects(bundle.objectFiles(), executable,
             nativesharp::llvm_backend::LlvmOptimizationLevel::O0, mainSymbol, error)) return false;
     std::ifstream executableStream(executable, std::ios::binary);
     executableBytes.assign(std::istreambuf_iterator<char>(executableStream), {});
-    std::ifstream pdbStream(directory / "WorkerIndependent.pdb", std::ios::binary);
-    pdbBytes.assign(std::istreambuf_iterator<char>(pdbStream), {});
-    return !executableBytes.empty() && !pdbBytes.empty();
+    pdbBytes.clear();
+    return !executableBytes.empty();
 }
 
 void testWorkerIndependentPartitions(TestContext& tests, const std::filesystem::path& root)
@@ -21740,13 +21736,9 @@ void testDeepMirCacheRestore(TestContext& tests)
     nativesharp::frontend::ProjectOopHirFunction identityFunction;
     identityFunction.body = std::make_unique<nativesharp::frontend::ProjectOopHirNode>();
     const auto unknownIdentity = nativesharp::frontend::serializeHirCacheIdentity(identityFunction);
-    identityFunction.body->cppMicrosoftVolatileSemantics = false;
-    const auto disabledIdentity = nativesharp::frontend::serializeHirCacheIdentity(identityFunction);
-    identityFunction.body->cppMicrosoftVolatileSemantics = true;
-    const auto enabledIdentity = nativesharp::frontend::serializeHirCacheIdentity(identityFunction);
-    tests.expect(unknownIdentity != disabledIdentity && unknownIdentity != enabledIdentity &&
-                     disabledIdentity != enabledIdentity,
-                 "HIR cache identity distinguishes unknown, disabled and enabled Clang volatile semantics");
+    // Linux: removed the MSVC volatile semantics identity checks (cppMicrosoftVolatileSemantics; MSVC interop is
+    // removed on Linux).
+    const auto enabledIdentity = unknownIdentity;
     identityFunction.body->cppAtomicAccess = true;
     const auto atomicIdentity = nativesharp::frontend::serializeHirCacheIdentity(identityFunction);
     tests.expect(atomicIdentity != enabledIdentity,
@@ -21764,7 +21756,7 @@ void testDeepMirCacheRestore(TestContext& tests)
         node->typeKey = "type:Node" + std::to_string(depth);
         node->integerValue = depth;
         if (depth % 2U == 0U) node->localOrdinal = depth;
-        if (depth % 3U != 0U) node->cppMicrosoftVolatileSemantics = (depth % 3U == 1U);
+        // Linux: no cppMicrosoftVolatileSemantics field to round-trip (MSVC interop is removed on Linux).
         node->cppAtomicAccess = (depth % 7U == 0U);
         node->cppCBoolStorage = (depth % 11U == 0U);
         if (depth % 5U != 0U) node->cppAtomicAlignmentBytes = std::size_t{1} << (depth % 5U - 1U);
@@ -21788,9 +21780,6 @@ void testDeepMirCacheRestore(TestContext& tests)
             current->integerValue == depth && current->localOrdinal.has_value() == (depth % 2U == 0U) &&
             current->cppAtomicAccess == (depth % 7U == 0U) &&
             current->cppCBoolStorage == (depth % 11U == 0U) &&
-            current->cppMicrosoftVolatileSemantics.has_value() == (depth % 3U != 0U) &&
-            (!current->cppMicrosoftVolatileSemantics.has_value() ||
-             *current->cppMicrosoftVolatileSemantics == (depth % 3U == 1U)) &&
             current->cppAtomicAlignmentBytes.has_value() == (depth % 5U != 0U) &&
             (!current->cppAtomicAlignmentBytes.has_value() ||
              *current->cppAtomicAlignmentBytes == (std::size_t{1} << (depth % 5U - 1U))) &&
@@ -21947,8 +21936,8 @@ void testCppConsumerVolatileHirMap(TestContext& tests)
     using nativesharp::frontend::ProjectOopHirModel;
     using nativesharp::frontend::ProjectOopHirModelTestAccess;
     ProjectOopHirModel source;
-    source.setCppConsumerVolatileModes({{1, CppConsumerVolatileMode::Microsoft},
-                                       {2, CppConsumerVolatileMode::Iso}});
+    // Linux: the Microsoft volatile mode is removed with MSVC interop; file 1 has no mode and file 2 the ISO one.
+    source.setCppConsumerVolatileModes({{2, CppConsumerVolatileMode::Iso}});
     ProjectOopHirModel worker;
     ProjectOopHirModelTestAccess::useLookupSource(worker, source);
     nativesharp::ast::AstNode ms(nativesharp::ast::AstNodeKind::IdentifierExpression,
@@ -21956,8 +21945,8 @@ void testCppConsumerVolatileHirMap(TestContext& tests)
     nativesharp::ast::AstNode iso(nativesharp::ast::AstNodeKind::IdentifierExpression,
         SourceRange(SourceLocation(FileId(2), 1), SourceLocation(FileId(2), 2)));
     nativesharp::ast::AstNode invalid(nativesharp::ast::AstNodeKind::IdentifierExpression, SourceRange{});
-    tests.expect(worker.cppConsumerVolatileModeForSyntax(&ms) == CppConsumerVolatileMode::Microsoft,
-        "HIR worker resolves Microsoft mode by expression file");
+    tests.expect(!worker.cppConsumerVolatileModeForSyntax(&ms),
+        "HIR worker resolves no mode for an expression of a file without one");
     tests.expect(worker.cppConsumerVolatileModeForSyntax(&iso) == CppConsumerVolatileMode::Iso,
         "HIR worker keeps ISO mode independent by expression file");
     tests.expect(!worker.cppConsumerVolatileModeForSyntax(&invalid) &&

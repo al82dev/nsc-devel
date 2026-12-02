@@ -8,6 +8,22 @@ import shutil
 import subprocess
 
 
+# EN: A dynamic NativeSharp library is a DLL with its import library on Windows and a versioned ELF shared
+# library elsewhere: lib<name>.so is the link input and the soname file lib<name>.so.1 the runtime artifact.
+if os.name == "nt":
+    DYNAMIC_ACTION = "--emit-project-oop-dll"
+    DYNAMIC_OUTPUT = "Dynamic.dll"
+    DYNAMIC_ENTRY = {"library": "Dynamic.lib", "metadata": "Dynamic.nsmeta", "runtime": "Dynamic.dll"}
+    DYNAMIC_FILES = ("Dynamic.lib", "Dynamic.nsmeta", "Dynamic.nsproducts", "Dynamic.dll")
+    CONSUMER = "Consumer.exe"
+else:
+    DYNAMIC_ACTION = "--emit-project-oop-so"
+    DYNAMIC_OUTPUT = "libDynamic.so"
+    DYNAMIC_ENTRY = {"library": "libDynamic.so", "metadata": "libDynamic.nsmeta", "runtime": "libDynamic.so.1"}
+    DYNAMIC_FILES = ("libDynamic.so", "libDynamic.nsmeta", "libDynamic.nsproducts", "libDynamic.so.1")
+    CONSUMER = "Consumer"
+
+
 def run(command, cwd, environment, expected=0):
     result = subprocess.run(command, cwd=cwd, env=environment, capture_output=True, text=True)
     if result.returncode != expected:
@@ -36,7 +52,7 @@ def main():
     })
     for name, output_type, action, output in (
         ("Static", "Library", "--emit-project-oop-lib", "Static.lib"),
-        ("Dynamic", "SharedLibrary", "--emit-project-oop-dll", "Dynamic.dll"),
+        ("Dynamic", "SharedLibrary", DYNAMIC_ACTION, DYNAMIC_OUTPUT),
     ):
         directory = root / name
         directory.mkdir()
@@ -54,14 +70,14 @@ def main():
 
     entries = [
         {"library": "Static.lib", "metadata": "Static.nsmeta"},
-        {"library": "Dynamic.lib", "metadata": "Dynamic.nsmeta", "runtime": "Dynamic.dll"},
+        DYNAMIC_ENTRY,
     ]
     for reverse in (False, True):
         label = "dynamic-first" if reverse else "static-first"
         package = root / ("package-" + label)
         package.mkdir()
         for name, files in (("Static", ("Static.lib", "Static.nsmeta", "Static.nsproducts")),
-                            ("Dynamic", ("Dynamic.lib", "Dynamic.nsmeta", "Dynamic.nsproducts", "Dynamic.dll"))):
+                            ("Dynamic", DYNAMIC_FILES)):
             for file in files:
                 source = root / name / file
                 if source.is_file():
@@ -80,7 +96,7 @@ def main():
              str(project)], root, environment)
         for optimization in ("O0", "O2"):
             run([compiler, "build", str(project), "-" + optimization], root, environment)
-            run([str(consumer / "bin" / "Debug" / "Consumer.exe")], root, environment, expected=42)
+            run([str(consumer / "bin" / "Debug" / CONSUMER)], root, environment, expected=42)
             print(f"PASS: {label} {optimization}", flush=True)
 
 

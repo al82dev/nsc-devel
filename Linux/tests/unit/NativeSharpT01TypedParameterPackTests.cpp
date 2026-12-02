@@ -161,7 +161,7 @@ namespace TypedPacks
     {
         const std::string command = "\"" + executable + "\"";
         tests.expect(
-            std::system(command.c_str()) == 42,
+            nsc_linux::system(command.c_str()) == 42,
             "typed parameter packs execute with left-to-right element evaluation");
     }
 

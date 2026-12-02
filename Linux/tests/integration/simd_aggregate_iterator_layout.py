@@ -15,9 +15,11 @@ metadata = absolute_a(sys.argv[3])
 root = absolute_a(sys.argv[4])
 repository = Path(__file__).resolve().parents[2]
 check_only = len(sys.argv) == 6
-if os.name != 'nt' or compiler.drive.upper() != 'A:' or root.drive.upper() != 'A:':
-    raise SystemExit(2)
-ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+# EN: The A: drive and the crash-dialog suppression are Windows-only; absolute_a checked the paths elsewhere.
+if os.name == 'nt':
+    if compiler.drive.upper() != 'A:' or root.drive.upper() != 'A:':
+        raise SystemExit(2)
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
 environment = setup(root, repository)
 failures = []
 for lanes in (4, 8, 16):

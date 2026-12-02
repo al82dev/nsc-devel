@@ -15,6 +15,13 @@ from .model import TestCase
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")
 
 
+def authorized_location(path: Path) -> bool:
+    """Windows: the authorized A: drive. Linux: any absolute folder that is not the file system root."""
+    if os.name == "nt":
+        return path.drive.upper() == "A:"
+    return path.is_absolute() and path != Path(path.anchor)
+
+
 @dataclass
 class CaseWorkspace:
     root: Path
@@ -24,7 +31,7 @@ class CaseWorkspace:
     @staticmethod
     def create(case: TestCase, work_root: Path) -> "CaseWorkspace":
         resolved_root = work_root.resolve()
-        if resolved_root.drive.upper() != "A:":
+        if not authorized_location(resolved_root):
             raise ValueError(f"case work root must be on A: {resolved_root}")
         resolved_root.mkdir(parents=True, exist_ok=True)
         safe_identifier = SAFE_NAME.sub("-", case.identifier).strip("-") or "case"
@@ -70,7 +77,7 @@ def remove_tree_iterative(root: Path) -> None:
     """Delete a known workspace using an explicit post-order worklist."""
 
     resolved = root.resolve()
-    if resolved.drive.upper() != "A:":
+    if not authorized_location(resolved):
         raise ValueError(f"refusing to remove a tree outside A: {resolved}")
     pending: list[tuple[Path, bool]] = [(resolved, False)]
     while pending:

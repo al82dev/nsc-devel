@@ -190,7 +190,7 @@ namespace FundamentalPatterns
             error + output + ")");
     if (emitResult == ExitCode::Success)
     {
-        const int executionResult = std::system(("\"" + executable + "\"").c_str());
+        const int executionResult = nsc_linux::system(("\"" + executable + "\"").c_str());
         tests.expect(
             executionResult == 42,
             "fundamental patterns preserve decision order, bindings and ref aliasing (exit " +

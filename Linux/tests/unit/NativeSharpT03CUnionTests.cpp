@@ -73,7 +73,7 @@ bool compileAndRun(
     const ExitCode result = runDriver(arguments, output, error);
     diagnostic = error + output;
     if (result != ExitCode::Success) return false;
-    return std::system(("\"" + executableText + "\"").c_str()) == expected;
+    return nsc_linux::system(("\"" + executableText + "\"").c_str()) == expected;
 }
 }
 
@@ -269,7 +269,7 @@ class Program { public static int Main() {
             std::filesystem::copy_options::overwrite_existing, cleanupError);
     tests.expect(
         consumerResult == ExitCode::Success &&
-            std::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
         "a C-compatible union crosses a NativeSharp DLL/import-library boundary at O0 (" +
             error + output + ")");
 

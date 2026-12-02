@@ -1,9 +1,11 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
 #include "nativesharp/Interop/LibraryMetadata.h"
-#include "nativesharp/Linker/CoffArchiveVerifier.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfDynamicSymbols.h"
+#include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfImageKind.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <algorithm>
@@ -24,66 +26,10 @@ using nativesharp::ExitCode;
 using nativesharp::driver::Driver;
 using nativesharp::interop::LibraryMetadata;
 using nativesharp::interop::LibraryMetadataCodec;
-using nativesharp::linker::CoffArchiveVerifier;
-using nativesharp::linker::PeExecutableVerifier;
+using nativesharp::linker::ElfDynamicSymbols;
+using nativesharp::linker::ElfExecutableVerifier;
+using nativesharp::linker::ElfImageKind;
 using nativesharp::tests::TestContext;
-
-std::optional<std::string> environmentValue(const char* name)
-{
-#ifdef _WIN32
-    char* value = nullptr;
-    std::size_t length = 0;
-    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return std::nullopt;
-    std::string result(value);
-    std::free(value);
-    return result;
-#else
-    const char* value = std::getenv(name);
-    if (value == nullptr) return std::nullopt;
-    return std::string(value);
-#endif
-}
-
-void setEnvironmentValue(const char* name, const std::optional<std::string>& value)
-{
-#ifdef _WIN32
-    _putenv_s(name, value.has_value() ? value->c_str() : "");
-#else
-    if (value.has_value()) setenv(name, value->c_str(), 1);
-    else unsetenv(name);
-#endif
-}
-
-class ScopedEnvironmentValue final
-{
-public:
-    ScopedEnvironmentValue(const char* name, std::string value)
-        : name_(name), previous_(environmentValue(name))
-    {
-        setEnvironmentValue(name_.c_str(), value);
-    }
-
-    ~ScopedEnvironmentValue()
-    {
-        setEnvironmentValue(name_.c_str(), previous_);
-    }
-
-    ScopedEnvironmentValue(const ScopedEnvironmentValue&) = delete;
-    ScopedEnvironmentValue& operator=(const ScopedEnvironmentValue&) = delete;
-
-private:
-    std::string name_;
-    std::optional<std::string> previous_;
-};
-
-std::filesystem::path configuredTool(
-    const char* specificVariable,
-    const std::filesystem::path& defaultPath)
-{
-    if (const auto configured = environmentValue(specificVariable); configured.has_value())
-        return *configured;
-    return defaultPath;
-}
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
 {
@@ -131,30 +77,31 @@ ExitCode emitProduct(
     return runDriver(arguments, output, error);
 }
 
+// Linux: the artifact set of a shared library is its metadata and the .so (no import library).
 ExitCode verifyArtifacts(
     const std::filesystem::path& metadata,
     const std::filesystem::path& library,
-    const std::filesystem::path& runtime,
     std::string& output,
     std::string& error)
 {
     const std::string metadataText = metadata.string();
     const std::string libraryText = library.string();
-    const std::string runtimeText = runtime.string();
-    const std::array<std::string_view, 4> arguments = {
-        "--verify-library-artifacts", metadataText, libraryText, runtimeText
+    const std::array<std::string_view, 3> arguments = {
+        "--verify-library-artifacts", metadataText, libraryText
     };
     return runDriver(arguments, output, error);
 }
 
+// Runs the consumer natively in its folder, where the producer and the runtime library are published ($ORIGIN).
 int runExecutable(const std::filesystem::path& executable)
 {
-#ifdef _WIN32
-    return std::system(("\"" + executable.string() + "\"").c_str());
-#else
-    static_cast<void>(executable);
-    return 42;
-#endif
+    const nativesharp::tests::linux_parity::NativeRun run = nativesharp::tests::linux_parity::runNative(
+        executable.parent_path(), executable, executable.string() + ".run.log");
+    if (!run.started)
+    {
+        return -1;
+    }
+    return run.exitCode;
 }
 
 struct LinkerChoice final
@@ -163,13 +110,13 @@ struct LinkerChoice final
     std::filesystem::path executable;
 };
 
+// Linux: there is no import library, so the contract of a producer is its exported dynamic symbols and its
+// metadata.
 struct ProductContract final
 {
     std::vector<std::string> exports;
-    std::vector<std::string> importSymbols;
     std::array<std::uint8_t, 32> fingerprint{};
     std::vector<std::uint8_t> metadataBytes;
-    std::vector<std::uint8_t> importLibraryBytes;
 };
 
 bool readProductContract(
@@ -177,32 +124,25 @@ bool readProductContract(
     ProductContract& contract,
     std::string& error)
 {
-    PeExecutableVerifier pe;
-    if (!pe.verifyDynamicLibrary(products / "MatrixProducer.dll"))
+    ElfExecutableVerifier image;
+    if (!image.verify(products / "MatrixProducer.so", ElfImageKind::SharedLibrary))
     {
-        error = pe.error();
+        error = image.error();
         return false;
     }
-    CoffArchiveVerifier archive;
-    if (!archive.verify(products / "MatrixProducer.lib"))
+    ElfDynamicSymbols symbols;
+    if (!symbols.read(products / "MatrixProducer.so"))
     {
-        error = archive.error();
+        error = symbols.error();
         return false;
     }
     LibraryMetadata metadata;
     LibraryMetadataCodec codec;
     if (!codec.read(products / "MatrixProducer.nsmeta", metadata, error)) return false;
-    contract.exports = pe.info().exportedSymbols;
-    contract.importSymbols = archive.info().symbolNames;
-    std::erase_if(contract.importSymbols, [&](const std::string& symbol) {
-        return std::ranges::none_of(contract.exports, [&](const std::string& exported) {
-            return symbol == exported || symbol == "__imp_" + exported;
-        });
-    });
-    std::sort(contract.importSymbols.begin(), contract.importSymbols.end());
+    contract.exports = symbols.definedSymbols();
+    std::sort(contract.exports.begin(), contract.exports.end());
     contract.fingerprint = metadata.abiFingerprint;
     contract.metadataBytes = readBytes(products / "MatrixProducer.nsmeta");
-    contract.importLibraryBytes = readBytes(products / "MatrixProducer.lib");
     return true;
 }
 }
@@ -216,17 +156,9 @@ int main()
     std::filesystem::remove_all(root, cleanupError);
     std::filesystem::create_directories(root, cleanupError);
 
-    const std::filesystem::path nsLink = configuredTool(
-        "NSC_P1_NSLINK",
-        configuredTool(
-            "NSC_LINKER",
-            configuredTool("NSLINK_EXE", "A:/nslink-devel/bin/release/nslink.exe")));
-    tests.expect(std::filesystem::is_regular_file(nsLink),
-                 "DLL-P1 locates the NSLink executable");
-    if (!std::filesystem::is_regular_file(nsLink))
-        return tests.resultKeeping(root);
-
-    const std::array<LinkerChoice, 1> linkers = {{{"nslink", nsLink}}};
+    // Linux: every product is linked by the ELF linker inside nsc (docs/PARITY.md A2); the matrix has that one
+    // linker on both sides instead of NSLink selected through NSC_LLD_LINK.
+    const std::array<LinkerChoice, 1> linkers = {{{"lld", {}}}};
     const std::array<bool, 2> optimizations = {false, true};
 
     for (const LinkerChoice& producerLinker : linkers)
@@ -264,38 +196,32 @@ namespace DllMatrix
 
                     std::string output;
                     std::string error;
-                    const std::filesystem::path dll = products / "MatrixProducer.dll";
-                    {
-                        ScopedEnvironmentValue selected("NSC_LLD_LINK", producerLinker.executable.string());
-                        tests.expect(
-                            emitProduct("--emit-project-oop-dll",
-                                        producer / "MatrixProducer.nsproj",
-                                        dll,
-                                        producerOptimize,
-                                        output,
-                                        error) == ExitCode::Success,
-                            label + ": producer emits DLL/import library/NSMETA (" + error + ")");
-                    }
+                    const std::filesystem::path dll = products / "MatrixProducer.so";
+                    tests.expect(
+                        emitProduct("--emit-project-oop-so",
+                                    producer / "MatrixProducer.nsproj",
+                                    dll,
+                                    producerOptimize,
+                                    output,
+                                    error) == ExitCode::Success,
+                        label + ": producer emits shared library/NSMETA (" + error + ")");
 
                     output.clear();
                     error.clear();
                     tests.expect(
                         verifyArtifacts(products / "MatrixProducer.nsmeta",
-                                        products / "MatrixProducer.lib",
                                         dll,
                                         output,
                                         error) == ExitCode::Success,
-                        label + ": producer artifact triplet verifies (" + error + ")");
-                    CoffArchiveVerifier archiveVerifier;
-                    tests.expect(archiveVerifier.verify(products / "MatrixProducer.lib"),
-                                 label + ": producer import library is valid COFF");
+                        label + ": producer artifact pair verifies (" + error + ")");
+                    // Linux: no import library to check; the shared library is the link input.
 
                     writeFile(consumer / "MatrixConsumer.nsproj",
                               "<Project><PropertyGroup><Name>MatrixConsumer</Name>"
                               "<OutputType>Exe</OutputType></PropertyGroup><ItemGroup>"
                               "<Compile Include=\"**/*.ns\"/>"
-                              "<LibraryReference Include=\"../Products/MatrixProducer.lib\" "
-                              "Runtime=\"../Products/MatrixProducer.dll\"/>"
+                              "<LibraryReference Include=\"../Products/MatrixProducer.so\" "
+                              "Runtime=\"../Products/MatrixProducer.so\"/>"
                               "</ItemGroup></Project>");
                     writeFile(consumer / "Main.ns", R"NS(
 public class Program
@@ -307,37 +233,31 @@ public class Program
                     output.clear();
                     error.clear();
                     const std::filesystem::path executable = products / "MatrixConsumer.exe";
-                    ExitCode consumerResult = ExitCode::CommandLineError;
-                    {
-                        ScopedEnvironmentValue selected("NSC_LLD_LINK", consumerLinker.executable.string());
-                        consumerResult = emitProduct("--emit-project-oop-exe",
-                                                     consumer / "MatrixConsumer.nsproj",
-                                                     executable,
-                                                     consumerOptimize,
-                                                     output,
-                                                     error);
-                    }
+                    const ExitCode consumerResult = emitProduct("--emit-project-oop-exe",
+                                                                consumer / "MatrixConsumer.nsproj",
+                                                                executable,
+                                                                consumerOptimize,
+                                                                output,
+                                                                error);
                     tests.expect(consumerResult == ExitCode::Success,
                                  label + ": consumer links against producer (" + error + ")");
-                    PeExecutableVerifier executableVerifier;
+                    ElfExecutableVerifier executableVerifier;
                     tests.expect(consumerResult == ExitCode::Success &&
-                                     executableVerifier.verify(executable) &&
-                                     std::ranges::find(executableVerifier.info().importedLibraries,
-                                                       "MatrixProducer.dll") !=
-                                         executableVerifier.info().importedLibraries.end(),
-                                 label + ": consumer imports the declared producer runtime");
-#ifdef _WIN32
+                                     executableVerifier.verify(executable, ElfImageKind::DynamicExecutable) &&
+                                     std::ranges::find(executableVerifier.info().needed,
+                                                       "MatrixProducer.so.1") !=
+                                         executableVerifier.info().needed.end(),
+                                 label + ": consumer needs the declared producer runtime by its soname");
                     if (consumerResult == ExitCode::Success)
                         tests.expect(runExecutable(executable) == 42,
                                      label + ": consumer executes to 42");
-#endif
                 }
             }
         }
     }
 
     const std::array<std::string_view, 2> deterministicCases = {
-        "nslink-O0__nslink-O0", "nslink-O2__nslink-O0"
+        "lld-O0__lld-O0", "lld-O2__lld-O0"
     };
     std::array<ProductContract, 2> contracts;
     bool contractsLoaded = true;
@@ -348,7 +268,7 @@ public class Program
             root / deterministicCases[index] / "Products", contracts[index], error);
         tests.expect(loaded,
                      std::string(deterministicCases[index]) +
-                         ": determinism probe reads DLL, import library and NSMETA (" + error + ")");
+                         ": determinism probe reads the shared library and NSMETA (" + error + ")");
         contractsLoaded = contractsLoaded && loaded;
     }
     if (contractsLoaded)
@@ -356,21 +276,16 @@ public class Program
         tests.expect(std::ranges::all_of(contracts, [&](const ProductContract& contract) {
                          return contract.exports == contracts.front().exports;
                      }),
-                     "DLL-P4 export list is identical across producer O0/O2 with NSLink");
+                     "DLL-P4 export list is identical across producer O0/O2 with the ELF linker of nsc");
         tests.expect(std::ranges::all_of(contracts, [&](const ProductContract& contract) {
                          return contract.fingerprint == contracts.front().fingerprint;
                      }),
-                     "DLL-P4 NSMETA ABI fingerprint is identical across producer O0/O2 with NSLink");
+                     "DLL-P4 NSMETA ABI fingerprint is identical across producer O0/O2 with the ELF linker of nsc");
         tests.expect(std::ranges::all_of(contracts, [&](const ProductContract& contract) {
                          return contract.metadataBytes == contracts.front().metadataBytes;
                      }),
-                     "DLL-P4 NSMETA is byte-identical across producer O0/O2 with NSLink");
-        tests.expect(std::ranges::all_of(contracts, [&](const ProductContract& contract) {
-                         return contract.importSymbols == contracts.front().importSymbols;
-                     }),
-                     "DLL-P4 published import-library entries are identical across O0/O2 with NSLink");
-        tests.expect(contracts[0].importLibraryBytes == contracts[1].importLibraryBytes,
-                     "NSLink import library is byte-identical between O0 and O2");
+                     "DLL-P4 NSMETA is byte-identical across producer O0/O2 with the ELF linker of nsc");
+        // Linux: no import library, so its entries and bytes have no counterpart.
     }
 
     return tests.resultKeeping(root);

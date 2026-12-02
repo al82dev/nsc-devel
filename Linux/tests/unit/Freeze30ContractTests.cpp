@@ -115,7 +115,7 @@ void expectRun(
         tests.expect(code == ExitCode::Success, label + ": compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
         const std::string command = "\"\"" + executable.string() + "\"\"";
-        const int observed = std::system(command.c_str());
+        const int observed = nsc_linux::system(command.c_str());
         tests.expect(observed == expected,
             label + ": exits " + std::to_string(expected) + ", observed " + std::to_string(observed));
     }
@@ -150,7 +150,7 @@ void expectRunOutput(
         if (code != ExitCode::Success) continue;
         const std::string command =
             "\"\"" + executable.string() + "\" > \"" + captured.string() + "\"\"";
-        const int observed = std::system(command.c_str());
+        const int observed = nsc_linux::system(command.c_str());
         std::ifstream stream(captured, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
         tests.expect(observed == expected && text == output,
@@ -1780,7 +1780,7 @@ class Program
             "C05FileMode [" + std::string(level) + "]: the file compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
         const std::string command = "\"\"" + executableText + "\"\"";
-        const int observed = std::system(command.c_str());
+        const int observed = nsc_linux::system(command.c_str());
         tests.expect(observed == 14,
             "C05FileMode [" + std::string(level) + "]: exits 14, observed " + std::to_string(observed));
     }
@@ -2853,7 +2853,7 @@ void testMemberCopyConstraintLibrary(TestContext& tests, const std::filesystem::
         }
         tests.expect(code == ExitCode::Success, "P1Library: the consumer compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
-        const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
+        const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
         tests.expect(observed == 13, "P1Library: exits 13, observed " + std::to_string(observed));
     }
 }
@@ -3608,7 +3608,7 @@ class Program
         }
         tests.expect(code == ExitCode::Success, "P3RefLibrary: the consumer compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
-        const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
+        const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
         tests.expect(observed == 66, "P3RefLibrary: exits 66, observed " + std::to_string(observed));
     }
 }
@@ -3705,7 +3705,7 @@ class Program
         }
         tests.expect(code == ExitCode::Success, "F130aLibrary: the consumer compiles: " + diagnostic);
         if (code != ExitCode::Success) continue;
-        const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
+        const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
         tests.expect(observed == 3100, "F130aLibrary: exits 3100, observed " + std::to_string(observed));
     }
 }
@@ -3834,7 +3834,7 @@ void testPublishedSpecializationConstructors(TestContext& tests, const std::file
     const ExitCode code = compile(project, executable, "-O0", diagnostic);
     tests.expect(code == ExitCode::Success, "F139Library: the consumer compiles: " + diagnostic);
     if (code != ExitCode::Success) return;
-    const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
+    const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
     tests.expect(observed == 314971, "F139Library: exits 314971, observed " + std::to_string(observed));
 }
 
@@ -3893,7 +3893,7 @@ void testReferenceReturnPropertyLibrary(TestContext& tests, const std::filesyste
     const ExitCode code = compile(project, executable, "-O0", diagnostic);
     tests.expect(code == ExitCode::Success, "F140Library: the consumer compiles: " + diagnostic);
     if (code != ExitCode::Success) return;
-    const int observed = std::system(("\"\"" + executable.string() + "\"\"").c_str());
+    const int observed = nsc_linux::system(("\"\"" + executable.string() + "\"\"").c_str());
     tests.expect(observed == 499, "F140Library: exits 499, observed " + std::to_string(observed));
 }
 

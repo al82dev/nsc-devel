@@ -8,6 +8,18 @@ import subprocess
 import tempfile
 
 
+# EN: The isolated installation keeps the host layout: the Windows executable and windows-x64 packages, or a plain
+# nsc (run from the installation's bin directory) and linux-x64 packages elsewhere, with the host separator.
+if os.name == "nt":
+    NSC = "nsc.exe"
+    PLATFORM = "windows-x64"
+    SEPARATOR = "92"
+else:
+    NSC = "./nsc"
+    PLATFORM = "linux-x64"
+    SEPARATOR = "47"
+
+
 def run(command, cwd, env):
     # CMD resolves the executable in cwd first; CreateProcess's PATH search alone can
     # select a different installed compiler before the isolated test installation.
@@ -32,7 +44,9 @@ def main():
         prefix = root / "installation"
         binary = prefix / "bin"
         binary.mkdir(parents=True)
-        shutil.copyfile(args.compiler, binary / "nsc.exe")
+        shutil.copyfile(args.compiler, binary / NSC)
+        if os.name != "nt":
+            shutil.copymode(args.compiler, binary / NSC)
         env = os.environ.copy()
         for name in ("TEMP", "TMP", "APPDATA", "LOCALAPPDATA"):
             env[name] = str(root)
@@ -59,7 +73,7 @@ def main():
         (root / "Platform.ns").write_text(
             'using NativeSharp.Core.IO; using NativeSharp.Core.Threading; '
             'using NativeSharp.Core.Diagnostics; int Main() { Thread.Sleep(0); '
-            'return Path.DirectorySeparatorChar() == (char)92 && SystemInfo.PageSize() > 0 ? 0 : 1; }',
+            'return Path.DirectorySeparatorChar() == (char)' + SEPARATOR + ' && SystemInfo.PageSize() > 0 ? 0 : 1; }',
             encoding="utf-8")
         platform = root / "Platform.nsproj"
         platform.write_text('<Project><PropertyGroup><Name>PlatformProbe</Name><OutputType>Exe</OutputType>'
@@ -77,15 +91,15 @@ def main():
         os.chdir(binary)
         try:
             for level in ("O0", "O1", "O2", "O3"):
-                core_dir = packages / "NativeSharp.Core" / "test" / "windows-x64" / level
-                generic_dir = packages / "NativeSharp.Core.Collections.Generic" / "test" / "windows-x64" / level
+                core_dir = packages / "NativeSharp.Core" / "test" / PLATFORM / level
+                generic_dir = packages / "NativeSharp.Core.Collections.Generic" / "test" / PLATFORM / level
                 core_dir.mkdir(parents=True)
                 generic_dir.mkdir(parents=True)
                 for source_project, target, reference_root in (
                     (core, core_dir / "NativeSharpCore.lib", None),
                     (generic, generic_dir / "NativeSharpCoreCollectionsGeneric.lib", core_dir),
                 ):
-                    command = ["nsc.exe", "--emit-project-oop-lib", source_project, "-" + level,
+                    command = [NSC, "--emit-project-oop-lib", source_project, "-" + level,
                                "-o", target, "--no-artifact-cache", "--no-error-log", "--no-banner"]
                     if reference_root:
                         command += ["--library-reference-root", reference_root]
@@ -95,17 +109,17 @@ def main():
                 for package_name, artifact in (("NativeSharp.Core.IO", "NativeSharpCoreIO"),
                                                ("NativeSharp.Core.Threading", "NativeSharpCoreThreading"),
                                                ("NativeSharp.Core.Diagnostics", "NativeSharpCoreDiagnostics")):
-                    directory = packages / package_name / "test" / "windows-x64" / level
+                    directory = packages / package_name / "test" / PLATFORM / level
                     directory.mkdir(parents=True)
                     source_project = args.libraries / "stdlib" / package_name / (package_name + ".nsproj")
-                    command = ["nsc.exe", "--emit-project-oop-lib", source_project, "-" + level,
+                    command = [NSC, "--emit-project-oop-lib", source_project, "-" + level,
                                "-o", directory / (artifact + ".lib"), "--library-reference-root", core_dir,
                                "--no-artifact-cache", "--no-error-log", "--no-banner"]
                     result = run(command, binary, env)
                     if result.returncode:
                         raise RuntimeError(level + " " + package_name + ": " + result.stdout + result.stderr)
                 output = root / (level + ".exe")
-                result = run(["nsc.exe", "--emit-project-oop-exe", project, "-" + level,
+                result = run([NSC, "--emit-project-oop-exe", project, "-" + level,
                               "-o", output, "--no-artifact-cache", "--no-error-log", "--no-banner"], binary, env)
                 if result.returncode:
                     raise RuntimeError(level + " consumer build: " + result.stdout + result.stderr)
@@ -113,7 +127,7 @@ def main():
                 if result.returncode:
                     raise RuntimeError(level + " consumer exit " + str(result.returncode))
                 transitive_output = root / ("transitive-" + level + ".exe")
-                result = run(["nsc.exe", "--emit-project-oop-exe", transitive, "-" + level,
+                result = run([NSC, "--emit-project-oop-exe", transitive, "-" + level,
                               "-o", transitive_output, "--no-artifact-cache", "--no-error-log", "--no-banner"],
                              binary, env)
                 if result.returncode:
@@ -122,7 +136,7 @@ def main():
                 if result.returncode:
                     raise RuntimeError(level + " transitive consumer exit " + str(result.returncode))
                 platform_output = root / ("platform-" + level + ".exe")
-                result = run(["nsc.exe", "--emit-project-oop-exe", platform, "-" + level,
+                result = run([NSC, "--emit-project-oop-exe", platform, "-" + level,
                               "-o", platform_output, "--no-artifact-cache", "--no-error-log", "--no-banner"], binary, env)
                 if result.returncode:
                     raise RuntimeError(level + " platform build: " + result.stdout + result.stderr)
@@ -130,7 +144,7 @@ def main():
                 if result.returncode:
                     raise RuntimeError(level + " platform exit " + str(result.returncode))
                 platform_transitive_output = root / ("platform-transitive-" + level + ".exe")
-                result = run(["nsc.exe", "--emit-project-oop-exe", platform_transitive, "-" + level,
+                result = run([NSC, "--emit-project-oop-exe", platform_transitive, "-" + level,
                               "-o", platform_transitive_output, "--no-artifact-cache", "--no-error-log", "--no-banner"],
                              binary, env)
                 if result.returncode:
@@ -140,27 +154,27 @@ def main():
                     raise RuntimeError(level + " transitive platform exit " + str(result.returncode))
                 print(level + " five external standard packages: PASS", flush=True)
 
-            last_level = packages / "NativeSharp.Core.Threading" / "test" / "windows-x64" / "O3"
+            last_level = packages / "NativeSharp.Core.Threading" / "test" / PLATFORM / "O3"
             withheld = last_level.with_name("withheld-O3")
             if not last_level.resolve().is_relative_to(root.resolve()) or withheld.exists():
                 raise RuntimeError("invalid temporary package paths")
             last_level.rename(withheld)
             try:
-                result = run(["nsc.exe", "--check-project-method-bodies", platform, "-O3",
+                result = run([NSC, "--check-project-method-bodies", platform, "-O3",
                               "--no-error-log", "--no-banner"], binary, env)
                 if result.returncode == 0 or "NativeSharpCoreThreading.lib" not in (result.stdout + result.stderr):
                     raise RuntimeError("missing optimization package must fail: " + result.stdout + result.stderr)
             finally:
                 withheld.rename(last_level)
 
-            core_o3 = packages / "NativeSharp.Core" / "test" / "windows-x64" / "O3"
+            core_o3 = packages / "NativeSharp.Core" / "test" / PLATFORM / "O3"
             held_core = core_o3.with_name("withheld-core-O3")
             if (not core_o3.resolve().is_relative_to(root.resolve()) or
                     not held_core.resolve().is_relative_to(root.resolve()) or held_core.exists()):
                 raise RuntimeError("invalid temporary Core package paths")
             core_o3.rename(held_core)
             try:
-                result = run(["nsc.exe", "--check-project-method-bodies", transitive, "-O3",
+                result = run([NSC, "--check-project-method-bodies", transitive, "-O3",
                               "--no-error-log", "--no-banner"], binary, env)
                 if result.returncode == 0 or "cannot resolve dependency 'NativeSharpCore'" not in (result.stdout + result.stderr):
                     raise RuntimeError("missing transitive Core must fail: " + result.stdout + result.stderr)
@@ -171,7 +185,7 @@ def main():
             local_metadata = root / "NativeSharpCore.nsmeta"
             local_library.write_bytes(b"not-an-archive")
             local_metadata.write_bytes(b"not-metadata")
-            check = ["nsc.exe", "--check-project-method-bodies", project, "--no-error-log", "--no-banner"]
+            check = [NSC, "--check-project-method-bodies", project, "--no-error-log", "--no-banner"]
             result = run(check, binary, env)
             if result.returncode == 0 or str(local_metadata).replace("\\", "/") not in (result.stdout + result.stderr):
                 raise RuntimeError("local library must take precedence: " + result.stdout + result.stderr)
@@ -179,7 +193,7 @@ def main():
             flat.mkdir()
             for package_name, artifact in (("NativeSharp.Core", "NativeSharpCore"),
                                            ("NativeSharp.Core.Collections.Generic", "NativeSharpCoreCollectionsGeneric")):
-                folder = packages / package_name / "test" / "windows-x64" / "O0"
+                folder = packages / package_name / "test" / PLATFORM / "O0"
                 for extension in (".lib", ".nsmeta"):
                     shutil.copyfile(folder / (artifact + extension), flat / (artifact + extension))
             result = run(check + ["--library-reference-root", flat], binary, env)
@@ -188,15 +202,15 @@ def main():
             local_library.unlink()
             local_metadata.unlink()
 
-            duplicate = packages / "NativeSharp.Core" / "second" / "windows-x64" / "O0"
+            duplicate = packages / "NativeSharp.Core" / "second" / PLATFORM / "O0"
             duplicate.mkdir(parents=True)
-            first = packages / "NativeSharp.Core" / "test" / "windows-x64" / "O0"
+            first = packages / "NativeSharp.Core" / "test" / PLATFORM / "O0"
             for extension in (".lib", ".nsmeta"):
                 shutil.copyfile(first / ("NativeSharpCore" + extension), duplicate / ("NativeSharpCore" + extension))
             result = run(check, binary, env)
             if result.returncode == 0 or "multiple installed packages" not in (result.stdout + result.stderr):
                 raise RuntimeError("ambiguous package must be rejected: " + result.stdout + result.stderr)
-            result = run(["nsc.exe", "--check-project-method-bodies", transitive, "--no-error-log", "--no-banner"],
+            result = run([NSC, "--check-project-method-bodies", transitive, "--no-error-log", "--no-banner"],
                          binary, env)
             if result.returncode == 0 or "multiple installed packages" not in (result.stdout + result.stderr):
                 raise RuntimeError("ambiguous transitive package must be rejected: " + result.stdout + result.stderr)

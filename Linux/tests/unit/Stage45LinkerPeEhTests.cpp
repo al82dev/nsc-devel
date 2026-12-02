@@ -1,10 +1,14 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfImageKind.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -16,9 +20,11 @@ namespace
 {
 using nativesharp::ExitCode;
 using nativesharp::driver::Driver;
-using nativesharp::linker::PeExecutableInfo;
-using nativesharp::linker::PeImportedSymbol;
-using nativesharp::linker::PeExecutableVerifier;
+using nativesharp::linker::ElfExecutableInfo;
+using nativesharp::linker::ElfExecutableVerifier;
+using nativesharp::linker::ElfImageKind;
+using nativesharp::tests::linux_parity::NativeRun;
+using nativesharp::tests::linux_parity::runNative;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -40,9 +46,12 @@ void writeProject(
     writeFile(directory / "Main.ns", source);
 }
 
-bool containsLibrary(const PeExecutableInfo& info, std::string_view expected)
+// Linux: the PE import table checks (KERNEL32.dll, ucrtbase.dll) become checks of the ELF dynamic section and of the
+// sections and undefined dynamic symbols that carry Itanium exception handling (.eh_frame, .gcc_except_table, the
+// runtime personality imported from the NativeSharp runtime library).
+bool containsLibrary(const ElfExecutableInfo& info, std::string_view expected)
 {
-    for (const std::string& library : info.importedLibraries)
+    for (const std::string& library : info.needed)
     {
         if (library == expected)
         {
@@ -52,19 +61,103 @@ bool containsLibrary(const PeExecutableInfo& info, std::string_view expected)
     return false;
 }
 
-bool importsSymbol(
-    const PeExecutableInfo& info,
-    std::string_view library,
-    std::string_view symbol)
+std::uint64_t readLittle(const std::string& bytes, std::size_t offset, std::size_t size)
 {
-    for (const PeImportedSymbol& imported : info.importedSymbols)
+    std::uint64_t value = 0;
+    if (offset + size > bytes.size())
     {
-        if (imported.library == library && imported.name == symbol)
+        return 0;
+    }
+    for (std::size_t index = 0; index < size; ++index)
+    {
+        value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes[offset + index])) << (8 * index);
+    }
+    return value;
+}
+
+std::string readCString(const std::string& bytes, std::size_t offset)
+{
+    if (offset >= bytes.size())
+    {
+        return {};
+    }
+    const std::size_t end = bytes.find('\0', offset);
+    if (end == std::string::npos)
+    {
+        return {};
+    }
+    return bytes.substr(offset, end - offset);
+}
+
+// Section names and undefined dynamic symbols of a 64-bit little-endian ELF file.
+struct ElfLinkView final
+{
+    std::vector<std::string> sections;
+    std::vector<std::string> undefinedDynamicSymbols;
+};
+
+ElfLinkView readElfLinkView(const std::filesystem::path& path)
+{
+    ElfLinkView view;
+    std::ifstream stream(path, std::ios::binary);
+    std::ostringstream text;
+    text << stream.rdbuf();
+    const std::string bytes = text.str();
+    if (bytes.size() < 64)
+    {
+        return view;
+    }
+    const std::uint64_t sectionOffset = readLittle(bytes, 40, 8);
+    const std::uint64_t sectionSize = readLittle(bytes, 58, 2);
+    const std::uint64_t sectionCount = readLittle(bytes, 60, 2);
+    const std::uint64_t namesIndex = readLittle(bytes, 62, 2);
+    if (sectionSize != 64)
+    {
+        return view;
+    }
+    const std::size_t namesHeader = static_cast<std::size_t>(sectionOffset + namesIndex * sectionSize);
+    const std::uint64_t namesOffset = readLittle(bytes, namesHeader + 24, 8);
+    std::uint64_t dynsymOffset = 0;
+    std::uint64_t dynsymSize = 0;
+    std::uint64_t dynstrOffset = 0;
+    for (std::uint64_t index = 0; index < sectionCount; ++index)
+    {
+        const std::size_t header = static_cast<std::size_t>(sectionOffset + index * sectionSize);
+        const std::uint64_t nameOffset = readLittle(bytes, header, 4);
+        const std::uint64_t type = readLittle(bytes, header + 4, 4);
+        const std::string name = readCString(bytes, static_cast<std::size_t>(namesOffset + nameOffset));
+        view.sections.push_back(name);
+        // SHT_DYNSYM; its sh_link names the string table.
+        if (type == 11)
         {
-            return true;
+            dynsymOffset = readLittle(bytes, header + 24, 8);
+            dynsymSize = readLittle(bytes, header + 32, 8);
+            const std::uint64_t link = readLittle(bytes, header + 40, 4);
+            const std::size_t linkHeader = static_cast<std::size_t>(sectionOffset + link * sectionSize);
+            dynstrOffset = readLittle(bytes, linkHeader + 24, 8);
         }
     }
-    return false;
+    for (std::uint64_t symbol = 0; symbol + 24 <= dynsymSize; symbol += 24)
+    {
+        const std::size_t entry = static_cast<std::size_t>(dynsymOffset + symbol);
+        const std::uint64_t nameOffset = readLittle(bytes, entry, 4);
+        const std::uint64_t sectionIndex = readLittle(bytes, entry + 6, 2);
+        if (nameOffset == 0)
+        {
+            continue;
+        }
+        if (sectionIndex != 0)
+        {
+            continue;
+        }
+        view.undefinedDynamicSymbols.push_back(readCString(bytes, static_cast<std::size_t>(dynstrOffset + nameOffset)));
+    }
+    return view;
+}
+
+bool contains(const std::vector<std::string>& names, std::string_view expected)
+{
+    return std::find(names.begin(), names.end(), expected) != names.end();
 }
 
 ExitCode emitProjectExe(
@@ -149,59 +242,52 @@ class Program
     const ExitCode result = emitProjectExe(
         directory / "EhPeApp.nsproj", executable, output, error, false);
     tests.expect(result == ExitCode::Success,
-        "Stage 45.12 driver emits a complete OOP Win64 EH executable");
+        "Stage 45.12 driver emits a complete OOP EH executable");
     tests.expect(error.empty(),
         "successful OOP EH executable generation keeps stderr empty");
-    tests.expect(output.find("project OOP PE executable emission: ok") != std::string::npos,
-        "driver reports successful project OOP PE emission");
-    tests.expect(output.find("entry-symbol: __nsc_method_EhPeApp$3A$3AProgram__Main") != std::string::npos,
+    tests.expect(output.find("project OOP executable emission: ok") != std::string::npos,
+        "driver reports successful project OOP ELF executable emission");
+    // Linux: the driver names the entry symbol on its "entry:" line ("entry-symbol:" in the Windows tree).
+    tests.expect(output.find("entry: __nsc_method_EhPeApp$3A$3AProgram__Main") != std::string::npos,
         "driver exposes the selected mangled static Main entry symbol");
     tests.expect(std::filesystem::is_regular_file(executable) &&
             std::filesystem::file_size(executable) > 1024,
-        "Stage 45.12 produces a non-trivial PE executable artifact");
+        "Stage 45.12 produces a non-trivial ELF executable artifact");
 
-    PeExecutableVerifier verifier;
-    tests.expect(verifier.verify(executable),
-        "PE verifier accepts the linked OOP EH executable");
-    if (!verifier.verify(executable))
+    ElfExecutableVerifier verifier;
+    const bool verified = verifier.verify(executable, ElfImageKind::DynamicExecutable);
+    tests.expect(verified,
+        "ELF verifier accepts the linked OOP EH executable as a dynamic executable (" + verifier.error() + ")");
+    if (!verified)
     {
         return;
     }
-    const PeExecutableInfo& info = verifier.info();
-    tests.expect(info.machine == 0x8664,
-        "final OOP EH executable targets IMAGE_FILE_MACHINE_AMD64");
-    tests.expect(info.optionalHeaderMagic == 0x020b,
-        "final OOP EH executable is PE32+");
-    tests.expect(info.subsystem == 3,
-        "final OOP EH executable uses the Windows console subsystem");
-    tests.expect(info.entryPointRva != 0,
+    const ElfExecutableInfo& info = verifier.info();
+    tests.expect(info.entryPoint != 0,
         "final OOP EH executable has a native entry point");
-    tests.expect(info.clrDirectoryRva == 0,
-        "final OOP EH executable contains no CLR runtime header");
-    tests.expect(info.exceptionDirectoryRva != 0,
-        "Win64 EH executable exposes a non-zero PE exception directory");
-    tests.expect(info.exceptionDirectorySize >= 12 && (info.exceptionDirectorySize % 12) == 0,
-        "PE exception directory contains complete AMD64 RUNTIME_FUNCTION entries");
-    tests.expect(containsLibrary(info, "KERNEL32.dll"),
-        "final executable imports NativeSharp runtime OS services from KERNEL32.dll");
-    tests.expect(containsLibrary(info, "ucrtbase.dll"),
-        "final EH executable imports the Windows UCRT language-specific handler support");
-    tests.expect(!containsLibrary(info, "vcruntime140.dll"),
-        "final executable does not require the Visual C++ redistributable DLL");
-    tests.expect(importsSymbol(info, "ucrtbase.dll", "__C_specific_handler"),
-        "PE import table resolves LLVM Win64 personality __C_specific_handler");
-    tests.expect(importsSymbol(info, "ucrtbase.dll", "memset"),
-        "PE import table resolves LLVM object zero-initialization helper memset");
-    tests.expect(importsSymbol(info, "KERNEL32.dll", "RaiseException"),
-        "PE import table resolves NativeSharp throw transport through RaiseException");
-    tests.expect(importsSymbol(info, "KERNEL32.dll", "TlsAlloc") &&
-            importsSymbol(info, "KERNEL32.dll", "TlsGetValue") &&
-            importsSymbol(info, "KERNEL32.dll", "TlsSetValue"),
-        "PE import table resolves all NativeSharp exception TLS primitives");
-    tests.expect(importsSymbol(info, "KERNEL32.dll", "ExitProcess"),
-        "PE import table resolves the native process exit primitive");
-    tests.expect(output.find("exception-directory-rva: 0") == std::string::npos,
-        "driver reports a materialized Win64 exception directory");
+    tests.expect(!info.interpreter.empty(),
+        "final OOP EH executable names the program interpreter of the system");
+    tests.expect(containsLibrary(info, "libnativesharp.so.1"),
+        "final executable needs the NativeSharp runtime library for its runtime services");
+    tests.expect(containsLibrary(info, "libc.so.6"),
+        "final executable needs the C library of the system");
+    // Linux: no CLR header, console subsystem or PE32+ magic exist in ELF; the ELF verifier checks the file kind.
+    const ElfLinkView view = readElfLinkView(executable);
+    tests.expect(contains(view.sections, ".eh_frame"),
+        "Itanium EH executable carries unwind tables (.eh_frame)");
+    tests.expect(contains(view.sections, ".eh_frame_hdr"),
+        "Itanium EH executable carries the unwind table index (.eh_frame_hdr)");
+    tests.expect(contains(view.sections, ".gcc_except_table"),
+        "Itanium EH executable carries the language-specific data of its landing pads (.gcc_except_table)");
+    tests.expect(contains(view.undefinedDynamicSymbols, "__nsrt_personality_v0"),
+        "the unwind tables name the NativeSharp personality of the runtime library");
+    tests.expect(contains(view.undefinedDynamicSymbols, "__nativesharp_throw"),
+        "NativeSharp throw transport resolves to the runtime library");
+
+    const NativeRun run = runNative(directory, executable, directory / "EhPeApp.log");
+    tests.expect(run.started && !run.crashed && run.exitCode == 11,
+        "the OOP EH executable catches the derived exception natively and exits with 11 (got " +
+            std::to_string(run.exitCode) + ": " + run.output + ")");
 }
 
 void testEntryPointContract(TestContext& tests, const std::filesystem::path& root)
@@ -269,14 +355,20 @@ class Program
         "O2 project OOP EH executable links through the same Stage 45.12 path");
     tests.expect(error.empty() && output.find("optimization: O2") != std::string::npos,
         "O2 executable generation reports the requested LLVM optimization level");
-    PeExecutableVerifier verifier;
-    tests.expect(verifier.verify(executable),
-        "optimized OOP EH executable remains structurally valid PE32+");
-    if (verifier.verify(executable))
+    ElfExecutableVerifier verifier;
+    const bool verified = verifier.verify(executable, ElfImageKind::DynamicExecutable);
+    tests.expect(verified,
+        "optimized OOP EH executable remains a structurally valid ELF executable (" + verifier.error() + ")");
+    if (verified)
     {
-        tests.expect(verifier.info().exceptionDirectoryRva != 0 &&
-                importsSymbol(verifier.info(), "ucrtbase.dll", "__C_specific_handler"),
-            "O2 preserves Win64 unwind metadata and the SEH personality import");
+        const ElfLinkView view = readElfLinkView(executable);
+        tests.expect(contains(view.sections, ".eh_frame") &&
+                contains(view.undefinedDynamicSymbols, "__nsrt_personality_v0"),
+            "O2 preserves Itanium unwind metadata and the NativeSharp personality import");
+        const NativeRun run = runNative(directory, executable, directory / "OptimizedEh.log");
+        tests.expect(run.started && !run.crashed && run.exitCode == 7,
+            "the O2 OOP EH executable catches its exception natively and exits with 7 (got " +
+                std::to_string(run.exitCode) + ": " + run.output + ")");
     }
 }
 }

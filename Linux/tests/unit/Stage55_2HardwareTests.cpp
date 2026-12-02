@@ -177,7 +177,7 @@ class Program
 void testPackagedExample(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage55_2/Stage55_2Hardware.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage55_2/Stage55_2Hardware.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 55.2 Hardware example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

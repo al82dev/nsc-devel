@@ -23,15 +23,18 @@ def run_phase(executable, repository, output, environment, phase):
 
 
 def main():
-    if os.name != 'nt':
-        return 77
     if len(sys.argv) != 3:
         print('usage: python async_yield_cross_process_cache.py <test-exe> <new-output-dir>', file=sys.stderr)
         return 2
     executable = Path(sys.argv[1]).resolve()
     output = Path(sys.argv[2]).resolve()
-    if output.anchor.lower() != 'a:\\' or executable.anchor.lower() != 'a:\\' or not executable.is_file():
-        print('output and existing test executable must be on A:', file=sys.stderr)
+    # EN: The isolated A: drive exists only on Windows; elsewhere the resolved absolute paths are enough.
+    if os.name == 'nt':
+        if output.anchor.lower() != 'a:\\' or executable.anchor.lower() != 'a:\\':
+            print('output and existing test executable must be on A:', file=sys.stderr)
+            return 2
+    if not executable.is_file():
+        print('the test executable does not exist', file=sys.stderr)
         return 2
     repository = Path(__file__).resolve().parents[2]
     try:
@@ -42,7 +45,7 @@ def main():
     temporary = output / 'temp'
     temporary.mkdir()
     environment = os.environ.copy()
-    for name in ('TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA'):
+    for name in ('TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA'):
         environment[name] = str(temporary)
     environment['PYTHONDONTWRITEBYTECODE'] = '1'
     cold_code, cold = run_phase(executable, repository, output, environment, 'cold')

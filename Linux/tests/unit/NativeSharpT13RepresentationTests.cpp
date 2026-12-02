@@ -68,7 +68,7 @@ bool compileAndRun(const std::filesystem::path& project, int expected, std::stri
     const nativesharp::ExitCode result = driver.run(arguments, output, error);
     diagnostic = error.str() + output.str();
     if (result != nativesharp::ExitCode::Success) return false;
-    const int observed = std::system(("\"" + executableText + "\"").c_str());
+    const int observed = nsc_linux::system(("\"" + executableText + "\"").c_str());
     if (observed == expected) return true;
     diagnostic += "process exit code " + std::to_string(observed);
     return false;

@@ -83,7 +83,7 @@ public class Program
     const bool compiled = runDriver(emit, output, error) == ExitCode::Success;
     tests.expect(compiled, "matching target and architecture compile at O0 (" + error + output + ")");
     if (compiled)
-        tests.expect(std::system(("\"" + availableExe + "\"").c_str()) == 42,
+        tests.expect(nsc_linux::system(("\"" + availableExe + "\"").c_str()) == 42,
             "availability-qualified executable links with NSLink and returns 42");
 
     const std::filesystem::path future = writeProject(root, "Future", R"NS(

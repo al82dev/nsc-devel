@@ -71,7 +71,7 @@ class Program
     if (result == ExitCode::Success)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(std::system(command.c_str()) == 42,
+        tests.expect(nsc_linux::system(command.c_str()) == 42,
             "full-LTO executable preserves native program behavior");
     }
 

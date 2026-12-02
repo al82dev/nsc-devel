@@ -147,7 +147,7 @@ Exception.Builds == 1 && Exception.Drops == 1 ? 42 : 3; }''',
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 3:
+    if len(sys.argv) != 3:
         return 77
     compiler = absolute_a(sys.argv[1])
     evidence = absolute_a(sys.argv[2])

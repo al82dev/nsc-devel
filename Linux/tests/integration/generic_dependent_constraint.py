@@ -66,8 +66,6 @@ def check_case(compiler, root, name, body, expected, diagnostic=None):
     else:
         assert check.returncode != 0 and diagnostic in check.stdout, check.stdout
         assert "unknown type name 'T'" not in check.stdout, check.stdout
-    if os.name != 'nt':
-        raise RuntimeError('O0/O2 executable validation requires Windows')
     for level in ('O0', 'O2'):
         executable = project.parent / (name + '-' + level + '.exe')
         emitted = invoke([compiler, '--emit-project-oop-exe', project, '-o', executable,

@@ -123,7 +123,7 @@ public class Program
         if (built == ExitCode::Success)
         {
             const std::string command = "cmd.exe /d /s /c \"\"" + executable.string() + "\"\"";
-            tests.expect(std::system(command.c_str()) == 0,
+            tests.expect(nsc_linux::system(command.c_str()) == 0,
                 level + ": the exclusively precompiled Core.IO consumer executes successfully");
         }
     }

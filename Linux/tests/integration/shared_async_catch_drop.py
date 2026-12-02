@@ -35,8 +35,6 @@ NAMES = ('Send', 'Sync', 'SharedStorage', 'SharedControlStorage', 'SharedReferen
 
 
 def main():
-    if os.name != 'nt':
-        raise SystemExit('this directed test requires native Windows execution')
     compiler = Path(sys.argv[1]).resolve()
     library = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
     libraries = Path(os.environ.get('NSC_LIBRARIES_SOURCE_ROOT',

@@ -14,7 +14,7 @@
     "exit_code": 0,
     "stdout": {
       "mode": "contains",
-      "text": "target triple = \"x86_64-pc-windows-msvc\""
+      "text": "target triple = \"x86_64-unknown-linux-gnu\""
     }
   },
   "tags": [

@@ -11,6 +11,7 @@ ES: Un paquete de bindings convierte cada importacion C en un metodo NativeSharp
     guarda el puntero en almacenamiento estatico se sigue rechazando, y la llamada directa sigue aceptada.
 Usage: foreign_import_bridge_escape.py <nsc.exe>
 """
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -87,6 +88,20 @@ DIRECT = '''namespace Probe
 '''
 
 
+def linux_import(source):
+    """EN: Off Windows, import a C function with the same shape (int f(T*)) from libc instead of kernel32.dll;
+    only the native import changes, the NativeSharp bridge names and the checked calls stay the same."""
+    source = source.replace('"kernel32.dll"', '"libc.so.6"')
+    source = source.replace('__Native_0.GlobalMemoryStatusEx', '__Native_0.sysinfo')
+    source = source.replace('Native.GlobalMemoryStatusEx', 'Native.sysinfo')
+    return source.replace('public int GlobalMemoryStatusEx(Status* lpBuffer)', 'public int sysinfo(Status* lpBuffer)')
+
+
+if os.name != 'nt':
+    PROVIDER = linux_import(PROVIDER)
+    DIRECT = linux_import(DIRECT)
+
+
 def run(command, cwd):
     return subprocess.run([str(part) for part in command], cwd=cwd,
                           capture_output=True, text=True, errors='replace')
@@ -111,11 +126,17 @@ def main():
         root = Path(temporary)
         (root / 'Provider.ns').write_text(PROVIDER, encoding='utf-8')
         (root / 'Provider.nsproj').write_text(project('Provider', 'SharedLibrary'), encoding='utf-8')
-        result = run([compiler, '--emit-project-oop-dll', root / 'Provider.nsproj', '-O0',
-                      '-o', root / 'Provider.dll', '--no-artifact-cache'], root)
+        # EN: The shared library is a DLL plus its import library on Windows and libProvider.so on Linux.
+        if os.name == 'nt':
+            emit, product, linked, metadata = '--emit-project-oop-dll', 'Provider.dll', 'Provider.lib', 'Provider.nsmeta'
+        else:
+            emit, product, linked, metadata = '--emit-project-oop-so', 'libProvider.so', 'libProvider.so', \
+                'libProvider.nsmeta'
+        result = run([compiler, emit, root / 'Provider.nsproj', '-O0',
+                      '-o', root / product, '--no-artifact-cache'], root)
         assert result.returncode == 0, ('provider', result.stdout + result.stderr)
-        reference = ('<LibraryReference Include="' + (root / 'Provider.lib').as_posix() + '" Metadata="' +
-                     (root / 'Provider.nsmeta').as_posix() + '" />')
+        reference = ('<LibraryReference Include="' + (root / linked).as_posix() + '" Metadata="' +
+                     (root / metadata).as_posix() + '" />')
         for name, (accepted, call) in CASES.items():
             (root / 'Consumer.ns').write_text(consumer_source(call), encoding='utf-8')
             (root / 'Consumer.nsproj').write_text(project('Consumer', 'Library', reference), encoding='utf-8')

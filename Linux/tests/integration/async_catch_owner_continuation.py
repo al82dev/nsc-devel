@@ -112,8 +112,6 @@ assert 'iterator.Drop()' in CASES['drop_nested_catches']
 
 
 def main():
-    if os.name != 'nt':
-        raise SystemExit('this directed test requires native Windows execution')
     compiler = Path(sys.argv[1]).resolve()
     repository = Path(__file__).resolve().parents[2]
     failures = []

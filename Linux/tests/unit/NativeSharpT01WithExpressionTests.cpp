@@ -182,7 +182,7 @@ namespace WithExpressions
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "with evaluates source once, applies updates in text order, and preserves source");
     }
 

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .process import ProcessRequest
+from .workspace import authorized_location
 
 
 NON_O0 = re.compile(r"(?:^|[^A-Za-z0-9])-?O[123](?:$|[^A-Za-z0-9])", re.IGNORECASE)
@@ -160,7 +161,7 @@ class SuiteAdapter:
                 raise SuiteError(f"NSLink does not exist: {resolved_nslink}")
             object.__setattr__(self, "nslink", resolved_nslink)
         evidence = self.evidence_root.resolve()
-        if evidence.drive.upper() != "A:":
+        if not authorized_location(evidence):
             raise SuiteError(f"suite evidence must stay on A: {evidence}")
         evidence.mkdir(parents=True, exist_ok=True)
         object.__setattr__(self, "evidence_root", evidence)

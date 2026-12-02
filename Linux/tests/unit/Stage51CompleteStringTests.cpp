@@ -150,7 +150,7 @@ class H
 void testPackagedExample(TestContext& tests)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage51/Stage51String.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage51/Stage51String.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 51 Complete String example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

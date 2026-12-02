@@ -25,7 +25,7 @@ int main()
     using nativesharp::language_service::LanguageService;
     LanguageService service;
     const std::filesystem::path directory =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage27" / "App";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples" / "project_stage27" / "App";
     const std::filesystem::path project = directory / "Stage27App.nsproj";
     const std::filesystem::path source = directory / "B_Run.ns";
 

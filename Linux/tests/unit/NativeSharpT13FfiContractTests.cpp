@@ -76,7 +76,7 @@ bool compileAndRun(const std::filesystem::path& project, std::string& diagnostic
         diagnostic += " driver exit code " + std::to_string(static_cast<int>(result));
         return false;
     }
-    const int observed = std::system(("\"" + executableText + "\"").c_str());
+    const int observed = nsc_linux::system(("\"" + executableText + "\"").c_str());
     if (observed == 42) return true;
     diagnostic += " process exit code " + std::to_string(observed);
     return false;

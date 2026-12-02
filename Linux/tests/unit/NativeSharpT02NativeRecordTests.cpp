@@ -159,7 +159,7 @@ namespace NativeRecords
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + positiveExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + positiveExecutable + "\"").c_str()) == 42,
             "native records execute with struct layout and static derived operations");
     }
 
@@ -381,7 +381,7 @@ class Program
     if (consumerResult == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
             "record derive policy survives the NSMETA producer/consumer boundary");
     }
 

@@ -21,7 +21,7 @@ bool execute(const std::filesystem::path& project, const std::filesystem::path& 
     std::ostringstream out; std::ostringstream err; const std::string p = project.string(); const std::string e = executable.string();
     const std::array<std::string_view, 5> args = {"--emit-project-oop-exe", p, optimization, "-o", e};
     if (Driver{}.run(args, out, err) != ExitCode::Success) { diagnostic = err.str() + out.str(); return false; }
-    const int result = std::system(("\"" + e + "\"").c_str());
+    const int result = nsc_linux::system(("\"" + e + "\"").c_str());
     diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result); return result == 42;
 }
 }

@@ -94,7 +94,7 @@ int main()
     std::filesystem::remove_all(root, ignored);
     std::filesystem::create_directories(root, ignored);
 
-    const TargetDataLayout target = TargetDataLayout::WindowsX64();
+    const TargetDataLayout target = TargetDataLayout::DefaultX64();
     const std::array sameType = {
         bitField(4, 4, 1), bitField(4, 4, 3), bitField(4, 4, 28), bitField(4, 4, 1),
         ordinary(1, 1)};

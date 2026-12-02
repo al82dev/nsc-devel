@@ -30,8 +30,6 @@ def run(command, repo):
 
 
 def main():
-    if os.name != 'nt':
-        return 77
     compiler = Path(sys.argv[1]).resolve()
     repo = Path(__file__).resolve().parents[2]
     failures = []

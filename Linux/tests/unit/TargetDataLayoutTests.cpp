@@ -38,7 +38,7 @@ void expectLayout(TypeLayout actual, std::uint64_t size, std::uint64_t alignment
 
 void testTargetInfo()
 {
-    const TargetInfo target = TargetInfo::WindowsX64();
+    const TargetInfo target = TargetInfo::DefaultX64();
     expect(target.architectureName() == "x86-64", "target architecture");
     expect(target.operatingSystemName() == "windows", "target operating system");
     expect(target.objectFormatName() == "COFF", "target object format");
@@ -56,7 +56,7 @@ void testTargetInfo()
 
 void testScalarLayouts()
 {
-    const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+    const TargetDataLayout layout = TargetDataLayout::DefaultX64();
 
     expectLayout(layout.layoutOf(BuiltinLayoutKind::Bool), 1, 1, "bool");
     expectLayout(layout.layoutOf(BuiltinLayoutKind::Byte), 1, 1, "byte");
@@ -79,7 +79,7 @@ void testScalarLayouts()
 
 void testArrays()
 {
-    const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+    const TargetDataLayout layout = TargetDataLayout::DefaultX64();
     const TypeLayout intLayout = layout.layoutOf(BuiltinLayoutKind::Int);
 
     const std::optional<ArrayLayout> array = layout.layoutArray(intLayout, 100);
@@ -112,7 +112,7 @@ void testArrays()
 
 void testStructs()
 {
-    const TargetDataLayout layout = TargetDataLayout::WindowsX64();
+    const TargetDataLayout layout = TargetDataLayout::DefaultX64();
     const TypeLayout intLayout = layout.layoutOf(BuiltinLayoutKind::Int);
     const TypeLayout byteLayout = layout.layoutOf(BuiltinLayoutKind::Byte);
     const TypeLayout shortLayout = layout.layoutOf(BuiltinLayoutKind::Short);

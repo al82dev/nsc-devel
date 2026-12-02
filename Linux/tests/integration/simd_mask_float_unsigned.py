@@ -7,8 +7,8 @@ import tempfile
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 2:
-        raise SystemExit('usage: simd_mask_float_unsigned.py <Windows compiler>')
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: simd_mask_float_unsigned.py <compiler>')
     compiler = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix='nsc-mask-float-unsigned-') as temporary:
         root = Path(temporary)

@@ -32,8 +32,8 @@ def project(root, name, body):
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 2:
-        raise SystemExit('usage: simd_mask_conversion.py <Windows compiler>')
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: simd_mask_conversion.py <compiler>')
     compiler = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix='nsc-89-mask-convert-') as temporary:
         root = Path(temporary)

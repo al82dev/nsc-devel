@@ -10,7 +10,7 @@
     "exit_code": 0,
     "stdout": {
       "mode": "contains",
-      "text": "flavor: Windows COFF/PE"
+      "text": "flavor: ELF"
     }
   },
   "tags": [

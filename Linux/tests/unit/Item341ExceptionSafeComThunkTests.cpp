@@ -43,7 +43,7 @@ bool compileAndRun(
         diagnostic = err.str() + out.str();
         return false;
     }
-    const int result = std::system(("\"" + executableText + "\"").c_str());
+    const int result = nsc_linux::system(("\"" + executableText + "\"").c_str());
     if (result != expected)
     {
         diagnostic = "process result " + std::to_string(result) + ", expected " +

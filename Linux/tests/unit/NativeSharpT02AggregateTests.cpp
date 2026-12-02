@@ -57,18 +57,15 @@ int main()
         "tuple conversions are element-wise and preserve arity");
 
     const std::array<language::AggregateFieldLayout, 3> fields = {{{1, 1}, {8, 8}, {4, 4}}};
-    const auto layout = language::computeWindowsX64AggregateLayout(fields);
+    const auto layout = language::computeAggregateLayout(fields);
     tests.expect(layout.has_value() && layout->offsets == std::vector<std::size_t>({0, 8, 16}) &&
             layout->size == 24 && layout->alignment == 8,
-        "aggregate layout follows Windows x64 alignment and tail-padding rules");
+        "aggregate layout follows x86-64 alignment and tail-padding rules");
     const std::array<language::AggregateFieldLayout, 1> badField = {{{4, 3}}};
-    tests.expect(!language::computeWindowsX64AggregateLayout(badField).has_value(),
+    tests.expect(!language::computeAggregateLayout(badField).has_value(),
         "aggregate layout rejects non-power-of-two alignment");
-    tests.expect(language::classifyWindowsX64AggregateReturn(8) ==
-            language::WindowsX64AggregateReturn::DirectInteger &&
-            language::classifyWindowsX64AggregateReturn(12) ==
-            language::WindowsX64AggregateReturn::IndirectSRet,
-        "aggregate return classification distinguishes direct values from hidden sret");
+    // Linux: classifyWindowsX64AggregateReturn (Win64-only return classifier, removed on Linux) not checked; System V
+    // returns 9-16 byte aggregates in registers and is covered by linux.sysv-probe.
 
     std::string error;
     const std::array<language::DeconstructionBinding, 2> duplicate = {{

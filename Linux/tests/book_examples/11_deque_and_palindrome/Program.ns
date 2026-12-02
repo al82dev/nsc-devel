@@ -1,0 +1,60 @@
+using NativeSharp.Core;
+namespace NativeSharp.BookExamples.Deque
+{
+    class Program
+    {
+        private static void Check(string text) throws InvalidOperationException
+        {
+            bool palindrome = PalindromeAnalyzer.IsPalindrome(text);
+            raii string state = String.Copy("not a palindrome");
+            if (palindrome)
+            {
+                raii string yesState = String.Copy("palindrome");
+                state = move(yesState);
+            }
+            raii string a = String.Concat("  ", text);
+            raii string b = String.Concat(a, " -> ");
+            raii string line = String.Concat(b, state);
+            Console.WriteLine(line);
+        }
+
+        public static int Main() throws InvalidOperationException
+        {
+            Console.WriteLine("NativeSharp Book Example 11 - Deque");
+            Console.WriteLine("-----------------------------------");
+            Console.WriteLine("Palindrome checker: same deque removes from both ends.");
+            Check("radar");
+            Check("Never odd or even");
+            Check("NativeSharp");
+            Check("A man a plan a canal Panama");
+
+            Console.WriteLine("");
+            Console.WriteLine("Work scheduling: urgent items enter at the front.");
+            raii ArrayDeque<WorkItem> work = new ArrayDeque<WorkItem>(3);
+            raii WorkItem texture = new WorkItem(101, "texture import", false);
+            raii WorkItem mesh = new WorkItem(102, "mesh conversion", false);
+            raii WorkItem shader = new WorkItem(900, "shader compile failure", true);
+            raii WorkItem audio = new WorkItem(103, "audio bank build", false);
+            raii WorkItem missing = new WorkItem(901, "missing game executable", true);
+            work.AddBack(texture);
+            work.AddBack(mesh);
+            work.AddFront(shader);
+            work.AddBack(audio);
+            work.AddFront(missing);
+
+            WorkItem[] slot = new WorkItem[1];
+            while (!work.IsEmpty)
+            {
+                work.RemoveFront(slot);
+                WorkItem item = slot[0];
+                raii string id = String.ToString(item.Id);
+                raii string a = String.Concat("  process #", id);
+                raii string b = String.Concat(a, " - ");
+                raii string line = String.Concat(b, item.Name);
+                Console.WriteLine(line);
+            }
+            delete[] slot;
+            return 0;
+        }
+    }
+}

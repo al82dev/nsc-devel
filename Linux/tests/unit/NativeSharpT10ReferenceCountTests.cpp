@@ -119,7 +119,7 @@ public class Program
     tests.expect(noAllocationLinked,
         "reference-count primitive links at O0 with NSLink (" + error + ")");
     if (noAllocationLinked)
-        tests.expect(std::system(("\"" + noAllocationExe + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + noAllocationExe + "\"").c_str()) == 0,
             "strong/weak counts reject resurrection and underflow");
 
     const std::filesystem::path concurrent = writeProject(
@@ -165,7 +165,7 @@ public class Program
     tests.expect(concurrentLinked,
         "concurrent final-release fixture links at O0 with NSLink (" + error + ")");
     if (concurrentLinked)
-        tests.expect(std::system(("\"" + concurrentExe + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + concurrentExe + "\"").c_str()) == 0,
             "two racing releases invoke destroy and deallocate exactly once");
 
     const std::filesystem::path overflow = writeProject(
@@ -192,7 +192,7 @@ public class Program
     const bool overflowLinked = runDriver(overflowArgs, output, error) == ExitCode::Success;
     tests.expect(overflowLinked, "overflow fixture links at O0 with NSLink (" + error + ")");
     if (overflowLinked)
-        tests.expect(std::system(("\"" + overflowExe + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + overflowExe + "\"").c_str()) == 0,
             "retain detects overflow and invalid zero initialization before mutation");
 
     const std::filesystem::path producer = root / "dll/producer";
@@ -250,7 +250,7 @@ public class Program
             consumer / "ReferenceCountProducer.dll",
             std::filesystem::copy_options::overwrite_existing,
             ignored);
-        tests.expect(std::system(("\"" + consumerExe + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + consumerExe + "\"").c_str()) == 0,
             "the precompiled ReferenceCounts implementation executes through its DLL import");
     }
 

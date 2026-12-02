@@ -145,7 +145,7 @@ class Program
         if (result == nativesharp::ExitCode::Success)
         {
             const std::string command = "\"" + executable + "\"";
-            tests.expect(std::system(command.c_str()) == 42,
+            tests.expect(nsc_linux::system(command.c_str()) == 42,
                 "ThinLTO executable preserves native program behavior");
         }
     }
@@ -196,7 +196,7 @@ class Program
             if (result == nativesharp::ExitCode::Success)
             {
                 const std::string command = "\"" + executable + "\"";
-                tests.expect(std::system(command.c_str()) == 42,
+                tests.expect(nsc_linux::system(command.c_str()) == 42,
                     "an executable linked from cached ThinLTO backends preserves program behavior");
             }
         }
@@ -299,7 +299,7 @@ class Program
         if (consumedBuilt)
         {
             const std::string command = "\"" + consumed + "\"";
-            tests.expect(std::system(command.c_str()) == 42,
+            tests.expect(nsc_linux::system(command.c_str()) == 42,
                 "an executable that consumed a library sidecar preserves program behavior");
         }
         const std::string fallback = (root / "ConsumerProducer" / "Fallback.exe").string();
@@ -313,7 +313,7 @@ class Program
         if (fallbackBuilt)
         {
             const std::string command = "\"" + fallback + "\"";
-            tests.expect(std::system(command.c_str()) == 42,
+            tests.expect(nsc_linux::system(command.c_str()) == 42,
                 "an executable linked with the native library fallback preserves program behavior");
         }
 
@@ -424,7 +424,7 @@ class Program
         if (rebuilt)
         {
             const std::string command = "\"" + appExecutable + "\"";
-            tests.expect(std::system(command.c_str()) == 42,
+            tests.expect(nsc_linux::system(command.c_str()) == 42,
                 "the executable with a native fallback for a changed dependency preserves program behavior");
         }
 

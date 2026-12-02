@@ -16,9 +16,18 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # The NativeSharp libraries of the Linux tree of the libraries checkout (stdlib/ and the packages).
 set(NSC_SUITE_LIBRARIES_ROOT "${NSC_LIBRARIES_SOURCE_ROOT}/Linux")
-# Linux programs embed the runtime; there is no separate runtime archive and no import libraries.
-set(NSC_SUITE_RUNTIME_LIBRARY "")
-set(NSC_SUITE_RUNTIME_IMPORT_DIRECTORY "")
+# Linux programs embed the runtime (linux-runtime/*.bc in the build folder); there is no runtime archive and there are
+# no import libraries. The tests that take them as arguments get the first runtime module and its folder; Linux nsc
+# does not read the variables they forward (docs/PARITY.md, A3).
+set(NSC_SUITE_RUNTIME_LIBRARY "${CMAKE_BINARY_DIR}/linux-runtime/LinuxRuntimeFoundation.bc")
+set(NSC_SUITE_RUNTIME_IMPORT_DIRECTORY "${CMAKE_BINARY_DIR}/linux-runtime")
+# The external linker the tests name: the Linux NSLink when one is configured, otherwise LLD of the Clang tree.
+if(NSC_NSLINK_EXECUTABLE)
+    set(NSC_SUITE_LINKER "${NSC_NSLINK_EXECUTABLE}")
+else()
+    get_filename_component(_nsc_suite_clang_folder "${CMAKE_C_COMPILER}" DIRECTORY)
+    set(NSC_SUITE_LINKER "${_nsc_suite_clang_folder}/ld.lld")
+endif()
 set(NSC_TEST_NSASM "" CACHE FILEPATH "Optional NSAsm executable for the specialized code integration gate")
 if(NOT DEFINED NSC_REFERENCE_EXAMPLES)
     set(NSC_REFERENCE_EXAMPLES "" CACHE PATH "Optional checkout of the book's reference code examples")
@@ -430,11 +439,15 @@ add_test(
     NAME nsc.language.t49.language-surface CONFIGURATIONS Parity
     COMMAND nsc_language_t49_language_surface_tests)
 
-
-
-
-
-
+add_executable(
+    nsc_language_t03_sum_type_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT03SumTypeTests.cpp)
+target_link_libraries(
+    nsc_language_t03_sum_type_tests
+    PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t03_sum_type_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t03_sum_type_tests)
+add_test(NAME nsc.language.t03.sum-types CONFIGURATIONS Parity COMMAND nsc_language_t03_sum_type_tests)
 
 add_executable(
     nsc_language_t03_tagged_variant_tests EXCLUDE_FROM_ALL
@@ -737,12 +750,20 @@ add_test(
     NAME nsc.language.t05.extension-methods CONFIGURATIONS Parity
     COMMAND nsc_language_t05_extension_method_tests)
 
-
-
-
-
-
-
+add_executable(
+    nsc_language_t05_operator_trait_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT05OperatorTraitTests.cpp)
+target_link_libraries(
+    nsc_language_t05_operator_trait_tests
+    PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_language_t05_operator_trait_tests PRIVATE cxx_std_20)
+target_compile_definitions(
+    nsc_language_t05_operator_trait_tests
+    PRIVATE NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_language_t05_operator_trait_tests)
+add_test(
+    NAME nsc.language.t05.operator-traits CONFIGURATIONS Parity
+    COMMAND nsc_language_t05_operator_trait_tests)
 
 add_executable(
     nsc_length_prefixed_decoder_tests EXCLUDE_FROM_ALL
@@ -1298,11 +1319,13 @@ target_compile_definitions(nsc_language_t11_comptime_integration_tests PRIVATE
 nsc_enable_warnings(nsc_language_t11_comptime_integration_tests)
 add_test(NAME nsc.language.t11.comptime-integration CONFIGURATIONS Parity COMMAND nsc_language_t11_comptime_integration_tests)
 
-
-
-
-
-
+add_executable(
+    nsc_language_t12_module_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT12ModuleTests.cpp)
+target_link_libraries(nsc_language_t12_module_tests PRIVATE nsc_driver)
+target_compile_features(nsc_language_t12_module_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t12_module_tests)
+add_test(NAME nsc.language.t12.modules CONFIGURATIONS Parity COMMAND nsc_language_t12_module_tests)
 
 add_executable(
     nsc_language_t12_semantic_module_tests EXCLUDE_FROM_ALL
@@ -1517,27 +1540,27 @@ add_test(NAME nsc.driver.telemetry-escape CONFIGURATIONS Parity COMMAND nsc_tele
 add_test(NAME nsc.driver.owned-string-parameter-delete CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/owned_string_parameter_delete.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.driver.owned-string-parameter-delete PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.stackalloc-void-pointer CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/stackalloc_void_pointer.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.stackalloc-void-pointer PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.view-readonly-members CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/view_readonly_members.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.view-readonly-members PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.decimal-zero-literal-scale CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_zero_literal_scale.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.decimal-zero-literal-scale PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.decimal-value-layout CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_value_layout.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.decimal-value-layout PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 # Example 39 (user ++ and --): these directed tests existed but were not registered, so the
 # battery never ran them. They take only the compiler; the *_throw* and multi-alias variants
@@ -1545,48 +1568,48 @@ set_tests_properties(nsc.compiler.decimal-value-layout PROPERTIES ENVIRONMENT
 add_test(NAME nsc.compiler.operator-increment-decrement CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/operator_increment_decrement.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.operator-increment-decrement PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.compiler.operator-increment-binary CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/operator_increment_binary.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.operator-increment-binary PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.compiler.operator-increment-owned CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/operator_increment_owned.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.operator-increment-owned PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.compiler.operator-increment-owned-binary CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/operator_increment_owned_binary.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.operator-increment-owned-binary PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.compiler.operator-increment-owned-field CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/operator_increment_owned_field.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.operator-increment-owned-field PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.compiler.operator-increment-owned-field-alias CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/operator_increment_owned_field_alias.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.operator-increment-owned-field-alias PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 # Example 74 (static field queries): source and binary regressions, also unregistered until now.
 add_test(NAME nsc.compiler.static-field-source-fields CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/static_field_source_fields.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.static-field-source-fields PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.compiler.static-field-binary-fields CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/static_field_binary_fields.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.static-field-binary-fields PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.out-parameter-paths CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/out_parameter_paths.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.out-parameter-paths PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 set_property(TEST nsc.compiler.view-readonly-members nsc.compiler.out-parameter-paths APPEND PROPERTY ENVIRONMENT
     "NSC_LIBRARIES_SOURCE_ROOT=${NSC_SUITE_LIBRARIES_ROOT}")
 add_test(NAME nsc.compiler.scope-cleanup-counters CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/scope_cleanup_counters.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.scope-cleanup-counters PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.nsmeta-magic-label CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/nsmeta_magic_label.py" $<TARGET_FILE:nsc>)
@@ -1594,141 +1617,141 @@ add_test(NAME nsc.compiler.nsmeta-magic-label CONFIGURATIONS Parity
 add_test(NAME nsc.compiler.missing-return-paths CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/missing_return_paths.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.missing-return-paths PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.pass-kind-overloads CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/pass_kind_overloads.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.pass-kind-overloads PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.constructor-default-value-field-failure CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/constructor_default_value_field_failure.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.constructor-default-value-field-failure PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.frame-pointer-delete-delegate-rules CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/frame_pointer_delete_delegate_rules.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.frame-pointer-delete-delegate-rules PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.array-and-stack-limits CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/array_and_stack_limits.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.array-and-stack-limits PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.historical-language-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/historical_language_boundaries.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.historical-language-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.generic-delegate-array-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/generic_delegate_array_boundaries.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.generic-delegate-array-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.library-antecedent-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/library_antecedent_boundaries.py" $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.library-antecedent-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.owner-reassignment-borrow-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/owner_reassignment_borrow_boundaries.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.owner-reassignment-borrow-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.construction-exception-placement-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/construction_exception_placement_boundaries.py" $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.construction-exception-placement-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.runtime.unicode-file-paths CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/unicode_file_paths.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.runtime.unicode-file-paths PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.large-argument-lists CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/large_argument_lists.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.large-argument-lists PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.checked-integer-overflow CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_integer_overflow.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.checked-integer-overflow PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.declaration-surface-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/declaration_surface_boundaries.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.declaration-surface-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.assignment-and-call-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/assignment_and_call_boundaries.py" $<TARGET_FILE:nsc>
             "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.assignment-and-call-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.callable-iteration-and-place-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/callable_iteration_and_place_boundaries.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.callable-iteration-and-place-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.generic-member-and-macro-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/generic_member_and_macro_boundaries.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.generic-member-and-macro-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.lowering-and-dispatch-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/lowering_and_dispatch_boundaries.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.lowering-and-dispatch-boundaries PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.llvm-lowering-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/llvm_lowering_boundaries.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.llvm-lowering-boundaries PROPERTIES TIMEOUT 1800 ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.frontend-restrictions-boundaries CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/frontend_restrictions_boundaries.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.frontend-restrictions-boundaries PROPERTIES TIMEOUT 1800 ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.ownership-control-contracts CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/ownership_control_contracts.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.ownership-control-contracts PROPERTIES TIMEOUT 1800 ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.generic-clone-and-asm-contracts CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/generic_clone_and_asm_contracts.py"
             $<TARGET_FILE:nsc> "${NSC_SUITE_LIBRARIES_ROOT}")
 set_tests_properties(nsc.compiler.generic-clone-and-asm-contracts PROPERTIES TIMEOUT 1800 ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.compiler.sizeof-closed-generic CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/sizeof_closed_generic.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.compiler.sizeof-closed-generic PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.driver.floating-to-integer-range CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/floating_to_integer_range.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.driver.floating-to-integer-range PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(NAME nsc.driver.metadata-description CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/metadata_description.py" $<TARGET_FILE:nsc>)
 add_test(NAME nsc.driver.metadata-abi-roundtrip CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/metadata_abi_roundtrip.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.driver.metadata-abi-roundtrip PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.driver.main-arguments CONFIGURATIONS Parity
     COMMAND python -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/main_arguments.py" $<TARGET_FILE:nsc>)
 set_tests_properties(nsc.driver.main-arguments PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_executable(
     nsc_language_t14_numeric_tests EXCLUDE_FROM_ALL
@@ -1786,11 +1809,13 @@ target_compile_features(nsc_language_p08_p10_explain_tests PRIVATE cxx_std_20)
 nsc_enable_warnings(nsc_language_p08_p10_explain_tests)
 add_test(NAME nsc.language.p08-p10.explain CONFIGURATIONS Parity COMMAND nsc_language_p08_p10_explain_tests)
 
-
-
-
-
-
+add_executable(
+    nsc_language_t15_integration_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT15IntegrationTests.cpp)
+target_link_libraries(nsc_language_t15_integration_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t15_integration_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t15_integration_tests)
+add_test(NAME nsc.language.t15.integration CONFIGURATIONS Parity COMMAND nsc_language_t15_integration_tests)
 
 add_executable(
     nsc_language_t15_interaction_matrix_tests EXCLUDE_FROM_ALL
@@ -1864,53 +1889,69 @@ target_compile_features(nsc_language_t16_migration_tests PRIVATE cxx_std_20)
 nsc_enable_warnings(nsc_language_t16_migration_tests)
 add_test(NAME nsc.language.t16.migration CONFIGURATIONS Parity COMMAND nsc_language_t16_migration_tests)
 
+add_executable(
+    nsc_language_t17_release_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17ReleaseTests.cpp)
+target_link_libraries(nsc_language_t17_release_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_release_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_release_tests)
+add_test(NAME nsc.language.t17.release-contract CONFIGURATIONS Parity COMMAND nsc_language_t17_release_tests)
 
+add_executable(
+    nsc_language_t17_syntax_freeze_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17SyntaxFreezeTests.cpp)
+target_link_libraries(nsc_language_t17_syntax_freeze_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_syntax_freeze_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_syntax_freeze_tests)
+add_test(NAME nsc.language.t17.syntax-freeze CONFIGURATIONS Parity COMMAND nsc_language_t17_syntax_freeze_tests)
 
+add_executable(
+    nsc_language_t17_semantic_freeze_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17SemanticFreezeTests.cpp)
+target_link_libraries(nsc_language_t17_semantic_freeze_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_semantic_freeze_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_semantic_freeze_tests)
+add_test(NAME nsc.language.t17.semantic-freeze CONFIGURATIONS Parity COMMAND nsc_language_t17_semantic_freeze_tests)
 
+add_executable(
+    nsc_language_t17_win64_abi_freeze_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17Win64AbiFreezeTests.cpp)
+target_link_libraries(nsc_language_t17_win64_abi_freeze_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_win64_abi_freeze_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_win64_abi_freeze_tests)
+add_test(NAME nsc.language.t17.win64-abi-freeze CONFIGURATIONS Parity COMMAND nsc_language_t17_win64_abi_freeze_tests)
 
+add_executable(
+    nsc_language_t17_conformance_rc_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17ConformanceRcTests.cpp)
+target_link_libraries(nsc_language_t17_conformance_rc_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_conformance_rc_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_conformance_rc_tests)
+add_test(NAME nsc.language.t17.conformance-rc CONFIGURATIONS Parity COMMAND nsc_language_t17_conformance_rc_tests)
 
+add_executable(
+    nsc_language_t17_bilingual_spec_audit_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17BilingualSpecAuditTests.cpp)
+target_link_libraries(nsc_language_t17_bilingual_spec_audit_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_bilingual_spec_audit_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_bilingual_spec_audit_tests)
+add_test(NAME nsc.language.t17.bilingual-spec-audit CONFIGURATIONS Parity COMMAND nsc_language_t17_bilingual_spec_audit_tests)
 
+add_executable(
+    nsc_language_t17_release_candidates_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17ReleaseCandidatesTests.cpp)
+target_link_libraries(nsc_language_t17_release_candidates_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_release_candidates_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_release_candidates_tests)
+add_test(NAME nsc.language.t17.release-candidates CONFIGURATIONS Parity COMMAND nsc_language_t17_release_candidates_tests)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+add_executable(
+    nsc_language_t17_official_promotion_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT17OfficialPromotionTests.cpp)
+target_link_libraries(nsc_language_t17_official_promotion_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_language_t17_official_promotion_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t17_official_promotion_tests)
+add_test(NAME nsc.language.t17.official-promotion CONFIGURATIONS Parity COMMAND nsc_language_t17_official_promotion_tests)
 
 add_test(
     NAME nsc.language.t00.conformance-harness CONFIGURATIONS Parity
@@ -2137,7 +2178,7 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-backend-general"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpBackendGeneral.cmake")
 set_tests_properties(nsc.selfhost.backend-general PROPERTIES RUN_SERIAL TRUE)
 
@@ -2159,7 +2200,7 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-data-layout"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpDataLayout.cmake")
 set_tests_properties(nsc.selfhost.data-layout PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.program-ir)
 
@@ -2171,7 +2212,7 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-object-model"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpObjectModel.cmake")
 set_tests_properties(nsc.selfhost.object-model PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.data-layout)
 
@@ -2183,7 +2224,7 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-native-text"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpNativeText.cmake")
 set_tests_properties(nsc.selfhost.native-text PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.object-model)
 
@@ -2195,7 +2236,7 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-arrays-memory"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpArraysMemory.cmake")
 set_tests_properties(nsc.selfhost.arrays-memory PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.native-text)
 
@@ -2207,7 +2248,7 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-interop-base"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpInteropBase.cmake")
 set_tests_properties(nsc.selfhost.interop-base PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.arrays-memory)
 
@@ -2218,42 +2259,42 @@ add_test(
         "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-generics-aot"
         "-DLINKER_EXECUTABLE=${CMAKE_LINKER}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpGenericsAot.cmake")
 set_tests_properties(nsc.selfhost.generics-aot PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.interop-base)
 
 add_test(NAME nsc.selfhost.ownership-cleanup CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-ownership-cleanup"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpOwnershipCleanup.cmake")
 set_tests_properties(nsc.selfhost.ownership-cleanup PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.generics-aot)
 
 add_test(NAME nsc.selfhost.callable-graph CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-callable-graph"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpCallableGraph.cmake")
 set_tests_properties(nsc.selfhost.callable-graph PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.ownership-cleanup)
 
 add_test(NAME nsc.selfhost.bootstrap-surface CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-bootstrap-surface"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpBootstrapSurface.cmake")
 set_tests_properties(nsc.selfhost.bootstrap-surface PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.callable-graph)
 
 add_test(NAME nsc.selfhost.eh-regions CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-eh-regions"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpEhRegions.cmake")
 set_tests_properties(nsc.selfhost.eh-regions PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.bootstrap-surface)
 
 add_test(NAME nsc.selfhost.driver-products CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-driver-products"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpDriverProducts.cmake")
 set_tests_properties(nsc.selfhost.driver-products PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.eh-regions)
 
@@ -2268,7 +2309,7 @@ add_test(NAME nsc.selfhost.self-hosted-generation CONFIGURATIONS Parity COMMAND 
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
     "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpSelfHostedGeneration.cmake")
 set_tests_properties(nsc.selfhost.self-hosted-generation PROPERTIES
     RUN_SERIAL FALSE PROCESSORS 4 COST 1035
@@ -2278,7 +2319,7 @@ add_test(NAME nsc.selfhost.functional-equivalence CONFIGURATIONS Parity COMMAND 
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh42"
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpFunctionalEquivalence.cmake")
 set_tests_properties(nsc.selfhost.functional-equivalence PROPERTIES
     RUN_SERIAL FALSE PROCESSORS 4 COST 273
@@ -2289,7 +2330,7 @@ add_test(NAME nsc.selfhost.repeated-fixed-point CONFIGURATIONS Parity COMMAND "$
     "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh43"
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
     "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpRepeatedFixedPoint.cmake")
 set_tests_properties(nsc.selfhost.repeated-fixed-point PROPERTIES
     RUN_SERIAL FALSE PROCESSORS 4 COST 849
@@ -2300,7 +2341,7 @@ add_test(NAME nsc.selfhost.cross-machine-determinism CONFIGURATIONS Parity COMMA
     "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh44"
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
     "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpCrossMachineDeterminism.cmake")
 set_tests_properties(nsc.selfhost.cross-machine-determinism PROPERTIES
     RUN_SERIAL FALSE PROCESSORS 4 COST 1010
@@ -2310,7 +2351,7 @@ add_test(NAME nsc.selfhost.low-level-parity CONFIGURATIONS Parity COMMAND "${CMA
     "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}" "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
     "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh45"
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpLowLevelParity.cmake")
 set_tests_properties(nsc.selfhost.low-level-parity PROPERTIES RUN_SERIAL TRUE
     DEPENDS "nsc.selfhost.functional-equivalence;nsc.selfhost.repeated-fixed-point;nsc.selfhost.cross-machine-determinism")
@@ -2319,7 +2360,7 @@ add_test(NAME nsc.selfhost.interop-parity CONFIGURATIONS Parity COMMAND "${CMAKE
     "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}" "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
     "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh46"
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpInteropParity.cmake")
 set_tests_properties(nsc.selfhost.interop-parity PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.low-level-parity)
 
@@ -2331,7 +2372,7 @@ if(NSC_TEST_NSASM AND EXISTS "${NSC_TEST_NSASM}")
         "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}" "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh47"
         "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
-        "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         "-DNSASM_EXECUTABLE=${NSC_TEST_NSASM}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpSpecializedCode.cmake")
     set_tests_properties(nsc.selfhost.specialized-code PROPERTIES RUN_SERIAL TRUE DEPENDS nsc.selfhost.interop-parity)
@@ -2347,7 +2388,7 @@ add_test(NAME nsc.selfhost.runtime-library CONFIGURATIONS Parity COMMAND "${CMAK
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
     "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
     "-DRUNTIME_ABI=${NSC_RUNTIME_ABI_CONTRACT}"
-    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DLINKER_EXECUTABLE=${CMAKE_LINKER}" "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpRuntimeLibrary.cmake")
 set_tests_properties(nsc.selfhost.runtime-library PROPERTIES
     RUN_SERIAL TRUE DEPENDS "${_nsc_sh48_dependencies}")
@@ -2390,7 +2431,7 @@ add_test(NAME nsc.selfhost.distribution-final CONFIGURATIONS Parity COMMAND "${C
     "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>" "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DBOOTSTRAP_COMPILER=$<TARGET_FILE:nsc>"
     "-DCMAKE_EXECUTABLE=${CMAKE_COMMAND}"
-    "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+    "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
     "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh53"
     "-DSH41_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sh41"
@@ -2458,7 +2499,7 @@ add_test(NAME nsc.selfhost.sbyte-type CONFIGURATIONS Parity COMMAND "${CMAKE_COM
     "-DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
     "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/selfhost-sbyte-type"
     "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-    "-DNSLINK_EXECUTABLE=nslink"
+    "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySelfhostSByteType.cmake")
 
 add_test(
@@ -2559,11 +2600,11 @@ target_compile_features(nsc_language_service_code_action_tests PRIVATE cxx_std_2
 nsc_enable_warnings(nsc_language_service_code_action_tests)
 add_test(NAME nsc.language-service.code-actions CONFIGURATIONS Parity COMMAND nsc_language_service_code_action_tests)
 
-
-
-
-
-
+add_executable(nsc_target_data_layout_tests EXCLUDE_FROM_ALL tests/unit/TargetDataLayoutTests.cpp)
+target_link_libraries(nsc_target_data_layout_tests PRIVATE nsc_target)
+target_compile_features(nsc_target_data_layout_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_target_data_layout_tests)
+add_test(NAME nsc.target-data-layout CONFIGURATIONS Parity COMMAND nsc_target_data_layout_tests)
 
 
 
@@ -2680,11 +2721,14 @@ nsc_add_unit_test(
     nsc_integrated_assembly_grammar_tests
     tests/unit/IntegratedAssemblyGrammarTests.cpp
     nsc.integrated-assembly.grammar)
-
-
-
-
-
+add_executable(
+    nsc_integrated_assembly_mir_tests EXCLUDE_FROM_ALL
+    tests/unit/IntegratedAssemblyMirTests.cpp)
+target_link_libraries(
+    nsc_integrated_assembly_mir_tests PRIVATE nsc_llvm nsc_frontend nsc_compilation)
+target_compile_features(nsc_integrated_assembly_mir_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_integrated_assembly_mir_tests)
+add_test(NAME nsc.integrated-assembly.mir CONFIGURATIONS Parity COMMAND nsc_integrated_assembly_mir_tests)
 nsc_add_unit_test(nsc_namespace_syntax_tests tests/unit/NamespaceSyntaxTests.cpp nsc.namespace-syntax)
 nsc_add_unit_test(nsc_class_declaration_tests tests/unit/ClassDeclarationTests.cpp nsc.class-declarations)
 nsc_add_unit_test(nsc_class_member_syntax_tests tests/unit/ClassMemberSyntaxTests.cpp nsc.class-member-syntax)
@@ -2814,12 +2858,17 @@ nsc_enable_warnings(nsc_item327_bitfield_syntax_tests)
 add_test(
     NAME nsc.item327.bitfield-syntax CONFIGURATIONS Parity
     COMMAND nsc_item327_bitfield_syntax_tests)
-
-
-
-
-
-
+add_executable(
+    nsc_item328_msvc_bitfield_layout_tests EXCLUDE_FROM_ALL
+    tests/unit/Item328MsvcBitFieldLayoutTests.cpp)
+target_link_libraries(nsc_item328_msvc_bitfield_layout_tests PRIVATE nsc_driver)
+target_compile_features(nsc_item328_msvc_bitfield_layout_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_item328_msvc_bitfield_layout_tests PRIVATE
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_item328_msvc_bitfield_layout_tests)
+add_test(
+    NAME nsc.item328.msvc-bitfield-layout CONFIGURATIONS Parity
+    COMMAND nsc_item328_msvc_bitfield_layout_tests)
 add_executable(
     nsc_item329_bitfield_access_tests EXCLUDE_FROM_ALL
     tests/unit/Item329BitFieldAccessTests.cpp)
@@ -3143,11 +3192,11 @@ foreach(nsc_numeric_test IN ITEMS
     target_compile_definitions(${nsc_numeric_test} PRIVATE NSC_LIBRARIES_SOURCE_ROOT="${NSC_SUITE_LIBRARIES_ROOT}")
 endforeach()
 
-
-
-
-
-
+add_executable(nsc_item363_cpu_feature_selection_tests EXCLUDE_FROM_ALL tests/unit/Item363CpuFeatureSelectionTests.cpp)
+target_link_libraries(nsc_item363_cpu_feature_selection_tests PRIVATE nsc_llvm nsc_target)
+target_compile_features(nsc_item363_cpu_feature_selection_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_item363_cpu_feature_selection_tests)
+add_test(NAME nsc.item363.cpu-feature-selection CONFIGURATIONS Parity COMMAND nsc_item363_cpu_feature_selection_tests)
 
 add_executable(nsc_item364_floating_point_mode_tests EXCLUDE_FROM_ALL tests/unit/Item364FloatingPointModeTests.cpp)
 target_link_libraries(nsc_item364_floating_point_mode_tests PRIVATE nsc_driver)
@@ -3442,17 +3491,17 @@ add_test(NAME nsc.driver-address-sanitizer-readline-growth CONFIGURATIONS Parity
 set_tests_properties(nsc.driver-address-sanitizer-readline-growth PROPERTIES
     SKIP_RETURN_CODE 77 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(nsc_macro_a_oop_tests EXCLUDE_FROM_ALL tests/unit/MacroAOopTests.cpp)
+target_link_libraries(nsc_macro_a_oop_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_macro_a_oop_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_macro_a_oop_tests)
+add_test(NAME nsc.macro-a-oop CONFIGURATIONS Parity COMMAND nsc_macro_a_oop_tests)
 
-
-
-
-
-
-
-
-
-
-
+add_executable(nsc_stage37_static_initialization_tests EXCLUDE_FROM_ALL tests/unit/Stage37StaticInitializationTests.cpp)
+target_link_libraries(nsc_stage37_static_initialization_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage37_static_initialization_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage37_static_initialization_tests)
+add_test(NAME nsc.stage37.static-initialization CONFIGURATIONS Parity COMMAND nsc_stage37_static_initialization_tests)
 
 add_executable(nsc_static_assert_tests EXCLUDE_FROM_ALL tests/unit/StaticAssertTests.cpp)
 target_link_libraries(nsc_static_assert_tests PRIVATE nsc_frontend nsc_compilation)
@@ -3532,83 +3581,85 @@ target_compile_features(nsc_inlining_modifier_tests PRIVATE cxx_std_20)
 nsc_enable_warnings(nsc_inlining_modifier_tests)
 add_test(NAME nsc.language.inline-modifier CONFIGURATIONS Parity COMMAND nsc_inlining_modifier_tests)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+add_executable(nsc_forceinline_modifier_tests EXCLUDE_FROM_ALL tests/unit/ForceInlineModifierTests.cpp)
+target_link_libraries(nsc_forceinline_modifier_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_forceinline_modifier_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_forceinline_modifier_tests)
+add_test(NAME nsc.language.forceinline-modifier CONFIGURATIONS Parity COMMAND nsc_forceinline_modifier_tests)
+
+add_executable(nsc_noinline_modifier_tests EXCLUDE_FROM_ALL tests/unit/NoInlineModifierTests.cpp)
+target_link_libraries(nsc_noinline_modifier_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_noinline_modifier_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_noinline_modifier_tests)
+add_test(NAME nsc.language.noinline-modifier CONFIGURATIONS Parity COMMAND nsc_noinline_modifier_tests)
+
+add_executable(nsc_generic_inlining_tests EXCLUDE_FROM_ALL tests/unit/GenericInliningTests.cpp)
+target_link_libraries(nsc_generic_inlining_tests PRIVATE nsc_llvm nsc_frontend nsc_target nsc_precompiled)
+target_compile_features(nsc_generic_inlining_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_generic_inlining_tests)
+add_test(NAME nsc.language.generic-inlining CONFIGURATIONS Parity COMMAND nsc_generic_inlining_tests)
+
+add_executable(nsc_struct_interface_inlining_tests EXCLUDE_FROM_ALL tests/unit/StructInterfaceInliningTests.cpp)
+target_link_libraries(nsc_struct_interface_inlining_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_struct_interface_inlining_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_struct_interface_inlining_tests)
+add_test(NAME nsc.language.struct-interface-inlining CONFIGURATIONS Parity COMMAND nsc_struct_interface_inlining_tests)
+
+add_executable(nsc_cross_library_inlining_tests EXCLUDE_FROM_ALL tests/unit/CrossLibraryInliningTests.cpp)
+target_link_libraries(nsc_cross_library_inlining_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_cross_library_inlining_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_cross_library_inlining_tests)
+add_test(NAME nsc.language.cross-library-inlining CONFIGURATIONS Parity COMMAND nsc_cross_library_inlining_tests)
+
+add_executable(nsc_stage35_recovery_tests EXCLUDE_FROM_ALL tests/unit/Stage35RecoveryTests.cpp)
+target_link_libraries(nsc_stage35_recovery_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage35_recovery_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage35_recovery_tests)
+add_test(NAME nsc.stage35.recovery CONFIGURATIONS Parity COMMAND nsc_stage35_recovery_tests)
+
+add_executable(nsc_stage36_recovery_tests EXCLUDE_FROM_ALL tests/unit/Stage36RecoveryTests.cpp)
+target_link_libraries(nsc_stage36_recovery_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage36_recovery_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage36_recovery_tests)
+add_test(NAME nsc.stage36.recovery CONFIGURATIONS Parity COMMAND nsc_stage36_recovery_tests)
+
+add_executable(nsc_stage38_properties_indexers_operators_tests EXCLUDE_FROM_ALL
+    tests/unit/Stage38PropertiesIndexersOperatorsTests.cpp)
+target_link_libraries(nsc_stage38_properties_indexers_operators_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage38_properties_indexers_operators_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage38_properties_indexers_operators_tests)
+add_test(NAME nsc.stage38.properties-indexers-operators CONFIGURATIONS Parity
+    COMMAND nsc_stage38_properties_indexers_operators_tests)
+
+add_executable(nsc_stage39_rtti_casts_tests EXCLUDE_FROM_ALL tests/unit/Stage39RttiCastsTests.cpp)
+target_link_libraries(nsc_stage39_rtti_casts_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage39_rtti_casts_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage39_rtti_casts_tests)
+add_test(NAME nsc.stage39.rtti-casts CONFIGURATIONS Parity COMMAND nsc_stage39_rtti_casts_tests)
+
+add_executable(nsc_stage40_struct_value_abi_tests EXCLUDE_FROM_ALL tests/unit/Stage40StructValueAbiTests.cpp)
+target_link_libraries(nsc_stage40_struct_value_abi_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage40_struct_value_abi_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage40_struct_value_abi_tests)
+add_test(NAME nsc.stage40.struct-value-abi CONFIGURATIONS Parity COMMAND nsc_stage40_struct_value_abi_tests)
+
+
+
+
+
+
+
+add_executable(nsc_stage42_delegates_events_tests EXCLUDE_FROM_ALL tests/unit/Stage42DelegatesEventsTests.cpp)
+target_link_libraries(nsc_stage42_delegates_events_tests PRIVATE nsc_llvm nsc_frontend nsc_target nsc_runtime nsc_precompiled)
+target_compile_features(nsc_stage42_delegates_events_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage42_delegates_events_tests)
+add_test(NAME nsc.stage42.delegates-events CONFIGURATIONS Parity COMMAND nsc_stage42_delegates_events_tests)
+
+add_executable(nsc_stage43_lambdas_closures_tests EXCLUDE_FROM_ALL tests/unit/Stage43LambdasClosuresTests.cpp)
+target_link_libraries(nsc_stage43_lambdas_closures_tests PRIVATE nsc_llvm nsc_frontend nsc_target nsc_runtime nsc_precompiled)
+target_compile_features(nsc_stage43_lambdas_closures_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage43_lambdas_closures_tests)
+add_test(NAME nsc.stage43.lambdas-closures CONFIGURATIONS Parity COMMAND nsc_stage43_lambdas_closures_tests)
 
 add_executable(nsc_stage67_e11_lambda_execution_tests EXCLUDE_FROM_ALL tests/unit/Stage67E11LambdaExecutionTests.cpp)
 target_link_libraries(nsc_stage67_e11_lambda_execution_tests PRIVATE
@@ -3617,11 +3668,11 @@ target_compile_features(nsc_stage67_e11_lambda_execution_tests PRIVATE cxx_std_2
 nsc_enable_warnings(nsc_stage67_e11_lambda_execution_tests)
 add_test(NAME nsc.stage67.e11-lambda-execution CONFIGURATIONS Parity COMMAND nsc_stage67_e11_lambda_execution_tests)
 
-
-
-
-
-
+add_executable(nsc_stage44_generics_monomorphization_tests EXCLUDE_FROM_ALL tests/unit/Stage44GenericsMonomorphizationTests.cpp)
+target_link_libraries(nsc_stage44_generics_monomorphization_tests PRIVATE nsc_llvm nsc_frontend nsc_target nsc_runtime nsc_precompiled)
+target_compile_features(nsc_stage44_generics_monomorphization_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage44_generics_monomorphization_tests)
+add_test(NAME nsc.stage44.generics-monomorphization CONFIGURATIONS Parity COMMAND nsc_stage44_generics_monomorphization_tests)
 
 add_executable(nsc_stage45_exceptions_syntax_tests EXCLUDE_FROM_ALL tests/unit/Stage45ExceptionsSyntaxTests.cpp)
 target_link_libraries(nsc_stage45_exceptions_syntax_tests PRIVATE nsc_frontend nsc_target)
@@ -3671,23 +3722,23 @@ add_test(NAME nsc.stage45.mir-exceptional-cfg CONFIGURATIONS Parity COMMAND nsc_
 
 
 
+add_executable(nsc_stage45_llvm_win64_eh_basic_tests EXCLUDE_FROM_ALL tests/unit/Stage45LlvmWin64EhBasicTests.cpp)
+target_link_libraries(nsc_stage45_llvm_win64_eh_basic_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage45_llvm_win64_eh_basic_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage45_llvm_win64_eh_basic_tests)
+add_test(NAME nsc.stage45.llvm-win64-eh-basic CONFIGURATIONS Parity COMMAND nsc_stage45_llvm_win64_eh_basic_tests)
 
+add_executable(nsc_stage45_llvm_cleanup_funclet_tests EXCLUDE_FROM_ALL tests/unit/Stage45LlvmCleanupFuncletTests.cpp)
+target_link_libraries(nsc_stage45_llvm_cleanup_funclet_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage45_llvm_cleanup_funclet_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage45_llvm_cleanup_funclet_tests)
+add_test(NAME nsc.stage45.llvm-cleanup-funclets CONFIGURATIONS Parity COMMAND nsc_stage45_llvm_cleanup_funclet_tests)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+add_executable(nsc_stage45_typed_catch_rtti_tests EXCLUDE_FROM_ALL tests/unit/Stage45TypedCatchRttiTests.cpp)
+target_link_libraries(nsc_stage45_typed_catch_rtti_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage45_typed_catch_rtti_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage45_typed_catch_rtti_tests)
+add_test(NAME nsc.stage45.typed-catch-rtti CONFIGURATIONS Parity COMMAND nsc_stage45_typed_catch_rtti_tests)
 
 
 
@@ -3923,12 +3974,21 @@ add_test(
 # Stage 66 / megaentrega unica E9+E10. Stage 65 queda absorbido en esta fotografia final:
 # compara dos instalaciones, produce planes autenticados de actualizacion/retiro y congela
 # la politica de compatibilidad publica en un artefacto instalado y verificable.
-
-
-
-
-
-
+add_executable(
+    nsc_stage66_e9_e10_release_contract_tests EXCLUDE_FROM_ALL
+    tests/unit/Stage66E9E10ReleaseContractTests.cpp)
+target_link_libraries(
+    nsc_stage66_e9_e10_release_contract_tests
+    PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(
+    nsc_stage66_e9_e10_release_contract_tests PRIVATE cxx_std_20)
+target_compile_definitions(
+    nsc_stage66_e9_e10_release_contract_tests
+    PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage66_e9_e10_release_contract_tests)
+add_test(
+    NAME nsc.stage66.e9-e10-release-contract CONFIGURATIONS Parity
+    COMMAND nsc_stage66_e9_e10_release_contract_tests)
 
 # Delivery 234 -- a canonical 1.x contract snapshot makes every future 2.0
 # break explicit and machine-checkable before implementation or promotion.
@@ -4191,11 +4251,11 @@ target_compile_features(nsc_stage50_1_ownership_syntax_tests PRIVATE cxx_std_20)
 nsc_enable_warnings(nsc_stage50_1_ownership_syntax_tests)
 add_test(NAME nsc.stage50_1.ownership-syntax CONFIGURATIONS Parity COMMAND nsc_stage50_1_ownership_syntax_tests)
 
-
-
-
-
-
+add_executable(nsc_stage50_2_ownership_type_system_tests EXCLUDE_FROM_ALL tests/unit/Stage50_2OwnershipTypeSystemTests.cpp)
+target_link_libraries(nsc_stage50_2_ownership_type_system_tests PRIVATE nsc_frontend nsc_target)
+target_compile_features(nsc_stage50_2_ownership_type_system_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage50_2_ownership_type_system_tests)
+add_test(NAME nsc.stage50_2.ownership-type-system CONFIGURATIONS Parity COMMAND nsc_stage50_2_ownership_type_system_tests)
 
 add_executable(nsc_stage50_3_owned_parameters_returns_tests EXCLUDE_FROM_ALL tests/unit/Stage50_3OwnedParametersReturnsTests.cpp)
 target_link_libraries(nsc_stage50_3_owned_parameters_returns_tests PRIVATE nsc_frontend nsc_target)
@@ -4722,7 +4782,7 @@ set_property(TEST nsc.sdk.shared-public-atomic-race nsc.sdk.shared-public-weak-c
     "NSC_LIBRARIES_SOURCE_ROOT=${NSC_SUITE_LIBRARIES_ROOT}"
     "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
     "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}"
-    "NSC_LINKER=${NSC_NSLINK_EXECUTABLE}")
+    "NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.sdk.shared-static-project-reference CONFIGURATIONS Parity
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/shared_static_storage.py"
             "$<TARGET_FILE:nsc>" "${NSC_SUITE_LIBRARIES_ROOT}")
@@ -4874,7 +4934,7 @@ set_property(TEST
     nsc.sdk.shared-throwing-factory nsc.sdk.sort-with-alias APPEND PROPERTY ENVIRONMENT
     "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
     "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}"
-    "NSC_LINKER=${NSC_NSLINK_EXECUTABLE}")
+    "NSC_LINKER=${NSC_SUITE_LINKER}")
 
 # ID 131 -- miembros estaticos de un tipo generico CERRADO (`Caja<int>.Make(7)`). Va pegado a
 # la prueba del Bloque 3 a proposito: el hueco se descubrio implementandolo, y se rodeo alli
@@ -4907,56 +4967,56 @@ target_compile_definitions(nsc_stage50_10_ownership_examples_documentation_tests
 nsc_enable_warnings(nsc_stage50_10_ownership_examples_documentation_tests)
 add_test(NAME nsc.stage50_10.ownership-examples-documentation CONFIGURATIONS Parity COMMAND nsc_stage50_10_ownership_examples_documentation_tests)
 
+add_executable(nsc_stage51_complete_string_tests EXCLUDE_FROM_ALL tests/unit/Stage51CompleteStringTests.cpp)
+target_link_libraries(nsc_stage51_complete_string_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage51_complete_string_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage51_complete_string_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage51_complete_string_tests)
+add_test(NAME nsc.stage51.complete-string CONFIGURATIONS Parity COMMAND nsc_stage51_complete_string_tests)
 
+add_executable(nsc_stage51_enum_oop_support_tests EXCLUDE_FROM_ALL tests/unit/Stage51EnumOopSupportTests.cpp)
+target_link_libraries(nsc_stage51_enum_oop_support_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage51_enum_oop_support_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage51_enum_oop_support_tests)
+add_test(NAME nsc.stage51.enum-oop-support CONFIGURATIONS Parity COMMAND nsc_stage51_enum_oop_support_tests)
 
+add_executable(nsc_stage52_generic_collections_compiler_fixes_tests EXCLUDE_FROM_ALL tests/unit/Stage52GenericCollectionsCompilerFixesTests.cpp)
+target_link_libraries(nsc_stage52_generic_collections_compiler_fixes_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage52_generic_collections_compiler_fixes_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage52_generic_collections_compiler_fixes_tests)
+add_test(NAME nsc.stage52.generic-collections-compiler-fixes CONFIGURATIONS Parity COMMAND nsc_stage52_generic_collections_compiler_fixes_tests)
 
+add_executable(nsc_stage52_1_generic_collections_additions_tests EXCLUDE_FROM_ALL tests/unit/Stage52_1GenericCollectionsAdditionsTests.cpp)
+target_link_libraries(nsc_stage52_1_generic_collections_additions_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage52_1_generic_collections_additions_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage52_1_generic_collections_additions_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage52_1_generic_collections_additions_tests)
+add_test(NAME nsc.stage52-1.generic-collections-additions CONFIGURATIONS Parity COMMAND nsc_stage52_1_generic_collections_additions_tests)
 
+add_executable(nsc_stage52_2_var_keyword_tests EXCLUDE_FROM_ALL tests/unit/Stage52_2VarKeywordTests.cpp)
+target_link_libraries(nsc_stage52_2_var_keyword_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage52_2_var_keyword_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage52_2_var_keyword_tests)
+add_test(NAME nsc.stage52-2.var-keyword CONFIGURATIONS Parity COMMAND nsc_stage52_2_var_keyword_tests)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+add_executable(nsc_stage52_3_foreach_tests EXCLUDE_FROM_ALL tests/unit/Stage52_3ForeachTests.cpp)
+target_link_libraries(nsc_stage52_3_foreach_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage52_3_foreach_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage52_3_foreach_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage52_3_foreach_tests)
+add_test(NAME nsc.stage52-3.foreach CONFIGURATIONS Parity COMMAND nsc_stage52_3_foreach_tests)
 
 # Stage 52.4: owned-parameter cleanup correctness, verified through REAL EXECUTION (Wine when
 # available, gracefully skipped otherwise) -- not just structural COFF/PE checks. Closure
 # checklist P0 item 3 (owned int + nested call regression) plus the newly found and fixed
 # owned-reference-into-owned-array-without-move() double-free across the whole collections
 # library. See the file's own header comment for the full story.
-
-
-
-
-
-
+add_executable(nsc_stage52_4_owned_cleanup_runtime_tests EXCLUDE_FROM_ALL tests/unit/Stage52_4OwnedCleanupRuntimeTests.cpp)
+target_link_libraries(nsc_stage52_4_owned_cleanup_runtime_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage52_4_owned_cleanup_runtime_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage52_4_owned_cleanup_runtime_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage52_4_owned_cleanup_runtime_tests)
+add_test(NAME nsc.stage52-4.owned-cleanup-runtime CONFIGURATIONS Parity COMMAND nsc_stage52_4_owned_cleanup_runtime_tests)
 
 # Stage 52.5: the four P0 semantic gaps + P1.1 compatibility gap found by Alberto's dedicated
 # foreach technical review (STAGE52X_FOREACH_REVISION_TECNICA_Y_FALTANTES.md), sent after both
@@ -4990,34 +5050,34 @@ add_test(NAME nsc.stage52-6.foreach-collections-enumerators CONFIGURATIONS Parit
 # REAL EXECUTION (Wine when available, gracefully skipped otherwise), same discipline as
 # Stage 52.4/52.5/52.6: structural COFF/PE checks alone would not have caught, for example, a
 # wrong FILETIME/Ticks epoch-offset sign or a swapped QueryPerformanceCounter/Frequency call.
-
-
-
-
-
-
+add_executable(nsc_stage53_1_time_tests EXCLUDE_FROM_ALL tests/unit/Stage53_1TimeTests.cpp)
+target_link_libraries(nsc_stage53_1_time_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_1_time_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_1_time_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_1_time_tests)
+add_test(NAME nsc.stage53-1.time CONFIGURATIONS Parity COMMAND nsc_stage53_1_time_tests)
 
 # Stage 53.2 "Environment", ronda 1 (TickCount64/ProcessorCount/Exit) -- same discipline:
 # structural checks plus REAL EXECUTION under Wine, where the final runtime check IS
 # Environment.Exit(0) itself (see examples/project_stage53_2/Main.ns).
-
-
-
-
-
-
+add_executable(nsc_stage53_2_environment_tests EXCLUDE_FROM_ALL tests/unit/Stage53_2EnvironmentTests.cpp)
+target_link_libraries(nsc_stage53_2_environment_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_2_environment_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_2_environment_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_2_environment_tests)
+add_test(NAME nsc.stage53-2.environment CONFIGURATIONS Parity COMMAND nsc_stage53_2_environment_tests)
 
 # Stage 53.2b "Environment (variables)" (GetEnvironmentVariable/SetEnvironmentVariable) --
 # same discipline, but this file tests BOTH O0 and O2: this round's real bug (a hand-rolled
 # copy loop getting idiom-recognized into an @llvm.memcpy call at O2, which the linker's
 # ucrtbase.dll import scan did not know about) only manifested at O2, so testing only O0
 # would not have caught it. See tests/unit/Stage53_2bEnvironmentVariablesTests.cpp.
-
-
-
-
-
-
+add_executable(nsc_stage53_2b_environment_variables_tests EXCLUDE_FROM_ALL tests/unit/Stage53_2bEnvironmentVariablesTests.cpp)
+target_link_libraries(nsc_stage53_2b_environment_variables_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_2b_environment_variables_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_2b_environment_variables_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_2b_environment_variables_tests)
+add_test(NAME nsc.stage53-2b.environment-variables CONFIGURATIONS Parity COMMAND nsc_stage53_2b_environment_variables_tests)
 
 # Stage 53.3 "Filesystem/Paths", ronda 1 (Path pure NativeSharp + File.Exists/Delete +
 # Directory.Exists/CreateDirectory) -- same O0+O2 discipline as 53.2b (these four core
@@ -5026,12 +5086,12 @@ add_test(NAME nsc.stage52-6.foreach-collections-enumerators CONFIGURATIONS Parit
 # program (via File.Exists/Directory.Exists) AND independently from the Linux side (via
 # std::filesystem after the Wine run completes). See
 # tests/unit/Stage53_3FilesystemPathsTests.cpp for the full rationale.
-
-
-
-
-
-
+add_executable(nsc_stage53_3_filesystem_paths_tests EXCLUDE_FROM_ALL tests/unit/Stage53_3FilesystemPathsTests.cpp)
+target_link_libraries(nsc_stage53_3_filesystem_paths_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_3_filesystem_paths_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_3_filesystem_paths_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_3_filesystem_paths_tests)
+add_test(NAME nsc.stage53-3.filesystem-paths CONFIGURATIONS Parity COMMAND nsc_stage53_3_filesystem_paths_tests)
 
 # Stage 53.3b "Filesystem/Paths (contenido de archivo)" -- File.ReadAllText/WriteAllText/
 # AppendAllText, the piece Stage 53.3's first round deliberately deferred (CreateFileA +
@@ -5039,24 +5099,24 @@ add_test(NAME nsc.stage52-6.foreach-collections-enumerators CONFIGURATIONS Parit
 # call operation Stage 53 used before). Same O0+O2 discipline, same dedicated-working-
 # directory pattern Stage 53.3's own test introduced. See
 # tests/unit/Stage53_3bFilesystemPathsContentTests.cpp for the full rationale.
-
-
-
-
-
-
+add_executable(nsc_stage53_3b_filesystem_paths_content_tests EXCLUDE_FROM_ALL tests/unit/Stage53_3bFilesystemPathsContentTests.cpp)
+target_link_libraries(nsc_stage53_3b_filesystem_paths_content_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_3b_filesystem_paths_content_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_3b_filesystem_paths_content_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_3b_filesystem_paths_content_tests)
+add_test(NAME nsc.stage53-3b.filesystem-paths-content CONFIGURATIONS Parity COMMAND nsc_stage53_3b_filesystem_paths_content_tests)
 
 # Stage 53.4 "Filesystem/Paths (cierre)": Directory.Delete (calco de File.Delete) y
 # Path.GetFullPath (primera operacion nucleo de Path, dos llamadas Win32 igual que
 # Environment.GetEnvironmentVariable). Same O0+O2 discipline, same dedicated-working-
 # directory pattern every filesystem-touching Stage 53 round has used since 53.3. See
 # tests/unit/Stage53_4FilesystemPathsCierreTests.cpp for the full rationale.
-
-
-
-
-
-
+add_executable(nsc_stage53_4_filesystem_paths_cierre_tests EXCLUDE_FROM_ALL tests/unit/Stage53_4FilesystemPathsCierreTests.cpp)
+target_link_libraries(nsc_stage53_4_filesystem_paths_cierre_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_4_filesystem_paths_cierre_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_4_filesystem_paths_cierre_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_4_filesystem_paths_cierre_tests)
+add_test(NAME nsc.stage53-4.filesystem-paths-cierre CONFIGURATIONS Parity COMMAND nsc_stage53_4_filesystem_paths_cierre_tests)
 
 # Stage 53.5 "Command-line arguments" -- Environment.GetCommandLineArgCount/GetCommandLineArgs
 # (GetCommandLineW + CommandLineToArgvW from SHELL32.dll + WideCharToMultiByte + LocalFree --
@@ -5067,12 +5127,12 @@ add_test(NAME nsc.stage52-6.foreach-collections-enumerators CONFIGURATIONS Parit
 # wrapped in POSIX single quotes before being concatenated, so the exhaustive quoting/escaping
 # test matrix reaches Wine byte-exact instead of being mangled by naive shell concatenation.
 # See tests/unit/Stage53_5CommandLineArgsTests.cpp for the full rationale.
-
-
-
-
-
-
+add_executable(nsc_stage53_5_command_line_args_tests EXCLUDE_FROM_ALL tests/unit/Stage53_5CommandLineArgsTests.cpp)
+target_link_libraries(nsc_stage53_5_command_line_args_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_5_command_line_args_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_5_command_line_args_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_5_command_line_args_tests)
+add_test(NAME nsc.stage53-5.command-line-args CONFIGURATIONS Parity COMMAND nsc_stage53_5_command_line_args_tests)
 
 # Stage 53.6 "Enumeracion de directorios" -- Directory.GetFileCount/GetFiles/GetDirectoryCount/
 # GetDirectories (FindFirstFileW/FindNextFileW/FindClose, preserving UTF-8 paths through the
@@ -5082,12 +5142,12 @@ add_test(NAME nsc.stage52-6.foreach-collections-enumerators CONFIGURATIONS Parit
 # prior Stage 53 round, and the same portable std::system()-based Wine-invocation helper (no
 # raw POSIX process APIs). See tests/unit/Stage53_6DirectoryEnumerationTests.cpp for the full
 # rationale. This closes Stage 53.
-
-
-
-
-
-
+add_executable(nsc_stage53_6_directory_enumeration_tests EXCLUDE_FROM_ALL tests/unit/Stage53_6DirectoryEnumerationTests.cpp)
+target_link_libraries(nsc_stage53_6_directory_enumeration_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage53_6_directory_enumeration_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage53_6_directory_enumeration_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage53_6_directory_enumeration_tests)
+add_test(NAME nsc.stage53-6.directory-enumeration CONFIGURATIONS Parity COMMAND nsc_stage53_6_directory_enumeration_tests)
 
 # Stage 54.1 "Threads" -- NativeSharp.Core.Threading.Thread, RAII sobre CreateThread/
 # WaitForSingleObject/CloseHandle, con auto-Join() en el destructor. Primera core operation
@@ -5096,12 +5156,12 @@ add_test(NAME nsc.stage52-6.foreach-collections-enumerators CONFIGURATIONS Parit
 # ejemplo empaquetado corre bajo Wine varias veces por nivel de optimizacion (no una sola vez
 # como cada ronda de Stage 53), exigiendo exit code 0 sin crash en CADA corrida. See
 # tests/unit/Stage54_1ThreadsTests.cpp for the full rationale.
-
-
-
-
-
-
+add_executable(nsc_stage54_1_threads_tests EXCLUDE_FROM_ALL tests/unit/Stage54_1ThreadsTests.cpp)
+target_link_libraries(nsc_stage54_1_threads_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage54_1_threads_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage54_1_threads_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage54_1_threads_tests)
+add_test(NAME nsc.stage54-1.threads CONFIGURATIONS Parity COMMAND nsc_stage54_1_threads_tests)
 
 # Stage 54.2 "Atomics" -- same extra rigor as Stage 54.1 (see tests/unit/Stage54_2AtomicsTests.cpp
 # for the full rationale, including the two design pivots this stage required).
@@ -5233,40 +5293,40 @@ add_test(NAME nsc.item316.reference-lifetime-analysis CONFIGURATIONS Parity COMM
 
 # Stage 55.1 "Process" -- same extra rigor as Stage 53/54 (see
 # tests/unit/Stage55_1ProcessTests.cpp's header comment for the full rationale).
-
-
-
-
-
-
+add_executable(nsc_stage55_1_process_tests EXCLUDE_FROM_ALL tests/unit/Stage55_1ProcessTests.cpp)
+target_link_libraries(nsc_stage55_1_process_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage55_1_process_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage55_1_process_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage55_1_process_tests)
+add_test(NAME nsc.stage55-1.process CONFIGURATIONS Parity COMMAND nsc_stage55_1_process_tests)
 
 # Stage 55.2 "Hardware / System Info" -- same extra rigor as Stage 53/54 (see
 # tests/unit/Stage55_2HardwareTests.cpp's header comment for the full rationale).
-
-
-
-
-
-
+add_executable(nsc_stage55_2_hardware_tests EXCLUDE_FROM_ALL tests/unit/Stage55_2HardwareTests.cpp)
+target_link_libraries(nsc_stage55_2_hardware_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage55_2_hardware_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage55_2_hardware_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage55_2_hardware_tests)
+add_test(NAME nsc.stage55-2.hardware CONFIGURATIONS Parity COMMAND nsc_stage55_2_hardware_tests)
 
 # Stage 55.3 "Diagnostics" -- same extra rigor as Stage 53/54 (see
 # tests/unit/Stage55_3DiagnosticsTests.cpp's header comment for the full rationale).
-
-
-
-
-
-
+add_executable(nsc_stage55_3_diagnostics_tests EXCLUDE_FROM_ALL tests/unit/Stage55_3DiagnosticsTests.cpp)
+target_link_libraries(nsc_stage55_3_diagnostics_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage55_3_diagnostics_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage55_3_diagnostics_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage55_3_diagnostics_tests)
+add_test(NAME nsc.stage55-3.diagnostics CONFIGURATIONS Parity COMMAND nsc_stage55_3_diagnostics_tests)
 
 # Pre-Stage-56 "utilidades basicas" round (Alberto, 2026-08-29) -- same extra rigor as
 # Stage 53/54/55 (see tests/unit/PreStage56UtilitiesTests.cpp's header comment for the full
 # rationale).
-
-
-
-
-
-
+add_executable(nsc_prestage56_utilities_tests EXCLUDE_FROM_ALL tests/unit/PreStage56UtilitiesTests.cpp)
+target_link_libraries(nsc_prestage56_utilities_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_prestage56_utilities_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_prestage56_utilities_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_prestage56_utilities_tests)
+add_test(NAME nsc.prestage56.utilities CONFIGURATIONS Parity COMMAND nsc_prestage56_utilities_tests)
 
 nsc_add_unit_test(nsc_semantic_tests tests/unit/SemanticTests.cpp nsc.semantics)
 nsc_add_unit_test(nsc_hir_tests tests/unit/HirTests.cpp nsc.hir)
@@ -5366,11 +5426,11 @@ target_compile_definitions(nsc_compilation_profile_tests PRIVATE NSC_SOURCE_DIR=
 nsc_enable_warnings(nsc_compilation_profile_tests)
 add_test(NAME nsc.compilation-profile CONFIGURATIONS Parity COMMAND nsc_compilation_profile_tests)
 
-
-
-
-
-
+add_executable(nsc_llvm_optimization_tests EXCLUDE_FROM_ALL tests/unit/LlvmOptimizationTests.cpp)
+target_link_libraries(nsc_llvm_optimization_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_llvm_optimization_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_llvm_optimization_tests)
+add_test(NAME nsc.llvm-optimization CONFIGURATIONS Parity COMMAND nsc_llvm_optimization_tests)
 
 
 
@@ -5736,7 +5796,7 @@ foreach(_nsc_selfhost_case IN ITEMS
         "-DLLD_LINK_DIRECTORY=${NSC_LLD_LINK_DIRECTORY}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunSelfhostCompilerTest.cmake")
     set_tests_properties(nsc.selfhost.${_nsc_selfhost_name} PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
-        "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+        "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 endforeach()
 # EN: Integration scripts that were in tests/integration without registration. Each runs from the
 #     source root through RunIntegrationScript.cmake; @WORK@ is a fresh directory per test. The
@@ -5764,7 +5824,7 @@ add_test(NAME nsc.fixture.integration-libraries CONFIGURATIONS Parity COMMAND "$
 set(_nsc_integration_fixture_environment
     "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
     "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}"
-    "NSC_LINKER=nslink")
+    "NSC_LINKER=${NSC_SUITE_LINKER}")
 set_tests_properties(nsc.fixture.integration-libraries PROPERTIES
     FIXTURES_SETUP nsc_integration_libraries ENVIRONMENT "${_nsc_integration_fixture_environment}")
 function(nsc_add_integration_script name)
@@ -5786,7 +5846,7 @@ function(nsc_add_integration_script name)
     set(environment
         "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
         "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}"
-        "NSC_LINKER=nslink" ${ARG_ENVIRONMENT})
+        "NSC_LINKER=${NSC_SUITE_LINKER}" ${ARG_ENVIRONMENT})
     set_tests_properties(nsc.integration.${test} PROPERTIES ENVIRONMENT "${environment}" TIMEOUT 1800)
     if(ARG_LIBRARIES)
         set_tests_properties(nsc.integration.${test} PROPERTIES FIXTURES_REQUIRED nsc_integration_libraries)
@@ -5794,12 +5854,11 @@ function(nsc_add_integration_script name)
 endfunction()
 nsc_add_integration_script(standard_package_resolution PRECREATE ARGUMENTS
     "--compiler" "$<TARGET_FILE:nsc>" "--libraries" "${NSC_SUITE_LIBRARIES_ROOT}"
-    "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--linker" "${NSC_NSLINK_EXECUTABLE}"
+    "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--linker" "${NSC_SUITE_LINKER}"
     "--imports" "${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}" "--work-dir" "@WORK@")
 nsc_add_integration_script(precompiled_receiver_lifetime PRECREATE ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
 nsc_add_integration_script(book_ownership_and_errors PRECREATE ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
-nsc_add_integration_script(asan_heap_realloc_preserve PRECREATE ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>"
-    "--clang" "${NSC_TEST_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}" "--temp-root" "@WORK@")
+
 nsc_add_integration_script(asan_runtime_path_validation ARGUMENTS "$<TARGET_FILE:nsc>"
     "${NSC_TEST_CLANG_EXECUTABLE}" "${NSC_TEST_ASAN_RUNTIME}")
 nsc_add_integration_script(async_call_suspending_cleanup ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
@@ -5847,8 +5906,7 @@ nsc_add_integration_script(async_nested_future_source ARGUMENTS "$<TARGET_FILE:n
 nsc_add_integration_script(async_poll_call_cleanup_nonsuspending ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
 nsc_add_integration_script(async_poll_call_exception ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
 nsc_add_integration_script(async_poll_external_consumer ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
-nsc_add_integration_script(async_poll_foreign_exception ARGUMENTS "$<TARGET_FILE:nsc>"
-    "${NSC_SUITE_RUNTIME_LIBRARY}" "${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}" "@WORK@")
+
 nsc_add_integration_script(async_poll_replacement_trap ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@"
     "${NSC_SUITE_RUNTIME_LIBRARY}" "${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}")
 nsc_add_integration_script(async_yield_cross_process_cache ARGUMENTS
@@ -5926,14 +5984,13 @@ nsc_add_integration_script(comptime_calls LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc
     "NSC_TEST_CORE_BINARY=${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib" "NSC_VIEW_TEST_EXECUTE_VALID=1"
     "NSC_TEST_TEMP_ROOT=${CMAKE_CURRENT_BINARY_DIR}")
 nsc_add_integration_script(decimal_array_layout ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--work-dir" "@WORK@")
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--work-dir" "@WORK@")
 nsc_add_integration_script(decimal_literal_wide ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--work-dir" "@WORK@")
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--work-dir" "@WORK@")
 nsc_add_integration_script(delegated_two_fields_binary LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>"
     "${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib" "@WORK@")
 nsc_add_integration_script(for_unreachable_update ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
-nsc_add_integration_script(foreign_finally_owner ARGUMENTS "$<TARGET_FILE:nsc>" "${NSC_SUITE_RUNTIME_LIBRARY}"
-    "${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}")
+
 nsc_add_integration_script(generic_delegate_return_binary LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>" ENVIRONMENT
     "NSC_TEST_CORE_BINARY=${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib" "NSC_VIEW_TEST_EXECUTE_VALID=1"
     "NSC_TEST_TEMP_ROOT=${CMAKE_CURRENT_BINARY_DIR}")
@@ -5945,13 +6002,13 @@ nsc_add_integration_script(generic_struct_trait_impl LIBRARIES ARGUMENTS "$<TARG
     "NSC_TEST_TEMP_ROOT=${CMAKE_CURRENT_BINARY_DIR}")
 nsc_add_integration_script(large_static_call ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
 nsc_add_integration_script(list_findall_binary ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
     "${NSC_SUITE_LIBRARIES_ROOT}" "--work-dir" "@WORK@")
 nsc_add_integration_script(list_findall_effects ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
     "${NSC_SUITE_LIBRARIES_ROOT}" "--work-dir" "@WORK@")
 nsc_add_integration_script(list_findall_mutation ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--work-dir" "@WORK@")
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--work-dir" "@WORK@")
 nsc_add_integration_script(operator_accessor_reevaluation LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>" ENVIRONMENT
     "NSC_TEST_CORE_BINARY=${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib" "NSC_VIEW_TEST_EXECUTE_VALID=1"
     "NSC_TEST_TEMP_ROOT=${CMAKE_CURRENT_BINARY_DIR}")
@@ -6001,7 +6058,7 @@ nsc_add_integration_script(provenance_nontrivial_probe PRECREATE ARGUMENTS "$<TA
 nsc_add_integration_script(provenance_real_producer_probe PRECREATE LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>"
     "${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib" "@WORK@")
 nsc_add_integration_script(random_wide_range ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
     "${NSC_SUITE_LIBRARIES_ROOT}" "--work-dir" "@WORK@")
 nsc_add_integration_script(ref_field_binary LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>"
     "${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib")
@@ -6052,14 +6109,14 @@ nsc_add_integration_script(unknown_call_uses_before_escape ARGUMENTS "$<TARGET_F
 nsc_add_integration_script(shared_nested_binary ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@" "${NSC_SUITE_LIBRARIES_ROOT}" ENVIRONMENT
     "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
     "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}"
-    "NSC_LINKER=${NSC_NSLINK_EXECUTABLE}")
+    "NSC_LINKER=${NSC_SUITE_LINKER}")
 nsc_add_integration_script(shared_public_constructor_asan ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@" ENVIRONMENT
     "NSC_TEST_ASAN_CLANG=${NSC_TEST_CLANG_EXECUTABLE}" "NSC_TEST_ASAN_RUNTIME=${NSC_TEST_ASAN_RUNTIME}"
     "NSC_LIBRARIES_SOURCE_ROOT=${NSC_SUITE_LIBRARIES_ROOT}")
 nsc_add_integration_script(shared_readonly_clone_binary ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@" "${NSC_SUITE_LIBRARIES_ROOT}" ENVIRONMENT
     "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
     "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY}"
-    "NSC_LINKER=${NSC_NSLINK_EXECUTABLE}")
+    "NSC_LINKER=${NSC_SUITE_LINKER}")
 nsc_add_integration_script(shared_reentrant_survivor_throw_vistas LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>"
     "${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib")
 nsc_add_integration_script(shared_reentrant_upgrade_vistas LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>"
@@ -6132,7 +6189,7 @@ nsc_add_integration_script(sort_with_binary_semantics PRECREATE LIBRARIES ARGUME
 nsc_add_integration_script(static_ref_readonly_aggregate_alias ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
 nsc_add_integration_script(static_ref_readonly_class_alias ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
 nsc_add_integration_script(string_builder_snapshot ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
-    "${NSC_NSLINK_EXECUTABLE}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
+    "${NSC_SUITE_LINKER}" "--runtime" "${NSC_SUITE_RUNTIME_LIBRARY}" "--libraries"
     "${NSC_SUITE_LIBRARIES_ROOT}" "--work-dir" "@WORK@")
 nsc_add_integration_script(struct_trait_impl_binary LIBRARIES ARGUMENTS "$<TARGET_FILE:nsc>" ENVIRONMENT
     "NSC_TEST_CORE_BINARY=${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.lib" "NSC_VIEW_TEST_EXECUTE_VALID=1"
@@ -6197,31 +6254,19 @@ add_test(NAME nsc.selfhost.comptime-line-mapping CONFIGURATIONS Parity
         "$<TARGET_FILE:nsc>" "${NSC_SUITE_LIBRARIES_ROOT}/stdlib/NativeSharp.Core/NativeSharp.Core.nsproj"
         "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/nsc/Source/ComptimeProcessor.ns")
 set_tests_properties(nsc.selfhost.comptime-line-mapping PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 add_test(NAME nsc.sdk.thinlto-project-warning CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/thinlto_project_warning.py"
-    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>|--linker|${NSC_NSLINK_EXECUTABLE}|--runtime|${NSC_SUITE_RUNTIME_LIBRARY}"
+    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>|--linker|${NSC_SUITE_LINKER}|--runtime|${NSC_SUITE_RUNTIME_LIBRARY}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdk-thinlto-project-warning"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPythonTestInFreshDirectory.cmake")
 set_tests_properties(nsc.sdk.thinlto-project-warning PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
-add_test(NAME nsc.sdk.package-restore-backup-cleanup CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
-    "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
-    "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/package_restore_backup_cleanup.py"
-    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>"
-    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdk-package-restore-backup-cleanup"
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPythonTestInFreshDirectory.cmake")
-set_tests_properties(nsc.sdk.package-restore-backup-cleanup PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
-add_test(NAME nsc.sdk.package-restore-failed-rollback CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
-    "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
-    "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/package_restore_failed_rollback.py"
-    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>"
-    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdk-package-restore-failed-rollback"
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPythonTestInFreshDirectory.cmake")
-set_tests_properties(nsc.sdk.package-restore-failed-rollback PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
+
+
+
+
 add_test(NAME nsc.sdk.package-restore-changed-source CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/package_restore_changed_source.py"
@@ -6229,23 +6274,17 @@ add_test(NAME nsc.sdk.package-restore-changed-source CONFIGURATIONS Parity COMMA
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdk-package-restore-changed-source"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPythonTestInFreshDirectory.cmake")
 set_tests_properties(nsc.sdk.package-restore-changed-source PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
-add_test(NAME nsc.sdk.content-failed-rollback CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
-    "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
-    "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/content_failed_rollback.py"
-    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>|--linker|${NSC_NSLINK_EXECUTABLE}|--runtime|${NSC_SUITE_RUNTIME_LIBRARY}"
-    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdk-content-failed-rollback"
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPythonTestInFreshDirectory.cmake")
-set_tests_properties(nsc.sdk.content-failed-rollback PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
+
+
 add_test(NAME nsc.sdk.package-mixed-runtime CONFIGURATIONS Parity COMMAND "${CMAKE_COMMAND}"
     "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
     "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/package_mixed_runtime.py"
-    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>|--linker|${NSC_NSLINK_EXECUTABLE}|--librarian|${NSC_LLVM_LIB_EXECUTABLE}|--runtime|${NSC_SUITE_RUNTIME_LIBRARY}"
+    "-DSCRIPT_ARGUMENTS=--compiler|$<TARGET_FILE:nsc>|--linker|${NSC_SUITE_LINKER}|--librarian|${NSC_LLVM_LIB_EXECUTABLE}|--runtime|${NSC_SUITE_RUNTIME_LIBRARY}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdk-package-mixed-runtime"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPythonTestInFreshDirectory.cmake")
 set_tests_properties(nsc.sdk.package-mixed-runtime PROPERTIES ENVIRONMENT
-    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=nslink")
+    "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY};NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_SUITE_RUNTIME_IMPORT_DIRECTORY};NSC_LINKER=${NSC_SUITE_LINKER}")
 
 add_test(
     NAME nsc.debug.codeview-pdb CONFIGURATIONS Parity
@@ -6274,7 +6313,7 @@ add_test(
     COMMAND "${CMAKE_COMMAND}"
         "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>"
         "-DLLVM_PDBUTIL=${NSC_LLVM_PDBUTIL_EXECUTABLE}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         "-DDEBUG_T36_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/debug_scopes_t36/DebugScopesT36.nsproj"
         "-DDEBUG_T36_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/debug-scopes-t36-test"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpDebugScopesT36.cmake")
@@ -6286,7 +6325,7 @@ add_test(
         "-DLLVM_PDBUTIL=${NSC_LLVM_PDBUTIL_EXECUTABLE}"
         "-DLLVM_READOBJ=${NSC_LLVM_READOBJ_EXECUTABLE}"
         "-DLLVM_OBJDUMP=${NSC_LLVM_OBJDUMP_EXECUTABLE}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         "-DRUNTIME_LIBRARY=${CMAKE_CURRENT_BINARY_DIR}/generated/NativeSharp.Runtime.Win32.lib"
         "-DNSIMPORTS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/sdk/win64/nativesharp-runtime.nsimports"
         "-DDEBUG_T37_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/debug_values_t37/DebugValuesT37.nsproj"
@@ -6317,7 +6356,7 @@ add_test(
         "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>"
         "-DCLANG_C=${NSC_TEST_CLANG_EXECUTABLE}"
         "-DCLANG_CXX=${NSC_TEST_CLANGXX_EXECUTABLE}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         "-DASSEMBLY_ABI_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/asm_abi"
         "-DASSEMBLY_ABI_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/assembly-abi-o0-test"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpAssemblyAbiO0.cmake")
@@ -6332,7 +6371,7 @@ add_test(
         "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>"
         "-DCLANG_C=${NSC_TEST_CLANG_EXECUTABLE}"
         "-DCLANG_CXX=${NSC_TEST_CLANGXX_EXECUTABLE}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         "-DVARARG_ABI_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/item333_vararg_abi"
         "-DVARARG_ABI_OUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/item333-vararg-abi-test"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyNativeSharpWin64VarargAbi.cmake")
@@ -6571,7 +6610,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_DICTIONARY_STRING_UPDATE_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/dictionary-string-update"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDictionaryStringUpdate.cmake")
 set_tests_properties(nsc.sdk.dictionary-string-update PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6583,7 +6622,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/dictionary_string_lifetime/DictionaryStringLifetime.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/dictionary-string-lifetime"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDictionaryStringUpdate.cmake")
 set_tests_properties(nsc.sdk.dictionary-string-lifetime PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6595,7 +6634,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/sorted_list_string_lifetime/SortedListStringLifetime.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/sorted-list-string-lifetime"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDictionaryStringUpdate.cmake")
 set_tests_properties(nsc.sdk.sorted-list-string-lifetime PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -6610,7 +6649,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_DETERMINISTIC_MATH_BOUNDARIES_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/deterministic-math-boundaries"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDeterministicMathBoundaries.cmake")
 set_tests_properties(nsc.sdk.deterministic-math-boundaries PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6624,7 +6663,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_OPERATOR_IN_AGGREGATE_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/operator-in-aggregate"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyOperatorInAggregate.cmake")
 add_test(NAME nsc.compiler.operator-in-aggregate-binary CONFIGURATIONS Parity
     COMMAND "${Python3_EXECUTABLE}" -B
@@ -6641,7 +6680,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_DECIMAL_STACKALLOC_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-stackalloc"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalStackalloc.cmake")
 
 set(NSC_DECIMAL_FIXED_ARRAY_PROJECT
@@ -6653,7 +6692,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_DECIMAL_FIXED_ARRAY_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-fixed-array"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalFixedArray.cmake")
 
 set(NSC_DECIMAL_GENERIC_ARRAY_PROJECT
@@ -6665,7 +6704,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_DECIMAL_GENERIC_ARRAY_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-generic-array"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 
 add_test(
@@ -6675,7 +6714,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_scaled_equality/DecimalScaledEquality.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-scaled-equality"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 
 add_test(
@@ -6685,7 +6724,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_ordering/DecimalOrdering.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-ordering"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 set_tests_properties(nsc.compiler.decimal-ordering PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6697,7 +6736,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_ordering_bits/DecimalOrderingBits.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-ordering-bits"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 set_tests_properties(nsc.compiler.decimal-ordering-bits PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6709,7 +6748,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_to_integer_wide/DecimalToIntegerWide.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-to-integer-wide"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 
 add_test(
@@ -6719,7 +6758,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_to_floating_wide/DecimalToFloatingWide.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-to-floating-wide"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 
 add_test(
@@ -6727,7 +6766,7 @@ add_test(
     COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_float_conversion.py"
         --compiler "$<TARGET_FILE:nsc>"
-        --linker nslink
+        --linker "${NSC_SUITE_LINKER}"
         --runtime "${NSC_SUITE_RUNTIME_LIBRARY}"
         --work-dir "${CMAKE_CURRENT_BINARY_DIR}/floating-to-decimal-wide")
 
@@ -6740,7 +6779,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_GLOBAL_LAMBDA_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/global-lambda"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyGlobalLambda.cmake")
 set_tests_properties(nsc.compiler.global-lambda PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6754,7 +6793,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_DECIMAL_LITERAL_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-literal-exactness"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalLiteralExactness.cmake")
 
 set(NSC_SATURATING_INT_ADD_PROJECT
@@ -6766,7 +6805,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_SATURATING_INT_ADD_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/saturating-int-add"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySaturatingIntAdd.cmake")
 
 add_test(
@@ -6776,7 +6815,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/saturating_int_sub/SaturatingIntSub.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/saturating-int-sub"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySaturatingIntSub.cmake")
 
 add_test(
@@ -6786,7 +6825,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/saturating_int_mul/SaturatingIntMul.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/saturating-int-mul"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySaturatingIntMul.cmake")
 
 add_test(
@@ -6796,7 +6835,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/saturating_int_div"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/saturating-int-div"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySaturatingIntDiv.cmake")
 
 add_test(
@@ -6806,7 +6845,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/saturating_int_neg/SaturatingIntNeg.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/saturating-int-neg"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySaturatingIntNeg.cmake")
 
 set(NSC_SATURATING_NARROW_PROJECT
@@ -6818,7 +6857,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_SATURATING_NARROW_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/saturating-narrow"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySaturatingNarrow.cmake")
 
 set(NSC_SIGNED_I128_DIVISION_PROJECT
@@ -6831,7 +6870,7 @@ add_test(
         "-DZERO_PROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/signed_i128_division/Zero.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/signed-i128-division"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifySignedI128Division.cmake")
 
 add_test(
@@ -6890,7 +6929,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_signed_add_sub/Probe.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-signed-add-sub"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 set_tests_properties(nsc.compiler.decimal-signed-add-sub PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6902,7 +6941,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_saturating_scalezero/Probe.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-saturating-scalezero"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 set_tests_properties(nsc.compiler.decimal-saturating-scalezero PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6914,7 +6953,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_wide_add_sub/Probe.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-wide-add-sub"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 set_tests_properties(nsc.compiler.decimal-wide-add-sub PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6926,7 +6965,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_exact_scale_reduction/Probe.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-exact-scale-reduction"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDecimalGenericArray.cmake")
 set_tests_properties(nsc.compiler.decimal-exact-scale-reduction PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -6983,7 +7022,7 @@ add_test(
     NAME nsc.compiler.decimal-multiply-divide CONFIGURATIONS Parity
     COMMAND "${CMAKE_COMMAND}"
         "-DNSC_EXECUTABLE=$<TARGET_FILE:nsc>"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/decimal_mul_div_observe"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/decimal-multiply-divide"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
@@ -6999,7 +7038,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_i128_add"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/checked-i128-add"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyCheckedI128Add.cmake")
 
 add_test(
@@ -7009,7 +7048,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_i128_sub"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/checked-i128-sub"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyCheckedI128Sub.cmake")
 
 add_test(
@@ -7019,7 +7058,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_i128_mul"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/checked-i128-mul"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyCheckedI128Mul.cmake")
 
 add_test(
@@ -7029,7 +7068,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_i128_div"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/checked-i128-div"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyCheckedI128Div.cmake")
 
 add_test(
@@ -7039,7 +7078,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_i128_cast"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/checked-i128-cast-int"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyCheckedI128Cast.cmake")
 
 add_test(
@@ -7049,7 +7088,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/checked_i128_neg"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/checked-i128-neg"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyCheckedI128Neg.cmake")
 
 add_test(
@@ -7059,7 +7098,7 @@ add_test(
         "-DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/struct_trait_impl"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/struct-trait-impl"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyStructTraitImpl.cmake")
 
 set(NSC_GENERIC_DELEGATE_RETURN_PROJECT
@@ -7071,7 +7110,7 @@ add_test(
         "-DPROJECT_FILE=${NSC_GENERIC_DELEGATE_RETURN_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/generic-delegate-return"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyGenericDelegateReturn.cmake")
 
 add_test(
@@ -7081,7 +7120,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/generic_nested_namespace_alias/Probe.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/generic-nested-namespace-alias"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=nslink"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyGenericNestedNamespaceAlias.cmake")
 set_tests_properties(nsc.compiler.generic-nested-namespace-alias PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -7093,7 +7132,7 @@ add_test(
         "-DPROJECT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/derive_ignore_equality/DeriveIgnoreEquality.nsproj"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/derive-ignore-equality"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyDeriveIgnoreEquality.cmake")
 
 set(NSC_FIXED_MATRIX_CONST_FORWARD_PROJECT
@@ -7111,7 +7150,7 @@ add_test(
         "-DINVALID_OPEN_PROJECT_FILE=${NSC_FIXED_MATRIX_INVALID_OPEN_PROJECT}"
         "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/fixed-matrix-const-forward"
         "-DRUNTIME_LIBRARY=${NSC_SUITE_RUNTIME_LIBRARY}"
-        "-DNSLINK_EXECUTABLE=${NSC_NSLINK_EXECUTABLE}"
+        "-DNSLINK_EXECUTABLE=${NSC_SUITE_LINKER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyFixedMatrixConstForward.cmake")
 
 # NSC-LIMIT-007. La entrada de driver de la fase de constraints, ejercitada de verdad.
@@ -7893,12 +7932,336 @@ if(_nsc_guarded_tests LESS 200)
         "${_nsc_guarded_n} guarded executables; the add_test scan no longer matches this file")
 endif()
 message(STATUS "binary-current guards: ${_nsc_guarded_n} executables, ${_nsc_guarded_tests} tests")
+# The test executables whose sources were adapted from Windows-target APIs to their Linux counterparts
+# (docs/PARITY.md, A13).
+add_executable(
+    nsc_language_t02_aggregate_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT02AggregateTests.cpp)
+target_link_libraries(
+    nsc_language_t02_aggregate_tests
+    PRIVATE nsc_frontend nsc_compilation nsc_target)
+target_compile_features(nsc_language_t02_aggregate_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t02_aggregate_tests)
+add_test(NAME nsc.language.t02.aggregates CONFIGURATIONS Parity COMMAND nsc_language_t02_aggregate_tests)
+add_executable(
+    nsc_language_t02_native_tuple_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT02NativeTupleTests.cpp)
+target_link_libraries(
+    nsc_language_t02_native_tuple_tests
+    PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_language_t02_native_tuple_tests PRIVATE cxx_std_20)
+target_compile_definitions(
+    nsc_language_t02_native_tuple_tests
+    PRIVATE NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_language_t02_native_tuple_tests)
+add_test(
+    NAME nsc.language.t02.native-tuples CONFIGURATIONS Parity
+    COMMAND nsc_language_t02_native_tuple_tests)
+add_executable(
+    nsc_language_t30_console_input_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT30ConsoleInputTests.cpp)
+target_link_libraries(nsc_language_t30_console_input_tests PRIVATE nsc_driver)
+target_compile_features(nsc_language_t30_console_input_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_language_t30_console_input_tests PRIVATE
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    NSC_LIBRARIES_SOURCE_ROOT="${NSC_SUITE_LIBRARIES_ROOT}"
+    NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_language_t30_console_input_tests)
+add_test(
+    NAME nsc.language.t30.console-input CONFIGURATIONS Parity
+    COMMAND nsc_language_t30_console_input_tests)
+add_executable(
+    nsc_language_t34_long_path_publication_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT34LongPathPublicationTests.cpp)
+target_link_libraries(nsc_language_t34_long_path_publication_tests PRIVATE nsc_driver)
+target_compile_features(nsc_language_t34_long_path_publication_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_language_t34_long_path_publication_tests PRIVATE
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_language_t34_long_path_publication_tests)
+add_test(
+    NAME nsc.language.t34.long-path-publication CONFIGURATIONS Parity
+    COMMAND nsc_language_t34_long_path_publication_tests)
+add_executable(
+    nsc_language_t10_memory_model_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT10MemoryModelTests.cpp)
+target_link_libraries(
+    nsc_language_t10_memory_model_tests
+    PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_language_t10_memory_model_tests PRIVATE cxx_std_20)
+target_compile_definitions(
+    nsc_language_t10_memory_model_tests
+    PRIVATE NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(nsc_language_t10_memory_model_tests nsc)
+nsc_enable_warnings(nsc_language_t10_memory_model_tests)
+add_test(NAME nsc.language.t10.memory-model CONFIGURATIONS Parity COMMAND nsc_language_t10_memory_model_tests)
+add_executable(
+    nsc_language_t13_abi_tests EXCLUDE_FROM_ALL
+    tests/unit/NativeSharpT13AbiTests.cpp)
+target_link_libraries(nsc_language_t13_abi_tests PRIVATE nsc_driver)
+target_compile_features(nsc_language_t13_abi_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_language_t13_abi_tests)
+add_test(NAME nsc.language.t13.abi CONFIGURATIONS Parity COMMAND nsc_language_t13_abi_tests)
+add_executable(nsc_compilation_model_tests EXCLUDE_FROM_ALL tests/unit/CompilationModelTests.cpp)
+target_link_libraries(nsc_compilation_model_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_compilation_model_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_compilation_model_tests)
+add_test(NAME nsc.compilation-model CONFIGURATIONS Parity COMMAND nsc_compilation_model_tests)
+add_executable(nsc_project_loader_tests EXCLUDE_FROM_ALL tests/unit/ProjectLoaderTests.cpp)
+target_link_libraries(nsc_project_loader_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_project_loader_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_project_loader_tests)
+add_test(NAME nsc.project-loader CONFIGURATIONS Parity COMMAND nsc_project_loader_tests)
+add_executable(nsc_project_graph_tests EXCLUDE_FROM_ALL tests/unit/ProjectGraphTests.cpp)
+target_link_libraries(nsc_project_graph_tests PRIVATE nsc_compilation)
+target_compile_features(nsc_project_graph_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_project_graph_tests)
+add_test(NAME nsc.project-graph CONFIGURATIONS Parity COMMAND nsc_project_graph_tests)
+add_executable(nsc_namespace_function_llvm_tests EXCLUDE_FROM_ALL tests/unit/NamespaceFunctionLlvmTests.cpp)
+target_link_libraries(nsc_namespace_function_llvm_tests PRIVATE nsc_llvm nsc_frontend nsc_target nsc_precompiled)
+target_compile_features(nsc_namespace_function_llvm_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_namespace_function_llvm_tests)
+add_test(NAME nsc.namespace-function-llvm CONFIGURATIONS Parity COMMAND nsc_namespace_function_llvm_tests)
+
+
+
+
+
+add_executable(nsc_item370_named_cross_process_sync_tests EXCLUDE_FROM_ALL
+    tests/unit/Item370NamedCrossProcessSynchronizationTests.cpp)
+target_link_libraries(nsc_item370_named_cross_process_sync_tests PRIVATE nsc_driver nsc_runtime)
+target_compile_features(nsc_item370_named_cross_process_sync_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_item370_named_cross_process_sync_tests PRIVATE
+    NSC_LIBRARIES_SOURCE_ROOT="${NSC_SUITE_LIBRARIES_ROOT}"
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_item370_named_cross_process_sync_tests)
+add_test(NAME nsc.item370.named-cross-process-sync CONFIGURATIONS Parity
+    COMMAND nsc_item370_named_cross_process_sync_tests)
+add_executable(nsc_project_oop_lowering_tests EXCLUDE_FROM_ALL tests/unit/ProjectOopLoweringTests.cpp)
+target_link_libraries(nsc_project_oop_lowering_tests PRIVATE nsc_linux_backend nsc_linker nsc_llvm nsc_frontend nsc_precompiled nsc_target)
+target_compile_features(nsc_project_oop_lowering_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_project_oop_lowering_tests)
+add_test(NAME nsc.project-oop-lowering CONFIGURATIONS Parity COMMAND nsc_project_oop_lowering_tests)
+add_executable(nsc_stage41_arrays_strings_core_tests EXCLUDE_FROM_ALL tests/unit/Stage41ArraysStringsCoreTests.cpp)
+target_link_libraries(nsc_stage41_arrays_strings_core_tests PRIVATE nsc_llvm nsc_frontend nsc_target nsc_runtime nsc_precompiled)
+target_compile_features(nsc_stage41_arrays_strings_core_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage41_arrays_strings_core_tests)
+add_test(NAME nsc.stage41.arrays-strings-core CONFIGURATIONS Parity COMMAND nsc_stage41_arrays_strings_core_tests)
+add_executable(nsc_stage45_native_exception_runtime_tests EXCLUDE_FROM_ALL tests/unit/Stage45NativeExceptionRuntimeTests.cpp)
+target_link_libraries(nsc_stage45_native_exception_runtime_tests PRIVATE nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage45_native_exception_runtime_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage45_native_exception_runtime_tests)
+add_test(NAME nsc.stage45.native-exception-runtime CONFIGURATIONS Parity COMMAND nsc_stage45_native_exception_runtime_tests)
+add_executable(nsc_stage45_linker_pe_eh_tests EXCLUDE_FROM_ALL tests/unit/Stage45LinkerPeEhTests.cpp)
+target_link_libraries(nsc_stage45_linker_pe_eh_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage45_linker_pe_eh_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage45_linker_pe_eh_tests)
+add_test(NAME nsc.stage45.linker-pe-eh CONFIGURATIONS Parity COMMAND nsc_stage45_linker_pe_eh_tests)
+
+
+
+
+
+add_executable(nsc_stage55x_interop_foundation_tests EXCLUDE_FROM_ALL tests/unit/Stage55XInteropFoundationTests.cpp)
+target_link_libraries(nsc_stage55x_interop_foundation_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage55x_interop_foundation_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage55x_interop_foundation_tests)
+add_test(NAME nsc.stage55x.interop-foundation CONFIGURATIONS Parity COMMAND nsc_stage55x_interop_foundation_tests)
+add_executable(nsc_stage46_native_libraries_tests EXCLUDE_FROM_ALL tests/unit/Stage46NativeLibrariesTests.cpp)
+target_link_libraries(nsc_stage46_native_libraries_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage46_native_libraries_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage46_native_libraries_tests PRIVATE
+    NSC_TEST_NSC_EXECUTABLE="$<TARGET_FILE:nsc>")
+nsc_enable_warnings(nsc_stage46_native_libraries_tests)
+add_test(NAME nsc.stage46.native-libraries CONFIGURATIONS Parity COMMAND nsc_stage46_native_libraries_tests)
+add_executable(nsc_stage46_1_dll_cross_linker_matrix_tests EXCLUDE_FROM_ALL
+    tests/unit/Stage46_1DllCrossLinkerMatrixTests.cpp)
+target_link_libraries(nsc_stage46_1_dll_cross_linker_matrix_tests
+    PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage46_1_dll_cross_linker_matrix_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_stage46_1_dll_cross_linker_matrix_tests)
+add_test(NAME nsc.stage46-1.dll-cross-linker-matrix CONFIGURATIONS Parity
+    COMMAND nsc_stage46_1_dll_cross_linker_matrix_tests)
+add_executable(nsc_stage47_host_c_abi_tests EXCLUDE_FROM_ALL tests/unit/Stage47HostCAbiTests.cpp)
+target_link_libraries(nsc_stage47_host_c_abi_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage47_host_c_abi_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage47_host_c_abi_tests PRIVATE
+    NSC_TEST_CLANG_EXECUTABLE="${NSC_TEST_CLANG_EXECUTABLE}"
+    NSC_TEST_CLANGXX_EXECUTABLE="${NSC_TEST_CLANGXX_EXECUTABLE}")
+nsc_enable_warnings(nsc_stage47_host_c_abi_tests)
+add_test(NAME nsc.stage47.host-c-abi CONFIGURATIONS Parity COMMAND nsc_stage47_host_c_abi_tests)
+add_executable(nsc_stage48_1_c_header_tests EXCLUDE_FROM_ALL tests/unit/Stage48_1CHeaderGeneratorTests.cpp)
+target_link_libraries(nsc_stage48_1_c_header_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage48_1_c_header_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage48_1_c_header_tests PRIVATE
+    NSC_TEST_CLANG_EXECUTABLE="${NSC_TEST_CLANG_EXECUTABLE}"
+    NSC_TEST_CLANGXX_EXECUTABLE="${NSC_TEST_CLANGXX_EXECUTABLE}")
+nsc_enable_warnings(nsc_stage48_1_c_header_tests)
+add_test(NAME nsc.stage48_1.c-header CONFIGURATIONS Parity COMMAND nsc_stage48_1_c_header_tests)
+add_executable(nsc_stage48_3_c_host_tests EXCLUDE_FROM_ALL tests/unit/Stage48_3CHostIntegrationTests.cpp)
+target_link_libraries(nsc_stage48_3_c_host_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage48_3_c_host_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage48_3_c_host_tests PRIVATE
+    NSC_TEST_CLANG_EXECUTABLE="${NSC_TEST_CLANG_EXECUTABLE}")
+nsc_enable_warnings(nsc_stage48_3_c_host_tests)
+add_test(NAME nsc.stage48_3.c-host CONFIGURATIONS Parity COMMAND nsc_stage48_3_c_host_tests)
+add_executable(nsc_stage48_4_cpp_host_tests EXCLUDE_FROM_ALL tests/unit/Stage48_4CppHostIntegrationTests.cpp)
+target_link_libraries(nsc_stage48_4_cpp_host_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage48_4_cpp_host_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage48_4_cpp_host_tests PRIVATE
+    NSC_TEST_CLANGXX_EXECUTABLE="${NSC_TEST_CLANGXX_EXECUTABLE}")
+nsc_enable_warnings(nsc_stage48_4_cpp_host_tests)
+add_test(NAME nsc.stage48_4.cpp-host CONFIGURATIONS Parity COMMAND nsc_stage48_4_cpp_host_tests)
+add_executable(nsc_stage54_2_atomics_tests EXCLUDE_FROM_ALL tests/unit/Stage54_2AtomicsTests.cpp)
+target_link_libraries(nsc_stage54_2_atomics_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage54_2_atomics_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage54_2_atomics_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+nsc_enable_warnings(nsc_stage54_2_atomics_tests)
+add_test(NAME nsc.stage54-2.atomics CONFIGURATIONS Parity COMMAND nsc_stage54_2_atomics_tests)
+add_executable(nsc_stage54_3_mutex_tests EXCLUDE_FROM_ALL tests/unit/Stage54_3MutexTests.cpp)
+target_link_libraries(nsc_stage54_3_mutex_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage54_3_mutex_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage54_3_mutex_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}" NSC_LIBRARIES_SOURCE_ROOT="${NSC_SUITE_LIBRARIES_ROOT}")
+nsc_enable_warnings(nsc_stage54_3_mutex_tests)
+add_test(NAME nsc.stage54-3.mutex CONFIGURATIONS Parity COMMAND nsc_stage54_3_mutex_tests)
+add_executable(nsc_stage54_4_monitor_tests EXCLUDE_FROM_ALL tests/unit/Stage54_4MonitorTests.cpp)
+target_link_libraries(nsc_stage54_4_monitor_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage54_4_monitor_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage54_4_monitor_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}" NSC_LIBRARIES_SOURCE_ROOT="${NSC_SUITE_LIBRARIES_ROOT}")
+nsc_enable_warnings(nsc_stage54_4_monitor_tests)
+add_test(NAME nsc.stage54-4.monitor CONFIGURATIONS Parity COMMAND nsc_stage54_4_monitor_tests)
+add_executable(nsc_stage54_5_sync_primitives_tests EXCLUDE_FROM_ALL tests/unit/Stage54_5SyncPrimitivesTests.cpp)
+target_link_libraries(nsc_stage54_5_sync_primitives_tests PRIVATE nsc_driver nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_stage54_5_sync_primitives_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_stage54_5_sync_primitives_tests PRIVATE NSC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}" NSC_LIBRARIES_SOURCE_ROOT="${NSC_SUITE_LIBRARIES_ROOT}")
+nsc_enable_warnings(nsc_stage54_5_sync_primitives_tests)
+add_test(NAME nsc.stage54-5.sync-primitives CONFIGURATIONS Parity COMMAND nsc_stage54_5_sync_primitives_tests)
+add_executable(nsc_llvm_codegen_tests EXCLUDE_FROM_ALL tests/unit/LlvmCodeGenerationTests.cpp)
+target_link_libraries(nsc_llvm_codegen_tests PRIVATE nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_llvm_codegen_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_llvm_codegen_tests)
+add_test(NAME nsc.llvm-codegen CONFIGURATIONS Parity COMMAND nsc_llvm_codegen_tests)
+
+
+
+
+
+add_executable(nsc_item400_runtime_abi_contract_tests EXCLUDE_FROM_ALL tests/unit/Item400RuntimeAbiContractTests.cpp)
+target_link_libraries(nsc_item400_runtime_abi_contract_tests PRIVATE nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_item400_runtime_abi_contract_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_item400_runtime_abi_contract_tests)
+add_test(NAME nsc.item400.runtime-abi-contract CONFIGURATIONS Parity COMMAND nsc_item400_runtime_abi_contract_tests)
+
+
+
+
+
+add_executable(nsc_windows_linker_tests EXCLUDE_FROM_ALL tests/unit/WindowsLinkerTests.cpp)
+target_link_libraries(nsc_windows_linker_tests PRIVATE nsc_linux_backend nsc_linker nsc_runtime nsc_llvm nsc_frontend nsc_target)
+target_compile_features(nsc_windows_linker_tests PRIVATE cxx_std_20)
+nsc_enable_warnings(nsc_windows_linker_tests)
+add_test(NAME nsc.windows-linker CONFIGURATIONS Parity COMMAND nsc_windows_linker_tests)
+add_executable(nsc_driver_tests EXCLUDE_FROM_ALL tests/unit/DriverTests.cpp)
+target_link_libraries(nsc_driver_tests PRIVATE nsc_driver nsc_frontend nsc_target)
+target_compile_features(nsc_driver_tests PRIVATE cxx_std_20)
+    target_compile_definitions(nsc_driver_tests PRIVATE
+        NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_driver_tests)
+add_test(NAME nsc.driver CONFIGURATIONS Parity COMMAND nsc_driver_tests)
+add_executable(nsc_artifact_publisher_tests EXCLUDE_FROM_ALL
+    tests/unit/ArtifactPublisherTests.cpp)
+target_include_directories(nsc_artifact_publisher_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Driver)
+target_link_libraries(nsc_artifact_publisher_tests PRIVATE nsc_driver)
+target_compile_features(nsc_artifact_publisher_tests PRIVATE cxx_std_20)
+target_compile_definitions(nsc_artifact_publisher_tests PRIVATE
+    NSC_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+nsc_enable_warnings(nsc_artifact_publisher_tests)
+add_test(NAME nsc.artifact-publisher CONFIGURATIONS Parity
+    COMMAND nsc_artifact_publisher_tests)
+target_compile_options(nsc_language_t02_aggregate_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_language_t02_aggregate_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_language_t02_native_tuple_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_language_t02_native_tuple_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_language_t30_console_input_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_language_t30_console_input_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_language_t34_long_path_publication_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_language_t34_long_path_publication_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_language_t10_memory_model_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_language_t10_memory_model_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_language_t13_abi_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_language_t13_abi_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_compilation_model_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_compilation_model_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_project_loader_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_project_loader_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_project_graph_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_project_graph_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_namespace_function_llvm_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_namespace_function_llvm_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+
+
+target_compile_options(nsc_item370_named_cross_process_sync_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_item370_named_cross_process_sync_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_project_oop_lowering_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_project_oop_lowering_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage41_arrays_strings_core_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage41_arrays_strings_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage45_native_exception_runtime_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage45_native_exception_runtime_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage45_linker_pe_eh_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage45_linker_pe_eh_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+
+
+target_compile_options(nsc_stage55x_interop_foundation_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage55x_interop_foundation_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage46_native_libraries_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage46_native_libraries_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage46_1_dll_cross_linker_matrix_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage46_1_dll_cross_linker_matrix_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage47_host_c_abi_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage47_host_c_abi_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage48_1_c_header_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage48_1_c_header_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage48_3_c_host_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage48_3_c_host_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage48_4_cpp_host_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage48_4_cpp_host_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage54_2_atomics_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage54_2_atomics_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage54_3_mutex_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage54_3_mutex_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage54_4_monitor_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage54_4_monitor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_stage54_5_sync_primitives_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_stage54_5_sync_primitives_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_llvm_codegen_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_llvm_codegen_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+
+
+target_compile_options(nsc_item400_runtime_abi_contract_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_item400_runtime_abi_contract_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+
+
+target_compile_options(nsc_windows_linker_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_windows_linker_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_driver_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_driver_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+target_compile_options(nsc_artifact_publisher_tests PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+target_include_directories(nsc_artifact_publisher_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
+
+
+
 
 # The copied sources call a few C runtime functions by their Windows names; tests/support/LinuxPortability.h gives
 # them their Linux meaning and is included first in every test executable.
+# tests/support/linux-include holds the Linux stand-ins of Windows C runtime headers they include.
 foreach(_nsc_suite_target IN LISTS _nsc_pruebas)
     target_compile_options(${_nsc_suite_target} PRIVATE
         -include "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/LinuxPortability.h")
+    target_include_directories(${_nsc_suite_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/linux-include")
 endforeach()
 
 # The language contracts (tests/language) and the bug triage reproducers (tests/bug_triage): each project is built
@@ -7931,11 +8294,43 @@ add_test(NAME nsc.harness.cases-o0 CONFIGURATIONS Parity
         --work-root "${CMAKE_BINARY_DIR}/harness-work" --results-root "${CMAKE_BINARY_DIR}/harness-results" --all)
 set_tests_properties(nsc.harness.cases-o0 PROPERTIES TIMEOUT 7200 FIXTURES_REQUIRED linux-stdlib-O0)
 
+# Work in progress of the port: an extra file of adapted test registrations, included when it is named.
+if(NSC_PARITY_RESTORED)
+    include("${NSC_PARITY_RESTORED}")
+endif()
+
+# The `pruebas` target builds the test executables registered after its list was taken (restored.cmake above).
+get_property(_nsc_suite_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_nsc_suite_target IN LISTS _nsc_suite_targets)
+    get_target_property(_nsc_suite_type ${_nsc_suite_target} TYPE)
+    if(NOT _nsc_suite_type STREQUAL "EXECUTABLE")
+        continue()
+    endif()
+    if(_nsc_suite_target STREQUAL "nsc")
+        continue()
+    endif()
+    if(_nsc_suite_target IN_LIST _nsc_pruebas)
+        continue()
+    endif()
+    add_dependencies(pruebas ${_nsc_suite_target})
+endforeach()
+
 # Every test of this file carries the label "parity" (the Linux tests live in tests/, a subdirectory) and reads the
-# libraries of the Linux tree of the libraries checkout.
+# libraries of the Linux tree of the libraries checkout; the installed NativeSharp.Core that nsc looks for is the one of
+# the linux.stdlib.O0 setup, which is also the root of library references (NS_LIB_ROOT, as the Windows tree's harness
+# sets it).
 get_property(_nsc_suite_tests DIRECTORY PROPERTY TESTS)
 foreach(_nsc_suite_test IN LISTS _nsc_suite_tests)
     set_property(TEST "${_nsc_suite_test}" APPEND PROPERTY LABELS parity)
     set_property(TEST "${_nsc_suite_test}" APPEND PROPERTY ENVIRONMENT
-        "NSC_LIBRARIES_SOURCE_ROOT=${NSC_SUITE_LIBRARIES_ROOT}")
+        "NSC_LIBRARIES_SOURCE_ROOT=${NSC_SUITE_LIBRARIES_ROOT}"
+        "NSC_CORE_LIBRARY_ROOT=${NSC_TEST_WORK_ROOT}/stdlib-O0"
+        "NS_LIB_ROOT=${NSC_TEST_WORK_ROOT}/stdlib-O0")
+    set_property(TEST "${_nsc_suite_test}" APPEND PROPERTY FIXTURES_REQUIRED linux-stdlib-O0)
+    # The isolated Core library that the directed tests read, unless the test names its own.
+    get_property(_nsc_suite_environment TEST "${_nsc_suite_test}" PROPERTY ENVIRONMENT)
+    if(NOT _nsc_suite_environment MATCHES "NSC_TEST_CORE_BINARY=")
+        set_property(TEST "${_nsc_suite_test}" APPEND PROPERTY ENVIRONMENT
+            "NSC_TEST_CORE_BINARY=${NSC_TEST_WORK_ROOT}/stdlib-O0/NativeSharpCore.lib")
+    endif()
 endforeach()

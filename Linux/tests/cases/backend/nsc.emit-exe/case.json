@@ -16,7 +16,7 @@
     "exit_code": 0,
     "stdout": {
       "mode": "contains",
-      "text": "PE executable emission: ok"
+      "text": "executable emission: ok"
     },
     "artifacts": [
       "out.exe"

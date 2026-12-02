@@ -17,8 +17,6 @@ def run(command, cwd):
 
 
 def main():
-    if os.name != 'nt':
-        raise SystemExit('this directed test requires native Windows execution')
     compiler, core = (Path(value).resolve() for value in sys.argv[1:3])
     libraries = Path(sys.argv[3]).resolve() / 'stdlib'
     source = '''using NativeSharp.Core; using NativeSharp.Core.Threading;

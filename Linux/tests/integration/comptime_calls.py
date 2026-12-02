@@ -45,8 +45,8 @@ def check(compiler, root, name, source, expected, diagnostic=None):
 
 def main():
     """Exercise same-file calls, arguments, and the feature-absent control."""
-    if len(sys.argv) != 2 or os.name != "nt":
-        raise SystemExit("usage: comptime_calls.py <isolated-nsc.exe> (Windows)")
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: comptime_calls.py <isolated-nsc>")
     compiler = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nsc-73-run-") as temporary:
         root = Path(temporary)

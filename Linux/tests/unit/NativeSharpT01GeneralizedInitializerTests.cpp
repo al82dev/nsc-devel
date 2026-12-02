@@ -146,7 +146,7 @@ namespace GeneralizedInitializers
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "generalized initializers preserve textual evaluation and values");
     }
 

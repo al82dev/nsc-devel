@@ -113,7 +113,7 @@ public class Program { public static int Main() { PackageType value; return 0; }
         const bool compiled = runDriver(arguments, outputText, errorText) == ExitCode::Success;
         tests.expect(compiled, std::string(name) + " compiles at O0 (" + errorText + outputText + ")");
         if (compiled)
-            tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+            tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
                 std::string(name) + " executes the expected visible API");
     };
     emit(sibling, "Sibling");

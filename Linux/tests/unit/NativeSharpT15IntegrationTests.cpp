@@ -61,7 +61,7 @@ int main()
             dispatchMetadata(DispatchKind::Static, "Hash") == "static:Hash",
         "generic constraints preserve explicit static trait dispatch");
     const std::array<VariantCase, 2> cases = {{{"Ok", 8, 8}, {"Error", 8, 8}}};
-    tests.expect(computeWindowsX64VariantLayout(cases).has_value() &&
+    tests.expect(computeVariantLayout(cases).has_value() &&
             validateThrowContract({"Error", ThrowAbi::ResultCarrier, false, false}, error),
         "variant result layout composes with typed error ABI");
     tests.expect(validateRepresentation({Representation::C, 8, 8, 2}, error) &&

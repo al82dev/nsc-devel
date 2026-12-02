@@ -96,7 +96,7 @@ public class Program
     const ExitCode result = runDriver(arguments, output, error);
     bool executesExactlyOnce = false;
     if (result == ExitCode::Success)
-        executesExactlyOnce = std::system(("\"" + executableText + "\"").c_str()) == 42;
+        executesExactlyOnce = nsc_linux::system(("\"" + executableText + "\"").c_str()) == 42;
     tests.expect(
         result == ExitCode::Success && executesExactlyOnce,
         "generic variants inside fixed arrays destroy each active owned payload exactly once (" +
@@ -251,7 +251,7 @@ public class Program
     bool crossModuleExactlyOnce = false;
     if (consumerResult == ExitCode::Success)
         crossModuleExactlyOnce =
-            std::system(("\"" + consumerExecutableText + "\"").c_str()) == 42;
+            nsc_linux::system(("\"" + consumerExecutableText + "\"").c_str()) == 42;
     tests.expect(
         consumerResult == ExitCode::Success && crossModuleExactlyOnce,
         "an imported value delegates destruction to the producer thunk exactly once (" +

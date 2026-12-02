@@ -124,7 +124,7 @@ int main()
         linker::PeExecutableVerifier executableVerifier;
         tests.expect(executableVerifier.verify(executable),
             "independent-runtime executable is a valid native PE image");
-        const int processResult = std::system(("\"" + executable.string() + "\"").c_str());
+        const int processResult = nsc_linux::system(("\"" + executable.string() + "\"").c_str());
         tests.expect(processResult == 17,
             "independent-runtime executable starts and returns through the separate entry object");
     }

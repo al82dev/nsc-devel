@@ -73,8 +73,12 @@ env = os.environ.copy()
 env['TEMP'] = str(work)
 env['TMP'] = str(work)
 env.pop('NS_LIB_ROOT', None)
+# EN: On Windows the bare NativeSharpCore.lib references resolve through the installed standard packages; the Linux
+#     suite has no installed packages and names the built standard library with NSC_CORE_LIBRARY_ROOT instead.
+if os.name != 'nt' and os.environ.get('NSC_CORE_LIBRARY_ROOT'):
+    env['NS_LIB_ROOT'] = os.environ['NSC_CORE_LIBRARY_ROOT']
 for number, source in cases.items():
-    original = next((repo / 'book_examples').glob(number + '_*'))
+    original = next((repo / 'tests' / 'book_examples').glob(number + '_*'))
     case = work / number
     shutil.copytree(original, case, ignore=shutil.ignore_patterns('obj', 'bin'))
     (case / 'Program.ns').write_text(source, encoding='utf-8')

@@ -1,0 +1,252 @@
+hello.ns O0 build=fail
+hello.ns O1 build=fail
+hello.ns O2 build=fail
+hello.ns O3 build=fail
+optimization.ns O0 build=ok run=40 lines=0 md5=d41d8cd9
+optimization.ns O1 build=ok run=40 lines=0 md5=d41d8cd9
+optimization.ns O2 build=ok run=40 lines=0 md5=d41d8cd9
+optimization.ns O3 build=ok run=40 lines=0 md5=d41d8cd9
+project_bisect_runlist O0 build=ok run=9 lines=0 md5=d41d8cd9
+project_bisect_runlist O1 build=ok run=9 lines=0 md5=d41d8cd9
+project_bisect_runlist O2 build=ok run=9 lines=0 md5=d41d8cd9
+project_bisect_runlist O3 build=ok run=9 lines=0 md5=d41d8cd9
+project_foreach_negative_test O0 build=fail
+project_foreach_negative_test O1 build=fail
+project_foreach_negative_test O2 build=fail
+project_foreach_negative_test O3 build=fail
+project_prestage56_utilidades O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_prestage56_utilidades O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_prestage56_utilidades O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_prestage56_utilidades O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_repro_1 O0 build=ok run=42 lines=0 md5=d41d8cd9
+project_repro_1 O1 build=ok run=42 lines=0 md5=d41d8cd9
+project_repro_1 O2 build=ok run=42 lines=0 md5=d41d8cd9
+project_repro_1 O3 build=ok run=42 lines=0 md5=d41d8cd9
+project_repro_2 O0 build=ok run=5 lines=0 md5=d41d8cd9
+project_repro_2 O1 build=ok run=5 lines=0 md5=d41d8cd9
+project_repro_2 O2 build=ok run=5 lines=0 md5=d41d8cd9
+project_repro_2 O3 build=ok run=5 lines=0 md5=d41d8cd9
+project_repro_3 O0 build=ok run=1 lines=0 md5=d41d8cd9
+project_repro_3 O1 build=ok run=1 lines=0 md5=d41d8cd9
+project_repro_3 O2 build=ok run=1 lines=0 md5=d41d8cd9
+project_repro_3 O3 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage22 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage22 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage22 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage22 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage23 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage23 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage23 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage23 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage24 O0 verify App=ok
+project_stage24 O1 verify App=ok
+project_stage24 O2 verify App=ok
+project_stage24 O3 verify App=ok
+project_stage25 O0 verify App=ok
+project_stage25 O1 verify App=ok
+project_stage25 O2 verify App=ok
+project_stage25 O3 verify App=ok
+project_stage26 O0 verify App=ok
+project_stage26 O1 verify App=ok
+project_stage26 O2 verify App=ok
+project_stage26 O3 verify App=ok
+project_stage27 O0 verify Stage27App=ok
+project_stage27 O1 verify Stage27App=ok
+project_stage27 O2 verify Stage27App=ok
+project_stage27 O3 verify Stage27App=ok
+project_stage28 O0 verify Stage28App=ok
+project_stage28 O1 verify Stage28App=ok
+project_stage28 O2 verify Stage28App=ok
+project_stage28 O3 verify Stage28App=ok
+project_stage29 O0 verify Stage29App=ok
+project_stage29 O1 verify Stage29App=ok
+project_stage29 O2 verify Stage29App=ok
+project_stage29 O3 verify Stage29App=ok
+project_stage30 O0 verify Stage30App=ok
+project_stage30 O1 verify Stage30App=ok
+project_stage30 O2 verify Stage30App=ok
+project_stage30 O3 verify Stage30App=ok
+project_stage31 O0 verify Stage31App=ok
+project_stage31 O1 verify Stage31App=ok
+project_stage31 O2 verify Stage31App=ok
+project_stage31 O3 verify Stage31App=ok
+project_stage32 O0 verify Stage32App=ok
+project_stage32 O1 verify Stage32App=ok
+project_stage32 O2 verify Stage32App=ok
+project_stage32 O3 verify Stage32App=ok
+project_stage33 O0 verify Stage33App=ok
+project_stage33 O1 verify Stage33App=ok
+project_stage33 O2 verify Stage33App=ok
+project_stage33 O3 verify Stage33App=ok
+project_stage34 O0 verify Stage34App=ok
+project_stage34 O1 verify Stage34App=ok
+project_stage34 O2 verify Stage34App=ok
+project_stage34 O3 verify Stage34App=ok
+project_stage35_recovery O0 verify Stage35RecoveryApp=ok
+project_stage35_recovery O1 verify Stage35RecoveryApp=ok
+project_stage35_recovery O2 verify Stage35RecoveryApp=ok
+project_stage35_recovery O3 verify Stage35RecoveryApp=ok
+project_stage36_recovery O0 verify Stage36RecoveryApp=ok
+project_stage36_recovery O1 verify Stage36RecoveryApp=ok
+project_stage36_recovery O2 verify Stage36RecoveryApp=ok
+project_stage36_recovery O3 verify Stage36RecoveryApp=ok
+project_stage37 O0 verify Stage37App=ok
+project_stage37 O1 verify Stage37App=ok
+project_stage37 O2 verify Stage37App=ok
+project_stage37 O3 verify Stage37App=ok
+project_stage38 O0 verify Stage38App=ok
+project_stage38 O1 verify Stage38App=ok
+project_stage38 O2 verify Stage38App=ok
+project_stage38 O3 verify Stage38App=ok
+project_stage39 O0 verify Stage39App=ok
+project_stage39 O1 verify Stage39App=ok
+project_stage39 O2 verify Stage39App=ok
+project_stage39 O3 verify Stage39App=ok
+project_stage40 O0 verify Stage40App=ok
+project_stage40 O1 verify Stage40App=ok
+project_stage40 O2 verify Stage40App=ok
+project_stage40 O3 verify Stage40App=ok
+project_stage41 O0 verify Stage41App=ok
+project_stage41 O1 verify Stage41App=ok
+project_stage41 O2 verify Stage41App=ok
+project_stage41 O3 verify Stage41App=ok
+project_stage42 O0 verify Stage42App=ok
+project_stage42 O1 verify Stage42App=ok
+project_stage42 O2 verify Stage42App=ok
+project_stage42 O3 verify Stage42App=ok
+project_stage43 O0 verify Stage43App=ok
+project_stage43 O1 verify Stage43App=ok
+project_stage43 O2 verify Stage43App=ok
+project_stage43 O3 verify Stage43App=ok
+project_stage44 O0 verify Stage44App=ok
+project_stage44 O1 verify Stage44App=ok
+project_stage44 O2 verify Stage44App=ok
+project_stage44 O3 verify Stage44App=ok
+project_stage46 O0 verify Stage46Shared=ok Stage46Static=ok
+project_stage46 O1 verify Stage46Shared=ok Stage46Static=ok
+project_stage46 O2 verify Stage46Shared=ok Stage46Static=ok
+project_stage46 O3 verify Stage46Shared=ok Stage46Static=ok
+project_stage47 O0 verify Stage47Shared=ok Stage47Static=ok
+project_stage47 O1 verify Stage47Shared=ok Stage47Static=ok
+project_stage47 O2 verify Stage47Shared=ok Stage47Static=ok
+project_stage47 O3 verify Stage47Shared=ok Stage47Static=ok
+project_stage48_1 O0 verify Stage48_1Host=ok
+project_stage48_1 O1 verify Stage48_1Host=ok
+project_stage48_1 O2 verify Stage48_1Host=ok
+project_stage48_1 O3 verify Stage48_1Host=ok
+project_stage48_2 O0 verify MetadataLibrary=ok
+project_stage48_2 O1 verify MetadataLibrary=ok
+project_stage48_2 O2 verify MetadataLibrary=ok
+project_stage48_2 O3 verify MetadataLibrary=ok
+project_stage48_3 O0 verify Stage48_3HostApi=ok Stage48_3HostApi=ok
+project_stage48_3 O1 verify Stage48_3HostApi=ok Stage48_3HostApi=ok
+project_stage48_3 O2 verify Stage48_3HostApi=ok Stage48_3HostApi=ok
+project_stage48_3 O3 verify Stage48_3HostApi=ok Stage48_3HostApi=ok
+project_stage48_4 O0 verify Stage48_4HostApi=ok Stage48_4HostApi=ok
+project_stage48_4 O1 verify Stage48_4HostApi=ok Stage48_4HostApi=ok
+project_stage48_4 O2 verify Stage48_4HostApi=ok Stage48_4HostApi=ok
+project_stage48_4 O3 verify Stage48_4HostApi=ok Stage48_4HostApi=ok
+project_stage49 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage49 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage49 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage49 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage50 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage50 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage50 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage50 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage51 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage51 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage51 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage51 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage52 O0 build=ok run=134 lines=1 md5=45b12278
+project_stage52 O1 build=ok run=134 lines=1 md5=45b12278
+project_stage52 O2 build=ok run=134 lines=1 md5=45b12278
+project_stage52 O3 build=ok run=134 lines=1 md5=45b12278
+project_stage52x_foreach O0 build=ok run=91 lines=0 md5=d41d8cd9
+project_stage52x_foreach O1 build=ok run=91 lines=0 md5=d41d8cd9
+project_stage52x_foreach O2 build=ok run=91 lines=0 md5=d41d8cd9
+project_stage52x_foreach O3 build=ok run=91 lines=0 md5=d41d8cd9
+project_stage53_1 O0 build=ok run=timing-dependent
+project_stage53_1 O1 build=ok run=timing-dependent
+project_stage53_1 O2 build=ok run=timing-dependent
+project_stage53_1 O3 build=ok run=timing-dependent
+project_stage53_2 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2b O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2b O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2b O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_2b O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_3 O0 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_3 O1 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_3 O2 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_3 O3 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_3b O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_3b O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_3b O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_3b O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_4 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_4 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_4 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_4 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_5 O0 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_5 O1 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_5 O2 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_5 O3 build=ok run=1 lines=0 md5=d41d8cd9
+project_stage53_6 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_6 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_6 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage53_6 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_1 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_1 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_1 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_1 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_2 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_2 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_2 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_2 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_3 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_3 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_3 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_3 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_4 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_4 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_4 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_4 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_5 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_5 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_5 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage54_5 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_1 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_1 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_1 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_1 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_2 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_2 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_2 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_2 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_3 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_3 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_3 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage55_3 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c2c4 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c2c4 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c2c4 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c2c4 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c6 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c6 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c6 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c6 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c7 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c7 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c7 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c7 O3 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c8 O0 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c8 O1 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c8 O2 build=ok run=0 lines=0 md5=d41d8cd9
+project_stage56_c8 O3 build=ok run=0 lines=0 md5=d41d8cd9
+return_42.ns O0 build=ok run=42 lines=0 md5=d41d8cd9
+return_42.ns O1 build=ok run=42 lines=0 md5=d41d8cd9
+return_42.ns O2 build=ok run=42 lines=0 md5=d41d8cd9
+return_42.ns O3 build=ok run=42 lines=0 md5=d41d8cd9

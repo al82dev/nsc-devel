@@ -45,7 +45,7 @@ def invoke(command, cwd, expected):
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 3:
+    if len(sys.argv) != 3:
         return 77
     compiler = absolute_a(sys.argv[1])
     evidence = absolute_a(sys.argv[2])

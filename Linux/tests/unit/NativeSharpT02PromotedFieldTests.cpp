@@ -155,7 +155,7 @@ namespace PromotedFields
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "primary constructor arguments run left-to-right and initialize every field once");
     }
 

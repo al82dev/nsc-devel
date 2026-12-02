@@ -122,7 +122,7 @@ public class Program
         tests.expect(emitted, suffix + " volatile bit-field executable emits (" + error + ")");
         if (emitted)
         {
-            tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
+            tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 0,
                 suffix + " volatile updates preserve adjacent fields");
         }
     }

@@ -1,11 +1,12 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
-#include "nativesharp/Linker/CoffArchiveVerifier.h"
-#include "nativesharp/Linker/LldLinker.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
-#include "nativesharp/Linker/WindowsRuntimeImports.h"
-#include "nativesharp/Linker/WindowsRuntimeLibrary.h"
+#include "nativesharp/Platform/Linux/Linker/ElfArchiveVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfDynamicSymbols.h"
+#include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfImageKind.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxRuntimeLibrary.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <algorithm>
@@ -26,12 +27,11 @@ namespace
 {
 using nativesharp::ExitCode;
 using nativesharp::driver::Driver;
-using nativesharp::linker::CoffArchiveVerifier;
-using nativesharp::linker::LldLinker;
-using nativesharp::linker::PeExecutableVerifier;
-using nativesharp::linker::configuredWindowsRuntimeLibrary;
-using nativesharp::linker::createWindowsImportLibraries;
-using nativesharp::linker::verifyWindowsRuntimeLibrary;
+using nativesharp::linker::ElfArchiveVerifier;
+using nativesharp::linker::ElfDynamicSymbols;
+using nativesharp::linker::ElfExecutableVerifier;
+using nativesharp::linker::ElfImageKind;
+using nativesharp::linker::LinuxRuntimeLibrary;
 using nativesharp::tests::TestContext;
 
 void writeFile(const std::filesystem::path& path, std::string_view text)
@@ -102,6 +102,25 @@ ExitCode dumpLlvm(
     return runDriver(args, output, error);
 }
 
+// Linux: a shared library is checked as an ELF shared object and its exports are the symbols its dynamic symbol
+// table defines (the Windows tree read the PE export table).
+bool verifySharedLibrary(const std::filesystem::path& path, std::vector<std::string>& exportedSymbols)
+{
+    exportedSymbols.clear();
+    ElfExecutableVerifier verifier;
+    if (!verifier.verify(path, ElfImageKind::SharedLibrary))
+    {
+        return false;
+    }
+    ElfDynamicSymbols symbols;
+    if (!symbols.read(path))
+    {
+        return false;
+    }
+    exportedSymbols = symbols.definedSymbols();
+    return true;
+}
+
 bool contains(const std::span<const std::string> values, std::string_view expected)
 {
     for (const std::string& value : values)
@@ -133,7 +152,7 @@ bool runCommand(std::string command, const std::filesystem::path& logPath)
     // (now-correctly-quoted) command underneath.
     command = "\"" + command + "\"";
 #endif
-    return std::system(command.c_str()) == 0;
+    return nsc_linux::system(command.c_str()) == 0;
 }
 
 const char* hostApiSource()
@@ -190,9 +209,9 @@ void testStableExports(TestContext& tests, const std::filesystem::path& root)
 
     std::string output;
     std::string error;
-    const std::filesystem::path dll = directory / "HostApi.dll";
+    const std::filesystem::path dll = directory / "libHostApi.so";
     tests.expect(emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             directory / "StableExports.nsproj",
             dll,
             true,
@@ -201,52 +220,47 @@ void testStableExports(TestContext& tests, const std::filesystem::path& root)
         "Stage 47 emits a SharedLibrary containing explicitly selected C ABI exports");
     tests.expect(error.empty(), "valid Stage 47 host ABI generation keeps stderr empty");
 
-    PeExecutableVerifier verifier;
-    tests.expect(verifier.verifyDynamicLibrary(dll),
-        "Stage 47 C ABI DLL is a structurally valid PE32+ dynamic library");
-    if (!verifier.verifyDynamicLibrary(dll)) return;
+    std::vector<std::string> exportedSymbols;
+    const bool sharedLibraryValid = verifySharedLibrary(dll, exportedSymbols);
+    tests.expect(sharedLibraryValid,
+        "Stage 47 C ABI shared library is a structurally valid x86-64 ELF shared object");
+    if (!sharedLibraryValid) return;
 
-    const auto& info = verifier.info();
     const std::array<std::string_view, 10> expected = {
         "Add", "Invoke", "SetCallback", "CallCallback", "EchoPointer", "EchoPair", "EchoMode",
         "CounterCreate", "CounterGet", "CounterDestroy"};
     for (const std::string_view symbol : expected)
     {
-        tests.expect(contains(info.exportedSymbols, symbol),
+        tests.expect(contains(exportedSymbols, symbol),
             std::string("stable C ABI export table contains exact symbol '") + std::string(symbol) + "'");
     }
-    tests.expect(info.exportedSymbols.size() == 25,
-        "DLL contains ten stable C wrappers plus methods, explicit and implicit constructors, and public type descriptors");
-    tests.expect(std::any_of(info.exportedSymbols.begin(), info.exportedSymbols.end(),
+    tests.expect(exportedSymbols.size() == 25,
+        "shared library contains ten stable C wrappers plus methods, explicit and implicit constructors, and public "
+        "type descriptors (" + std::to_string(exportedSymbols.size()) + " exports)");
+    tests.expect(std::any_of(exportedSymbols.begin(), exportedSymbols.end(),
             [](const std::string& symbol) { return symbol.find("InternalOnly") != std::string::npos; }) &&
-            std::none_of(info.exportedSymbols.begin(), info.exportedSymbols.end(),
+            std::none_of(exportedSymbols.begin(), exportedSymbols.end(),
                 [](const std::string& symbol) { return symbol.find("Hidden") != std::string::npos; }),
         "public NativeSharp methods are exported by mangled identity while private methods remain private");
-    tests.expect(info.machine == 0x8664 && info.optionalHeaderMagic == 0x020b,
-        "Stage 47 host ABI DLL remains AMD64 PE32+");
-    tests.expect(info.clrDirectoryRva == 0,
-        "Stage 47 host ABI DLL remains completely native with no CLR header");
-    tests.expect(info.exportDirectoryRva != 0 && info.exceptionDirectoryRva != 0,
-        "Stage 47 DLL contains both PE exports and Win64 unwind metadata");
+    // Linux: the PE32+ machine/magic, CLR directory and PE exception directory checks were removed; the ELF
+    // verifier above already requires a 64-bit x86-64 shared object, and ELF has no CLR header.
 
-    CoffArchiveVerifier importVerifier;
-    tests.expect(importVerifier.verify(directory / "HostApi.lib"),
-        "Stage 47 DLL generation produces a valid matching import library");
+    // Linux: no import library is produced or needed; a C host links the shared object directly.
 
-    const std::filesystem::path dllO0 = directory / "HostApiO0.dll";
+    const std::filesystem::path dllO0 = directory / "libHostApiO0.so";
     output.clear();
     error.clear();
     tests.expect(emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             directory / "StableExports.nsproj",
             dllO0,
             false,
             output,
             error) == ExitCode::Success,
-        "Stage 47 stable C ABI DLL also closes at O0");
-    tests.expect(verifier.verifyDynamicLibrary(dllO0) &&
-            contains(verifier.info().exportedSymbols, "Invoke") &&
-            verifier.info().exportedSymbols.size() == 25,
+        "Stage 47 stable C ABI shared library also closes at O0");
+    tests.expect(verifySharedLibrary(dllO0, exportedSymbols) &&
+            contains(exportedSymbols, "Invoke") &&
+            exportedSymbols.size() == 25,
         "O0 and O2 preserve the combined C and NativeSharp export surface");
 }
 
@@ -282,7 +296,7 @@ void testLlvmThunks(TestContext& tests, const std::filesystem::path& root)
     tests.expect(llvm.find("define ptr @CounterCreate(i32") != std::string::npos,
         "class references cross the host boundary as opaque pointer-sized handles");
     tests.expect(llvm.find("define i64 @EchoPair(i64") != std::string::npos,
-        "8-byte plain struct uses the Windows x64 integer carrier at the C ABI boundary");
+        "8-byte plain struct uses the System V x86-64 integer carrier (one INTEGER eightbyte) at the C ABI boundary");
 }
 
 void testStaticLibraryStableSymbols(TestContext& tests, const std::filesystem::path& root)
@@ -292,7 +306,7 @@ void testStaticLibraryStableSymbols(TestContext& tests, const std::filesystem::p
 
     std::string output;
     std::string error;
-    const std::filesystem::path library = directory / "HostApi.lib";
+    const std::filesystem::path library = directory / "libHostApi.a";
     tests.expect(emitProduct(
             "--emit-project-oop-lib",
             directory / "StaticLibrary.nsproj",
@@ -301,9 +315,11 @@ void testStaticLibraryStableSymbols(TestContext& tests, const std::filesystem::p
             output,
             error) == ExitCode::Success,
         "Stage 47 emits stable C ABI wrappers into a NativeSharp static library");
-    CoffArchiveVerifier verifier;
+    ElfArchiveVerifier verifier;
     tests.expect(verifier.verify(library),
-        "Stage 47 static host library remains a valid COFF archive");
+        "Stage 47 static host library remains a valid ELF archive");
+    tests.expect(contains(verifier.info().symbolNames, "Add") && contains(verifier.info().symbolNames, "Invoke"),
+        "Stage 47 static host library indexes the stable C ABI wrappers by their C names");
 }
 
 void testSemanticGuards(TestContext& tests, const std::filesystem::path& root)
@@ -339,7 +355,8 @@ void testSemanticGuards(TestContext& tests, const std::filesystem::path& root)
             "does not return delegate values"},
         {"Duplicate", R"NS(class A { public static export extern C int Ping(int x) { return x; } } class B { public static export extern C int Ping(int x) { return x + 1; } })NS",
             "duplicate Stage 47 C ABI export name 'Ping'"},
-        {"RuntimeCollision", R"NS(class Api { public static export extern C int ExitProcess(int x) { return x; } })NS",
+        // Linux: the reserved runtime/toolchain name is the C library start routine instead of ExitProcess.
+        {"RuntimeCollision", R"NS(class Api { public static export extern C int __libc_start_main(int x) { return x; } })NS",
             "collides with a reserved NativeSharp/runtime/toolchain symbol"}
     }};
 
@@ -350,9 +367,9 @@ void testSemanticGuards(TestContext& tests, const std::filesystem::path& root)
         std::string output;
         std::string error;
         const ExitCode result = emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             directory / (std::string(invalid.name) + ".nsproj"),
-            directory / (std::string(invalid.name) + ".dll"),
+            directory / ("lib" + std::string(invalid.name) + ".so"),
             false,
             output,
             error);
@@ -369,15 +386,15 @@ class Api { public static int Internal(int x) { return x; } }
     std::string output;
     std::string error;
     tests.expect(emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             noExports / "NoExports.nsproj",
-            noExports / "NoExports.dll",
+            noExports / "libNoExports.so",
             false,
             output,
             error) == ExitCode::CompilationError,
         "Stage 47 SharedLibrary rejects a project with no public metadata or binary surface");
     tests.expect(error.find("requires at least one publishable public type or method") != std::string::npos,
-        "DLL-without-public-surface diagnostic names the NativeSharp library contract");
+        "shared-library-without-public-surface diagnostic names the NativeSharp library contract");
 
     const std::filesystem::path nativeOnly = root / "NativeOnly";
     writeProject(nativeOnly, "NativeOnly", "SharedLibrary", R"NS(
@@ -388,25 +405,25 @@ public class Api
 )NS");
     output.clear();
     error.clear();
-    const std::filesystem::path nativeOnlyDll = nativeOnly / "NativeOnly.dll";
+    const std::filesystem::path nativeOnlyDll = nativeOnly / "libNativeOnly.so";
     tests.expect(emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             nativeOnly / "NativeOnly.nsproj",
             nativeOnlyDll,
             false,
             output,
             error) == ExitCode::Success,
-        "a NativeSharp DLL can publish a native API without inventing a C export");
-    PeExecutableVerifier nativeOnlyVerifier;
-    tests.expect(nativeOnlyVerifier.verifyDynamicLibrary(nativeOnlyDll) &&
-            nativeOnlyVerifier.info().exportedSymbols.size() == 3 &&
-            std::any_of(nativeOnlyVerifier.info().exportedSymbols.begin(),
-                nativeOnlyVerifier.info().exportedSymbols.end(),
+        "a NativeSharp shared library can publish a native API without inventing a C export");
+    std::vector<std::string> nativeOnlyExports;
+    tests.expect(verifySharedLibrary(nativeOnlyDll, nativeOnlyExports) &&
+            nativeOnlyExports.size() == 3 &&
+            std::any_of(nativeOnlyExports.begin(),
+                nativeOnlyExports.end(),
                 [](const std::string& symbol) { return symbol.find("Double") != std::string::npos; }) &&
-            std::any_of(nativeOnlyVerifier.info().exportedSymbols.begin(),
-                nativeOnlyVerifier.info().exportedSymbols.end(),
+            std::any_of(nativeOnlyExports.begin(),
+                nativeOnlyExports.end(),
                 [](const std::string& symbol) { return symbol.find("__nsc_get_classdesc_") != std::string::npos; }),
-        "native-only DLL exports its public method and the type descriptor needed by cross-module RTTI");
+        "native-only shared library exports its public method and the type descriptor needed by cross-module RTTI");
 }
 
 void testParserMemberRestrictions(TestContext& tests, const std::filesystem::path& root)
@@ -424,9 +441,9 @@ void testParserMemberRestrictions(TestContext& tests, const std::filesystem::pat
         std::string output;
         std::string error;
         const ExitCode result = emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             directory / "InvalidMember.nsproj",
-            directory / "InvalidMember.dll",
+            directory / "libInvalidMember.so",
             false,
             output,
             error);
@@ -437,50 +454,38 @@ void testParserMemberRestrictions(TestContext& tests, const std::filesystem::pat
     }
 }
 
-// Materializa la superficie de imports del runtime para enlazar un host contra la biblioteca
-// ESTATICA. Desde el item 401 la biblioteca de usuario no incrusta el runtime: el host enlaza
-// explicitamente NativeSharp.Runtime.Win32.lib y necesita la lista entera de imports Win32 de ese
-// runtime. (En la variante DLL no hace falta: la DLL ya resolvio su soporte al enlazarse.)
-//
-// LLAMA A LA FUNCION DEL COMPILADOR, y eso es la correccion del 2026-09-02. Hasta hoy este helper
-// tenia su PROPIA COPIA de las cuatro tablas de simbolos --las 62 entradas de KERNEL32
-// incluidas--, pegada a mano, y la misma copia estaba repetida en los tres ficheros de prueba de
-// host (Stage47, Stage48_3, Stage48_4).
-//
-// WindowsRuntimeImports.h se describe a si mismo como "THE single source of truth", y su
-// comentario de HISTORY cuenta que la consolidacion elimino las copias duplicadas. Elimino DOS DE
-// CINCO --las de WindowsExecutableBuilder.cpp y WindowsLibraryBuilder.cpp-- y dejo estas tres,
-// que nadie volvio a mirar porque estaban en tests/.
-//
-// LO QUE ESO COSTO, medido: el Bloque 4 anadio GetCurrentDirectoryA, CreateProcessA y
-// GetExitCodeProcess a la tabla del compilador. Estas copias se quedaron en 62 entradas, el
-// enlace del host estatico no pudo resolver esos tres simbolos, y las tres pruebas se pusieron
-// rojas por una lista copiada -- no por el codigo que miden. Una tabla duplicada no verifica
-// nada: solo se queda vieja en silencio y despues acusa al cambio equivocado.
-//
-// NO SE RELAJA NINGUNA COMPROBACION AL HACER ESTO. Salen las mismas cuatro bibliotecas de
-// importacion, en el mismo orden (KERNEL32, KERNELBASE, SHELL32, ucrtbase), y detras quedan
-// exactamente los mismos expect() de antes. Lo unico que cambia es de donde sale la lista de
-// simbolos: de la tabla real del compilador en vez de una copia.
-bool createRuntimeImports(
-    const LldLinker& linker,
-    const std::filesystem::path& directory,
-    std::vector<std::filesystem::path>& imports,
-    std::string& error)
+// Linux: the Windows tree created the kernel32/KERNELBASE/SHELL32/ucrtbase import libraries of the runtime here
+// (createWindowsImportLibraries) for the static host link. On Linux a host links the runtime shared library
+// (libnativesharp.so.1) and the system C library directly, so there are no import libraries to create.
+
+// Compiles and links one host program with the configured Clang driver for x86-64 Linux.
+bool buildHost(
+    std::string_view compiler,
+    std::string_view flags,
+    const std::filesystem::path& source,
+    const std::filesystem::path& program,
+    const std::string& linkArguments,
+    const std::filesystem::path& logPath)
 {
-    // Los cuatro simbolos condicionales de ucrtbase los decide un escaneo del texto del IR
-    // (@__C_specific_handler y los tres @llvm.mem*), porque las pasadas de LLVM pueden
-    // materializarlos en cualquiera de los dos modulos. Aqui no hay un IR concreto que escanear
-    // --se esta preparando el enlace de un host ajeno-- asi que se le pasa un texto que los
-    // nombra a los cuatro, que es exactamente el conjunto que la copia anterior pedia a mano.
-    //
-    // Pedir de mas no cuesta: una biblioteca de importacion es un archivo PEREZOSO y el enlazador
-    // solo saca de ella los miembros que alguien referencia. Pedir de menos es justo el fallo que
-    // esto viene a arreglar.
-    const std::string_view allCompilerSupportSymbols =
-        "@__C_specific_handler @llvm.memset @llvm.memcpy @llvm.memmove";
-    return createWindowsImportLibraries(
-        linker, directory, allCompilerSupportSymbols, {}, imports, error);
+    return runCommand(
+        quote(compiler) + " " + std::string(flags) + " -O2 " + quote(source) + " -o " + quote(program) +
+            linkArguments,
+        logPath);
+}
+
+// Runs a host program natively; the probe returns 0 when every crossing of the C ABI boundary gave the expected
+// value.
+void expectHostRuns(
+    TestContext& tests,
+    const std::filesystem::path& directory,
+    const std::filesystem::path& program,
+    std::string_view label)
+{
+    const nativesharp::tests::linux_parity::NativeRun run = nativesharp::tests::linux_parity::runNative(
+        directory, program, directory / (program.filename().string() + ".run.log"));
+    tests.expect(run.started && run.exitCode == 0 && !run.crashed,
+        std::string(label) + " runs natively and every C ABI crossing returns the expected value (exit " +
+            std::to_string(run.exitCode) + ", output: " + run.output + ")");
 }
 
 void testNativeHosts(TestContext& tests, const std::filesystem::path& root)
@@ -493,17 +498,17 @@ void testNativeHosts(TestContext& tests, const std::filesystem::path& root)
 
     std::string output;
     std::string error;
-    const std::filesystem::path dynamicDll = dynamicDirectory / "DynamicApi.dll";
+    const std::filesystem::path dynamicDll = dynamicDirectory / "libDynamicApi.so";
     tests.expect(emitProduct(
-            "--emit-project-oop-dll",
+            "--emit-project-oop-so",
             dynamicDirectory / "DynamicApi.nsproj",
             dynamicDll,
             true,
             output,
             error) == ExitCode::Success,
-        "native-host certification builds the NativeSharp DLL under test");
+        "native-host certification builds the NativeSharp shared library under test");
 
-    const std::filesystem::path staticLib = staticDirectory / "StaticApi.lib";
+    const std::filesystem::path staticLib = staticDirectory / "libStaticApi.a";
     output.clear();
     error.clear();
     tests.expect(emitProduct(
@@ -515,20 +520,22 @@ void testNativeHosts(TestContext& tests, const std::filesystem::path& root)
             error) == ExitCode::Success,
         "native-host certification builds the NativeSharp static library under test");
 
+    // Linux: the hosts are programs (a `main` calling the probe) that are run natively, where the Windows tree
+    // linked them as DLLs with no entry point and only verified the images.
     writeFile(directory / "host.c", R"C(
-__declspec(dllimport) int Add(int, int);
-__declspec(dllimport) int Invoke(int (*)(int), int);
-__declspec(dllimport) void SetCallback(int (*)(int));
-__declspec(dllimport) int CallCallback(int);
-__declspec(dllimport) void* EchoPointer(void*);
+int Add(int, int);
+int Invoke(int (*)(int), int);
+void SetCallback(int (*)(int));
+int CallCallback(int);
+void* EchoPointer(void*);
 typedef struct Pair { int X; int Y; } Pair;
-__declspec(dllimport) Pair EchoPair(Pair);
-__declspec(dllimport) int EchoMode(int);
-__declspec(dllimport) void* CounterCreate(int);
-__declspec(dllimport) int CounterGet(void*);
-__declspec(dllimport) void CounterDestroy(void*);
+Pair EchoPair(Pair);
+int EchoMode(int);
+void* CounterCreate(int);
+int CounterGet(void*);
+void CounterDestroy(void*);
 static int Twice(int value) { return value * 2; }
-__declspec(dllexport) int HostProbe(void)
+int HostProbe(void)
 {
     int marker = 7;
     Pair pair = { 20, 22 };
@@ -541,18 +548,19 @@ __declspec(dllexport) int HostProbe(void)
     CounterDestroy(counter);
     return result ? 0 : 1;
 }
+int main(void) { return HostProbe(); }
 )C");
     writeFile(directory / "host.cpp", R"CPP(
-extern "C" __declspec(dllimport) int Add(int, int);
-extern "C" __declspec(dllimport) int Invoke(int (*)(int), int);
-extern "C" __declspec(dllimport) void SetCallback(int (*)(int));
-extern "C" __declspec(dllimport) int CallCallback(int);
+extern "C" int Add(int, int);
+extern "C" int Invoke(int (*)(int), int);
+extern "C" void SetCallback(int (*)(int));
+extern "C" int CallCallback(int);
 struct Pair { int X; int Y; };
-extern "C" __declspec(dllimport) Pair EchoPair(Pair);
-extern "C" __declspec(dllimport) int EchoMode(int);
-extern "C" __declspec(dllimport) void* EchoPointer(void*);
+extern "C" Pair EchoPair(Pair);
+extern "C" int EchoMode(int);
+extern "C" void* EchoPointer(void*);
 static int Triple(int value) { return value * 3; }
-extern "C" __declspec(dllexport) int CppHostProbe(void)
+extern "C" int CppHostProbe(void)
 {
     int marker = 9;
     Pair pair{ 30, 12 };
@@ -561,100 +569,66 @@ extern "C" __declspec(dllexport) int CppHostProbe(void)
     return Add(30, 12) == 42 && Invoke(Triple, 14) == 42 && CallCallback(14) == 42 && EchoPointer(&marker) == &marker &&
         EchoMode(1) == 1 && echoed.X == 30 && echoed.Y == 12 ? 0 : 1;
 }
+int main() { return CppHostProbe(); }
 )CPP");
 
-    tests.expect(runCommand(
-            quote(NSC_TEST_CLANG_EXECUTABLE) +
-                " --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c " +
-                quote(directory / "host.c") + " -o " + quote(directory / "host_c.obj"),
-            directory / "clang_c.log"),
-        "Clang compiles a freestanding Windows C host against the Stage 47 declarations");
-    tests.expect(runCommand(
-            quote(NSC_TEST_CLANGXX_EXECUTABLE) +
-                " --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -fno-exceptions -fno-rtti -c " +
-                quote(directory / "host.cpp") + " -o " + quote(directory / "host_cpp.obj"),
-            directory / "clang_cpp.log"),
-        "Clang compiles a freestanding Windows C++ host using extern C declarations");
+    // The shared library is found through its link name at link time and through the run path at run time; the
+    // runtime library it needs (libnativesharp.so.1) was published next to it by nsc.
+    const std::string dynamicLink = " -L" + quote(dynamicDirectory) + " -lDynamicApi -Wl,-rpath," +
+        quote(dynamicDirectory);
+    tests.expect(buildHost(NSC_TEST_CLANG_EXECUTABLE, "--target=x86_64-linux-gnu",
+            directory / "host.c", directory / "CHost", dynamicLink, directory / "clang_c.log"),
+        "C host compiles and links against the NativeSharp shared library");
+    tests.expect(buildHost(NSC_TEST_CLANGXX_EXECUTABLE, "--target=x86_64-linux-gnu -fno-exceptions -fno-rtti",
+            directory / "host.cpp", directory / "CppHost", dynamicLink, directory / "clang_cpp.log"),
+        "C++ host compiles and links against the NativeSharp shared library using extern C declarations");
 
-    std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
-    tests.expect(linker != nullptr, "Stage 47 native-host certification discovers lld-link");
-    if (linker == nullptr) return;
-
-    const std::string linkerPath = quote(linker->executablePath());
-    tests.expect(runCommand(
-            linkerPath + " /dll /noentry /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "CHost.dll") + " /export:HostProbe " +
-                quote(directory / "host_c.obj") + " " + quote(dynamicDirectory / "DynamicApi.lib"),
-            directory / "link_c_dynamic.log"),
-        "C host links successfully against the NativeSharp DLL import library");
-    tests.expect(runCommand(
-            linkerPath + " /dll /noentry /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "CppHost.dll") + " /export:CppHostProbe " +
-                quote(directory / "host_cpp.obj") + " " + quote(dynamicDirectory / "DynamicApi.lib"),
-            directory / "link_cpp_dynamic.log"),
-        "C++ host links successfully against the NativeSharp DLL import library");
-
-    PeExecutableVerifier peVerifier;
-    tests.expect(peVerifier.verifyDynamicLibrary(directory / "CHost.dll") &&
-            peVerifier.info().machine == 0x8664,
-        "linked C host is a valid AMD64 PE32+ DLL");
-    tests.expect(peVerifier.verifyDynamicLibrary(directory / "CppHost.dll") &&
-            peVerifier.info().machine == 0x8664,
-        "linked C++ host is a valid AMD64 PE32+ DLL");
-
-    std::vector<std::filesystem::path> runtimeImports;
-    tests.expect(createRuntimeImports(*linker, directory, runtimeImports, error),
-        "Stage 47 test creates the Windows runtime import libraries needed by static consumers");
-    if (runtimeImports.size() != 4) return;
+    ElfExecutableVerifier elfVerifier;
+    tests.expect(elfVerifier.verify(directory / "CHost", ElfImageKind::DynamicExecutable) &&
+            contains(elfVerifier.info().needed, "libDynamicApi.so.1"),
+        "linked C host is a valid x86-64 ELF dynamic executable that needs the NativeSharp shared library");
+    tests.expect(elfVerifier.verify(directory / "CppHost", ElfImageKind::DynamicExecutable) &&
+            contains(elfVerifier.info().needed, "libDynamicApi.so.1"),
+        "linked C++ host is a valid x86-64 ELF dynamic executable that needs the NativeSharp shared library");
+    expectHostRuns(tests, directory, directory / "CHost", "C host of the NativeSharp shared library");
+    expectHostRuns(tests, directory, directory / "CppHost", "C++ host of the NativeSharp shared library");
 
     std::string cStatic = std::string(
         "int Add(int,int); int Invoke(int (*)(int),int); void* EchoPointer(void*); ") +
         "static int Twice(int x){return x*2;} "
-        "__declspec(dllexport) int HostProbe(void){int m=1; return Add(20,22)==42 && Invoke(Twice,21)==42 && EchoPointer(&m)==&m ? 0 : 1;}";
+        "int HostProbe(void){int m=1; return Add(20,22)==42 && Invoke(Twice,21)==42 && EchoPointer(&m)==&m ? 0 : 1;} "
+        "int main(void){return HostProbe();}";
     writeFile(directory / "host_static.c", cStatic);
     std::string cppStatic = std::string(
         "extern \"C\" int Add(int,int); extern \"C\" int Invoke(int (*)(int),int); extern \"C\" void* EchoPointer(void*); ") +
         "static int Triple(int x){return x*3;} "
-        "extern \"C\" __declspec(dllexport) int CppHostProbe(void){int m=1; return Add(30,12)==42 && Invoke(Triple,14)==42 && EchoPointer(&m)==&m ? 0 : 1;}";
+        "extern \"C\" int CppHostProbe(void){int m=1; return Add(30,12)==42 && Invoke(Triple,14)==42 && EchoPointer(&m)==&m ? 0 : 1;} "
+        "int main(){return CppHostProbe();}";
     writeFile(directory / "host_static.cpp", cppStatic);
 
-    tests.expect(runCommand(
-            quote(NSC_TEST_CLANG_EXECUTABLE) +
-                " --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -c " +
-                quote(directory / "host_static.c") + " -o " + quote(directory / "host_static_c.obj"),
-            directory / "clang_static_c.log"),
-        "Clang compiles a C host for direct static NativeSharp linkage");
-    tests.expect(runCommand(
-            quote(NSC_TEST_CLANGXX_EXECUTABLE) +
-                " --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -fno-exceptions -fno-rtti -c " +
-                quote(directory / "host_static.cpp") + " -o " + quote(directory / "host_static_cpp.obj"),
-            directory / "clang_static_cpp.log"),
-        "Clang compiles a C++ host for direct static NativeSharp linkage");
-
-    const std::filesystem::path runtimeLibrary = configuredWindowsRuntimeLibrary();
-    const bool runtimeValid = verifyWindowsRuntimeLibrary(runtimeLibrary, error);
+    // The static library does not carry the runtime (L15): the host links the archive and the one runtime library
+    // of the process, as a NativeSharp executable does.
+    std::filesystem::path runtimeLibrary;
+    const bool runtimeValid = LinuxRuntimeLibrary::publish(staticDirectory, runtimeLibrary, error);
     tests.expect(runtimeValid,
-        "native static hosts consume the verified independent Windows runtime library");
+        "native static hosts consume the published NativeSharp runtime library (" + error + ")");
     if (!runtimeValid) return;
     const std::string staticDependencies = " " + quote(staticLib) + " " + quote(runtimeLibrary) +
-        " " + quote(runtimeImports[0]) +
-        " " + quote(runtimeImports[1]) + " " + quote(runtimeImports[2]) + " " + quote(runtimeImports[3]);
-    tests.expect(runCommand(
-            linkerPath + " /dll /noentry /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "CStaticHost.dll") + " /export:HostProbe " +
-                quote(directory / "host_static_c.obj") + staticDependencies,
+        " -Wl,-rpath," + quote(staticDirectory);
+    tests.expect(buildHost(NSC_TEST_CLANG_EXECUTABLE, "--target=x86_64-linux-gnu",
+            directory / "host_static.c", directory / "CStaticHost", staticDependencies,
             directory / "link_c_static.log"),
         "C host links directly against a NativeSharp static library");
-    tests.expect(runCommand(
-            linkerPath + " /dll /noentry /nodefaultlib /machine:x64 /out:" +
-                quote(directory / "CppStaticHost.dll") + " /export:CppHostProbe " +
-                quote(directory / "host_static_cpp.obj") + staticDependencies,
+    tests.expect(buildHost(NSC_TEST_CLANGXX_EXECUTABLE, "--target=x86_64-linux-gnu -fno-exceptions -fno-rtti",
+            directory / "host_static.cpp", directory / "CppStaticHost", staticDependencies,
             directory / "link_cpp_static.log"),
         "C++ host links directly against a NativeSharp static library");
-    tests.expect(peVerifier.verifyDynamicLibrary(directory / "CStaticHost.dll"),
-        "C + NativeSharp static-library link produces a valid PE32+ host image");
-    tests.expect(peVerifier.verifyDynamicLibrary(directory / "CppStaticHost.dll"),
-        "C++ + NativeSharp static-library link produces a valid PE32+ host image");
+    tests.expect(elfVerifier.verify(directory / "CStaticHost", ElfImageKind::DynamicExecutable),
+        "C + NativeSharp static-library link produces a valid ELF host image");
+    tests.expect(elfVerifier.verify(directory / "CppStaticHost", ElfImageKind::DynamicExecutable),
+        "C++ + NativeSharp static-library link produces a valid ELF host image");
+    expectHostRuns(tests, directory, directory / "CStaticHost", "C host of the NativeSharp static library");
+    expectHostRuns(tests, directory, directory / "CppStaticHost", "C++ host of the NativeSharp static library");
 }
 }
 

@@ -11,8 +11,8 @@ int main()
     nativesharp::tests::TestContext tests;
     using namespace nativesharp::language;
     using namespace nativesharp::interop;
-    tests.expect(canonicalWindowsModuleIdentity("Demo", "Math\\Vectors") ==
-            canonicalWindowsModuleIdentity("demo", "math/vectors"),
+    tests.expect(canonicalModuleIdentity("Demo", "Math\\Vectors") ==
+            canonicalModuleIdentity("demo", "math/vectors"),
         "module identity is deterministic under Windows case/path rules");
 
     std::string error;

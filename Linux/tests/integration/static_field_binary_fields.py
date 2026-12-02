@@ -9,6 +9,29 @@ import subprocess
 import sys
 import tempfile
 
+# EN: The program may only depend on system libraries: Windows DLL imports from the COFF import table, or the
+#     ELF DT_NEEDED entries (the C runtime and the NativeSharp runtime) on Linux.
+if os.name == 'nt':
+    IMPORTS_COMMAND = ['llvm-readobj', '--coff-imports']
+    IMPORTS_PATTERN = r'^\s*Name:\s*(\S+)'
+    ALLOWED_IMPORTS = {'kernel32.dll', 'kernelbase.dll', 'ucrtbase.dll', 'shell32.dll'}
+    EXECUTABLE_SUFFIX = '.exe'
+else:
+    IMPORTS_COMMAND = ['llvm-readobj', '--needed-libs']
+    IMPORTS_PATTERN = r'^\s+(\S+\.so[.\d]*)\s*$'
+    ALLOWED_IMPORTS = {'libc.so.6', 'libm.so.6', 'libgcc_s.so.1', 'libpthread.so.0', 'libnativesharp.so.1'}
+    EXECUTABLE_SUFFIX = ''
+
+
+def temp_root_is_valid(temp):
+    if not temp:
+        return False
+    if not Path(temp).is_dir():
+        return False
+    if os.name != 'nt':
+        return Path(temp).is_absolute()
+    return Path(temp).resolve().drive.upper() == 'A:'
+
 
 def main():
     certificate_only = len(sys.argv) == 4 and sys.argv[2] == '--inherited-certificate'
@@ -17,13 +40,15 @@ def main():
         return 2
     compiler = Path(sys.argv[1]).resolve()
     root_name = os.environ.get('NSC_TEST_TEMP_ROOT') or os.environ.get('TEMP')
-    if not root_name or not Path(root_name).is_dir() or Path(root_name).resolve().drive.upper() != 'A:':
-        print('SKIP: NSC_TEST_TEMP_ROOT or TEMP must name an existing directory on A:')
+    if not root_name and os.name != 'nt':
+        root_name = tempfile.gettempdir()
+    if not temp_root_is_valid(root_name):
+        print('SKIP: NSC_TEST_TEMP_ROOT or TEMP must name an existing directory on A: (absolute off Windows)')
         return 77
     root = Path(tempfile.mkdtemp(prefix='nsc-binary-fields-', dir=root_name))
     print('EVIDENCE', root, flush=True)
     env = os.environ.copy()
-    for key in ('TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA'):
+    for key in ('TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA'):
         env[key] = str(root)
     fixtures = Path(__file__).resolve().parent / 'static_field_query_expanded'
     before = hashlib.sha256(compiler.read_bytes()).hexdigest()
@@ -74,7 +99,7 @@ def main():
                             item.with_suffix('.nsmeta').as_posix() + '"/>' for item in libraries)
         target = project(folder, case.replace('-', '_') + 'Consumer', 'Exe', reference)
         for level in ('O0', 'O2'):
-            exe = folder / ('test-' + level + '.exe')
+            exe = folder / ('test-' + level + EXECUTABLE_SUFFIX)
             code, output = invoke(case, level + '-build', [compiler, '--emit-project-oop-exe', target,
                 '-' + level, '-o', exe, '--time', '--artifact-cache=' + str(folder / 'cache')])
             if not accept:
@@ -90,9 +115,9 @@ def main():
                 failures.append((case, level, 'pruned-fallback-not-observed'))
             if require_pruned and '=pruned' not in output:
                 failures.append((case, level, 'pruned-reason-not-observed'))
-            code, imports = invoke(case, level + '-imports', ['llvm-readobj', '--coff-imports', exe])
-            names = {name.lower() for name in re.findall(r'^\s*Name:\s*(\S+)', imports, re.MULTILINE)}
-            allowed = {'kernel32.dll', 'kernelbase.dll', 'ucrtbase.dll', 'shell32.dll'}
+            code, imports = invoke(case, level + '-imports', IMPORTS_COMMAND + [exe])
+            names = {name.lower() for name in re.findall(IMPORTS_PATTERN, imports, re.MULTILINE)}
+            allowed = ALLOWED_IMPORTS
             if code or not names or not names <= allowed:
                 failures.append((case, level, 'imports'))
                 continue

@@ -9,6 +9,29 @@ import subprocess
 import sys
 import tempfile
 
+# EN: The program may only depend on system libraries: Windows DLL imports from the COFF import table, or the
+#     ELF DT_NEEDED entries (the C runtime and the NativeSharp runtime) on Linux.
+if os.name == 'nt':
+    IMPORTS_COMMAND = ['llvm-readobj', '--coff-imports']
+    IMPORTS_PATTERN = r'^\s*Name:\s*(\S+)'
+    ALLOWED_IMPORTS = {'kernel32.dll', 'kernelbase.dll', 'ucrtbase.dll', 'shell32.dll'}
+    EXECUTABLE_SUFFIX = '.exe'
+else:
+    IMPORTS_COMMAND = ['llvm-readobj', '--needed-libs']
+    IMPORTS_PATTERN = r'^\s+(\S+\.so[.\d]*)\s*$'
+    ALLOWED_IMPORTS = {'libc.so.6', 'libm.so.6', 'libgcc_s.so.1', 'libpthread.so.0', 'libnativesharp.so.1'}
+    EXECUTABLE_SUFFIX = ''
+
+
+def temp_root_is_valid(temp):
+    if not temp:
+        return False
+    if not Path(temp).is_dir():
+        return False
+    if os.name != 'nt':
+        return Path(temp).is_absolute()
+    return Path(temp).resolve().drive.upper() == 'A:'
+
 
 def main():
     if len(sys.argv) != 2:
@@ -16,13 +39,15 @@ def main():
         return 2
     compiler = Path(sys.argv[1]).resolve()
     temp = os.environ.get('NSC_TEST_TEMP_ROOT') or os.environ.get('TEMP')
-    if not temp or not Path(temp).is_dir() or Path(temp).resolve().drive.upper() != 'A:':
-        print('SKIP: NSC_TEST_TEMP_ROOT or TEMP must name an existing directory on A:')
+    if not temp and os.name != 'nt':
+        temp = tempfile.gettempdir()
+    if not temp_root_is_valid(temp):
+        print('SKIP: NSC_TEST_TEMP_ROOT or TEMP must name an existing directory on A: (absolute off Windows)')
         return 77
     root = Path(tempfile.mkdtemp(prefix='nsc-source-fields-', dir=temp))
     print('EVIDENCE', root, flush=True)
     env = os.environ.copy()
-    for key in ('TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA'):
+    for key in ('TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA'):
         env[key] = str(root)
     base = Path(__file__).resolve().parent
     standard = base / 'static_field_query'
@@ -222,7 +247,7 @@ def main():
                            '</PropertyGroup><ItemGroup><Compile Include="Main.ns"/></ItemGroup></Project>',
                            encoding='utf-8')
         for level in ('O0', 'O2'):
-            executable = folder / ('test-' + level + '.exe')
+            executable = folder / ('test-' + level + EXECUTABLE_SUFFIX)
             code, output = invoke(name, level + '-build', [compiler, '--emit-project-oop-exe', project,
                 '-' + level, '-o', executable, '--artifact-cache=' + str(folder / 'cache')])
             if diagnostic is not None:
@@ -232,9 +257,9 @@ def main():
             if code or not executable.is_file():
                 failures.append((name, level, 'build'))
                 continue
-            code, output = invoke(name, level + '-imports', ['llvm-readobj', '--coff-imports', executable])
-            names = {item.lower() for item in re.findall(r'^\s*Name:\s*(\S+)', output, re.MULTILINE)}
-            allowed = {'kernel32.dll', 'kernelbase.dll', 'ucrtbase.dll', 'shell32.dll'}
+            code, output = invoke(name, level + '-imports', IMPORTS_COMMAND + [executable])
+            names = {item.lower() for item in re.findall(IMPORTS_PATTERN, output, re.MULTILINE)}
+            allowed = ALLOWED_IMPORTS
             if code or not names or not names <= allowed:
                 failures.append((name, level, 'imports'))
                 continue
@@ -279,7 +304,7 @@ def main():
                            '</PropertyGroup><ItemGroup><Compile Include="Main.ns"/>' + reference_xml +
                            '</ItemGroup></Project>', encoding='utf-8')
         for level in ('O0', 'O2'):
-            executable = folder / ('test-' + level + '.exe')
+            executable = folder / ('test-' + level + EXECUTABLE_SUFFIX)
             code, output = invoke(case, level + '-build', [compiler, '--emit-project-oop-exe', project,
                 '-' + level, '-o', executable, '--artifact-cache=' + str(folder / 'cache')])
             if diagnostic is not None:
@@ -289,9 +314,9 @@ def main():
             if code or not executable.is_file():
                 failures.append((case, level, 'build'))
                 continue
-            code, output = invoke(case, level + '-imports', ['llvm-readobj', '--coff-imports', executable])
-            names = {item.lower() for item in re.findall(r'^\s*Name:\s*(\S+)', output, re.MULTILINE)}
-            allowed = {'kernel32.dll', 'kernelbase.dll', 'ucrtbase.dll', 'shell32.dll'}
+            code, output = invoke(case, level + '-imports', IMPORTS_COMMAND + [executable])
+            names = {item.lower() for item in re.findall(IMPORTS_PATTERN, output, re.MULTILINE)}
+            allowed = ALLOWED_IMPORTS
             if code or not names or not names <= allowed:
                 failures.append((case, level, 'imports'))
                 continue

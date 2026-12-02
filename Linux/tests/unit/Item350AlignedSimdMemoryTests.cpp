@@ -47,7 +47,7 @@ bool execute(const std::filesystem::path& project, const std::filesystem::path& 
         diagnostic = err + out;
         return false;
     }
-    const int result = std::system(("\"" + executableText + "\"").c_str());
+    const int result = nsc_linux::system(("\"" + executableText + "\"").c_str());
     diagnostic = result == 42 ? std::string{} : "process result " + std::to_string(result);
     return result == 42;
 }

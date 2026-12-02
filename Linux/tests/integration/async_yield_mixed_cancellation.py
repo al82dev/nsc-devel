@@ -132,19 +132,23 @@ EXPRESSIONS = {'direct_owned': 'Make()', 'direct_new': 'new Payload()', 'direct_
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 3:
+    if len(sys.argv) != 3:
         print('usage: python async_yield_mixed_cancellation.py <compiler> <new-output-dir>')
         return 2
     compiler = Path(sys.argv[1]).resolve()
     root = Path(sys.argv[2]).resolve()
     repository = Path(__file__).resolve().parents[2]
-    if compiler.anchor.lower() != 'a:\\' or root.anchor.lower() != 'a:\\' or not compiler.is_file():
+    # EN: The isolated A: drive exists only on Windows; elsewhere the resolved absolute paths are enough.
+    if os.name == 'nt':
+        if compiler.anchor.lower() != 'a:\\' or root.anchor.lower() != 'a:\\':
+            return 2
+    if not compiler.is_file():
         return 2
     root.mkdir(parents=True, exist_ok=False)
     temporary = root / 'temp'
     temporary.mkdir()
     env = os.environ.copy()
-    for name in ('TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA'):
+    for name in ('TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA'):
         env[name] = str(temporary)
     env['PYTHONDONTWRITEBYTECODE'] = '1'
     failures = []

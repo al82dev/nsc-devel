@@ -143,7 +143,7 @@ namespace TupleLiterals
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "tuple literals evaluate once left-to-right and choose the best element-wise overload");
     }
 

@@ -42,11 +42,9 @@ void testCppConsumerVolatileMode(TestContext& tests)
             {}, {}, {}, {}, mode);
     };
     const Project unspecified = makeProject(std::nullopt);
-    const Project microsoft = makeProject(CppConsumerVolatileMode::Microsoft);
+    // Linux: the Microsoft consumer volatile mode was removed (no MSVC interop on Linux, L12); only ISO remains.
     const Project iso = makeProject(CppConsumerVolatileMode::Iso);
     tests.expect(!unspecified.cppConsumerVolatileMode(), "consumer volatile mode remains unspecified");
-    tests.expect(microsoft.cppConsumerVolatileMode() == CppConsumerVolatileMode::Microsoft,
-        "consumer Microsoft volatile mode is retained per project");
     tests.expect(iso.cppConsumerVolatileMode() == CppConsumerVolatileMode::Iso,
         "consumer ISO volatile mode is retained independently");
 }

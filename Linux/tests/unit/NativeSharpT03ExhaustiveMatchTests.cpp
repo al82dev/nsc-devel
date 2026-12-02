@@ -108,7 +108,7 @@ class Program
         directResult == ExitCode::Success,
         "closed variant match compiles without a redundant wildcard (" + error + output + ")");
     if (directResult == ExitCode::Success)
-        tests.expect(std::system(("\"" + directExecutable + "\"").c_str()) == 42,
+        tests.expect(nsc_linux::system(("\"" + directExecutable + "\"").c_str()) == 42,
             "closed exhaustive match executes the selected payload arm");
 
     const std::filesystem::path expression = root / "expression";
@@ -152,7 +152,7 @@ class Program
         "match expressions compile with numeric joins, one governing evaluation, and ref arms (" +
             error + output + ")");
     if (expressionResult == ExitCode::Success)
-        tests.expect(std::system(("\"" + expressionExecutable + "\"").c_str()) == 42,
+        tests.expect(nsc_linux::system(("\"" + expressionExecutable + "\"").c_str()) == 42,
             "value and ref match expressions execute through NSLink");
     const std::array<std::string_view, 3> expressionMirArguments = {
         "--dump-project-oop-mir", expressionProject, "-O0"};
@@ -268,7 +268,7 @@ class Program { public static int Main() {
             "NSMETA-rehydrated variant catalogue drives closed exhaustiveness (" +
                 error + output + ")");
         if (consumerResult == ExitCode::Success)
-            tests.expect(std::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
+            tests.expect(nsc_linux::system(("\"" + consumerExecutable + "\"").c_str()) == 42,
                 "cross-module exhaustive match executes through NSLink");
     }
 

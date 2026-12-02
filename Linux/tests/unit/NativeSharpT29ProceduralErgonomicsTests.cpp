@@ -53,7 +53,7 @@ bool compileAndRun(
             return false;
         }
         const std::string command = "\"" + executableText + "\"";
-        const int result = std::system(command.c_str());
+        const int result = nsc_linux::system(command.c_str());
         if (result != 0)
         {
             diagnostic = std::string(level) + ": process result " + std::to_string(result);

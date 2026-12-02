@@ -41,7 +41,7 @@ PROJECT = ('<Project><PropertyGroup><Name>Probe</Name></PropertyGroup>'
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 5:
+    if len(sys.argv) != 5:
         print('usage: async_poll_replacement_trap.py <nsc-A> <new-evidence-dir-A> <runtime-lib-A> <imports-dir-A>')
         return 77
     compiler = absolute_a(sys.argv[1])
@@ -51,6 +51,9 @@ def main():
     if not compiler.is_file() or not runtime.is_file() or not imports.is_dir():
         raise ValueError('compiler, runtime and imports must exist')
     required = ('KERNEL32.import.lib', 'KERNELBASE.import.lib', 'SHELL32.import.lib', 'UCRTBASE.import.lib')
+    # EN: Linux programs link no import libraries; the runtime argument is the placeholder that nsc ignores.
+    if os.name != 'nt':
+        required = ()
     libraries = [absolute_a(imports / name) for name in required]
     if any(not path.is_file() for path in libraries):
         raise ValueError('one or more runtime import libraries are missing')

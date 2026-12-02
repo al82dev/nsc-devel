@@ -30,14 +30,20 @@
 //      half: instance methods and lambdas cannot convert, C function pointers have no receiver
 //      or environment channel.
 //
+// Linux: the programs run natively instead of under Wine; the dynamic imports name shared libraries of the system
+// (libc.so.6, libm.so.6) instead of user32/kernel32; the static archive and the cross host are built by the system
+// Clang for x86-64 Linux (System V ABI, no MSVC ABI) and the host links the NativeSharp runtime library
+// (LinuxRuntimeLibrary) where the Windows tree materialized runtime import libraries.
+//
 // Wine, clang and lld-link availability is probed exactly like the Stage 47/48 host suites; any
 // missing tool degrades that scenario to a skip, never to a hard failure on a build box.
 
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
 #include "nativesharp/Linker/LldLinker.h"
-#include "nativesharp/Linker/WindowsRuntimeImports.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxRuntimeLibrary.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
@@ -81,24 +87,16 @@ bool commandAvailable(std::string_view command)
     return std::system(("command -v " + std::string(command) + " >/dev/null 2>&1").c_str()) == 0;
 }
 
-std::string wineCommand()
+// Runs a built program natively and returns its exit status (128 + the signal number when a signal ends it).
+int runProgram(const std::filesystem::path& exePath)
 {
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
-    return {};
-}
-
-int runUnderWine(const std::string& wine, const std::filesystem::path& exePath)
-{
-    const std::string command = "WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >/dev/null 2>&1";
-    const int raw = std::system(command.c_str());
-#ifdef WIFEXITED
-    return WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
-#else
-    return raw & 0xFF;
-#endif
+    const nativesharp::tests::linux_parity::NativeRun run = nativesharp::tests::linux_parity::runNative(
+        exePath.parent_path(), exePath, exePath.parent_path() / (exePath.filename().string() + ".log"));
+    if (!run.started)
+    {
+        return -1;
+    }
+    return run.exitCode;
 }
 
 bool runCommand(const std::string& command, const std::filesystem::path& logPath)
@@ -133,13 +131,7 @@ void compileAndRun(
     tests.expect(result == ExitCode::Success, std::string(label) + ": compiles (" + err.str() + ")");
     if (result != ExitCode::Success) return;
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, std::string(label) + ": Wine unavailable -- execution skipped");
-        return;
-    }
-    const int observed = runUnderWine(wine, exePath);
+    const int observed = runProgram(exePath);
     tests.expect(
         observed == expected,
         std::string(label) + ": observed " + std::to_string(observed) + ", expected " +
@@ -186,30 +178,32 @@ void reject(
             diagnostics.substr(0, 200) + ")");
 }
 
-// --- 2: generic dynamic FFI against real Windows DLLs ------------------------------------------
+// --- 2: generic dynamic FFI against real shared libraries of the system -----------------------
 
+// Linux: user32.dll/kernel32.dll become libm.so.6/libc.so.6. getpid is a symbol the runtime never imports and usleep
+// one more libc symbol, so a new library and a second symbol of the same library are both exercised.
 void testDynamicImportsExecuteAgainstRealDlls(TestContext& tests, const std::filesystem::path& root)
 {
     const std::string source = R"NS(
 namespace proj {
-    public class User32 {
-        extern C from "user32.dll" {
-            public int GetSystemMetrics(int index);
+    public class LibM {
+        extern C from "libm.so.6" {
+            public int ilogb(double value);
         }
     }
-    public class Kernel32 {
-        extern C from "kernel32.dll" {
-            public uint GetCurrentProcessId();
-            public void Sleep(uint ms);
+    public class LibC {
+        extern C from "libc.so.6" {
+            public int getpid();
+            public int usleep(uint microseconds);
         }
     }
     class Program {
         public static int Main() {
-            int width = User32.GetSystemMetrics(0);
-            int height = User32.GetSystemMetrics(1);
-            uint pid = Kernel32.GetCurrentProcessId();
-            Kernel32.Sleep(1u);
-            if (width > 0 && height > 0 && pid > 0u) { return 42; }
+            int exponent = LibM.ilogb(1024.0);
+            int other = LibM.ilogb(8.0);
+            int pid = LibC.getpid();
+            int slept = LibC.usleep(1u);
+            if (exponent == 10 && other == 3 && pid > 0 && slept == 0) { return 42; }
             return 1;
         }
     }
@@ -238,12 +232,12 @@ V3 clib_make_v3(float s) { V3 v; v.x = s; v.y = s + 1; v.z = s + 2; return v; }
 M4 clib_scale_first(M4 m, float s) { M4 r = m; r.m[0] = m.m[0] * s; return r; }
 )C");
     if (!runCommand(
-            "clang --target=x86_64-pc-windows-msvc -ffreestanding -fno-stack-protector -std=c11 "
+            "clang -fPIC -std=c11 "
             "-Wall -Werror -c " + quote(directory / "mathlib.c") + " -o " +
-                quote(directory / "mathlib.obj"),
+                quote(directory / "mathlib.o"),
             directory / "clang.log") ||
         !runCommand(
-            "llvm-ar rc " + quote(directory / "mathlib.lib") + " " + quote(directory / "mathlib.obj"),
+            "llvm-ar rc " + quote(directory / "libmathlib.a") + " " + quote(directory / "mathlib.o"),
             directory / "ar.log"))
     {
         tests.expect(false, "clang static archive for the interop scenario builds");
@@ -283,7 +277,7 @@ namespace proj {
 )NS";
     writeProject(directory, "StaticArchive");
     writeFile(directory / "Main.ns", source);
-    const std::vector<std::string> extra = {"--link-lib", (directory / "mathlib.lib").string()};
+    const std::vector<std::string> extra = {"--link-lib", (directory / "libmathlib.a").string()};
     compileAndRun(tests, directory, "-O0", "StaticArchive [-O0]", 42, extra);
     compileAndRun(tests, directory, "-O2", "StaticArchive [-O2]", 42, extra);
 }
@@ -388,7 +382,7 @@ void testImportSignatureRejectsManagedString(TestContext& tests, const std::file
     // declaration in the dynamic-imports scenario compiling.)
     const std::string source = R"NS(
 namespace proj {
-    public class Bad { extern C from "user32.dll" { public int F(string s); } }
+    public class Bad { extern C from "libc.so.6" { public int F(string s); } }
     class Program { public static int Main() { return 0; } }
 }
 )NS";
@@ -401,12 +395,11 @@ namespace proj {
 
 void testCrossHostStructsAndCallbacks(TestContext& tests, const std::filesystem::path& root)
 {
-    if (!commandAvailable("clang") || !commandAvailable("lld-link"))
+    if (!commandAvailable("clang"))
     {
-        tests.expect(true, "clang/lld-link unavailable -- cross-host certification skipped");
+        tests.expect(true, "clang unavailable -- cross-host certification skipped");
         return;
     }
-    const std::string wine = wineCommand();
 
     const auto directory = root / "CrossHost";
     writeProject(directory, "CrossHost", "StaticLibrary");
@@ -465,17 +458,17 @@ namespace AbiX
     std::ostringstream out;
     std::ostringstream err;
     const std::string projectText = (directory / "CrossHost.nsproj").string();
-    const std::string libText = (directory / "CrossHost.lib").string();
+    const std::string libText = (directory / "libCrossHost.a").string();
     const std::array<std::string_view, 5> buildArgs = {
         "--emit-project-oop-lib", projectText, "-O0", "-o", libText};
     tests.expect(driver.run(buildArgs, out, err) == ExitCode::Success,
         "cross-host NativeSharp static library builds (" + err.str() + ")");
     tests.expect(
-        std::filesystem::is_regular_file(directory / "CrossHost.h"),
+        std::filesystem::is_regular_file(directory / "libCrossHost.h"),
         "cross-host build produced the generated C header");
 
     writeFile(directory / "host.c", R"C(
-#include "CrossHost.h"
+#include "libCrossHost.h"
 
 static NS_IntTransform g_transform;
 static NS_M4Trace g_trace;
@@ -521,51 +514,30 @@ int main(void)
 }
 )C");
     if (!runCommand(
-            "clang --target=x86_64-pc-windows-msvc -fms-extensions -ffreestanding "
-            "-fno-stack-protector -std=c11 -Wall -Wextra -Werror -c -I" + quote(directory) + " " +
-                quote(directory / "host.c") + " -o " + quote(directory / "host.obj"),
+            "clang -fPIC -std=c11 -Wall -Wextra -Werror -c -I" + quote(directory) + " " +
+                quote(directory / "host.c") + " -o " + quote(directory / "host.o"),
             directory / "clang_host.log"))
     {
-        tests.expect(false, "clang compiles the strict MSVC-ABI cross-host against the generated header");
+        tests.expect(false, "clang compiles the strict System V cross-host against the generated header");
         return;
     }
-    tests.expect(true, "clang compiles the strict MSVC-ABI cross-host against the generated header");
+    tests.expect(true, "clang compiles the strict System V cross-host against the generated header");
 
-    std::string linkerError;
-    std::unique_ptr<nativesharp::linker::LldLinker> linker =
-        nativesharp::linker::LldLinker::discover(linkerError);
-    tests.expect(linker != nullptr, "lld-link discovered for the cross-host link");
-    if (linker == nullptr) return;
-
-    // The runtime import surface for the host's final link comes from the same single table the
-    // compiler's own links use. The marker text forces every conditional ucrt symbol on, since
-    // the freestanding host itself needs memcpy for the by-value struct copies clang lowers.
-    std::vector<std::filesystem::path> runtimeImports;
+    // Linux: the runtime of a C program that links a NativeSharp static archive is the NativeSharp runtime library
+    // (L15), published next to the host; the Windows tree materialized runtime import libraries here instead.
+    std::filesystem::path runtimeLibrary;
+    std::string runtimeError;
     tests.expect(
-        nativesharp::linker::createWindowsImportLibraries(
-            *linker, directory,
-            "@__C_specific_handler @llvm.memset @llvm.memcpy @llvm.memmove",
-            {}, runtimeImports, linkerError),
-        "runtime import libraries materialize from the shared table (" + linkerError + ")");
+        nativesharp::linker::LinuxRuntimeLibrary::publish(directory, runtimeLibrary, runtimeError),
+        "the NativeSharp runtime library is published for the host link (" + runtimeError + ")");
 
-    std::string linkCommand = quote(linker->executablePath()) +
-        " /entry:main /subsystem:console /nodefaultlib /machine:x64 /out:" +
-        quote(directory / "host.exe") + " " + quote(directory / "host.obj") + " " +
-        quote(directory / "CrossHost.lib");
-    for (const std::filesystem::path& library : runtimeImports)
-    {
-        linkCommand += " " + quote(library);
-    }
+    const std::string linkCommand = "clang -o " + quote(directory / "host") + " " + quote(directory / "host.o") +
+        " " + quote(directory / "libCrossHost.a") + " " + quote(runtimeLibrary) + " -Wl,-rpath,'$ORIGIN'";
     tests.expect(
         runCommand(linkCommand, directory / "link.log"),
         "cross-host executable links against the NativeSharp static library");
 
-    if (wine.empty())
-    {
-        tests.expect(true, "Wine unavailable -- cross-host execution skipped");
-        return;
-    }
-    const int observed = runUnderWine(wine, directory / "host.exe");
+    const int observed = runProgram(directory / "host");
     tests.expect(observed == 0,
         "cross-host certification: structs both directions + C->NativeSharp callbacks execute "
         "(exit " + std::to_string(observed) + ", each nonzero value names the failing check in host.c)");

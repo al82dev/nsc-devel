@@ -48,7 +48,7 @@ bool compileAndRun(const std::filesystem::path& project, const std::filesystem::
         diagnostic = err + out;
         return false;
     }
-    const int result = std::system(("\"" + executableText + "\"").c_str());
+    const int result = nsc_linux::system(("\"" + executableText + "\"").c_str());
     if (result != 42)
     {
         diagnostic = "process result " + std::to_string(result) + ", expected 42";

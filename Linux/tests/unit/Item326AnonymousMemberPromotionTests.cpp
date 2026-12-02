@@ -181,7 +181,7 @@ public class Program
     tests.expect(emitted, "promoted-member fixture links at O0 (" + error + ")");
     if (emitted)
     {
-        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 0,
             "promoted struct and union reads, writes and offsetof execute correctly");
     }
 
@@ -223,7 +223,7 @@ public class Program
     tests.expect(nestedEmitted, "recursive promotion paths lower and link (" + error + ")");
     if (nestedEmitted)
     {
-        tests.expect(std::system(("\"" + nestedExecutable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + nestedExecutable + "\"").c_str()) == 0,
             "recursive carrier paths execute with offsets 0, 4 and 8");
     }
 
@@ -270,7 +270,7 @@ public class Program
     tests.expect(packedEmitted, "packed promotion fixture links at O0 (" + error + ")");
     if (packedEmitted)
     {
-        tests.expect(std::system(("\"" + packedExecutable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + packedExecutable + "\"").c_str()) == 0,
             "packed promoted offsets 1 and 3 execute without physical flattening");
     }
 
@@ -396,7 +396,7 @@ public class Program
         "LibraryReference reconstructs recursive promoted aliases and physical offsets (" + error + ")");
     if (consumerEmitted)
     {
-        tests.expect(std::system(("\"" + consumerExecutable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + consumerExecutable + "\"").c_str()) == 0,
             "cross-module promoted fields execute through the producer ABI");
     }
 

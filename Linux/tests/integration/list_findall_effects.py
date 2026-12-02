@@ -8,6 +8,30 @@ import shutil
 import subprocess
 
 
+def check_itanium_unwind(body):
+    """Same checks as the Windows funclet branch, on the landingpad/cleanup/resume form of Linux EH."""
+    unwind = re.search(r"%delegate\.static\.result = invoke[^\n]*\n\s*to label %[^ ]+ "
+                       r"unwind label %(eh\.[\w.]+)", body)
+    if not unwind:
+        raise RuntimeError("delegate call has no unwind cleanup")
+    label = unwind.group(1)
+    pad = re.search(r"(?m)^" + re.escape(label) + r":.*\n\s*%[\w.]+ = landingpad[^\n]*\n\s*cleanup\n(?:[^\n]*\n)*?"
+                    r"\s*br label %(eh\.cleanup\.[\w.]+)", body)
+    if not pad:
+        raise RuntimeError("delegate unwind target is not a cleanup")
+    cleanup = re.search(r"(?ms)^" + re.escape(pad.group(1)) + r":.*?(?=^\S)", body + "\nend:")
+    if not cleanup or "%raii.owner.cleanup = load ptr" not in cleanup.group(0):
+        raise RuntimeError("delegate unwind cleanup does not release the borrowed temporary")
+    if "call void @__nativesharp_free(ptr %raii.owner.cleanup)" not in body:
+        raise RuntimeError("borrowed temporary is not freed on unwind")
+    if not re.search(r"(?s)call void @__nativesharp_free\(ptr %raii\.owner\.cleanup\)"
+                     r".*?br label %eh\.finally\.catch\.", body):
+        raise RuntimeError("temporary cleanup does not continue through the FindAll finally block")
+    if not re.search(r"(?s)eh\.finally\.catch\.body\.[\w.]+:.*?sub i32 %field\.load[\w.]*, 1\n"
+                     r"\s*store i32 %sub[\w.]*, ptr %field\.addr[\w.]*.*?call void @__nativesharp_throw", body):
+        raise RuntimeError("FindAll does not restore its mutation guard before rethrowing")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", type=Path, required=True)
@@ -58,6 +82,9 @@ def main():
     if len(functions) != 2:
         raise RuntimeError(f"expected both int FindAll overloads, got {len(functions)}")
     for body in functions:
+        if os.name != "nt":
+            check_itanium_unwind(body)
+            continue
         unwind = re.search(r"%delegate\.static\.result = invoke[^\n]*\n\s*to label %[^ ]+ unwind label %(eh\.cleanup\.[\w.]+)", body)
         if not unwind:
             raise RuntimeError("delegate call has no unwind cleanup")

@@ -11,11 +11,11 @@ int main()
     using namespace nativesharp::language;
 
     const std::array<VariantCase, 2> resultCases = {{{"Ok", 4, 4}, {"Error", 16, 8}}};
-    const auto layout = computeWindowsX64VariantLayout(resultCases);
+    const auto layout = computeVariantLayout(resultCases);
     tests.expect(layout.has_value() && layout->tagSize == 1 && layout->payloadOffset == 8 &&
             layout->size == 24 && layout->alignment == 8,
         "variant payload is in-place with the smallest tag and Windows x64 alignment");
-    tests.expect(!computeWindowsX64VariantLayout({}).has_value(),
+    tests.expect(!computeVariantLayout({}).has_value(),
         "an empty variant is rejected instead of acquiring an impossible runtime state");
 
     std::string error;

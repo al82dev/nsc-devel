@@ -160,21 +160,15 @@ int main()
 
     const std::array<language::AggregateFieldLayout, 1> one = {{{4, 4}}};
     const std::array<language::AggregateFieldLayout, 3> nested = {{{4, 4}, {8, 8}, {4, 4}}};
-    const auto oneLayout = language::computeWindowsX64AggregateLayout(one);
-    const auto nestedLayout = language::computeWindowsX64AggregateLayout(nested);
+    const auto oneLayout = language::computeAggregateLayout(one);
+    const auto nestedLayout = language::computeAggregateLayout(nested);
     tests.expect(
         oneLayout.has_value() && oneLayout->size == 4 && oneLayout->alignment == 4 &&
             nestedLayout.has_value() && nestedLayout->offsets == std::vector<std::size_t>({0, 8, 16}) &&
             nestedLayout->size == 24 && nestedLayout->alignment == 8,
         "single and nested tuple fields follow deterministic Windows x64 aggregate layout");
-    tests.expect(
-        language::classifyWindowsX64AggregateReturn(1) ==
-                language::WindowsX64AggregateReturn::DirectInteger &&
-            language::classifyWindowsX64AggregateReturn(4) ==
-                language::WindowsX64AggregateReturn::DirectInteger &&
-            language::classifyWindowsX64AggregateReturn(24) ==
-                language::WindowsX64AggregateReturn::IndirectSRet,
-        "unit/single carriers return directly and large carriers use sret");
+    // Linux: classifyWindowsX64AggregateReturn (Win64-only helper) removed; the System V return paths of the
+    // carriers are exercised by running the program below.
 
     const std::filesystem::path root =
         std::filesystem::path(NSC_BINARY_DIR) / "ns3_t02_native_tuples";
@@ -197,7 +191,7 @@ int main()
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "native tuple carriers execute through direct and indirect NSLink ABI paths");
     }
 

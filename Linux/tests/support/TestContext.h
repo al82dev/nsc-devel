@@ -24,7 +24,7 @@ namespace nativesharp::tests
 //
 // CTest's `--interactive-debug-mode 0` protects the direct test process, but many integration
 // tests launch a second generation of freshly linked NativeSharp executables through
-// std::system().  Installing the policy again in the test process makes that inheritance
+// nsc_linux::system().  Installing the policy again in the test process makes that inheritance
 // explicit and also closes the process-local Windows Error Reporting path.  This is enabled only
 // by the builder's NSC_TEST_NONINTERACTIVE environment contract, so a developer who starts a test
 // manually can still use the normal debugger UI.

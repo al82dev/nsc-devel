@@ -244,7 +244,7 @@ void testPackagedExampleAtOptimizationLevel(
     std::string_view levelLabel)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage53_5/Stage53_5CommandLineArgs.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage53_5/Stage53_5CommandLineArgs.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 53.5 Command-line-arguments example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

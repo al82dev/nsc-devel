@@ -27,7 +27,7 @@ int main()
     LanguageService service;
     std::string error;
     const std::filesystem::path source =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples" / "project_stage22" / "Main.ns";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples" / "project_stage22" / "Main.ns";
 
     expect(service.openDocument(source, "first", 1, error), "document opens in memory");
     expect(service.documentCount() == 1, "open document is counted");

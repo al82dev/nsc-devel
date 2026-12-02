@@ -87,6 +87,4 @@ class Program { public static int Main() {
 
 
 if __name__ == '__main__':
-    if os.name != 'nt':
-        raise SystemExit('this directed test requires native Windows execution')
     sys.exit(main())

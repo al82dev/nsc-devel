@@ -166,7 +166,7 @@ namespace AggregateSpreads
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "aggregate spreads evaluate one source once and preserve explicit-field precedence");
     }
 
@@ -237,7 +237,7 @@ public class Program
     if (moveEmitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + moveExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + moveExecutable + "\"").c_str()) == 42,
             "move-spread keeps untouched siblings live and drops all three owners exactly once");
     }
     const std::array<std::string_view, 3> moveHirArguments = {
@@ -308,7 +308,7 @@ public class Program
     if (unwindEmitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + unwindExecutable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + unwindExecutable + "\"").c_str()) == 42,
             "unwind drops the transferred destination field and untouched source field once");
     }
 

@@ -98,7 +98,7 @@ namespace StaticInterpolation
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "folded interpolation executes as the expected immutable literal");
     }
 

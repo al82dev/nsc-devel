@@ -2,11 +2,20 @@
 
 Run only with the authorized compiler; llvm-readobj is resolved by name from PATH.
 """
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+
+# EN: Windows objects carry CodeView (llvm-readobj --codeview); Linux ELF objects carry DWARF (llvm-dwarfdump).
+if os.name == 'nt':
+    DEBUG_DUMP = ['llvm-readobj', '--codeview']
+    OBJECT_NAME = 'Probe.obj'
+else:
+    DEBUG_DUMP = ['llvm-dwarfdump', '--debug-info']
+    OBJECT_NAME = 'Probe.o'
 
 
 def run(command, root):
@@ -19,8 +28,8 @@ def run(command, root):
 
 
 def main():
-    if shutil.which('llvm-readobj') is None:
-        print('SKIP: llvm-readobj is unavailable on PATH', flush=True)
+    if shutil.which(DEBUG_DUMP[0]) is None:
+        print('SKIP: ' + DEBUG_DUMP[0] + ' is unavailable on PATH', flush=True)
         return 77
     compiler = sys.argv[1]
     with tempfile.TemporaryDirectory(prefix='nsc-namespace-lambda-debug-') as temp:
@@ -35,11 +44,11 @@ def main():
         (root / 'Creator.ns').write_text(
             'namespace Creator { public int Work() { raii Box box = new Box(21); '
             'raii Read action = [move box] () => box.Value; return action(); } }')
-        obj = root / 'Probe.obj'
+        obj = root / OBJECT_NAME
         built = run([compiler, '--emit-project-oop-obj', project, '-O0', '-g', '-o', obj], root)
         if built.returncode:
             return 1
-        metadata = run(['llvm-readobj', '--codeview', obj], root)
+        metadata = run(DEBUG_DUMP + [obj], root)
         if metadata.returncode:
             return 1
         output = metadata.stdout + metadata.stderr

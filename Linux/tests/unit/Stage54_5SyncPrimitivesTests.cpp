@@ -50,8 +50,9 @@
 #include "nativesharp/LLVM/LlvmOptimizationLevel.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/LLVM/ProjectOopLlvmLowerer.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
@@ -97,48 +98,39 @@ void writeProjectWithThreadingLibraries(const std::filesystem::path& directory, 
             "<ProjectReference Include=\"" + threading.string() + "\" /></ItemGroup></Project>");
 }
 
-bool commandAvailable(std::string_view command)
+// Linux: the text of one function definition of the runtime module, from its `define` line to its closing brace; empty
+// when the module does not define it.
+std::string linuxRuntimeFunctionBody(const std::string& llvm, std::string_view name)
 {
-#ifdef _WIN32
-    return std::system(("where " + std::string(command) + " >nul 2>nul").c_str()) == 0;
-#else
-    return std::system(("command -v " + std::string(command) + " >/dev/null 2>&1").c_str()) == 0;
-#endif
-}
-
-std::string wineCommand()
-{
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
+    const std::string needle = " @" + std::string(name) + "(";
+    std::size_t position = llvm.find(needle);
+    while (position != std::string::npos)
+    {
+        const std::size_t lineStart = llvm.rfind('\n', position) + 1;
+        if (llvm.compare(lineStart, 7, "define ") == 0)
+        {
+            const std::size_t end = llvm.find("\n}\n", position);
+            return llvm.substr(lineStart, end == std::string::npos ? std::string::npos : end + 3 - lineStart);
+        }
+        position = llvm.find(needle, position + needle.size());
+    }
     return {};
 }
 
-bool runUnderWine(
-    const std::string& wine,
+// Linux: the executables nsc builds are native Linux programs; the Windows tree ran its PE executables under
+// Wine, the Linux copy runs them directly (tests/support/LinuxParity.h). A crash is a run ended by a signal.
+bool runNativeProgram(
     const std::filesystem::path& workingDirectory,
     const std::filesystem::path& exePath,
     const std::filesystem::path& logPath,
     int& exitCode,
     bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
-    const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
-#ifdef WIFEXITED
-    exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
-#else
-    exitCode = raw & 0xFF;
-#endif
-    std::ifstream logStream(logPath, std::ios::binary);
-    std::ostringstream logText;
-    logText << logStream.rdbuf();
-    const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
-    return true;
+    const nativesharp::tests::linux_parity::NativeRun run =
+        nativesharp::tests::linux_parity::runNative(workingDirectory, exePath, logPath);
+    exitCode = run.exitCode;
+    crashed = run.crashed;
+    return run.started;
 }
 
 std::filesystem::path buildExe(
@@ -197,16 +189,16 @@ std::filesystem::path buildExe(
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createDefaultX64(level, targetError);
-    tests.expect(target != nullptr && targetError.empty(), std::string(label) + ": obtains Windows x64 target machine");
+    tests.expect(target != nullptr && targetError.empty(), std::string(label) + ": obtains x86-64 Linux target machine");
     if (target == nullptr) return {};
-    tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies Windows x64 data layout");
+    tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies x86-64 Linux data layout");
 
     const auto object = root / (std::string(exeStem) + "_" + std::string(levelFlag) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        std::string(label) + ": emits Windows x64 COFF");
+        std::string(label) + ": emits x86-64 ELF object");
     nativesharp::llvm_backend::ElfObjectVerifier verifier;
-    tests.expect(verifier.verify(object), std::string(label) + ": object passes structural COFF verification");
-    tests.expect(verifier.info().machine == 62, std::string(label) + ": object machine is AMD64 / 0x8664");
+    tests.expect(verifier.verify(object), std::string(label) + ": object passes structural ELF verification");
+    tests.expect(verifier.info().machine == 62, std::string(label) + ": object machine is x86-64 / EM_X86_64");
 
     const auto exePath = root / (std::string(exeStem) + "_" + std::string(levelFlag) + ".exe");
     const std::string projectText = project.string();
@@ -216,7 +208,7 @@ std::filesystem::path buildExe(
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success, std::string(label) + ": Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success, std::string(label) + ": Driver emits a real x86-64 Linux ELF executable (" + err.str() + ")");
     tests.expect(err.str().empty(), std::string(label) + ": no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath), std::string(label) + ": .exe file exists on disk");
     return exePath;
@@ -345,52 +337,61 @@ class Program
 //    that Semaphore.Wait/Event.Wait genuinely share ONE runtime wrapper function.
 // ---------------------------------------------------------------------------------------
 
-void testRuntimeModuleCallsRealWin32SyncPrimitiveHooks(TestContext& tests)
+void testRuntimeModuleCallsRealLinuxSyncPrimitiveHooks(TestContext& tests)
 {
-    nativesharp::runtime::WindowsRuntimeBuilder builder;
+    nativesharp::runtime::LinuxRuntimeBuilder builder;
     std::string error;
     std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtimeModulePtr = builder.buildSupport(error);
     tests.expect(runtimeModulePtr != nullptr && error.empty(),
-        "Windows runtime module (with Stage 54.5 semaphore/event hooks) builds cleanly");
+        "Linux runtime module (with Stage 54.5 semaphore/event hooks) builds cleanly");
     if (runtimeModulePtr == nullptr) return;
     nativesharp::llvm_backend::LlvmModule& runtimeModule = *runtimeModulePtr;
     std::string verifyError;
-    tests.expect(runtimeModule.verify(verifyError), "Windows runtime module LLVM verifies clean");
+    tests.expect(runtimeModule.verify(verifyError), "Linux runtime module LLVM verifies clean");
 
     const std::string llvm = runtimeModule.text();
-    tests.expect(llvm.find("declare ptr @CreateSemaphoreA(") != std::string::npos,
-        "runtime module declares the real kernel32 CreateSemaphoreA import");
-    tests.expect(llvm.find("declare i32 @ReleaseSemaphore(") != std::string::npos,
-        "runtime module declares the real kernel32 ReleaseSemaphore import");
-    tests.expect(llvm.find("declare ptr @CreateEventA(") != std::string::npos,
-        "runtime module declares the real kernel32 CreateEventA import");
-    tests.expect(llvm.find("declare i32 @SetEvent(") != std::string::npos,
-        "runtime module declares the real kernel32 SetEvent import");
-    tests.expect(llvm.find("declare i32 @ResetEvent(") != std::string::npos,
-        "runtime module declares the real kernel32 ResetEvent import");
-    tests.expect(llvm.find("define i64 @__nativesharp_semaphore_create(") != std::string::npos &&
-            llvm.find("call ptr @CreateSemaphoreA(") != std::string::npos,
-        "__nativesharp_semaphore_create calls the real CreateSemaphoreA");
-    tests.expect(llvm.find("define void @__nativesharp_semaphore_release(") != std::string::npos &&
-            llvm.find("call i32 @ReleaseSemaphore(") != std::string::npos,
-        "__nativesharp_semaphore_release calls the real ReleaseSemaphore (releases exactly one level)");
-    tests.expect(llvm.find("define void @__nativesharp_semaphore_close(") != std::string::npos,
-        "__nativesharp_semaphore_close is defined (calls the REUSED CloseHandle import)");
-    tests.expect(llvm.find("define i64 @__nativesharp_event_create(") != std::string::npos &&
-            llvm.find("call ptr @CreateEventA(") != std::string::npos,
-        "__nativesharp_event_create calls the real CreateEventA");
-    tests.expect(llvm.find("define void @__nativesharp_event_set(") != std::string::npos &&
-            llvm.find("call i32 @SetEvent(") != std::string::npos,
-        "__nativesharp_event_set calls the real SetEvent");
-    tests.expect(llvm.find("define void @__nativesharp_event_reset(") != std::string::npos &&
-            llvm.find("call i32 @ResetEvent(") != std::string::npos,
-        "__nativesharp_event_reset calls the real ResetEvent");
-    tests.expect(llvm.find("define void @__nativesharp_event_close(") != std::string::npos,
-        "__nativesharp_event_close is defined (calls the REUSED CloseHandle import)");
-    tests.expect(llvm.find("define i1 @__nativesharp_wait_for_handle_timeout(") != std::string::npos &&
-            llvm.find("call i32 @WaitForSingleObject(") != std::string::npos,
-        "__nativesharp_wait_for_handle_timeout (the SHARED wrapper) calls the REUSED "
-        "WaitForSingleObject import, collapsing the result to a bool via WAIT_OBJECT_0");
+    // Linux: the kernel32 semaphore and event objects (CreateSemaphoreA/ReleaseSemaphore/CreateEventA/SetEvent/
+    // ResetEvent/WaitForSingleObject/CloseHandle) become one synchronization state of the runtime over a pthread
+    // mutex and condition variable (LinuxRuntimeSynchronization.c), created by nsrt_create_private with the kind
+    // of the object (2 = semaphore, 3 = event) and waited on with pthread_cond_timedwait.
+    using nativesharp::tests::linux_parity::irDeclares;
+    const std::string semaphoreCreate = linuxRuntimeFunctionBody(llvm, "__nativesharp_semaphore_create");
+    const std::string semaphoreRelease = linuxRuntimeFunctionBody(llvm, "__nativesharp_semaphore_release");
+    const std::string semaphoreClose = linuxRuntimeFunctionBody(llvm, "__nativesharp_semaphore_close");
+    const std::string eventCreate = linuxRuntimeFunctionBody(llvm, "__nativesharp_event_create");
+    const std::string eventSet = linuxRuntimeFunctionBody(llvm, "__nativesharp_event_set");
+    const std::string eventReset = linuxRuntimeFunctionBody(llvm, "__nativesharp_event_reset");
+    const std::string eventClose = linuxRuntimeFunctionBody(llvm, "__nativesharp_event_close");
+    const std::string waitTimeout = linuxRuntimeFunctionBody(llvm, "__nativesharp_wait_for_handle_timeout");
+    const std::string waitObject = linuxRuntimeFunctionBody(llvm, "nsrt_wait_object");
+    tests.expect(irDeclares(llvm, "pthread_mutex_init") && irDeclares(llvm, "pthread_cond_init"),
+        "runtime module declares the real pthread_mutex_init/pthread_cond_init imports");
+    tests.expect(irDeclares(llvm, "pthread_cond_broadcast"),
+        "runtime module declares the real pthread_cond_broadcast import");
+    tests.expect(irDeclares(llvm, "pthread_cond_timedwait"),
+        "runtime module declares the real pthread_cond_timedwait import");
+    tests.expect(semaphoreCreate.find("@nsrt_create_private(i32 noundef 2,") != std::string::npos,
+        "__nativesharp_semaphore_create creates a semaphore state");
+    tests.expect(semaphoreRelease.find("@pthread_mutex_lock(") != std::string::npos &&
+            semaphoreRelease.find("@pthread_cond_broadcast(") != std::string::npos,
+        "__nativesharp_semaphore_release increments the count under the state lock and wakes the waiters");
+    tests.expect(semaphoreClose.find("@nsrt_close_handle(") != std::string::npos,
+        "__nativesharp_semaphore_close is defined (closes the handle)");
+    tests.expect(eventCreate.find("@nsrt_create_private(i32 noundef 3,") != std::string::npos,
+        "__nativesharp_event_create creates an event state");
+    tests.expect(eventSet.find("@pthread_cond_broadcast(") != std::string::npos,
+        "__nativesharp_event_set signals the event and wakes the waiters");
+    tests.expect(eventReset.find("@pthread_mutex_lock(") != std::string::npos &&
+            eventReset.find("@pthread_cond_broadcast(") == std::string::npos,
+        "__nativesharp_event_reset clears the event under the state lock without waking anyone");
+    tests.expect(eventClose.find("@nsrt_close_handle(") != std::string::npos,
+        "__nativesharp_event_close is defined (closes the handle)");
+    tests.expect(waitTimeout.find("define noundef zeroext i1 @__nativesharp_wait_for_handle_timeout(") !=
+                std::string::npos &&
+            waitTimeout.find("@nsrt_wait_object(") != std::string::npos &&
+            waitObject.find("@pthread_cond_timedwait(") != std::string::npos,
+        "__nativesharp_wait_for_handle_timeout (the SHARED wrapper) waits on the state's condition variable "
+        "with a timeout and returns a bool");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -398,7 +399,7 @@ void testRuntimeModuleCallsRealWin32SyncPrimitiveHooks(TestContext& tests)
 //    TIMES per level (extra rigor for Stage 54, same run count Stage 54.1-54.4 established).
 // ---------------------------------------------------------------------------------------
 
-constexpr int kWineRunsPerLevel = 5;
+constexpr int kNativeRunsPerLevel = 5;
 
 void testPackagedExampleAtOptimizationLevel(
     TestContext& tests,
@@ -408,7 +409,7 @@ void testPackagedExampleAtOptimizationLevel(
     std::string_view levelLabel)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_5/Stage54_5SyncPrimitives.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage54_5/Stage54_5SyncPrimitives.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 54.5 sync-primitives example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;
@@ -418,30 +419,23 @@ void testPackagedExampleAtOptimizationLevel(
         buildExe(tests, project, root, level, levelFlag, "Stage54_5SyncPrimitives", label);
     if (exePath.empty()) return;
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, std::string("Wine not available in this environment -- Stage 54.5 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
-        return;
-    }
 
     const auto workingDirectory = root / (std::string("run_") + std::string(levelLabel));
     std::error_code cleanupError;
     std::filesystem::remove_all(workingDirectory, cleanupError);
     std::filesystem::create_directories(workingDirectory);
 
-    for (int iteration = 0; iteration < kWineRunsPerLevel; ++iteration)
+    for (int iteration = 0; iteration < kNativeRunsPerLevel; ++iteration)
     {
         int exitCode = 0;
         bool crashed = false;
         const auto logPath = root /
             (std::string("Stage54_5SyncPrimitives_") + std::string(levelLabel) + "_run" +
                 std::to_string(iteration) + ".log");
-        const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
+        const bool ran = runNativeProgram(workingDirectory, exePath, logPath, exitCode, crashed);
         const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-            "/" + std::to_string(kWineRunsPerLevel);
-        tests.expect(ran, "Wine could be invoked on the Stage 54.5 (" + runLabel + ") executable");
+            "/" + std::to_string(kNativeRunsPerLevel);
+        tests.expect(ran, "the native program could be started for the Stage 54.5 (" + runLabel + ") executable");
         tests.expect(!crashed, "Stage 54.5 (" + runLabel + ") executable does not crash under real execution");
         tests.expect(exitCode == 0,
             "Stage 54.5 (" + runLabel +
@@ -462,7 +456,7 @@ void testPackagedExampleAtOptimizationLevel(
 //    regression in the concurrency-limiting property itself.
 // ---------------------------------------------------------------------------------------
 
-constexpr int kSemaphoreLimitRegressionWineRuns = 8;
+constexpr int kSemaphoreLimitRegressionNativeRuns = 8;
 
 void testSemaphoreNeverExceedsConcurrencyLimit(TestContext& tests, const std::filesystem::path& root)
 {
@@ -542,32 +536,25 @@ class Program
         nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "SemaphoreLimit", label);
     if (exePath.empty()) return;
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, "Wine not available in this environment -- " + label + " real-execution "
-            "check skipped, all structural checks above still ran");
-        return;
-    }
 
     const auto workingDirectory = root / "semaphore_limit_run";
     std::error_code cleanupError;
     std::filesystem::remove_all(workingDirectory, cleanupError);
     std::filesystem::create_directories(workingDirectory);
 
-    for (int iteration = 0; iteration < kSemaphoreLimitRegressionWineRuns; ++iteration)
+    for (int iteration = 0; iteration < kSemaphoreLimitRegressionNativeRuns; ++iteration)
     {
         int exitCode = 0;
         bool crashed = false;
         const auto logPath = root / (std::string("SemaphoreLimit_run") + std::to_string(iteration) + ".log");
-        const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = "run " + std::to_string(iteration + 1) + "/" + std::to_string(kSemaphoreLimitRegressionWineRuns);
-        tests.expect(ran, label + " (" + runLabel + "): Wine could be invoked on the executable");
+        const bool ran = runNativeProgram(workingDirectory, exePath, logPath, exitCode, crashed);
+        const std::string runLabel = "run " + std::to_string(iteration + 1) + "/" + std::to_string(kSemaphoreLimitRegressionNativeRuns);
+        tests.expect(ran, label + " (" + runLabel + "): the native program could be started for the executable");
         tests.expect(!crashed, label + " (" + runLabel + "): executable does not crash under real execution");
         tests.expect(exitCode == 0,
             label + " (" + runLabel + "): exit code 0, 16 threads over a Semaphore(4,4) never "
             "observed more than 4 concurrently in-flight (atomic violation counter stayed 0) -- "
-            "regression guard for Semaphore's real Win32 concurrency limit");
+            "regression guard for Semaphore's real concurrency limit");
     }
 }
 }
@@ -581,7 +568,7 @@ int main()
     std::filesystem::create_directories(root);
 
     testSyncPrimitivesCoreOperationsLowerToRuntimeCalls(tests, root);
-    testRuntimeModuleCallsRealWin32SyncPrimitiveHooks(tests);
+    testRuntimeModuleCallsRealLinuxSyncPrimitiveHooks(tests);
     testPackagedExampleAtOptimizationLevel(
         tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
     testPackagedExampleAtOptimizationLevel(

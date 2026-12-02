@@ -1,0 +1,16 @@
+namespace NativeSharp.BookExamples.BinarySearchTree
+{
+    public class StudentNode
+    {
+        public owned Student Value;
+        public StudentNode Left;
+        public StudentNode Right;
+
+        public StudentNode(owned Student value)
+        {
+            Value = move(value);
+            Left = null;
+            Right = null;
+        }
+    }
+}

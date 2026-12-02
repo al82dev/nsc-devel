@@ -1001,7 +1001,7 @@ class Program
     if (emitted)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(std::system(command.c_str()) == 0,
+        tests.expect(nsc_linux::system(command.c_str()) == 0,
                      "closed-generic precompiled consumer executes with exit code zero");
     }
 }

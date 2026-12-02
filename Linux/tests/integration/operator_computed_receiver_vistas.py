@@ -76,14 +76,20 @@ def run(command, repository):
 
 def main():
     compiler = Path(sys.argv[1]).resolve()
-    if compiler.drive.casefold() != 'a:':
+    # EN: The isolated A: drive exists only on Windows; elsewhere an existing compiler file is required.
+    if os.name != 'nt':
+        if not compiler.is_file():
+            raise RuntimeError('compiler must be an existing file')
+    elif compiler.drive.casefold() != 'a:':
         raise RuntimeError('compiler must be on A:')
     repository = Path(__file__).resolve().parents[2]
     for variable in ('TEMP', 'TMP'):
+        if os.name != 'nt':
+            break
         location = os.environ.get(variable)
         if not location or Path(location).resolve().drive.casefold() != 'a:':
             raise RuntimeError(variable + ' must identify a directory on A:')
-    if Path(tempfile.gettempdir()).resolve().drive.casefold() != 'a:':
+    if os.name == 'nt' and Path(tempfile.gettempdir()).resolve().drive.casefold() != 'a:':
         raise RuntimeError('Python temporary directory must be on A:')
     failures = []
     with tempfile.TemporaryDirectory(prefix='nsc-vistas-computed-operator-') as temporary:

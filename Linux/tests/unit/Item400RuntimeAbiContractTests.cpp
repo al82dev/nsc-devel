@@ -1,6 +1,6 @@
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/Runtime/RuntimeAbiContract.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
 #include "../support/TestContext.h"
 
@@ -30,15 +30,18 @@ int main()
     const std::string manifest = runtimeAbiContractManifest();
     tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=6\n"),
         "runtime ABI manifest carries independent ABI and symbol-set versions");
-    tests.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
-                     manifest.find("calling_convention=win64-c\n") != std::string::npos,
+    // Linux: the runtime of the x86-64 Linux target uses the System V C calling convention, not the Win64 one.
+    tests.expect(manifest.find("target=x86_64-unknown-linux-gnu\n") != std::string::npos &&
+                     manifest.find("calling_convention=sysv-c\n") != std::string::npos,
         "runtime ABI manifest freezes target and calling convention");
     tests.expect(manifest.find("function __nativesharp_alloc ptr(i64)\n") != std::string::npos &&
                      manifest.find("function __nativesharp_console_readline ptr(ptr)\n") !=
                          std::string::npos &&
                      manifest.find("data __nativesharp_exception_tls_index i32\n") != std::string::npos,
         "runtime ABI manifest distinguishes exact function and data types");
-    tests.expect(runtimeAbiContractFingerprintHex() == "2cddeff864c7dfc6",
+    // Linux: the fingerprint of the Linux contract (target x86_64-unknown-linux-gnu) as the Linux compiler freezes it
+    // today; it differs from the Windows value 2cddeff864c7dfc6 because the manifest names the Linux target.
+    tests.expect(runtimeAbiContractFingerprintHex() == "4235113313b990cd",
         "runtime ABI contract fingerprint changes only with reviewed contract evidence");
 
     const std::filesystem::path evidence =
@@ -57,10 +60,10 @@ int main()
         altered << "function __nativesharp_future void()\n";
     }
     tests.expect(!verifyRuntimeAbiContractFile(artifact, error) &&
-                         error.find("expected fingerprint 2cddeff864c7dfc6") != std::string::npos,
+                         error.find("expected fingerprint 4235113313b990cd") != std::string::npos,
         "runtime ABI artifact rejects unversioned contract drift");
 
-    WindowsRuntimeBuilder builder;
+    LinuxRuntimeBuilder builder;
     std::unique_ptr<LlvmModule> executable = builder.build(error);
     tests.expect(executable != nullptr && error.empty(),
         "executable runtime is constructed only after formal ABI verification");
@@ -70,12 +73,14 @@ int main()
         tests.expect(verifyRuntimeAbiContract(text, RuntimeAbiImageKind::Executable, error) && error.empty(),
             "formal verifier accepts the complete executable runtime");
 
+        // Linux: the C runtime's definition carries attributes (`define noalias noundef ptr @__nativesharp_alloc(i64
+        // noundef %0)`), so the whole definition line is rewritten to return i64.
         std::string wrongType = text;
-        const std::string original = "define ptr @__nativesharp_alloc(i64";
-        const std::size_t typePosition = wrongType.find(original);
-        if (typePosition != std::string::npos)
+        const std::size_t lineStart = wrongType.find("\ndefine noalias noundef ptr @__nativesharp_alloc(i64");
+        const std::size_t namePosition = lineStart == std::string::npos ? lineStart : wrongType.find('@', lineStart);
+        if (lineStart != std::string::npos)
         {
-            wrongType.replace(typePosition, original.size(), "define i64 @__nativesharp_alloc(i64");
+            wrongType.replace(lineStart + 1, namePosition - lineStart - 1, "define i64 ");
         }
         tests.expect(!verifyRuntimeAbiContract(
                          wrongType, RuntimeAbiImageKind::Executable, error) &&

@@ -1,6 +1,7 @@
 """Regression proposal for shared factories and an imported NativeSharp base."""
 from html import escape
 from pathlib import Path
+import os
 import subprocess
 import sys
 from isolated_a_runner import absolute_a, setup
@@ -53,7 +54,7 @@ def main():
     if len(sys.argv) != 5:
         raise SystemExit('expected nsc, Core.lib, Core.nsmeta and new evidence directory')
     compiler, core, metadata, root = (absolute_a(value) for value in sys.argv[1:])
-    if any(value.drive.lower() != 'a:' for value in (compiler, core, metadata, root)):
+    if os.name == 'nt' and any(value.drive.lower() != 'a:' for value in (compiler, core, metadata, root)):
         raise SystemExit('compiler, SDK, metadata and evidence must be isolated on A:')
     global ENVIRONMENT
     ENVIRONMENT = setup(root, REPOSITORY)

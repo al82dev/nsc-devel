@@ -142,7 +142,7 @@ public class Program
     std::string error;
     const bool emitted = runDriver(emitArguments, output, error) == ExitCode::Success;
     bool ran = false;
-    if (emitted) ran = std::system(("\"" + executableText + "\"").c_str()) == 42;
+    if (emitted) ran = nsc_linux::system(("\"" + executableText + "\"").c_str()) == 42;
     tests.expect(emitted && ran,
         "pinned placement construction keeps its address and destroys the object in place once (" +
             error + output + ")");

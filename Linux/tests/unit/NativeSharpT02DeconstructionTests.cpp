@@ -175,7 +175,7 @@ namespace Deconstruction
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "deconstruction snapshots once and writes target leaves left-to-right");
     }
 

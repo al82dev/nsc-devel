@@ -258,8 +258,8 @@ def check_binary_boundary(compiler, root, expect_gap):
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) not in (2, 3):
-        raise SystemExit('usage: simd_mask_complete_matrix.py <Windows compiler> [--expect-binary-gap]')
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit('usage: simd_mask_complete_matrix.py <compiler> [--expect-binary-gap]')
     expect_binary_gap = len(sys.argv) == 3 and sys.argv[2] == '--expect-binary-gap'
     if len(sys.argv) == 3 and not expect_binary_gap:
         raise SystemExit('unknown option: ' + sys.argv[2])

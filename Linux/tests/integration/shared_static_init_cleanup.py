@@ -46,6 +46,14 @@ class Program { public static int Main() { int caught = 0;
                                    r'\s*to label %[^ ]+ unwind label %([^\s]+)', body)
                 assert invoke, (family, kind, 'construction does not unwind through a cleanup')
                 unwind = body.find('\n' + invoke.group(1) + ':')
+                if os.name != 'nt':
+                    # EN: Linux EH: a landingpad with `cleanup` whose path to `resume` releases the block.
+                    end = body.find('resume ', unwind)
+                    cleanup = body[unwind:end] if unwind >= 0 and end >= 0 else ''
+                    landing = re.search(r'= landingpad [^\n]*\n\s*cleanup\n', cleanup)
+                    assert landing and '@__nativesharp_free' in cleanup, (
+                        family, kind, 'exceptional cleanup does not release the block')
+                    continue
                 end = body.find('cleanupret ', unwind)
                 cleanup = body[unwind:end] if unwind >= 0 and end >= 0 else ''
                 assert 'cleanuppad' in cleanup and '@__nativesharp_free' in cleanup and '"funclet"' in cleanup, (

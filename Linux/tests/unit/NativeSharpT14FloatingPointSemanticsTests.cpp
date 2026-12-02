@@ -67,7 +67,7 @@ bool compileAndRun(
         "--emit-project-oop-exe", projectText, "-O0", "-o", executableText};
     std::string output;
     if (runDriver(arguments, output, diagnostic) != ExitCode::Success) return false;
-    const int observed = std::system(("\"" + executableText + "\"").c_str());
+    const int observed = nsc_linux::system(("\"" + executableText + "\"").c_str());
     if (observed == expected) return true;
     diagnostic += output + "process exit code " + std::to_string(observed) +
         ", expected " + std::to_string(expected);

@@ -378,7 +378,7 @@ public class Program
     output.clear(); error.clear();
     const bool consumerCompiled = runDriver(emitConsumer, output, error) == ExitCode::Success;
     tests.expect(consumerCompiled &&
-            std::system(("\"" + consumerExeText + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + consumerExeText + "\"").c_str()) == 42,
         "a source-free LibraryReference consumer rehydrates and executes the same contracts (" +
             error + output + ")");
 

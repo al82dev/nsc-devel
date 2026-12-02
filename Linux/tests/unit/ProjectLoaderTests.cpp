@@ -35,7 +35,8 @@ void testGlobPattern(TestContext& tests)
     tests.expect(recursive.isValid(), "recursive NativeSharp glob is valid");
     tests.expect(recursive.matches("Main.ns"), "recursive glob matches root source");
     tests.expect(recursive.matches("Models/Player.ns"), "recursive glob matches nested source");
-    tests.expect(recursive.matches("models/player.NS"), "glob path matching is case-insensitive");
+    // Linux: paths are case-sensitive (L20), so a glob does not match another spelling of the same path.
+    tests.expect(!recursive.matches("models/player.NS"), "glob path matching is case-sensitive on Linux");
 
     const GlobPattern oneDirectory("src/*.ns");
     tests.expect(oneDirectory.matches("src/Main.ns"), "single star matches within one path segment");
@@ -163,9 +164,9 @@ void testItemsAndReferences(TestContext& tests, const std::filesystem::path& roo
 
     const std::filesystem::path app = root / "Filtered";
     const std::filesystem::path precompiled = root / "Precompiled";
-    writeFile(precompiled / "NativeMath.lib", "archive");
-    writeFile(precompiled / "NativeMath.nsmeta", "metadata");
-    writeFile(precompiled / "NativeMath.dll", "runtime");
+    writeFile(precompiled / "libNativeMath.a", "archive");
+    writeFile(precompiled / "libNativeMath.nsmeta", "metadata");
+    writeFile(precompiled / "libNativeMath.so", "runtime");
     writeFile(app / "Main.ns", "int main() { return 0; }\n");
     writeFile(app / "Models" / "Player.ns", "// player\n");
     writeFile(app / "Models" / "Ignored.ns", "// ignored\n");
@@ -179,8 +180,8 @@ void testItemsAndReferences(TestContext& tests, const std::filesystem::path& roo
         "    <Compile Include=\"Main.ns\" />\n"
         "    <Compile Remove=\"Main.ns\" />\n"
         "    <ProjectReference Include=\"../Core/Core.nsproj\" />\n"
-        "    <LibraryReference Include=\"../Precompiled/NativeMath.lib\" "
-            "Metadata=\"../Precompiled/NativeMath.nsmeta\" Runtime=\"../Precompiled/NativeMath.dll\" />\n"
+        "    <LibraryReference Include=\"../Precompiled/libNativeMath.a\" "
+            "Metadata=\"../Precompiled/libNativeMath.nsmeta\" Runtime=\"../Precompiled/libNativeMath.so\" />\n"
         "  </ItemGroup>\n"
         "</Project>\n");
 
@@ -203,9 +204,9 @@ void testItemsAndReferences(TestContext& tests, const std::filesystem::path& roo
         "project reference is canonicalized");
     tests.expect(project->libraryReferences().size() == 1,
         "precompiled library reference is preserved separately from source project references");
-    tests.expect(project->libraryReferences()[0].libraryPath.filename() == "NativeMath.lib" &&
-            project->libraryReferences()[0].metadataPath.filename() == "NativeMath.nsmeta" &&
-            project->libraryReferences()[0].runtimePath.filename() == "NativeMath.dll",
+    tests.expect(project->libraryReferences()[0].libraryPath.filename() == "libNativeMath.a" &&
+            project->libraryReferences()[0].metadataPath.filename() == "libNativeMath.nsmeta" &&
+            project->libraryReferences()[0].runtimePath.filename() == "libNativeMath.so",
         "library, metadata, and optional runtime paths are canonicalized as one contract");
 }
 
@@ -260,7 +261,8 @@ void testInvalidProjects(TestContext& tests, const std::filesystem::path& root)
     expectLoadFailure(
         tests,
         invalid / "Output.nsproj",
-        "Exe', 'Library', 'StaticLibrary', or 'SharedLibrary",
+        // Linux: the output kinds are the Linux ones (L13, L15), Executable and StaticExecutable among them.
+        "OutputType must be 'Executable', 'StaticExecutable', 'SharedLibrary' or 'StaticLibrary'",
         "invalid output kind is rejected");
 
     writeFile(invalid / "Glob.nsproj", "<Project><ItemGroup><Compile Include=\"../*/../*.ns\"/></ItemGroup></Project>\n");
@@ -300,7 +302,7 @@ void testInvalidProjects(TestContext& tests, const std::filesystem::path& root)
 
     writeFile(
         invalid / "MissingLibrary.nsproj",
-        "<Project><ItemGroup><LibraryReference Include=\"Missing.lib\"/></ItemGroup></Project>\n");
+        "<Project><ItemGroup><LibraryReference Include=\"libMissing.a\"/></ItemGroup></Project>\n");
     expectLoadFailure(
         tests,
         invalid / "MissingLibrary.nsproj",
@@ -308,23 +310,23 @@ void testInvalidProjects(TestContext& tests, const std::filesystem::path& root)
         "missing precompiled library is rejected");
 
     const std::filesystem::path libraryReference = root / "LibraryReferenceTarget";
-    writeFile(libraryReference / "Target.lib", "archive");
+    writeFile(libraryReference / "libTarget.a", "archive");
     writeFile(
         invalid / "MissingMetadata.nsproj",
-        "<Project><ItemGroup><LibraryReference Include=\"../LibraryReferenceTarget/Target.lib\"/>"
+        "<Project><ItemGroup><LibraryReference Include=\"../LibraryReferenceTarget/libTarget.a\"/>"
         "</ItemGroup></Project>\n");
     expectLoadFailure(
         tests,
         invalid / "MissingMetadata.nsproj",
         "metadata does not exist",
-        "a bare .lib without NativeSharp metadata is rejected");
+        "a bare .a without NativeSharp metadata is rejected");
 
-    writeFile(libraryReference / "Target.nsmeta", "metadata");
+    writeFile(libraryReference / "libTarget.nsmeta", "metadata");
     writeFile(
         invalid / "DuplicateLibrary.nsproj",
         "<Project><ItemGroup>"
-        "<LibraryReference Include=\"../LibraryReferenceTarget/Target.lib\"/>"
-        "<LibraryReference Include=\"../LibraryReferenceTarget/Target.lib\"/>"
+        "<LibraryReference Include=\"../LibraryReferenceTarget/libTarget.a\"/>"
+        "<LibraryReference Include=\"../LibraryReferenceTarget/libTarget.a\"/>"
         "</ItemGroup></Project>\n");
     expectLoadFailure(
         tests,
@@ -336,11 +338,11 @@ void testInvalidProjects(TestContext& tests, const std::filesystem::path& root)
 void testBinaryAggregateWithoutSources(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path directory = root / "BinaryAggregate";
-    writeFile(directory / "Target.lib", "archive");
-    writeFile(directory / "Target.nsmeta", "metadata");
+    writeFile(directory / "libTarget.a", "archive");
+    writeFile(directory / "libTarget.nsmeta", "metadata");
     writeFile(directory / "Aggregate.nsproj",
         "<Project><PropertyGroup><OutputType>Library</OutputType></PropertyGroup><ItemGroup>"
-        "<LibraryReference Include=\"Target.lib\"/></ItemGroup></Project>\n");
+        "<LibraryReference Include=\"libTarget.a\"/></ItemGroup></Project>\n");
     ProjectLoader loader;
     std::string error;
     const auto aggregate = loader.load(directory / "Aggregate.nsproj", error);
@@ -350,7 +352,7 @@ void testBinaryAggregateWithoutSources(TestContext& tests, const std::filesystem
         tests.expect(aggregate->sourceSet().sources().empty(), "binary aggregate has no source");
     }
     writeFile(directory / "Executable.nsproj",
-        "<Project><ItemGroup><LibraryReference Include=\"Target.lib\"/></ItemGroup></Project>\n");
+        "<Project><ItemGroup><LibraryReference Include=\"libTarget.a\"/></ItemGroup></Project>\n");
     expectLoadFailure(tests, directory / "Executable.nsproj", "at least one",
         "executable without source remains rejected");
 }
@@ -364,15 +366,15 @@ void testLibraryReferenceRoot(TestContext& tests, const std::filesystem::path& r
     writeFile(
         app / "App.nsproj",
         "<Project><PropertyGroup><Name>App</Name></PropertyGroup><ItemGroup>"
-        "<LibraryReference Include=\"dependencies/NativeMath.lib\" "
-        "Metadata=\"dependencies/NativeMath.nsmeta\" "
-        "Runtime=\"dependencies/NativeMath.dll\"/>"
+        "<LibraryReference Include=\"dependencies/libNativeMath.a\" "
+        "Metadata=\"dependencies/libNativeMath.nsmeta\" "
+        "Runtime=\"dependencies/libNativeMath.so\"/>"
         "</ItemGroup></Project>\n");
     for (const std::filesystem::path& configuration : {o0, o2})
     {
-        writeFile(configuration / "dependencies" / "NativeMath.lib", "archive");
-        writeFile(configuration / "dependencies" / "NativeMath.nsmeta", "metadata");
-        writeFile(configuration / "dependencies" / "NativeMath.dll", "runtime");
+        writeFile(configuration / "dependencies" / "libNativeMath.a", "archive");
+        writeFile(configuration / "dependencies" / "libNativeMath.nsmeta", "metadata");
+        writeFile(configuration / "dependencies" / "libNativeMath.so", "runtime");
     }
 
     ProjectLoader loader;
@@ -386,11 +388,11 @@ void testLibraryReferenceRoot(TestContext& tests, const std::filesystem::path& r
         "library-reference root preserves one precompiled dependency");
     const auto& reference = project->libraryReferences()[0];
     tests.expect(reference.libraryPath == std::filesystem::weakly_canonical(
-            o2 / "dependencies" / "NativeMath.lib") &&
+            o2 / "dependencies" / "libNativeMath.a") &&
             reference.metadataPath == std::filesystem::weakly_canonical(
-                o2 / "dependencies" / "NativeMath.nsmeta") &&
+                o2 / "dependencies" / "libNativeMath.nsmeta") &&
             reference.runtimePath == std::filesystem::weakly_canonical(
-                o2 / "dependencies" / "NativeMath.dll"),
+                o2 / "dependencies" / "libNativeMath.so"),
         "Include, Metadata, and Runtime resolve from the selected root without rewriting the project");
     tests.expect(reference.libraryPath.string().find(o0.string()) == std::string::npos,
         "the selected O2 root cannot silently retain the O0 dependency path");
@@ -402,7 +404,7 @@ void testLibraryReferenceRoot(TestContext& tests, const std::filesystem::path& r
         "a fallback root supplies a dependency absent beside the project");
     if (fallbackProject.has_value())
         tests.expect(fallbackProject->libraryReferences()[0].libraryPath ==
-                std::filesystem::weakly_canonical(o2 / "dependencies" / "NativeMath.lib"),
+                std::filesystem::weakly_canonical(o2 / "dependencies" / "libNativeMath.a"),
             "the fallback root supplies the missing relative dependency");
 
     char* previousEnvironmentRoot = nullptr;
@@ -418,19 +420,19 @@ void testLibraryReferenceRoot(TestContext& tests, const std::filesystem::path& r
         "NS_LIB_ROOT supplies the fallback to direct ProjectLoader clients");
     if (environmentProject.has_value())
         tests.expect(environmentProject->libraryReferences()[0].libraryPath ==
-                std::filesystem::weakly_canonical(o2 / "dependencies" / "NativeMath.lib"),
+                std::filesystem::weakly_canonical(o2 / "dependencies" / "libNativeMath.a"),
             "the environment fallback resolves the same package artifacts as explicit options");
     _putenv_s("NS_LIB_ROOT", savedEnvironmentRoot.c_str());
 
-    writeFile(app / "dependencies" / "NativeMath.lib", "local archive");
-    writeFile(app / "dependencies" / "NativeMath.nsmeta", "local metadata");
-    writeFile(app / "dependencies" / "NativeMath.dll", "local runtime");
+    writeFile(app / "dependencies" / "libNativeMath.a", "local archive");
+    writeFile(app / "dependencies" / "libNativeMath.nsmeta", "local metadata");
+    writeFile(app / "dependencies" / "libNativeMath.so", "local runtime");
     const auto localProject = loader.load(app / "App.nsproj", fallbackOptions, error);
     tests.expect(localProject.has_value(),
         "a project-relative dependency remains valid when a fallback root is configured");
     if (localProject.has_value())
         tests.expect(localProject->libraryReferences()[0].libraryPath ==
-                std::filesystem::weakly_canonical(app / "dependencies" / "NativeMath.lib"),
+                std::filesystem::weakly_canonical(app / "dependencies" / "libNativeMath.a"),
             "fallback roots never rebase an existing project-relative dependency");
 }
 
@@ -454,15 +456,16 @@ void testCppConsumerVolatileConfiguration(TestContext& tests, const std::filesys
         "<CppConsumerVolatileMode>Microsoft</CppConsumerVolatileMode></PropertyGroup></Project>\n");
     ProjectLoader loader;
     std::string error;
-    const auto microsoft = loader.load(directory / "Microsoft.nsproj", error);
     const auto iso = loader.load(directory / "Iso.nsproj", error);
     const auto absent = loader.load(directory / "Absent.nsproj", error);
-    tests.expect(microsoft && microsoft->cppConsumerVolatileMode() == CppConsumerVolatileMode::Microsoft,
-        "consumer Microsoft volatile mode loads per project");
+    // Linux: the Microsoft consumer volatile mode was removed (no MSVC interop on Linux, L12); it is rejected.
+    expectLoadFailure(tests, directory / "Microsoft.nsproj", "must be 'ISO'",
+        "the removed Microsoft consumer volatile mode is rejected on Linux");
     tests.expect(iso && iso->cppConsumerVolatileMode() == CppConsumerVolatileMode::Iso,
         "consumer ISO volatile mode loads per project");
     tests.expect(absent && !absent->cppConsumerVolatileMode(), "consumer volatile mode may be absent");
-    expectLoadFailure(tests, directory / "Invalid.nsproj", "must be 'Microsoft' or 'ISO'",
+    // Linux: the diagnostic names only ISO, the one mode Linux keeps.
+    expectLoadFailure(tests, directory / "Invalid.nsproj", "must be 'ISO'",
         "invalid consumer volatile mode is rejected");
     expectLoadFailure(tests, directory / "Duplicate.nsproj", "declared more than once",
         "duplicate consumer volatile mode is rejected");
@@ -477,7 +480,7 @@ void testBuildSettings(TestContext& tests, const std::filesystem::path& root)
         "<Project><PropertyGroup>"
         "<Name>Configured</Name><OutputType>Library</OutputType>"
         "<OptimizationLevel>O0</OptimizationLevel>"
-        "<OutputPath>../products/Configured.lib</OutputPath>"
+        "<OutputPath>../products/libConfigured.a</OutputPath>"
         "<LibraryReferenceRoot>../dependencies/O0</LibraryReferenceRoot>"
         "<CompilerJobs>12</CompilerJobs>"
         "<GenericInstantiationDepth>96</GenericInstantiationDepth>"
@@ -497,7 +500,7 @@ void testBuildSettings(TestContext& tests, const std::filesystem::path& root)
         tests.expect(settings->genericInstantiationDepth == 96U &&
                 settings->genericInstantiationCount == 32768U,
             "generic instantiation budgets are parsed as project defaults");
-        tests.expect(settings->outputPath == (root / "products" / "Configured.lib").lexically_normal(),
+        tests.expect(settings->outputPath == (root / "products" / "libConfigured.a").lexically_normal(),
             "relative OutputPath resolves from the project directory");
         tests.expect(settings->libraryReferenceRoot ==
                 (root / "dependencies" / "O0").lexically_normal(),

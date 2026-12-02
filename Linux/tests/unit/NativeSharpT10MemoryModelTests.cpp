@@ -96,20 +96,14 @@ int main()
             MemoryOrder::AcquireRelease, MemoryOrder::Acquire) &&
             !validCompareExchangeOrders(MemoryOrder::Relaxed, MemoryOrder::Acquire),
         "compare-exchange failure ordering cannot be stronger than success ordering");
-    tests.expect(atomicAccessIsLockFreeWindowsX64(32, true) &&
-            atomicAccessIsLockFreeWindowsX64(64, true) &&
-            !atomicAccessIsLockFreeWindowsX64(64, false),
-        "Windows x64 lock-free atomic widths require natural alignment");
+    // Linux: atomicAccessIsLockFreeWindowsX64 (Win64-only helper, removed on Linux) not checked.
     tests.expect(!volatileProvidesSynchronization() &&
             !volatileAccessMayTear(32, true) && volatileAccessMayTear(128, true),
         "volatile is observable, not synchronization, and wide accesses may tear");
 
     const std::filesystem::path root =
         std::filesystem::path(NSC_BINARY_DIR) / "ns3_t10_f07_memory_model";
-    const std::string runtime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
-    _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", runtime.c_str());
+    // Linux: no NSC_WINDOWS_RUNTIME_LIBRARY; the Linux runtime is built by nsc itself (PARITY A3).
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
 
@@ -159,7 +153,7 @@ public class Program
     const bool emitted = runDriver(exeArgs, output, error) == ExitCode::Success;
     tests.expect(emitted, "memory fixture links at O0 through configured NSLink (" + error + ")");
     if (emitted)
-        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 0,
             "release/acquire/RMW behavior executes deterministically");
 
     const std::filesystem::path invalid = root / "invalid";

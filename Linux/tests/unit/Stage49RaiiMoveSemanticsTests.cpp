@@ -428,7 +428,7 @@ void testHirMirAndLlvm(TestContext& tests, const std::filesystem::path& root)
 void testPackagedExample(TestContext& tests)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage49/Stage49RaiiMove.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage49/Stage49RaiiMove.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 49 RAII/move example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

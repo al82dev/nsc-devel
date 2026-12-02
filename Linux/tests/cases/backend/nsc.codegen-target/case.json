@@ -10,7 +10,7 @@
     "exit_code": 0,
     "stdout": {
       "mode": "contains",
-      "text": "0x8664"
+      "text": "x86-64 (62)"
     }
   },
   "tags": [

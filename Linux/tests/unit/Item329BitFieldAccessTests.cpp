@@ -254,7 +254,7 @@ public class Program
         tests.expect(emitted, "bit-field fixture links at " + suffix + " (" + error + ")");
         if (emitted)
         {
-            tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
+            tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 0,
                 "bit-field reads, writes, truncation and single evaluation execute at " + suffix);
         }
     }
@@ -345,7 +345,7 @@ public class Program
         "LibraryReference reconstructs executable bit-field access (" + error + ")");
     if (consumerEmitted)
     {
-        tests.expect(std::system(("\"" + consumerExecutable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + consumerExecutable + "\"").c_str()) == 0,
             "cross-module bit-field coordinates execute correctly");
     }
 

@@ -42,7 +42,7 @@ using nativesharp::tests::TestContext;
 void testProjectStage52CompilesToVerifiedObject(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
     const std::filesystem::path project =
-        sourceRoot / "examples/project_stage52/Stage52Collections.nsproj";
+        sourceRoot / "tests/examples/project_stage52/Stage52Collections.nsproj";
     tests.expect(std::filesystem::exists(project), "examples/project_stage52 is packaged");
     if (!std::filesystem::exists(project)) return;
 

@@ -567,6 +567,19 @@ Choices taken as the most common Linux behavior are in DECISIONS.md L20.
 - [V] Close of the session 2026-12-01 (2): ctest 322/322, `ctest -C Long` 323/323, g10 dynamic and static
   NO_REGRESSION, ThinLTO cc1 O2 70/70 (the work scripts now read only the Linux copies of the stdlib and examples).
 
+## Session 2026-12-02: parity with the compiler suite (owner's third round)
+
+- The Windows tree's compiler suite is copied into `Linux/tests` and registered by `tests/CompilerSuite.cmake`
+  (configuration `Parity`, label `parity`); `docs/PARITY.md` has the table by area, the adaptations of Windows
+  mechanisms (A0-A14), the tests that do not apply on Linux with their destinations, and the defects found.
+- Examples: `linux.examples.projects[.static]` run the 63 non-tutorial examples without Windows APIs at O0-O3.
+- Compiler defects fixed (`39e64e1d3`): compiler stack 128 MiB (deep expressions crashed a worker), executable
+  report counters, `/proc/self/exe`, package staging names, package shared libraries beside the executable, C header
+  of shared libraries, metadata-only shared libraries, `--as-needed` references, `sysv-c` labels, missing output
+  folder refused, ReleaseSemantics restored.
+- Work tools of the port (generator of CompilerSuite.cmake, notes of the three adaptation passes):
+  `/root/nsc-linux-work/parity-port/`.
+
 ## Next
 
 Owner decisions of 2026-12-02: new priority before the rest of Next, functional parity with the complete compiler
@@ -575,7 +588,12 @@ platform-independent examples; `docs/PARITY.md` updated every session); then Add
 self-hosting and packaging. lib-169 stays; the view over `stackalloc` returned through a local is recorded in
 `LANGUAGE-CHANGES.md` as pending; `win64`/`ms_abi` and case-insensitive `extern C` names stay pending.
 
-0. Parity with the compiler suite (in progress, see `PARITY.md`).
+0. Parity with the compiler suite (in progress, see `PARITY.md`): register `tests/compiler-suite` (its own project:
+   selected nsc, generated identity header, LLVM C library), `tests/performance` and the rest of
+   `tests/conformance`; resolve the open defects of `PARITY.md` (the stage52 double free first, then the
+   diagnostics that the Windows tree probably fails too, to confirm there); a Linux producer for the ten
+   integration scripts that read the Windows `Producer.lib`; foreign `_Unwind_RaiseException` fixtures for the two
+   foreign-exception tests.
 
 Owner decisions of 2026-12-01: L8 (system TLS provider as a shared library in dynamic mode, a clear error in static
 mode), L7 (complete copies per package), L18 changed (NativeSharp exceptions cross C++ frames), language changes

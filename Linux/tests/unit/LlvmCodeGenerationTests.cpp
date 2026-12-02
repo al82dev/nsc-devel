@@ -66,14 +66,14 @@ int main()
 
     std::string targetError;
     std::unique_ptr<LlvmTargetMachine> targetMachine = LlvmTargetMachine::createDefaultX64(targetError);
-    tests.expect(targetMachine != nullptr, "Windows x64 LLVM target machine is available");
+    tests.expect(targetMachine != nullptr, "x86-64 Linux LLVM target machine is available");
     tests.expect(targetError.empty(), "target-machine creation keeps the diagnostic empty on success");
     if (targetMachine != nullptr)
     {
-        tests.expect(targetMachine->triple() == "x86_64-pc-windows-msvc",
-            "target machine uses the NativeSharp Windows x64 triple");
-        tests.expect(targetMachine->dataLayout().find("e-m:w") == 0,
-            "target-machine data layout reports little-endian Windows mangling");
+        tests.expect(targetMachine->triple() == "x86_64-unknown-linux-gnu",
+            "target machine uses the NativeSharp x86-64 Linux triple");
+        tests.expect(targetMachine->dataLayout().find("e-m:e") == 0,
+            "target-machine data layout reports little-endian ELF mangling");
         tests.expect(targetMachine->dataLayout().find("i64:64") != std::string::npos,
             "target-machine data layout keeps 64-bit integer alignment");
     }
@@ -98,18 +98,18 @@ int main()
     {
         std::string emissionError;
         tests.expect(targetMachine->emit(*module, objectPath, LlvmCodeGenFileType::Object, emissionError),
-            "TargetMachine emits a COFF object file");
+            "TargetMachine emits an ELF object file");
         tests.expect(emissionError.empty(), "successful object emission keeps diagnostic empty");
-        tests.expect(std::filesystem::exists(objectPath) && std::filesystem::file_size(objectPath) > 20,
-            "emitted object exists and is larger than a COFF file header");
+        tests.expect(std::filesystem::exists(objectPath) && std::filesystem::file_size(objectPath) > 64,
+            "emitted object exists and is larger than an ELF file header");
 
         ElfObjectVerifier verifier;
-        tests.expect(verifier.verify(objectPath), "NativeSharp COFF verifier accepts emitted object");
+        tests.expect(verifier.verify(objectPath), "NativeSharp ELF verifier accepts emitted object");
         tests.expect(verifier.info().machine == 62,
-            "emitted COFF object declares IMAGE_FILE_MACHINE_AMD64");
-        tests.expect(verifier.info().sectionCount > 0, "emitted COFF object contains sections");
-        tests.expect(verifier.info().optionalHeaderSize == 0,
-            "emitted relocatable COFF object has no PE optional header");
+            "emitted ELF object declares EM_X86_64");
+        tests.expect(verifier.info().sectionCount > 0, "emitted ELF object contains sections");
+        // Linux: removed the check that a COFF object has no PE optional header; ELF has none, and the ELF
+        // verifier above already accepts only a relocatable (ET_REL) object.
 
         emissionError.clear();
         tests.expect(targetMachine->emit(*module, assemblyPath, LlvmCodeGenFileType::Assembly, emissionError),
@@ -139,9 +139,9 @@ int main()
         const std::filesystem::path tinyPath =
             std::filesystem::temp_directory_path() / "nativesharp_tiny_codegen_test.obj";
         writeBytes(tinyPath, "tiny");
-        tests.expect(!verifier.verify(tinyPath), "COFF verifier rejects a truncated object");
-        tests.expect(verifier.error().find("20-byte") != std::string::npos,
-            "truncated-object rejection identifies the missing COFF header");
+        tests.expect(!verifier.verify(tinyPath), "ELF verifier rejects a truncated object");
+        tests.expect(verifier.error().find("smaller than its header") != std::string::npos,
+            "truncated-object rejection identifies the missing ELF header");
         std::filesystem::remove(tinyPath, cleanupError);
     }
 
@@ -149,13 +149,20 @@ int main()
         ElfObjectVerifier verifier;
         const std::filesystem::path wrongMachinePath =
             std::filesystem::temp_directory_path() / "nativesharp_wrong_machine.obj";
-        std::string header(20, '\0');
-        header[0] = static_cast<char>(0x4c);
-        header[1] = static_cast<char>(0x01);
-        header[2] = static_cast<char>(0x01);
+        // A 64-bit little-endian relocatable ELF header whose machine is i386 (3), not x86-64 (62).
+        std::string header(64, '\0');
+        header[0] = static_cast<char>(0x7f);
+        header[1] = 'E';
+        header[2] = 'L';
+        header[3] = 'F';
+        header[4] = static_cast<char>(2);
+        header[5] = static_cast<char>(1);
+        header[6] = static_cast<char>(1);
+        header[16] = static_cast<char>(1);
+        header[18] = static_cast<char>(3);
         writeBytes(wrongMachinePath, header);
-        tests.expect(!verifier.verify(wrongMachinePath), "COFF verifier rejects a non-AMD64 machine type");
-        tests.expect(verifier.error().find("AMD64") != std::string::npos,
+        tests.expect(!verifier.verify(wrongMachinePath), "ELF verifier rejects a non-x86-64 machine type");
+        tests.expect(verifier.error().find("x86-64") != std::string::npos,
             "wrong-machine rejection names the required architecture");
         std::filesystem::remove(wrongMachinePath, cleanupError);
     }

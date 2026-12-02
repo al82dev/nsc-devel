@@ -126,7 +126,7 @@ void testEditedBodyMatchesCleanBuild(
     tests.expect(!warmPdb.empty() && warmPdb == readBytes(root / "clean" / "Edit.pdb"),
         std::string(name) + ": the reused build writes the same PDB as the clean build");
     const std::string command = "\"" + (root / "warm" / "Edit.exe").string() + "\"";
-    tests.expect(std::system(command.c_str()) == expectedExit,
+    tests.expect(nsc_linux::system(command.c_str()) == expectedExit,
         std::string(name) + ": the reused build runs the edited body");
 }
 
@@ -254,7 +254,7 @@ public class Program
         compileTimed(project, root / "Panic.exe", root / "cache", "-O0", "-g0", code, error);
         tests.expect(code == nativesharp::ExitCode::Success, "the panic program builds: " + error);
         const std::string command = "\"" + (root / "Panic.exe").string() + "\"";
-        tests.expect(std::system(command.c_str()) == 3 + blankLines,
+        tests.expect(nsc_linux::system(command.c_str()) == 3 + blankLines,
             "a cached build reports the current line of a panic site after its lines shift");
     }
 }
@@ -297,7 +297,7 @@ int main()
     if (code == nativesharp::ExitCode::Success)
     {
         const std::string command = "\"" + executable.string() + "\"";
-        tests.expect(std::system(command.c_str()) == 42,
+        tests.expect(nsc_linux::system(command.c_str()) == 42,
             "relinked executable contains the changed program");
     }
 

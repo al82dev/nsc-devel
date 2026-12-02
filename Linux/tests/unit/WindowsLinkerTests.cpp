@@ -1,12 +1,16 @@
 #include "nativesharp/Frontend/FrontendCompilation.h"
 #include "nativesharp/LLVM/LlvmLowerer.h"
 #include "nativesharp/LLVM/LlvmModule.h"
+#include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/Linker/LldLinker.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
-#include "nativesharp/Linker/WindowsExecutableBuilder.h"
 #include "nativesharp/Passes/OptimizationModule.h"
+#include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfImageKind.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxExecutableBuilder.h"
+#include "nativesharp/Platform/Linux/Linker/LinuxLinkMode.h"
 #include "nativesharp/Sema/SemanticAnalyzer.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <algorithm>
@@ -15,18 +19,28 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+// Linux: the Windows tree's Stage 19 linker test (WindowsExecutableBuilder, PE32+ verification, KERNEL32/UCRT
+// imports, NSLink import libraries) checks the same capability here through the Linux mechanism: the program is
+// emitted as an x86-64 ELF object, linked by the ELF linker inside nsc (LinuxExecutableBuilder) into a dynamic
+// executable (L13), verified by ElfExecutableVerifier and run natively.
+
 namespace
 {
 using nativesharp::frontend::FrontendCompilation;
-using nativesharp::linker::PeExecutableVerifier;
-using nativesharp::linker::WindowsExecutableBuilder;
-using nativesharp::linker::WindowsExecutableSubsystem;
+using nativesharp::linker::ElfExecutableVerifier;
+using nativesharp::linker::ElfImageKind;
+using nativesharp::linker::LinuxExecutableBuilder;
+using nativesharp::linker::LinuxLinkMode;
+using nativesharp::llvm_backend::LlvmCodeGenFileType;
 using nativesharp::llvm_backend::LlvmLowerer;
 using nativesharp::llvm_backend::LlvmModule;
+using nativesharp::llvm_backend::LlvmOptimizationLevel;
+using nativesharp::llvm_backend::LlvmTargetMachine;
 
 std::unique_ptr<LlvmModule> compileProgram(
     std::string_view source,
@@ -49,6 +63,39 @@ std::unique_ptr<LlvmModule> compileProgram(
     return lowerer->lower(compilation.optimizationModule());
 }
 
+// Emits `module` as an x86-64 ELF object beside `executablePath` and links it with LinuxExecutableBuilder, as the
+// Windows tree's WindowsExecutableBuilder::build did in one step.
+bool buildExecutable(
+    LlvmModule& module,
+    const std::filesystem::path& executablePath,
+    LinuxLinkMode linkMode,
+    std::string& error)
+{
+    std::unique_ptr<LlvmTargetMachine> target = LlvmTargetMachine::createDefaultX64(error);
+    if (target == nullptr)
+    {
+        return false;
+    }
+    if (!target->configureModuleForTarget(module, error))
+    {
+        return false;
+    }
+    const std::filesystem::path objectPath =
+        std::filesystem::temp_directory_path() / (executablePath.filename().string() + ".o");
+    if (!target->emit(module, objectPath, LlvmCodeGenFileType::Object, error))
+    {
+        return false;
+    }
+    LinuxExecutableBuilder builder;
+    builder.setLinkMode(linkMode);
+    const std::vector<std::filesystem::path> objects = {objectPath};
+    const bool built = builder.buildObjects(
+        std::span<const std::filesystem::path>(objects), executablePath, LlvmOptimizationLevel::O0, "Main", error);
+    std::error_code cleanupError;
+    std::filesystem::remove(objectPath, cleanupError);
+    return built;
+}
+
 std::vector<unsigned char> readBytes(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
@@ -67,14 +114,6 @@ void writeBytes(const std::filesystem::path& path, const std::vector<unsigned ch
     stream.write(
         reinterpret_cast<const char*>(bytes.data()),
         static_cast<std::streamsize>(bytes.size()));
-}
-
-std::uint32_t readU32(const std::vector<unsigned char>& bytes, std::size_t offset)
-{
-    return static_cast<std::uint32_t>(bytes[offset]) |
-        (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
-        (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
-        (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
 }
 
 void setU16(std::vector<unsigned char>& bytes, std::size_t offset, std::uint16_t value)
@@ -96,36 +135,19 @@ bool containsLibrary(const std::vector<std::string>& libraries, std::string_view
     return std::find(libraries.begin(), libraries.end(), expected) != libraries.end();
 }
 
-bool importsSymbol(
-    const nativesharp::linker::PeExecutableInfo& info,
-    std::string_view library,
-    std::string_view symbol)
-{
-    return std::any_of(
-        info.importedSymbols.begin(),
-        info.importedSymbols.end(),
-        [&](const nativesharp::linker::PeImportedSymbol& imported)
-        {
-            return imported.library == library && imported.name == symbol;
-        });
-}
-
-#ifdef _WIN32
 class ScopedEnvironmentVariable final
 {
 public:
     ScopedEnvironmentVariable(std::string name, std::string value)
         : name_(std::move(name))
     {
-        char* previous = nullptr;
-        std::size_t length = 0;
-        if (_dupenv_s(&previous, &length, name_.c_str()) == 0 && previous != nullptr)
+        const char* previous = std::getenv(name_.c_str());
+        if (previous != nullptr)
         {
             hadPrevious_ = true;
             previous_ = previous;
         }
-        std::free(previous);
-        _putenv_s(name_.c_str(), value.c_str());
+        setenv(name_.c_str(), value.c_str(), 1);
     }
 
     ScopedEnvironmentVariable(const ScopedEnvironmentVariable&) = delete;
@@ -133,7 +155,14 @@ public:
 
     ~ScopedEnvironmentVariable()
     {
-        _putenv_s(name_.c_str(), hadPrevious_ ? previous_.c_str() : "");
+        if (hadPrevious_)
+        {
+            setenv(name_.c_str(), previous_.c_str(), 1);
+        }
+        else
+        {
+            unsetenv(name_.c_str());
+        }
     }
 
 private:
@@ -142,30 +171,27 @@ private:
     bool hadPrevious_ = false;
 };
 
+// Linux: the Windows tree runs this fixture only on Windows, from an A: folder; here it uses a temporary folder and
+// the Linux NSLink name (nslink) looked up in PATH.
 void testConfiguredLinkerDiscoveryByName(
     nativesharp::tests::TestContext& tests,
     const std::filesystem::path& root)
 {
     using nativesharp::linker::LldLinker;
-    if (root.root_name() != std::filesystem::path("A:"))
-    {
-        tests.expect(false, "NSC_LINKER PATH discovery fixture must remain on A:");
-        return;
-    }
 
     std::error_code filesystemError;
     std::filesystem::remove_all(root, filesystemError);
     std::filesystem::create_directories(root, filesystemError);
-    const std::filesystem::path executable = root / "nslink.exe";
-    writeBytes(executable, std::vector<unsigned char>{'M', 'Z'});
+    const std::filesystem::path executable = root / "nslink";
+    writeBytes(executable, std::vector<unsigned char>{0x7f, 'E', 'L', 'F'});
 
     {
         ScopedEnvironmentVariable path("PATH", root.string());
-        ScopedEnvironmentVariable configured("NSC_LINKER", "nslink.exe");
+        ScopedEnvironmentVariable configured("NSC_LINKER", "nslink");
         std::string error;
         std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
         tests.expect(linker != nullptr && linker->executablePath() == executable,
-            "NSC_LINKER resolves nslink.exe by name from the native Windows PATH");
+            "NSC_LINKER resolves nslink by name from PATH");
         tests.expect(error.empty(), "named NSC_LINKER discovery keeps its diagnostic empty");
     }
 
@@ -180,64 +206,47 @@ void testConfiguredLinkerDiscoveryByName(
 
     {
         ScopedEnvironmentVariable path("PATH", (root / "missing").string());
-        ScopedEnvironmentVariable configured("NSC_LINKER", "nslink.exe");
+        ScopedEnvironmentVariable configured("NSC_LINKER", "nslink");
         std::string error;
         std::unique_ptr<LldLinker> linker = LldLinker::discover(error);
         tests.expect(linker == nullptr &&
-                error == "NSC_LINKER executable 'nslink.exe' was not found in PATH",
+                error == "NSC_LINKER executable 'nslink' was not found in PATH",
             "a missing named NSC_LINKER reports the exact PATH lookup failure");
     }
 
     std::filesystem::remove_all(root, filesystemError);
 }
-#endif
 }
 
 int main()
 {
     using nativesharp::linker::LldLinker;
     using nativesharp::tests::TestContext;
+    using nativesharp::tests::linux_parity::NativeRun;
+    using nativesharp::tests::linux_parity::runNative;
 
     TestContext tests;
     std::error_code cleanupError;
 
-#ifdef _WIN32
     testConfiguredLinkerDiscoveryByName(
         tests,
-        std::filesystem::current_path() / "nativesharp_nsc_linker_path_discovery");
-#endif
+        std::filesystem::temp_directory_path() / "nativesharp_nsc_linker_path_discovery");
 
+    // Linux: NSLink is optional (docs/PARITY.md A2): products are linked by the LLD inside nsc, so the ambient
+    // discovery either finds NSLink or reports the exact diagnostic. The librarian and the NSLink import-library
+    // checks are removed: Linux links shared objects directly and nsc writes GNU archives itself.
     std::string discoveryError;
     std::unique_ptr<LldLinker> linker = LldLinker::discover(discoveryError);
-    tests.expect(linker != nullptr, "Stage 19 discovers NSLink from the configured toolchain");
-    tests.expect(discoveryError.empty(), "successful NSLink discovery keeps its diagnostic empty");
     if (linker != nullptr)
     {
+        tests.expect(discoveryError.empty(), "successful NSLink discovery keeps its diagnostic empty");
         tests.expect(std::filesystem::is_regular_file(linker->executablePath()),
             "discovered NSLink path names a real executable file");
-        tests.expect(std::filesystem::is_regular_file(linker->librarianExecutablePath()),
-            "static-library generation resolves an independent librarian executable");
-
-        const std::filesystem::path importLibrary =
-            std::filesystem::temp_directory_path() / "nativesharp_stage19_test_kernel32.lib";
-        const std::string_view exitProcess = "ExitProcess";
-        std::string importError;
-        tests.expect(linker->createImportLibrary(
-                "KERNEL32.dll",
-                std::span<const std::string_view>(&exitProcess, 1),
-                importLibrary,
-                importError),
-            "NSLink creates a COFF import library from a module-definition file");
-        tests.expect(std::filesystem::is_regular_file(importLibrary) &&
-                std::filesystem::file_size(importLibrary) > 0,
-            "generated import library exists and is non-empty");
-        std::filesystem::remove(importLibrary, cleanupError);
-
-        importError.clear();
-        tests.expect(!linker->createImportLibrary("KERNEL32.dll", {}, importLibrary, importError),
-            "import-library generation rejects an empty symbol set");
-        tests.expect(importError.find("at least one symbol") != std::string::npos,
-            "empty import-library input reports a specific diagnostic");
+    }
+    else
+    {
+        tests.expect(!discoveryError.empty(),
+            "NSLink discovery without NSLink reports why it found none");
     }
 
     FrontendCompilation compilation;
@@ -254,139 +263,136 @@ int main()
         lowerer);
     tests.expect(module != nullptr, "linker fixture reaches optimized and lowered LLVM IR");
 
-    const std::filesystem::path executablePath =
-        std::filesystem::temp_directory_path() / "nativesharp_stage19_linker_test.exe";
-    std::filesystem::remove(executablePath, cleanupError);
+    const std::filesystem::path workDirectory =
+        std::filesystem::temp_directory_path() / "nativesharp_stage19_linker";
+    std::filesystem::remove_all(workDirectory, cleanupError);
+    std::filesystem::create_directories(workDirectory, cleanupError);
+    const std::filesystem::path executablePath = workDirectory / "nativesharp_stage19_linker_test";
 
-    WindowsExecutableBuilder executableBuilder;
     std::string buildError;
     if (module != nullptr)
     {
-        tests.expect(executableBuilder.build(*module, executablePath, buildError),
-            "WindowsExecutableBuilder emits and links a PE32+ executable");
-        tests.expect(buildError.empty(), "successful PE construction keeps its diagnostic empty");
+        tests.expect(buildExecutable(*module, executablePath, LinuxLinkMode::Dynamic, buildError),
+            "LinuxExecutableBuilder emits and links an ELF executable (" + buildError + ")");
+        tests.expect(buildError.empty(), "successful ELF construction keeps its diagnostic empty");
         tests.expect(std::filesystem::is_regular_file(executablePath) &&
                 std::filesystem::file_size(executablePath) > 512,
-            "linked Windows executable exists and is non-trivial");
+            "linked Linux executable exists and is non-trivial");
 
-        PeExecutableVerifier verifier;
-        tests.expect(verifier.verify(executablePath),
-            "NativeSharp PE verifier accepts the linked executable");
-        tests.expect(verifier.info().machine == 0x8664,
-            "linked executable declares IMAGE_FILE_MACHINE_AMD64");
+        ElfExecutableVerifier verifier;
+        tests.expect(verifier.verify(executablePath, ElfImageKind::DynamicExecutable),
+            "NativeSharp ELF verifier accepts the linked executable (" + verifier.error() + ")");
         tests.expect(verifier.info().sectionCount > 0,
-            "linked executable contains one or more PE sections");
-        tests.expect(verifier.info().optionalHeaderMagic == 0x020b,
-            "linked executable uses a PE32+ optional header");
-        tests.expect(verifier.info().entryPointRva != 0,
+            "linked executable contains one or more ELF sections");
+        tests.expect(verifier.info().programHeaderCount > 0,
+            "linked executable contains program headers");
+        tests.expect(verifier.info().entryPoint != 0,
             "linked executable has a non-zero native entry point");
-        tests.expect(verifier.info().subsystem == 3,
-            "linked executable declares the Windows console subsystem");
-        tests.expect(verifier.info().importDirectoryRva != 0,
-            "linked executable contains a native import directory");
-        tests.expect(verifier.info().clrDirectoryRva == 0,
-            "linked executable does not contain a CLR runtime header");
-        tests.expect(containsLibrary(verifier.info().importedLibraries, "KERNEL32.dll"),
-            "linked executable imports the minimal Win32 runtime API from KERNEL32.dll");
-        tests.expect(containsLibrary(verifier.info().importedLibraries, "KERNELBASE.dll"),
-            "dynamic stack allocation resolves the real x64 __chkstk from KERNELBASE.dll");
-        tests.expect(containsLibrary(verifier.info().importedLibraries, "ucrtbase.dll") &&
-                importsSymbol(verifier.info(), "ucrtbase.dll", "__C_specific_handler"),
-            "Stage 19 executable resolves its Win64 panic personality from the Windows UCRT");
-        tests.expect(!containsLibrary(verifier.info().importedLibraries, "vcruntime140.dll"),
-            "Stage 19 executable does not require the Visual C++ redistributable DLL");
+        tests.expect(!verifier.info().interpreter.empty(),
+            "linked dynamic executable names the program interpreter of the system");
+        tests.expect(containsLibrary(verifier.info().needed, "libc.so.6"),
+            "linked executable needs the C library of the system for puts and its runtime services");
+        tests.expect(containsLibrary(verifier.info().needed, "libnativesharp.so.1"),
+            "linked dynamic executable needs the NativeSharp runtime library");
+        // Linux: no PE32+ magic, console subsystem, CLR header, __chkstk (KERNELBASE) or UCRT personality exist in
+        // ELF; dynamic stack allocation is probed inline by LLVM on Linux.
+
+        // The program runs natively: puts writes its line, and DynamicStack(12000) is the exit status modulo 256.
+        const NativeRun run = runNative(workDirectory, executablePath, workDirectory / "stage19.log");
+        // The status 224 is above 128, so NativeRun::crashed cannot tell it from a signal; the exact status can.
+        tests.expect(run.started && run.exitCode == (12000 & 0xff),
+            "Stage 19 executable runs natively and exits with DynamicStack(12000) (got " +
+                std::to_string(run.exitCode) + ")");
+        tests.expect(run.output.find("NativeSharp stage 19") != std::string::npos,
+            "Stage 19 executable writes its line through the C library puts");
 
         const std::vector<unsigned char> original = readBytes(executablePath);
-        tests.expect(original.size() > 512, "PE corruption tests start from a complete executable image");
+        tests.expect(original.size() > 512, "ELF corruption tests start from a complete executable image");
         if (original.size() > 512)
         {
-            const std::uint32_t peOffset = readU32(original, 0x3c);
-            const std::size_t coffOffset = static_cast<std::size_t>(peOffset) + 4;
-            const std::size_t optionalOffset = coffOffset + 20;
-
-            const std::filesystem::path corruptedPath =
-                std::filesystem::temp_directory_path() / "nativesharp_stage19_corrupt.exe";
+            const std::filesystem::path corruptedPath = workDirectory / "nativesharp_stage19_corrupt";
 
             std::vector<unsigned char> corrupted = original;
-            corrupted[0] = 'N';
+            corrupted[1] = 'N';
             writeBytes(corruptedPath, corrupted);
-            tests.expect(!verifier.verify(corruptedPath), "PE verifier rejects a broken DOS signature");
+            tests.expect(!verifier.verify(corruptedPath, ElfImageKind::DynamicExecutable),
+                "ELF verifier rejects a broken ELF signature");
 
             corrupted = original;
-            setU16(corrupted, coffOffset, 0x014c);
+            setU16(corrupted, 18, 3);
             writeBytes(corruptedPath, corrupted);
-            tests.expect(!verifier.verify(corruptedPath), "PE verifier rejects a non-AMD64 image");
+            tests.expect(!verifier.verify(corruptedPath, ElfImageKind::DynamicExecutable),
+                "ELF verifier rejects a non-x86-64 image");
 
             corrupted = original;
-            setU16(corrupted, optionalOffset, 0x010b);
+            corrupted[4] = 1;
             writeBytes(corruptedPath, corrupted);
-            tests.expect(!verifier.verify(corruptedPath), "PE verifier rejects PE32 instead of PE32+");
+            tests.expect(!verifier.verify(corruptedPath, ElfImageKind::DynamicExecutable),
+                "ELF verifier rejects a 32-bit image");
 
             corrupted = original;
-            setU32(corrupted, optionalOffset + 16, 0);
+            setU16(corrupted, 16, 2);
             writeBytes(corruptedPath, corrupted);
-            tests.expect(!verifier.verify(corruptedPath), "PE verifier rejects a zero entry point");
+            tests.expect(!verifier.verify(corruptedPath, ElfImageKind::DynamicExecutable),
+                "ELF verifier rejects a position-dependent image as a dynamic executable");
 
-            corrupted = original;
-            setU16(corrupted, optionalOffset + 68, 9);
-            writeBytes(corruptedPath, corrupted);
-            tests.expect(!verifier.verify(corruptedPath), "PE verifier rejects an unsupported subsystem");
-
-            corrupted = original;
-            setU32(corrupted, optionalOffset + 112 + (14 * 8), 1);
-            writeBytes(corruptedPath, corrupted);
-            tests.expect(!verifier.verify(corruptedPath), "PE verifier rejects an unexpected CLR header");
+            tests.expect(!verifier.verify(executablePath, ElfImageKind::StaticExecutable),
+                "ELF verifier rejects a dynamic executable where a static one is expected");
+            // Linux: the zero-entry-point, subsystem and CLR-header corruptions are PE fields with no ELF counterpart.
 
             std::filesystem::remove(corruptedPath, cleanupError);
         }
     }
 
+    // Linux: the Windows GUI subsystem has no Linux counterpart; the builder's other product kind, a static
+    // executable (L13), is linked and verified instead.
     {
-        FrontendCompilation guiCompilation;
-        std::unique_ptr<LlvmLowerer> guiLowerer;
-        std::unique_ptr<LlvmModule> guiModule =
-            compileProgram("int Main() { return 0; }", guiCompilation, guiLowerer);
-        tests.expect(guiModule != nullptr, "GUI subsystem fixture reaches LLVM lowering");
-        if (guiModule != nullptr)
+        FrontendCompilation staticCompilation;
+        std::unique_ptr<LlvmLowerer> staticLowerer;
+        std::unique_ptr<LlvmModule> staticModule =
+            compileProgram("int Main() { return 0; }", staticCompilation, staticLowerer);
+        tests.expect(staticModule != nullptr, "static executable fixture reaches LLVM lowering");
+        if (staticModule != nullptr)
         {
-            const std::filesystem::path guiPath =
-                std::filesystem::temp_directory_path() / "nativesharp_stage19_gui_test.exe";
-            std::filesystem::remove(guiPath, cleanupError);
-            WindowsExecutableBuilder guiBuilder;
-            guiBuilder.setSubsystem(WindowsExecutableSubsystem::Windows);
-            std::string guiError;
-            tests.expect(guiBuilder.build(*guiModule, guiPath, guiError),
-                "WindowsExecutableBuilder links an executable for the Windows GUI subsystem");
-            PeExecutableVerifier guiVerifier;
-            tests.expect(guiVerifier.verify(guiPath), "PE verifier accepts a Windows GUI executable");
-            tests.expect(guiVerifier.info().subsystem == 2,
-                "GUI executable declares IMAGE_SUBSYSTEM_WINDOWS_GUI");
-            std::filesystem::remove(guiPath, cleanupError);
+            const std::filesystem::path staticPath = workDirectory / "nativesharp_stage19_static_test";
+            std::string staticError;
+            tests.expect(buildExecutable(*staticModule, staticPath, LinuxLinkMode::Static, staticError),
+                "LinuxExecutableBuilder links a static executable (" + staticError + ")");
+            ElfExecutableVerifier staticVerifier;
+            tests.expect(staticVerifier.verify(staticPath, ElfImageKind::StaticExecutable),
+                "ELF verifier accepts the static executable (" + staticVerifier.error() + ")");
+            tests.expect(staticVerifier.info().interpreter.empty() && staticVerifier.info().needed.empty(),
+                "static executable has no program interpreter and needs no shared library");
+            const NativeRun run = runNative(workDirectory, staticPath, workDirectory / "static.log");
+            tests.expect(run.started && !run.crashed && run.exitCode == 0,
+                "static executable runs natively and exits with 0");
+            std::filesystem::remove(staticPath, cleanupError);
         }
     }
 
     {
-        const std::filesystem::path tinyPath =
-            std::filesystem::temp_directory_path() / "nativesharp_stage19_tiny.exe";
-        writeBytes(tinyPath, std::vector<unsigned char>{'M', 'Z'});
-        PeExecutableVerifier verifier;
-        tests.expect(!verifier.verify(tinyPath), "PE verifier rejects a truncated executable");
-        tests.expect(verifier.error().find("DOS header") != std::string::npos,
-            "truncated PE diagnostic identifies the incomplete DOS header");
+        const std::filesystem::path tinyPath = workDirectory / "nativesharp_stage19_tiny";
+        writeBytes(tinyPath, std::vector<unsigned char>{0x7f, 'E'});
+        ElfExecutableVerifier verifier;
+        tests.expect(!verifier.verify(tinyPath, ElfImageKind::DynamicExecutable),
+            "ELF verifier rejects a truncated executable");
+        tests.expect(verifier.error().find("smaller than its header") != std::string::npos,
+            "truncated ELF diagnostic identifies the incomplete ELF header");
         std::filesystem::remove(tinyPath, cleanupError);
     }
 
     if (module != nullptr)
     {
         const std::filesystem::path missingDirectory =
-            std::filesystem::temp_directory_path() / "nativesharp_stage19_missing_dir" / "bad.exe";
+            std::filesystem::temp_directory_path() / "nativesharp_stage19_missing_dir" / "bad";
         std::filesystem::remove_all(missingDirectory.parent_path(), cleanupError);
-        WindowsExecutableBuilder invalidBuilder;
         std::string invalidError;
-        tests.expect(!invalidBuilder.build(*module, missingDirectory, invalidError),
-            "WindowsExecutableBuilder rejects an output path in a missing directory");
-        tests.expect(invalidError.find("does not exist") != std::string::npos,
-            "missing output directory reports a specific diagnostic");
+        tests.expect(!buildExecutable(*module, missingDirectory, LinuxLinkMode::Dynamic, invalidError),
+            "LinuxExecutableBuilder rejects an output path in a missing directory");
+        tests.expect(invalidError.find("nativesharp_stage19_missing_dir") != std::string::npos,
+            "missing output directory reports a diagnostic naming the missing folder (" + invalidError + ")");
+        tests.expect(!std::filesystem::exists(missingDirectory),
+            "missing output directory leaves no executable");
     }
 
     {
@@ -401,13 +407,10 @@ int main()
             "unresolved extern C fixture remains valid through LLVM lowering");
         if (unresolvedModule != nullptr)
         {
-            const std::filesystem::path unresolvedPath =
-                std::filesystem::temp_directory_path() / "nativesharp_stage19_unresolved_test.exe";
-            std::filesystem::remove(unresolvedPath, cleanupError);
-            WindowsExecutableBuilder unresolvedBuilder;
+            const std::filesystem::path unresolvedPath = workDirectory / "nativesharp_stage19_unresolved_test";
             std::string unresolvedError;
-            tests.expect(!unresolvedBuilder.build(*unresolvedModule, unresolvedPath, unresolvedError),
-                "NSLink rejects an unresolved external NativeSharp program symbol");
+            tests.expect(!buildExecutable(*unresolvedModule, unresolvedPath, LinuxLinkMode::Dynamic, unresolvedError),
+                "the ELF link rejects an unresolved external NativeSharp program symbol");
             tests.expect(unresolvedError.find("MissingNativeSymbol") != std::string::npos,
                 "unresolved-link diagnostic preserves the missing symbol name");
             tests.expect(!std::filesystem::exists(unresolvedPath),
@@ -421,19 +424,21 @@ int main()
             std::filesystem::temp_directory_path() / "nativesharp stage19 paths";
         std::filesystem::remove_all(spacedDirectory, cleanupError);
         std::filesystem::create_directory(spacedDirectory, cleanupError);
-        const std::filesystem::path spacedPath = spacedDirectory / "native sharp program.exe";
-        WindowsExecutableBuilder spacedBuilder;
+        const std::filesystem::path spacedPath = spacedDirectory / "native sharp program";
         std::string spacedError;
-        tests.expect(spacedBuilder.build(*module, spacedPath, spacedError),
-            "response-file linking supports output paths containing spaces");
+        tests.expect(buildExecutable(*module, spacedPath, LinuxLinkMode::Dynamic, spacedError),
+            "linking supports output paths containing spaces (" + spacedError + ")");
         tests.expect(std::filesystem::is_regular_file(spacedPath),
             "space-containing output path receives the linked executable");
-        PeExecutableVerifier spacedVerifier;
-        tests.expect(spacedVerifier.verify(spacedPath),
-            "PE verifier accepts the executable produced in a path containing spaces");
+        ElfExecutableVerifier spacedVerifier;
+        tests.expect(spacedVerifier.verify(spacedPath, ElfImageKind::DynamicExecutable),
+            "ELF verifier accepts the executable produced in a path containing spaces");
+        const NativeRun run = runNative(spacedDirectory, spacedPath, spacedDirectory / "run.log");
+        tests.expect(run.started && run.exitCode == (12000 & 0xff),
+            "the executable in a path containing spaces runs natively");
         std::filesystem::remove_all(spacedDirectory, cleanupError);
     }
 
-    std::filesystem::remove(executablePath, cleanupError);
+    std::filesystem::remove_all(workDirectory, cleanupError);
     return tests.result();
 }

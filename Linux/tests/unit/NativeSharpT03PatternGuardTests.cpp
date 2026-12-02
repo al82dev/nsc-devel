@@ -148,7 +148,7 @@ namespace PatternGuards
     if (emitResult == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "guards run after structural matching, preserve order, and fall through on false");
     }
 

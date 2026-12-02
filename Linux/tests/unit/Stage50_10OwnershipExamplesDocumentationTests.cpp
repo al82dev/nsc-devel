@@ -96,7 +96,7 @@ void expectInvalidFixture(
 void testPositiveExample(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
     const std::filesystem::path project =
-        sourceRoot / "examples/project_stage50/Stage50Ownership.nsproj";
+        sourceRoot / "tests/examples/project_stage50/Stage50Ownership.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 50 ownership example project exists");
     if (!std::filesystem::exists(project)) return;
@@ -197,7 +197,7 @@ void testPositiveExample(TestContext& tests, const std::filesystem::path& source
 
 void testNegativeExamples(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
-    const std::filesystem::path root = sourceRoot / "examples/project_stage50/negative";
+    const std::filesystem::path root = sourceRoot / "tests/examples/project_stage50/negative";
     expectInvalidFixture(
         tests,
         root / "ImplicitOwnedCopy.nsproj",
@@ -222,7 +222,7 @@ void testNegativeExamples(TestContext& tests, const std::filesystem::path& sourc
 
 void testPackagedGuidance(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
-    const auto exampleRoot = sourceRoot / "examples/project_stage50";
+    const auto exampleRoot = sourceRoot / "tests/examples/project_stage50";
     const std::string script = readFile(exampleRoot / "build_and_run_windows.cmd");
     const std::string readme = readFile(exampleRoot / "README.md");
 

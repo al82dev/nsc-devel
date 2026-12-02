@@ -48,13 +48,17 @@ class Program {
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 4:
+    if len(sys.argv) != 4:
         return 77
     compiler, core = (Path(value).resolve() for value in sys.argv[1:3])
     libraries = Path(sys.argv[3]).resolve() / 'stdlib'
-    temp = Path(os.environ.get('TEMP', '')).resolve()
-    if any(path.drive.upper() != 'A:' for path in (compiler, core, temp)):
-        raise SystemExit('compiler, Core and TEMP must be on A:')
+    # EN: The isolated A: drive exists only on Windows; elsewhere the system temporary directory is used.
+    if os.name != 'nt':
+        temp = Path(tempfile.gettempdir()).resolve()
+    else:
+        temp = Path(os.environ.get('TEMP', '')).resolve()
+        if any(path.drive.upper() != 'A:' for path in (compiler, core, temp)):
+            raise SystemExit('compiler, Core and TEMP must be on A:')
     if not compiler.is_file() or not core.is_file() or not core.with_suffix('.nsmeta').is_file():
         raise SystemExit('compiler and Core with metadata are required')
     repository = Path(__file__).resolve().parents[2]

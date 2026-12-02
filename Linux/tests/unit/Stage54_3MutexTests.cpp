@@ -74,8 +74,9 @@
 #include "nativesharp/LLVM/LlvmOptimizationLevel.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/LLVM/ProjectOopLlvmLowerer.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
@@ -126,54 +127,20 @@ void writeProjectWithThreadingLibraries(const std::filesystem::path& directory, 
             "<ProjectReference Include=\"" + threading.string() + "\" /></ItemGroup></Project>");
 }
 
-bool commandAvailable(std::string_view command)
-{
-#ifdef _WIN32
-    return std::system(("where " + std::string(command) + " >nul 2>nul").c_str()) == 0;
-#else
-    return std::system(("command -v " + std::string(command) + " >/dev/null 2>&1").c_str()) == 0;
-#endif
-}
-
-// Same fallback order as every other Stage 52/53/54 real-execution test file in this repo.
-std::string wineCommand()
-{
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
-    return {};
-}
-
-// Portable (no POSIX-specific code) -- same std::system()-based invocation every other Stage 53/
-// 54 real-execution test file in this repo uses. Per Alberto's explicit, repeated instruction
-// this project's own C++ source (tests included) must contain zero Unix/Linux-specific code.
-// runUnderWine deliberately applies no elapsed-time cutoff; it returns when the child exits, or the
-// outer test run and its process tree are cancelled explicitly.
-bool runUnderWine(
-    const std::string& wine,
+// Linux: the executables nsc builds are native Linux programs; the Windows tree ran its PE executables under
+// Wine, the Linux copy runs them directly (tests/support/LinuxParity.h). A crash is a run ended by a signal.
+bool runNativeProgram(
     const std::filesystem::path& workingDirectory,
     const std::filesystem::path& exePath,
     const std::filesystem::path& logPath,
     int& exitCode,
     bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
-    const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
-#ifdef WIFEXITED
-    exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
-#else
-    exitCode = raw & 0xFF;
-#endif
-    std::ifstream logStream(logPath, std::ios::binary);
-    std::ostringstream logText;
-    logText << logStream.rdbuf();
-    const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
-    return true;
+    const nativesharp::tests::linux_parity::NativeRun run =
+        nativesharp::tests::linux_parity::runNative(workingDirectory, exePath, logPath);
+    exitCode = run.exitCode;
+    crashed = run.crashed;
+    return run.started;
 }
 
 // Compiles a project all the way to a Windows x64 .exe at the given optimization level via the
@@ -235,16 +202,16 @@ std::filesystem::path buildExe(
 
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createDefaultX64(level, targetError);
-    tests.expect(target != nullptr && targetError.empty(), std::string(label) + ": obtains Windows x64 target machine");
+    tests.expect(target != nullptr && targetError.empty(), std::string(label) + ": obtains x86-64 Linux target machine");
     if (target == nullptr) return {};
-    tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies Windows x64 data layout");
+    tests.expect(target->configureModuleForTarget(*module, targetError), std::string(label) + ": applies x86-64 Linux data layout");
 
     const auto object = root / (std::string(exeStem) + "_" + std::string(levelFlag) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        std::string(label) + ": emits Windows x64 COFF");
+        std::string(label) + ": emits x86-64 ELF object");
     nativesharp::llvm_backend::ElfObjectVerifier verifier;
-    tests.expect(verifier.verify(object), std::string(label) + ": object passes structural COFF verification");
-    tests.expect(verifier.info().machine == 62, std::string(label) + ": object machine is AMD64 / 0x8664");
+    tests.expect(verifier.verify(object), std::string(label) + ": object passes structural ELF verification");
+    tests.expect(verifier.info().machine == 62, std::string(label) + ": object machine is x86-64 / EM_X86_64");
 
     const auto exePath = root / (std::string(exeStem) + "_" + std::string(levelFlag) + ".exe");
     const std::string projectText = project.string();
@@ -254,7 +221,7 @@ std::filesystem::path buildExe(
     std::ostringstream out;
     std::ostringstream err;
     const ExitCode driverResult = driver.run(args, out, err);
-    tests.expect(driverResult == ExitCode::Success, std::string(label) + ": Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+    tests.expect(driverResult == ExitCode::Success, std::string(label) + ": Driver emits a real x86-64 Linux ELF executable (" + err.str() + ")");
     tests.expect(err.str().empty(), std::string(label) + ": no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath), std::string(label) + ": .exe file exists on disk");
     return exePath;
@@ -338,38 +305,40 @@ class Program
 //    (not NativeSharp-visible) hook added purely for the cctor-guard fix.
 // ---------------------------------------------------------------------------------------
 
-void testRuntimeModuleCallsRealWin32MutexAndThreadId(TestContext& tests)
+void testRuntimeModuleCallsRealLinuxMutexAndThreadId(TestContext& tests)
 {
-    nativesharp::runtime::WindowsRuntimeBuilder builder;
+    nativesharp::runtime::LinuxRuntimeBuilder builder;
     std::string error;
     std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtimeModulePtr = builder.buildSupport(error);
     tests.expect(runtimeModulePtr != nullptr && error.empty(),
-        "Windows runtime module (with Stage 54.3 mutex + thread-id hooks) builds cleanly");
+        "Linux runtime module (with Stage 54.3 mutex + thread-id hooks) builds cleanly");
     if (runtimeModulePtr == nullptr) return;
     nativesharp::llvm_backend::LlvmModule& runtimeModule = *runtimeModulePtr;
     std::string verifyError;
-    tests.expect(runtimeModule.verify(verifyError), "Windows runtime module LLVM verifies clean");
+    tests.expect(runtimeModule.verify(verifyError), "Linux runtime module LLVM verifies clean");
 
     const std::string llvm = runtimeModule.text();
-    tests.expect(llvm.find("declare ptr @CreateMutexA(") != std::string::npos,
-        "runtime module declares the real kernel32 CreateMutexA import");
-    tests.expect(llvm.find("declare i32 @ReleaseMutex(") != std::string::npos,
-        "runtime module declares the real kernel32 ReleaseMutex import");
-    tests.expect(llvm.find("declare i32 @GetCurrentThreadId(") != std::string::npos,
-        "runtime module declares the real kernel32 GetCurrentThreadId import (cctor-guard fix)");
-    tests.expect(llvm.find("define i64 @__nativesharp_mutex_create()") != std::string::npos &&
-            llvm.find("call ptr @CreateMutexA(") != std::string::npos,
-        "__nativesharp_mutex_create calls the real CreateMutexA (anonymous, unowned mutex)");
-    tests.expect(llvm.find("define void @__nativesharp_mutex_lock(") != std::string::npos,
-        "__nativesharp_mutex_lock is defined (calls the REUSED WaitForSingleObject import)");
-    tests.expect(llvm.find("define void @__nativesharp_mutex_unlock(") != std::string::npos &&
-            llvm.find("call i32 @ReleaseMutex(") != std::string::npos,
-        "__nativesharp_mutex_unlock calls the real ReleaseMutex (return value deliberately discarded)");
-    tests.expect(llvm.find("define void @__nativesharp_mutex_close(") != std::string::npos,
-        "__nativesharp_mutex_close is defined (calls the REUSED CloseHandle import)");
-    tests.expect(llvm.find("define i32 @__nativesharp_get_current_thread_id()") != std::string::npos &&
-            llvm.find("call i32 @GetCurrentThreadId()") != std::string::npos,
-        "__nativesharp_get_current_thread_id is a trivial pass-through over the real GetCurrentThreadId");
+    // Linux: the kernel32 mutex (CreateMutexA/WaitForSingleObject/ReleaseMutex/CloseHandle) becomes the runtime's
+    // synchronization state over a pthread mutex and condition variable; GetCurrentThreadId becomes gettid.
+    using nativesharp::tests::linux_parity::irCalls;
+    using nativesharp::tests::linux_parity::irDeclares;
+    using nativesharp::tests::linux_parity::irDefines;
+    tests.expect(irDeclares(llvm, "pthread_mutex_init") && irDeclares(llvm, "pthread_cond_init"),
+        "runtime module declares the real pthread_mutex_init/pthread_cond_init imports");
+    tests.expect(irDeclares(llvm, "pthread_mutex_unlock"),
+        "runtime module declares the real pthread_mutex_unlock import");
+    tests.expect(irDeclares(llvm, "syscall"),
+        "runtime module declares the real syscall import (gettid for the cctor-guard fix)");
+    tests.expect(irDefines(llvm, "__nativesharp_mutex_create") && irCalls(llvm, "pthread_mutex_init"),
+        "__nativesharp_mutex_create creates the real pthread state (anonymous, unowned mutex)");
+    tests.expect(irDefines(llvm, "__nativesharp_mutex_lock") && irCalls(llvm, "pthread_cond_wait"),
+        "__nativesharp_mutex_lock is defined (waits on the state's condition variable)");
+    tests.expect(irDefines(llvm, "__nativesharp_mutex_unlock") && irCalls(llvm, "pthread_cond_broadcast"),
+        "__nativesharp_mutex_unlock releases ownership and wakes the waiters");
+    tests.expect(irDefines(llvm, "__nativesharp_mutex_close") && irCalls(llvm, "pthread_mutex_destroy"),
+        "__nativesharp_mutex_close is defined (destroys the pthread state)");
+    tests.expect(irDefines(llvm, "__nativesharp_get_current_thread_id") && irCalls(llvm, "syscall"),
+        "__nativesharp_get_current_thread_id is a pass-through over the real gettid system call");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -378,7 +347,7 @@ void testRuntimeModuleCallsRealWin32MutexAndThreadId(TestContext& tests)
 // ---------------------------------------------------------------------------------------
 
 // Same extra-rigor run count Stage 54.1/54.2 established for this stage.
-constexpr int kWineRunsPerLevel = 5;
+constexpr int kNativeRunsPerLevel = 5;
 
 void testPackagedExampleAtOptimizationLevel(
     TestContext& tests,
@@ -388,7 +357,7 @@ void testPackagedExampleAtOptimizationLevel(
     std::string_view levelLabel)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_3/Stage54_3Mutex.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage54_3/Stage54_3Mutex.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 54.3 mutex example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;
@@ -398,30 +367,23 @@ void testPackagedExampleAtOptimizationLevel(
         buildExe(tests, project, root, level, levelFlag, "Stage54_3Mutex", label);
     if (exePath.empty()) return;
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, std::string("Wine not available in this environment -- Stage 54.3 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
-        return;
-    }
 
     const auto workingDirectory = root / (std::string("run_") + std::string(levelLabel));
     std::error_code cleanupError;
     std::filesystem::remove_all(workingDirectory, cleanupError);
     std::filesystem::create_directories(workingDirectory);
 
-    for (int iteration = 0; iteration < kWineRunsPerLevel; ++iteration)
+    for (int iteration = 0; iteration < kNativeRunsPerLevel; ++iteration)
     {
         int exitCode = 0;
         bool crashed = false;
         const auto logPath = root /
             (std::string("Stage54_3Mutex_") + std::string(levelLabel) + "_run" +
                 std::to_string(iteration) + ".log");
-        const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
+        const bool ran = runNativeProgram(workingDirectory, exePath, logPath, exitCode, crashed);
         const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-            "/" + std::to_string(kWineRunsPerLevel);
-        tests.expect(ran, "Wine could be invoked on the Stage 54.3 (" + runLabel + ") executable");
+            "/" + std::to_string(kNativeRunsPerLevel);
+        tests.expect(ran, "the native program could be started for the Stage 54.3 (" + runLabel + ") executable");
         tests.expect(!crashed, "Stage 54.3 (" + runLabel + ") executable does not crash under real execution");
         tests.expect(exitCode == 0,
             "Stage 54.3 (" + runLabel +
@@ -448,7 +410,7 @@ void testPackagedExampleAtOptimizationLevel(
 // More threads and more Wine runs than the packaged example's own stress sections -- this fixture
 // exists SPECIFICALLY to catch the cctor race, so it deliberately maximizes contention on the
 // single moment that mattered (the class's first-ever static-field touch).
-constexpr int kRaceRegressionWineRuns = 8;
+constexpr int kRaceRegressionNativeRuns = 8;
 
 void testConcurrentStaticFieldFirstTouchDoesNotRace(TestContext& tests, const std::filesystem::path& root)
 {
@@ -508,7 +470,6 @@ class Program
 }
 )NS");
 
-    const std::string wine = wineCommand();
     const std::array<std::pair<nativesharp::llvm_backend::LlvmOptimizationLevel, std::pair<std::string_view, std::string_view>>, 4> levels = {
         std::make_pair(nativesharp::llvm_backend::LlvmOptimizationLevel::O0, std::make_pair(std::string_view("-O0"), std::string_view("O0"))),
         std::make_pair(nativesharp::llvm_backend::LlvmOptimizationLevel::O1, std::make_pair(std::string_view("-O1"), std::string_view("O1"))),
@@ -525,28 +486,21 @@ class Program
             buildExe(tests, directory / "CctorRace.nsproj", root, level, levelFlag, "CctorRace", label);
         if (exePath.empty()) continue;
 
-        if (wine.empty())
-        {
-            tests.expect(true, "Wine not available in this environment -- cctor-race regression (" +
-                std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
-            continue;
-        }
-
         const auto workingDirectory = root / (std::string("cctor_race_run_") + std::string(levelLabel));
         std::error_code cleanupError;
         std::filesystem::remove_all(workingDirectory, cleanupError);
         std::filesystem::create_directories(workingDirectory);
 
-        for (int iteration = 0; iteration < kRaceRegressionWineRuns; ++iteration)
+        for (int iteration = 0; iteration < kRaceRegressionNativeRuns; ++iteration)
         {
             int exitCode = 0;
             bool crashed = false;
             const auto logPath = root /
                 (std::string("CctorRace_") + std::string(levelLabel) + "_run" + std::to_string(iteration) + ".log");
-            const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
+            const bool ran = runNativeProgram(workingDirectory, exePath, logPath, exitCode, crashed);
             const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-                "/" + std::to_string(kRaceRegressionWineRuns);
-            tests.expect(ran, "Wine could be invoked on the cctor-race regression (" + runLabel + ") executable");
+                "/" + std::to_string(kRaceRegressionNativeRuns);
+            tests.expect(ran, "the native program could be started for the cctor-race regression (" + runLabel + ") executable");
             tests.expect(!crashed,
                 "cctor-race regression (" + runLabel + "): 8 threads racing RaceState's first static-field "
                 "touch does NOT crash (regression guard for Bug #1 -- the pre-fix TOCTOU cctor race)");
@@ -569,7 +523,7 @@ class Program
 //    fixture; a reintroduced hang requires explicit cancellation of the outer test run.
 // ---------------------------------------------------------------------------------------
 
-constexpr int kSelfRefRegressionWineRuns = 3;
+constexpr int kSelfRefRegressionNativeRuns = 3;
 
 void testSelfReferencingStaticInitializerDoesNotDeadlock(TestContext& tests, const std::filesystem::path& root)
 {
@@ -612,27 +566,20 @@ class Program
         nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "CctorSelfRef", label);
     if (exePath.empty()) return;
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, "Wine not available in this environment -- " + label + " real-execution check "
-            "skipped, all structural checks above still ran");
-        return;
-    }
 
     const auto workingDirectory = root / "cctor_self_ref_run";
     std::error_code cleanupError;
     std::filesystem::remove_all(workingDirectory, cleanupError);
     std::filesystem::create_directories(workingDirectory);
 
-    for (int iteration = 0; iteration < kSelfRefRegressionWineRuns; ++iteration)
+    for (int iteration = 0; iteration < kSelfRefRegressionNativeRuns; ++iteration)
     {
         int exitCode = 0;
         bool crashed = false;
         const auto logPath = root / (std::string("CctorSelfRef_run") + std::to_string(iteration) + ".log");
-        const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
-        const std::string runLabel = "run " + std::to_string(iteration + 1) + "/" + std::to_string(kSelfRefRegressionWineRuns);
-        tests.expect(ran, label + " (" + runLabel + "): Wine could be invoked on the executable");
+        const bool ran = runNativeProgram(workingDirectory, exePath, logPath, exitCode, crashed);
+        const std::string runLabel = "run " + std::to_string(iteration + 1) + "/" + std::to_string(kSelfRefRegressionNativeRuns);
+        tests.expect(ran, label + " (" + runLabel + "): the native program could be started for the executable");
         tests.expect(!crashed, label + " (" + runLabel + "): executable does not crash under real execution");
         // The critical assertion is the executable's real zero exit code. The harness does not
         // synthesize a timeout exit code; a self-deadlock requires explicit outer cancellation.
@@ -654,7 +601,7 @@ int main()
     std::filesystem::create_directories(root);
 
     testMutexCoreOperationsLowerToRuntimeCalls(tests, root);
-    testRuntimeModuleCallsRealWin32MutexAndThreadId(tests);
+    testRuntimeModuleCallsRealLinuxMutexAndThreadId(tests);
     testPackagedExampleAtOptimizationLevel(
         tests, root, nativesharp::llvm_backend::LlvmOptimizationLevel::O0, "-O0", "O0");
     testPackagedExampleAtOptimizationLevel(

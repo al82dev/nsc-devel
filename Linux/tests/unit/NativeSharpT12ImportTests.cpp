@@ -98,7 +98,7 @@ public class Program
         "explicit module and symbol imports compile through the production frontend at O0 (" +
             error + output + ")");
     if (compiled)
-        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 42,
+        tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "the imported alias and module names execute with stable lookup");
 
     writeFile(root / "Main.ns", R"NS(

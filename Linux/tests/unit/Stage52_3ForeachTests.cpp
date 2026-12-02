@@ -51,7 +51,7 @@ using nativesharp::tests::TestContext;
 void testProjectStage52xForeachCompilesToVerifiedObject(TestContext& tests, const std::filesystem::path& sourceRoot)
 {
     const std::filesystem::path project =
-        sourceRoot / "examples/project_stage52x_foreach/Stage52xForeach.nsproj";
+        sourceRoot / "tests/examples/project_stage52x_foreach/Stage52xForeach.nsproj";
     tests.expect(std::filesystem::exists(project), "examples/project_stage52x_foreach is packaged");
     if (!std::filesystem::exists(project)) return;
 

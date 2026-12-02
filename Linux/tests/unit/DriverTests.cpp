@@ -2,7 +2,8 @@
 #include "nativesharp/Driver/CompilationJobPolicy.h"
 #include "nativesharp/Driver/CompilerConsole.h"
 #include "nativesharp/Driver/Driver.h"
-#include "nativesharp/Linker/PeExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfExecutableVerifier.h"
+#include "nativesharp/Platform/Linux/Linker/ElfImageKind.h"
 
 #include "../support/TestContext.h"
 
@@ -58,8 +59,7 @@ int main()
         tests.expect(
             output.str().find(helpText) != std::string::npos,
             "help text is written to stdout");
-        tests.expect(output.str().find("/subsystem:windows") != std::string::npos,
-            "help documents Windows GUI executable emission");
+        // Linux: no /subsystem:windows option (Windows GUI subsystem of PE executables); the help does not list it.
         tests.expect(output.str().find("-gline-tables-only") != std::string::npos,
             "help documents standard CodeView/PDB debug profiles");
         tests.expect(output.str().find("-fdebug-prefix-map") != std::string::npos,
@@ -152,8 +152,9 @@ int main()
     {
         std::ostringstream output;
         std::ostringstream error;
+        // Linux: absolute Linux directories instead of the Windows drive paths A:/one and A:/two.
         const std::vector<std::string_view> arguments = {
-            "--version", "--library-reference-root=A:/one", "--library-reference-root=A:/two"};
+            "--version", "--library-reference-root=/one", "--library-reference-root=/two"};
         const ExitCode code = runDriver(arguments, output, error);
         tests.expect(code == ExitCode::CommandLineError &&
                 error.str().find("duplicate library-reference root") != std::string::npos,
@@ -258,7 +259,7 @@ int main()
         std::ostringstream error;
         const std::vector<std::string_view> arguments = {
             "--emit-project-oop-exe", "input.nsproj", "-o", "output.exe",
-            "-fdebug-prefix-map=A:/source="};
+            "-fdebug-prefix-map=/source="};
         const ExitCode code = runDriver(arguments, output, error);
         tests.expect(code == ExitCode::CommandLineError,
             "an empty debug prefix map replacement returns the command-line exit class");
@@ -316,13 +317,13 @@ int main()
 
     const std::filesystem::path referenceRoot = projectDirectory / "configuration" / "O2";
     std::filesystem::create_directories(referenceRoot);
-    writeFile(referenceRoot / "NativeMath.lib", "archive");
-    writeFile(referenceRoot / "NativeMath.nsmeta", "metadata");
+    writeFile(referenceRoot / "libNativeMath.a", "archive");
+    writeFile(referenceRoot / "libNativeMath.nsmeta", "metadata");
     const std::filesystem::path referenceRootProject = projectDirectory / "ReferenceRoot.nsproj";
     writeFile(referenceRootProject,
         "<Project><PropertyGroup><Name>ReferenceRoot</Name></PropertyGroup><ItemGroup>"
         "<Compile Include=\"Main.ns\"/>"
-        "<LibraryReference Include=\"NativeMath.lib\" Metadata=\"NativeMath.nsmeta\"/>"
+        "<LibraryReference Include=\"libNativeMath.a\" Metadata=\"libNativeMath.nsmeta\"/>"
         "</ItemGroup></Project>\n");
 
     {
@@ -982,17 +983,18 @@ int main()
         std::ostringstream output;
         std::ostringstream error;
         const std::string path = oopProjectPath.string();
-        const std::filesystem::path objectPath = oopProjectDirectory / "stage30_driver.obj";
+        const std::filesystem::path objectPath = oopProjectDirectory / "stage30_driver.o";
         const std::string object = objectPath.string();
         const std::vector<std::string_view> arguments = {
             "--emit-project-oop-obj", path, "-O2", "-o", object,
             "--time", "--o2-budget-ms=86400000"};
         const ExitCode code = runDriver(arguments, output, error);
-        tests.expect(code == ExitCode::Success, "--emit-project-oop-obj emits Stage 30 Windows x64 object code");
-        tests.expect(output.str().find("project OOP object emission: ok (machine=0x8664") != std::string::npos,
-            "Stage 30 object command verifies AMD64 COFF structure");
+        tests.expect(code == ExitCode::Success, "--emit-project-oop-obj emits Stage 30 x86-64 Linux object code");
+        // Linux: the object is ELF; its machine is EM_X86_64 (62 = 0x3e) instead of the COFF AMD64 0x8664.
+        tests.expect(output.str().find("project OOP object emission: ok (machine=0x3e") != std::string::npos,
+            "Stage 30 object command verifies x86-64 ELF structure");
         tests.expect(std::filesystem::exists(objectPath) && std::filesystem::file_size(objectPath) > 0,
-            "Stage 30 object command materializes a non-empty COFF object");
+            "Stage 30 object command materializes a non-empty ELF object");
         tests.expect(output.str().find(
                 "optimization-budget level=O2 budget_ms=86400000 elapsed_us=") != std::string::npos &&
                 output.str().find("invocations=1 status=within") != std::string::npos,
@@ -1212,7 +1214,8 @@ int main()
         const std::vector<std::string_view> arguments = {"--dump-llvm", path};
         const ExitCode code = runDriver(arguments, output, error);
         tests.expect(code == ExitCode::Success, "--dump-llvm succeeds on valid source");
-        tests.expect(output.str().find("target triple = \"x86_64-pc-windows-msvc\"") != std::string::npos,
+        // Linux: the target triple of the Linux compiler.
+        tests.expect(output.str().find("target triple = \"x86_64-unknown-linux-gnu\"") != std::string::npos,
             "LLVM dump is written to stdout with the target triple");
         tests.expect(error.str().empty(), "valid LLVM dump keeps stderr empty");
     }
@@ -1283,8 +1286,8 @@ int main()
         const ExitCode code = runDriver(arguments, output, error);
         tests.expect(code == ExitCode::Success, "--print-linker discovers the Stage 19 linker");
         tests.expect(output.str().find("linker:") != std::string::npos &&
-                output.str().find("flavor: Windows COFF/PE") != std::string::npos,
-            "--print-linker reports the resolved PE linker without assuming its implementation");
+                output.str().find("flavor: ELF") != std::string::npos,
+            "--print-linker reports the resolved ELF linker without assuming its implementation");
         tests.expect(output.str().find("librarian:") != std::string::npos,
             "--print-linker reports the independently resolved static librarian");
         tests.expect(error.str().empty(), "successful linker discovery keeps stderr empty");
@@ -1302,15 +1305,15 @@ int main()
     }
 
     const std::filesystem::path executablePath =
-        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19.exe";
+        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19";
     const std::filesystem::path defaultExecutablePath =
-        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_default.exe";
+        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_default";
     const std::filesystem::path guiExecutablePath =
-        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_gui.exe";
+        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_gui";
     const std::filesystem::path invalidExecutablePath =
-        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_invalid.exe";
+        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_invalid";
     const std::filesystem::path unresolvedExecutablePath =
-        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_unresolved.exe";
+        std::filesystem::temp_directory_path() / "nativesharp_driver_stage19_unresolved";
     std::error_code stage19CleanupError;
     std::filesystem::remove(executablePath, stage19CleanupError);
     std::filesystem::remove(defaultExecutablePath, stage19CleanupError);
@@ -1327,9 +1330,13 @@ int main()
         const ExitCode code = runDriver(arguments, output, error);
         tests.expect(code == ExitCode::Success, "--emit-exe links a valid NativeSharp Main program");
         tests.expect(std::filesystem::is_regular_file(executablePath),
-            "--emit-exe creates the requested PE executable");
-        tests.expect(output.str().find("PE executable emission: ok") != std::string::npos,
-            "--emit-exe reports successful PE32+ emission");
+            "--emit-exe creates the requested ELF executable");
+        tests.expect(output.str().find("executable emission: ok") != std::string::npos,
+            "--emit-exe reports successful executable emission");
+        // Linux: the PE32+ check becomes the ELF check of a dynamic executable (L13).
+        nativesharp::linker::ElfExecutableVerifier verifier;
+        tests.expect(verifier.verify(executablePath, nativesharp::linker::ElfImageKind::DynamicExecutable),
+            "--emit-exe creates a dynamic x86-64 ELF executable (" + verifier.error() + ")");
         tests.expect(error.str().empty(), "successful executable generation keeps stderr empty");
     }
 
@@ -1344,7 +1351,7 @@ int main()
         tests.expect(output.str().find("optimization: O2") != std::string::npos,
             "optimized executable generation reports O2");
         tests.expect(std::filesystem::is_regular_file(executablePath),
-            "optimized executable generation creates a PE artifact");
+            "optimized executable generation creates an ELF artifact");
     }
 
     {
@@ -1357,70 +1364,11 @@ int main()
         tests.expect(code == ExitCode::Success,
             "nsc <source> -o <exe> provides the Stage 19 executable shorthand");
         tests.expect(std::filesystem::is_regular_file(defaultExecutablePath),
-            "executable shorthand creates the requested PE file");
+            "executable shorthand creates the requested ELF file");
     }
 
-    {
-        std::ostringstream output;
-        std::ostringstream error;
-        const std::string input = validPath.string();
-        const std::string destination = guiExecutablePath.string();
-        const std::vector<std::string_view> arguments =
-            {"/SUBSYSTEM:WINDOWS", "--emit-exe", input, "-o", destination};
-        const ExitCode code = runDriver(arguments, output, error);
-        tests.expect(code == ExitCode::Success,
-            "/subsystem:windows links a Windows GUI executable case-insensitively");
-        nativesharp::linker::PeExecutableVerifier verifier;
-        tests.expect(verifier.verify(guiExecutablePath),
-            "GUI executable emitted by the driver passes PE verification");
-        tests.expect(verifier.info().subsystem == 2,
-            "driver propagates /subsystem:windows to IMAGE_SUBSYSTEM_WINDOWS_GUI");
-        tests.expect(output.str().find("subsystem: Windows GUI") != std::string::npos,
-            "driver reports the selected Windows GUI subsystem");
-        tests.expect(error.str().empty(), "successful GUI executable generation keeps stderr empty");
-    }
-
-    {
-        std::ostringstream output;
-        std::ostringstream error;
-        const std::string input = validPath.string();
-        const std::string destination = guiExecutablePath.string();
-        const std::vector<std::string_view> arguments =
-            {"--emit-exe", input, "/subsystem:native", "-o", destination};
-        const ExitCode code = runDriver(arguments, output, error);
-        tests.expect(code == ExitCode::CommandLineError, "unsupported executable subsystem is rejected");
-        tests.expect(error.str().find("unsupported executable subsystem") != std::string::npos,
-            "unsupported subsystem has a precise diagnostic");
-    }
-
-    {
-        std::ostringstream output;
-        std::ostringstream error;
-        const std::string input = validPath.string();
-        const std::string destination = guiExecutablePath.string();
-        const std::vector<std::string_view> arguments = {"--emit-exe",
-            input,
-            "/subsystem:console",
-            "/subsystem:windows",
-            "-o",
-            destination};
-        const ExitCode code = runDriver(arguments, output, error);
-        tests.expect(code == ExitCode::CommandLineError, "duplicate executable subsystem is rejected");
-        tests.expect(error.str().find("duplicate executable subsystem") != std::string::npos,
-            "duplicate subsystem has a precise diagnostic");
-    }
-
-    {
-        std::ostringstream output;
-        std::ostringstream error;
-        const std::string input = validPath.string();
-        const std::vector<std::string_view> arguments = {"--check", input, "/subsystem:windows"};
-        const ExitCode code = runDriver(arguments, output, error);
-        tests.expect(code == ExitCode::CommandLineError,
-            "/subsystem is rejected for actions that do not emit an executable");
-        tests.expect(error.str().find("only valid when emitting an executable") != std::string::npos,
-            "non-executable subsystem use has a precise diagnostic");
-    }
+    // Linux: the /subsystem option (console or GUI subsystem of a PE executable) has no Linux counterpart; its
+    // emission, unsupported, duplicate and wrong-action checks are removed.
 
     {
         std::ostringstream output;

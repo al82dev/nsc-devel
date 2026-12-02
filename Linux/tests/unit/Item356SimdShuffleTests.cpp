@@ -22,7 +22,7 @@ bool execute(const std::filesystem::path& project, const std::filesystem::path& 
 {
     const std::string p=project.string(), e=executable.string(); const std::array<std::string_view,5> args={"--emit-project-oop-exe",p,optimization,"-o",e};
     std::string out,err; if(run(args,out,err)!=ExitCode::Success){diagnostic=err+out;return false;}
-    const int result=std::system(("\""+e+"\"").c_str()); diagnostic=result==42?std::string{}:"process result "+std::to_string(result); return result==42;
+    const int result=nsc_linux::system(("\""+e+"\"").c_str()); diagnostic=result==42?std::string{}:"process result "+std::to_string(result); return result==42;
 }
 }
 int main()

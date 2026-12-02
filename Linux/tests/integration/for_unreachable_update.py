@@ -7,12 +7,14 @@ import sys
 
 from isolated_a_runner import absolute_a, setup
 
-if len(sys.argv) != 3 or os.name != 'nt':
-    raise SystemExit('expected Windows nsc and a new evidence directory on A:')
+if len(sys.argv) != 3:
+    raise SystemExit('expected nsc and a new evidence directory (on A: on Windows)')
 compiler, root = map(absolute_a, sys.argv[1:])
 repository = Path(__file__).resolve().parents[2]
 environment = setup(root, repository)
-ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+# EN: Crash-dialog suppression exists only on Windows.
+if os.name == 'nt':
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
 cases = {
     'break': 'int Main() { for (int i = 0; i < 2; i = i + 1) { break; } return 42; }',
     'return': 'int Main() { for (int i = 0; i < 2; i = i + 1) { return 42; } return 1; }',

@@ -156,7 +156,7 @@ namespace RangeIndex
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "range slicing, array ^n and mixed rectangular ^n execute with one receiver evaluation");
     }
 
@@ -234,7 +234,7 @@ class Program
     if (fromEndZeroEmitted)
     {
         tests.expect(
-            std::system(("\"" + fromEndZeroExecutable + "\"").c_str()) != 0,
+            nsc_linux::system(("\"" + fromEndZeroExecutable + "\"").c_str()) != 0,
             "^0 denotes the one-past endpoint and traps when used as an element index");
     }
 

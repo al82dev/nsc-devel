@@ -2,6 +2,7 @@
 import hashlib
 from html import escape
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -52,10 +53,10 @@ def main():
         raise SystemExit('usage: shared_throwing_delegation_base.py <nsc> <Core.lib> <Core.nsmeta> <new-dir-on-A> [--compile|--execute]')
     global COMPILER, CORE, METADATA
     COMPILER, CORE, METADATA = (absolute_a(p) for p in sys.argv[1:4])
-    if any(p.drive.lower() != 'a:' for p in (COMPILER, CORE, METADATA)):
+    if os.name == 'nt' and any(p.drive.lower() != 'a:' for p in (COMPILER, CORE, METADATA)):
         raise SystemExit('compiler, SDK and metadata must be isolated on A:')
     root = absolute_a(sys.argv[4])
-    if root.drive.lower() != 'a:':
+    if os.name == 'nt' and root.drive.lower() != 'a:':
         raise SystemExit('evidence directory must be on A:')
     environment = setup(root, REPOSITORY)
     environment['NS_LIB_ROOT'] = str(CORE.parent)

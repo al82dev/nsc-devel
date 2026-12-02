@@ -7,9 +7,11 @@ import sys
 compiler = Path(sys.argv[1]).resolve()
 root = Path(sys.argv[2]).resolve()
 repository = Path(__file__).resolve().parents[2]
-if os.name != 'nt' or root.anchor.lower() != 'a:\\' or compiler.anchor.lower() != 'a:\\':
-    raise SystemExit(2)
-ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+# EN: The A: drive and the crash-dialog suppression are Windows-only; elsewhere the resolved paths are used as given.
+if os.name == 'nt':
+    if root.anchor.lower() != 'a:\\' or compiler.anchor.lower() != 'a:\\':
+        raise SystemExit(2)
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
 root.mkdir(parents=True, exist_ok=False)
 failures = []
 for mode in ('ref', 'ref mut'):

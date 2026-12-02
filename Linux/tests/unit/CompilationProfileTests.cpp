@@ -85,7 +85,7 @@ int main()
     }
 
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage51/Stage51String.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage51/Stage51String.nsproj";
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / "nativesharp-compilation-profile-tests";
     std::error_code cleanupError;

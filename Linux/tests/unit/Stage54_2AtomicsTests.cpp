@@ -61,8 +61,9 @@
 #include "nativesharp/LLVM/LlvmOptimizationLevel.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
 #include "nativesharp/LLVM/ProjectOopLlvmLowerer.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
@@ -96,52 +97,20 @@ void writeProject(const std::filesystem::path& directory, std::string_view name)
             "</Name></PropertyGroup><ItemGroup><Compile Include=\"**/*.ns\" /></ItemGroup></Project>");
 }
 
-bool commandAvailable(std::string_view command)
-{
-#ifdef _WIN32
-    return std::system(("where " + std::string(command) + " >nul 2>nul").c_str()) == 0;
-#else
-    return std::system(("command -v " + std::string(command) + " >/dev/null 2>&1").c_str()) == 0;
-#endif
-}
-
-// Same fallback order as every other Stage 52/53/54.1 real-execution test file in this repo.
-std::string wineCommand()
-{
-    if (std::filesystem::exists("/usr/lib/wine/wine64")) return "/usr/lib/wine/wine64";
-    if (commandAvailable("wine64")) return "wine64";
-    if (commandAvailable("wine")) return "wine";
-    return {};
-}
-
-// Portable (no POSIX-specific code) -- same std::system()-based invocation every other Stage 53/
-// 54.1 real-execution test file in this repo uses. Per Alberto's explicit, repeated instruction
-// this project's own C++ source (tests included) must contain zero Unix/Linux-specific code.
-bool runUnderWine(
-    const std::string& wine,
+// Linux: the executables nsc builds are native Linux programs; the Windows tree ran its PE executables under
+// Wine, the Linux copy runs them directly (tests/support/LinuxParity.h). A crash is a run ended by a signal.
+bool runNativeProgram(
     const std::filesystem::path& workingDirectory,
     const std::filesystem::path& exePath,
     const std::filesystem::path& logPath,
     int& exitCode,
     bool& crashed)
 {
-    const std::string command = "cd " + workingDirectory.string() +
-        " && WINEDEBUG=-all " + wine + " " + exePath.string() +
-        " >" + logPath.string() + " 2>&1";
-    const int raw = std::system(command.c_str());
-    if (raw < 0) return false;
-#ifdef WIFEXITED
-    exitCode = WIFEXITED(raw) ? WEXITSTATUS(raw) : (raw & 0xFF);
-#else
-    exitCode = raw & 0xFF;
-#endif
-    std::ifstream logStream(logPath, std::ios::binary);
-    std::ostringstream logText;
-    logText << logStream.rdbuf();
-    const std::string log = logText.str();
-    crashed = log.find("page fault") != std::string::npos ||
-        log.find("Unhandled exception") != std::string::npos;
-    return true;
+    const nativesharp::tests::linux_parity::NativeRun run =
+        nativesharp::tests::linux_parity::runNative(workingDirectory, exePath, logPath);
+    exitCode = run.exitCode;
+    crashed = run.crashed;
+    return run.started;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -471,15 +440,15 @@ void testRuntimeHooksEmitRealAtomicInstructions(TestContext& tests)
     // buildSupport() is the variant used by the library linker path (no "start"/entry-point
     // machinery), which is exactly what this fixture wants: it only cares about the ten
     // atomic runtime hooks' instruction bodies, not executable-entry wiring.
-    nativesharp::runtime::WindowsRuntimeBuilder builder;
+    nativesharp::runtime::LinuxRuntimeBuilder builder;
     std::string error;
     std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtimeModulePtr = builder.buildSupport(error);
     tests.expect(runtimeModulePtr != nullptr && error.empty(),
-        "Windows runtime module (with Stage 54.2 atomics) builds cleanly");
+        "Linux runtime module (with Stage 54.2 atomics) builds cleanly");
     if (runtimeModulePtr == nullptr) return;
     nativesharp::llvm_backend::LlvmModule& runtimeModule = *runtimeModulePtr;
     std::string verifyError;
-    tests.expect(runtimeModule.verify(verifyError), "Windows runtime module LLVM verifies clean");
+    tests.expect(runtimeModule.verify(verifyError), "Linux runtime module LLVM verifies clean");
 
     const std::string llvm = runtimeModule.text();
     tests.expect(llvm.find("atomicrmw add") != std::string::npos,
@@ -515,7 +484,7 @@ void testRuntimeHooksEmitRealAtomicInstructions(TestContext& tests)
 // ---------------------------------------------------------------------------------------
 
 // Same extra-rigor run count Stage 54.1 established for this stage.
-constexpr int kWineRunsPerLevel = 5;
+constexpr int kNativeRunsPerLevel = 5;
 
 void testPackagedExampleAtOptimizationLevel(
     TestContext& tests,
@@ -525,7 +494,7 @@ void testPackagedExampleAtOptimizationLevel(
     std::string_view levelLabel)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_2/Stage54_2Atomics.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage54_2/Stage54_2Atomics.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 54.2 atomics example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;
@@ -555,17 +524,17 @@ void testPackagedExampleAtOptimizationLevel(
     std::string targetError;
     auto target = nativesharp::llvm_backend::LlvmTargetMachine::createDefaultX64(level, targetError);
     tests.expect(target != nullptr && targetError.empty(),
-        std::string("Stage 54.2 example (") + std::string(levelLabel) + ") obtains Windows x64 target machine");
+        std::string("Stage 54.2 example (") + std::string(levelLabel) + ") obtains x86-64 Linux target machine");
     if (target == nullptr) return;
     tests.expect(target->configureModuleForTarget(*module, targetError),
-        "Stage 54.2 example applies Windows x64 data layout");
+        "Stage 54.2 example applies x86-64 Linux data layout");
 
     const auto object = root / (std::string("nativesharp_stage54_2_example_") + std::string(levelLabel) + ".obj");
     tests.expect(target->emit(*module, object, nativesharp::llvm_backend::LlvmCodeGenFileType::Object, targetError),
-        "Stage 54.2 example emits Windows x64 COFF");
+        "Stage 54.2 example emits an x86-64 ELF object");
     nativesharp::llvm_backend::ElfObjectVerifier verifier;
-    tests.expect(verifier.verify(object), "Stage 54.2 example object passes structural COFF verification");
-    tests.expect(verifier.info().machine == 62, "Stage 54.2 example object machine is AMD64 / 0x8664");
+    tests.expect(verifier.verify(object), "Stage 54.2 example object passes structural ELF verification");
+    tests.expect(verifier.info().machine == 62, "Stage 54.2 example object machine is x86-64 / EM_X86_64");
 
     const auto exePath = root / (std::string("Stage54_2Atomics_") + std::string(levelLabel) + ".exe");
     const std::string projectText = project.string();
@@ -578,36 +547,29 @@ void testPackagedExampleAtOptimizationLevel(
     const ExitCode driverResult = driver.run(args, out, err);
     tests.expect(driverResult == ExitCode::Success,
         std::string("Stage 54.2 example (") + std::string(levelLabel) +
-            "): Driver emits a real Windows x64 PE executable (" + err.str() + ")");
+            "): Driver emits a real x86-64 Linux ELF executable (" + err.str() + ")");
     tests.expect(err.str().empty(),
         std::string("Stage 54.2 example (") + std::string(levelLabel) + "): no Driver diagnostics");
     tests.expect(std::filesystem::is_regular_file(exePath),
         std::string("Stage 54.2 example (") + std::string(levelLabel) + "): .exe file exists on disk");
 
-    const std::string wine = wineCommand();
-    if (wine.empty())
-    {
-        tests.expect(true, std::string("Wine not available in this environment -- Stage 54.2 (") +
-            std::string(levelLabel) + ") real-execution check skipped, all structural checks above still ran");
-        return;
-    }
 
     const auto workingDirectory = root / (std::string("run_") + std::string(levelLabel));
     std::error_code cleanupError;
     std::filesystem::remove_all(workingDirectory, cleanupError);
     std::filesystem::create_directories(workingDirectory);
 
-    for (int iteration = 0; iteration < kWineRunsPerLevel; ++iteration)
+    for (int iteration = 0; iteration < kNativeRunsPerLevel; ++iteration)
     {
         int exitCode = 0;
         bool crashed = false;
         const auto logPath = root /
             (std::string("Stage54_2Atomics_") + std::string(levelLabel) + "_run" +
                 std::to_string(iteration) + ".log");
-        const bool ran = runUnderWine(wine, workingDirectory, exePath, logPath, exitCode, crashed);
+        const bool ran = runNativeProgram(workingDirectory, exePath, logPath, exitCode, crashed);
         const std::string runLabel = std::string(levelLabel) + " run " + std::to_string(iteration + 1) +
-            "/" + std::to_string(kWineRunsPerLevel);
-        tests.expect(ran, "Wine could be invoked on the Stage 54.2 (" + runLabel + ") executable");
+            "/" + std::to_string(kNativeRunsPerLevel);
+        tests.expect(ran, "the native program could be started for the Stage 54.2 (" + runLabel + ") executable");
         tests.expect(!crashed, "Stage 54.2 (" + runLabel + ") executable does not crash under real execution");
         tests.expect(exitCode == 0,
             "Stage 54.2 (" + runLabel +

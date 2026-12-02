@@ -188,7 +188,7 @@ public class Program
     if (emitted)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(std::system(command.c_str()) == 0,
+        tests.expect(nsc_linux::system(command.c_str()) == 0,
             "direct, virtual, and interface ref indexers mutate selected storage");
     }
 
@@ -300,7 +300,7 @@ public class Program
     if (consumerEmitted)
     {
         const std::string command = "\"" + consumerExecutable + "\"";
-        tests.expect(std::system(command.c_str()) == 0,
+        tests.expect(nsc_linux::system(command.c_str()) == 0,
             "a precompiled ref indexer preserves its returned-address ABI");
     }
 

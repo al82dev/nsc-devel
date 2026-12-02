@@ -263,7 +263,7 @@ public class Program
 #else
         const std::string originalCommand = "cmd.exe /d /s /c \"\"" + originalExecutable + "\"\"";
 #endif
-        const int originalResult = std::system(originalCommand.c_str());
+        const int originalResult = nsc_linux::system(originalCommand.c_str());
         tests.expect(originalResult == 5,
             "historical plain-array example reaches its old destruction expectation (exit=" +
                 std::to_string(originalResult) + ")");
@@ -295,7 +295,7 @@ public class Program
 #else
         const std::string command = "cmd.exe /d /s /c \"\"" + executable + "\"\"";
 #endif
-        const int executionResult = std::system(command.c_str());
+        const int executionResult = nsc_linux::system(command.c_str());
         tests.expect(executionResult == 0,
             "jagged destruction, slot clearing, owning initializer cleanup and borrows execute exactly once (exit=" +
                 std::to_string(executionResult) + ")");

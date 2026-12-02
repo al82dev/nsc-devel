@@ -193,7 +193,7 @@ void testPackagedExampleAtOptimizationLevel(
     std::string_view levelLabel)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage53_6/Stage53_6DirectoryEnumeration.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage53_6/Stage53_6DirectoryEnumeration.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 53.6 directory-enumeration example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

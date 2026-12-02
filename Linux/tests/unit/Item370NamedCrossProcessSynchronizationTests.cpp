@@ -1,8 +1,9 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
 #include "nativesharp/LLVM/LlvmModule.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
+#include "../support/LinuxParity.h"
 #include "../support/TestContext.h"
 
 #include <array>
@@ -16,8 +17,8 @@
 #include <string_view>
 #include <thread>
 
-#define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
+// Linux: the named kernel objects of Win32 (OpenEventA) become POSIX shared memory objects of the runtime under
+// /dev/shm, named "/nativesharp-sync.<name>" (LinuxRuntimeSynchronization.c).
 
 namespace
 {
@@ -85,7 +86,7 @@ int main()
             libraryIr.find("call i64 @__nativesharp_event_create_named(") != std::string::npos,
         "all three named constructors lower to their dedicated runtime hooks");
 
-    nativesharp::runtime::WindowsRuntimeBuilder runtimeBuilder;
+    nativesharp::runtime::LinuxRuntimeBuilder runtimeBuilder;
     std::string runtimeError;
     auto runtimeModule = runtimeBuilder.buildSupport(runtimeError);
     tests.expect(runtimeModule != nullptr && runtimeError.empty(),
@@ -96,13 +97,18 @@ int main()
         tests.expect(runtimeModule->verify(verifyError),
             "the runtime module with named synchronization verifies (" + verifyError + ")");
         const std::string runtimeIr = runtimeModule->text();
+        using nativesharp::tests::linux_parity::irCalls;
+        using nativesharp::tests::linux_parity::irDefines;
         tests.expect(
-            runtimeIr.find("define i64 @__nativesharp_mutex_create_named(") != std::string::npos &&
-                runtimeIr.find("define i64 @__nativesharp_semaphore_create_named(") != std::string::npos &&
-                runtimeIr.find("define i64 @__nativesharp_event_create_named(") != std::string::npos,
+            irDefines(runtimeIr, "__nativesharp_mutex_create_named") &&
+                irDefines(runtimeIr, "__nativesharp_semaphore_create_named") &&
+                irDefines(runtimeIr, "__nativesharp_event_create_named"),
             "the runtime exports named mutex, semaphore, and event creation");
-        tests.expect(runtimeIr.find("ansi_buffer") != std::string::npos,
-            "NativeSharp object names are copied to null-terminated ANSI buffers");
+        // Linux: the ANSI name buffer of the Win32 A functions becomes the null-terminated name of a POSIX shared
+        // memory object, opened with shm_open.
+        tests.expect(runtimeIr.find("c\"/nativesharp-sync.\\00\"") != std::string::npos &&
+                irCalls(runtimeIr, "shm_open"),
+            "NativeSharp object names are copied to null-terminated shared memory object names");
     }
 
     const std::string uniqueName = "NativeSharp_Item370_" +
@@ -140,25 +146,25 @@ int main()
         if (waiterBuilt && signalerBuilt)
         {
             auto waiter = std::async(std::launch::async, [&waiterExecutable]() {
-                return std::system(("\"" + waiterExecutable.string() + "\"").c_str());
+                return nsc_linux::system(("\"" + waiterExecutable.string() + "\"").c_str());
             });
+            // Linux: the named event exists once its shared memory object exists; the wait is bounded so a waiter
+            // that never creates it fails the expectation below instead of hanging the test.
+            const std::filesystem::path sharedObject = "/dev/shm/nativesharp-sync." + uniqueName;
             bool waiterReady = false;
-            while (!waiterReady)
+            for (int attempt = 0; attempt < 1500; ++attempt)
             {
-                if (HANDLE event = OpenEventA(SYNCHRONIZE, FALSE, uniqueName.c_str()))
+                if (std::filesystem::exists(sharedObject))
                 {
-                    CloseHandle(event);
                     waiterReady = true;
+                    break;
                 }
-                else
-                {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
             }
             tests.expect(waiterReady,
                 "the waiter creates the named event before the signaler starts");
             const int signalerExit = waiterReady
-                ? std::system(("\"" + signalerExecutable.string() + "\"").c_str())
+                ? nsc_linux::system(("\"" + signalerExecutable.string() + "\"").c_str())
                 : 1;
             const int waiterExit = waiter.get();
             tests.expect(signalerExit == 42,

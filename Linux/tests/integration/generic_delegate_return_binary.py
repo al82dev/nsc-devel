@@ -31,8 +31,6 @@ def run(command, root):
 
 
 def main():
-    if os.name != "nt":
-        raise SystemExit("native Windows execution required")
     compiler = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nsc-generic-delegate-binary-") as temporary:
         root = Path(temporary)

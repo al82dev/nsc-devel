@@ -111,7 +111,7 @@ bool compileAndRun(
         std::cerr << diagnostic << '\n';
         return false;
     }
-    const int observed = std::system(("\"" + executableText + "\"").c_str());
+    const int observed = nsc_linux::system(("\"" + executableText + "\"").c_str());
     if (observed != expected)
     {
         diagnostic += "process exit code " + std::to_string(observed) +

@@ -16,14 +16,14 @@ int main()
     using nativesharp::tests::TestContext;
 
     TestContext tests;
-    const TargetInfo avx2 = TargetInfo::WindowsX64(
+    const TargetInfo avx2 = TargetInfo::DefaultX64(
         CpuFeatureLevel::X86_64_V3, CpuFeatureLevel::X86_64_V3);
     tests.expect(avx2.cpuBaselineName() == "x86-64-v3" &&
             avx2.supportsCpuFeature("avx2") && avx2.supportsCpuFeature("fma") &&
             !avx2.supportsCpuFeature("avx512f") && !avx2.usedCpuFeatureFallback(),
         "x86-64-v3 selects the AVX2/FMA feature set without claiming AVX-512");
 
-    const TargetInfo fallback = TargetInfo::WindowsX64(
+    const TargetInfo fallback = TargetInfo::DefaultX64(
         CpuFeatureLevel::X86_64_V4, CpuFeatureLevel::X86_64_V2);
     tests.expect(fallback.requestedCpuFeatureLevel() == CpuFeatureLevel::X86_64_V4 &&
             fallback.cpuFeatureLevel() == CpuFeatureLevel::X86_64_V2 &&
@@ -43,7 +43,7 @@ int main()
             machine->usedCpuFeatureFallback(),
         "LLVM TargetMachine receives the selected fallback CPU and feature string (" + error + ")");
 
-    const TargetInfo baseline = TargetInfo::WindowsX64();
+    const TargetInfo baseline = TargetInfo::DefaultX64();
     tests.expect(baseline.cpuBaselineName() == "x86-64-v1" &&
             baseline.llvmCpuName() == "x86-64" && !baseline.supportsCpuFeature("avx"),
         "the default remains the reproducible x86-64-v1 baseline");

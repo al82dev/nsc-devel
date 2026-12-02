@@ -186,7 +186,7 @@ class Program
     {
         const std::string command = "\"" + consumerExecutable + "\"";
         tests.expect(
-            std::system(command.c_str()) == 42,
+            nsc_linux::system(command.c_str()) == 42,
             "O0 preserves source evaluation order while the callee receives ABI parameter order");
     }
 

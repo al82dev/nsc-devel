@@ -1,6 +1,6 @@
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/LLVM/LlvmTargetMachine.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
 #include <iostream>
 #include <fstream>
@@ -10,7 +10,7 @@ int main(int argc, char** argv)
 {
     if (argc != 2 && argc != 3) return 2;
     std::string error;
-    nativesharp::runtime::WindowsRuntimeBuilder builder;
+    nativesharp::runtime::LinuxRuntimeBuilder builder;
     builder.setMainArguments(true);
     auto module = argc == 3 ? builder.buildSupport(error) : builder.buildEntry("test_main", error);
     if (!module || !module->verify(error)) { std::cerr << error; return 1; }

@@ -174,7 +174,7 @@ public class Program
     if (emitted)
     {
         const std::string command = "\"" + executable + "\"";
-        tests.expect(std::system(command.c_str()) == 0,
+        tests.expect(nsc_linux::system(command.c_str()) == 0,
             "AtomicPointer preserves pointer identity, null, exchange, and CAS contracts");
     }
 

@@ -250,7 +250,7 @@ namespace NullAware
     if (emitted == ExitCode::Success)
     {
         tests.expect(
-            std::system(("\"" + executable + "\"").c_str()) == 42,
+            nsc_linux::system(("\"" + executable + "\"").c_str()) == 42,
             "coalescing, conditional assignment, property/method access, and chains preserve laziness");
     }
 

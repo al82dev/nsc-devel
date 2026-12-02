@@ -1,7 +1,7 @@
 #include "nativesharp/Basic/ExitCode.h"
 #include "nativesharp/Driver/Driver.h"
 #include "nativesharp/LLVM/LlvmModule.h"
-#include "nativesharp/Runtime/WindowsRuntimeBuilder.h"
+#include "nativesharp/Platform/Linux/Runtime/LinuxRuntimeBuilder.h"
 
 #include "../support/TestContext.h"
 
@@ -146,11 +146,8 @@ public class Program
 )NS");
 
     const std::string project = (root / "ConsoleInput.nsproj").string();
-    const std::string executable = (root / "ConsoleInput.exe").string();
-    const std::string developmentRuntime =
-        (std::filesystem::path(NSC_BINARY_DIR) /
-            "generated/NativeSharp.Runtime.Win32.lib").string();
-    _putenv_s("NSC_WINDOWS_RUNTIME_LIBRARY", developmentRuntime.c_str());
+    const std::string executable = (root / "ConsoleInput").string();
+    // Linux: no development runtime archive is named (NSC_WINDOWS_RUNTIME_LIBRARY); the runtime comes with nsc.
     const std::array<std::string_view, 5> arguments = {
         "-O0", "--emit-project-oop-exe", project, "-o", executable};
     std::string output;
@@ -164,36 +161,38 @@ public class Program
         const std::filesystem::path standardOutput = root / "stdout.txt";
         const std::filesystem::path standardError = root / "stderr.txt";
         writeFile(input, "alpha\r\ntoolong\n\nMéxico\r\n");
+        // Linux: the program runs under the POSIX shell instead of cmd, and a line ends with LF instead of CRLF;
+        // the input keeps CRLF lines, whose CR ReadLine removes.
         const std::string command =
-            "cmd.exe /d /s /c \"\"" + executable + "\" < \"" + input.string() +
-            "\" > \"" + standardOutput.string() + "\" 2> \"" + standardError.string() + "\"\"";
-        const int processResult = std::system(command.c_str());
+            "'" + executable + "' < '" + input.string() +
+            "' > '" + standardOutput.string() + "' 2> '" + standardError.string() + "'";
+        const int processResult = nsc_linux::system(command.c_str());
         tests.expect(processResult == 0,
             "redirected stdin distinguishes lines, empty input, insufficient buffer, Unicode and EOF");
-        tests.expect(readFile(standardOutput) == "true 42\r\n\r\n",
+        tests.expect(readFile(standardOutput) == "true 42\n\n",
             "primitive and zero-argument Console overloads preserve the canonical formatting");
-        tests.expect(readFile(standardError) == "7\r\n\r\n",
+        tests.expect(readFile(standardError) == "7\n\n",
             "primitive and zero-argument Console error overloads preserve canonical formatting");
 
         const std::filesystem::path pipeOutput = root / "pipe-stdout.txt";
         const std::filesystem::path pipeError = root / "pipe-stderr.txt";
         const std::string pipeCommand =
-            "cmd.exe /d /s /c \"type \"" + input.string() + "\" | \"" + executable +
-            "\" > \"" + pipeOutput.string() + "\" 2> \"" + pipeError.string() + "\"\"";
-        const int pipeResult = std::system(pipeCommand.c_str());
-        tests.expect(pipeResult == 0 && readFile(pipeOutput) == "true 42\r\n\r\n" &&
-                readFile(pipeError) == "7\r\n\r\n",
+            "cat '" + input.string() + "' | '" + executable +
+            "' > '" + pipeOutput.string() + "' 2> '" + pipeError.string() + "'";
+        const int pipeResult = nsc_linux::system(pipeCommand.c_str());
+        tests.expect(pipeResult == 0 && readFile(pipeOutput) == "true 42\n\n" &&
+                readFile(pipeError) == "7\n\n",
             "stdin consumes a redirected pipe with the same deterministic line contract");
     }
 
-    nativesharp::runtime::WindowsRuntimeBuilder runtimeBuilder;
+    nativesharp::runtime::LinuxRuntimeBuilder runtimeBuilder;
     std::string runtimeError;
     const std::unique_ptr<nativesharp::llvm_backend::LlvmModule> runtime =
         runtimeBuilder.buildSupport(runtimeError);
     tests.expect(runtime != nullptr && runtimeError.empty() &&
             runtime->text().find("define ptr @__nativesharp_console_readline(ptr") !=
                 std::string::npos,
-        "Windows runtime publishes the versioned Console.ReadLine hook (" + runtimeError + ")");
+        "Linux runtime publishes the versioned Console.ReadLine hook (" + runtimeError + ")");
 
     const std::string consoleSource = readFile(
         std::filesystem::path(NSC_LIBRARIES_SOURCE_ROOT) / "stdlib/NativeSharp.Core/Console.ns");

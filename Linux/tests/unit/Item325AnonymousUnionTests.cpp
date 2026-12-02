@@ -148,7 +148,7 @@ public class Program
     tests.expect(emitted, "anonymous union fixture links at O0 (" + error + ")");
     if (emitted)
     {
-        tests.expect(std::system(("\"" + executable + "\"").c_str()) == 0,
+        tests.expect(nsc_linux::system(("\"" + executable + "\"").c_str()) == 0,
             "overlapping anonymous-union stores and loads execute with result 42");
     }
 

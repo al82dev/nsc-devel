@@ -224,13 +224,19 @@ for mode, method in (('ref', 'Save'), ('out', 'SaveOut')):
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 2:
+    if len(sys.argv) != 2:
         print('usage: view_ref_owner_replacement.py <nsc>', file=sys.stderr)
         return 2
     compiler = Path(sys.argv[1]).resolve()
-    temp_root = Path(os.environ['TEMP']).resolve()
-    if compiler.drive.upper() != 'A:' or temp_root.drive.upper() != 'A:':
-        raise ValueError('compiler and temporary directory must be on A:')
+    # EN: The isolated A: drive exists only on Windows; elsewhere the system temporary directory is used.
+    if os.name != 'nt':
+        temp_root = Path(tempfile.gettempdir()).resolve()
+        if not compiler.is_file() or not temp_root.is_dir():
+            raise ValueError('compiler and temporary directory must exist')
+    else:
+        temp_root = Path(os.environ['TEMP']).resolve()
+        if compiler.drive.upper() != 'A:' or temp_root.drive.upper() != 'A:':
+            raise ValueError('compiler and temporary directory must be on A:')
     repository = Path(__file__).resolve().parents[2]
     records = []
     with tempfile.TemporaryDirectory(prefix='nsc-view-ref-owner-', dir=temp_root) as directory:

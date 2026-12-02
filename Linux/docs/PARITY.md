@@ -27,27 +27,36 @@ updated every session.
 
 ## Table
 
-Measure 1 (2026-12-02, `linux-compiler` after the copy; build `/root/nsc-build-linux-compiler`, `-j10`):
+Measure 3 (2026-12-02, after the adaptations and the fixes of `39e64e1d3`; build `/root/nsc-build-linux-compiler`,
+`-j10`, 1515 CTest tests including the 459 binary-current guards, which are not counted):
 
 | Area | Tests | Pass | Fail | Not run | n/a on Linux |
 |---|---:|---:|---:|---:|---:|
-| language service | 8 | 3 | 5 | 0 | 0 |
-| language (T00-T45 contracts and fixtures) | 165 | 64 | 101 | 0 | 0 |
-| bug triage | 12 | 3 | 9 | 0 | 0 |
-| integration scripts | 176 | 74 | 102 | 0 | 0 |
+| language service | 8 | 7 | 1 | 0 | 0 |
+| language (T00-T45 contracts and fixtures) | 165 | 149 | 16 | 0 | 0 |
+| bug triage | 12 | 11 | 1 | 0 | 0 |
+| integration scripts | 176 | 166 | 7 | 0 | 3 |
 | manifest cases (tests/cases) | 1 | 0 | 1 | 0 | 0 |
-| self-hosting | 63 | 4 | 59 | 0 | 0 |
-| cc1 fixtures | 73 | 20 | 53 | 0 | 0 |
-| SDK | 64 | 24 | 16 | 24 | 0 |
-| stages | 150 | 74 | 76 | 0 | 0 |
-| items | 92 | 43 | 49 | 0 | 0 |
-| compiler | 124 | 94 | 12 | 18 | 0 |
-| driver, diagnostics and debug | 45 | 30 | 10 | 5 | 0 |
-| frontend, IR and backend units | 132 | 74 | 58 | 0 | 0 |
-| **total** | **1105** | **507** | **551** | **47** | **0** |
+| self-hosting | 63 | 6 | 57 | 0 | 0 |
+| cc1 fixtures | 73 | 72 | 1 | 0 | 0 |
+| SDK | 64 | 45 | 1 | 15 | 3 |
+| stages | 150 | 102 | 48 | 0 | 0 |
+| items | 92 | 77 | 13 | 0 | 2 |
+| compiler | 124 | 105 | 5 | 14 | 0 |
+| driver, diagnostics and debug | 45 | 33 | 6 | 5 | 1 |
+| frontend, IR and backend units | 132 | 113 | 18 | 0 | 1 |
+| **total** | **1105** | **886** | **175** | **34** | **10** |
 
-"Fail" includes the 95 copied tests whose executable does not build yet. The binary-current guards (one per test
-executable, 459) are infrastructure and are not counted.
+- Measure 1 (the copy as it came): 507 pass, 551 fail (95 of them did not build), 47 not run, of 1105.
+- "n/a on Linux": Windows mechanisms that were not copied, listed with their Linux destination in
+  `tests/baselines/parity-status.tsv`.
+- Self-hosting (57 failures): the NativeSharp compiler written in NativeSharp, built and compared by these tests, is
+  the later step "self-hosting on Linux".
+- Stages (48 failures): 12 stage 53-55 tests compile their packaged example in process, and in process the library
+  references' metadata is not imported ("unknown namespace 'NativeSharp.Core'"), while nsc builds the same project;
+  under investigation. The other stage failures are listed by `tools/parity_report.py --output`.
+- Not run: tests that skip themselves (exit 77) for a missing optional input (an AddressSanitizer runtime, a
+  reference corpus), as on Windows.
 
 ## Not run yet
 
@@ -58,6 +67,24 @@ executable, 459) are infrastructure and are not counted.
 - `selfhost`: the self-hosting tests (`nsc.selfhost.*`) build the NativeSharp compiler written in NativeSharp, which
   is the later step "self-hosting on Linux"; they are registered and fail until then.
 
+## Examples (owner's point 2)
+
+`linux.examples.projects` and `linux.examples.projects.static` (`tests/scripts/examples_projects.py`, baseline
+`tests/baselines/examples-projects.txt`) run the 63 examples of the Windows tree's `examples/` that are not tutorials
+and do not call Windows APIs, at O0-O3: 60 project folders and 3 single files, copied to `tests/examples`. The two
+that call Windows APIs were not copied: `project_demo_ventana` (a window through user32/gdi32) and
+`project_stage56_c1` (kernel32 imports). The 23 tutorials stay in `linux.examples`.
+
+- A program is built and run; its exit code, line count and output digest are the baseline.
+- 27 examples are compiler fixtures without `Main` (the stage projects the stage tests compile); their LLVM is
+  generated and verified at each level instead (`--verify-project-oop-llvm`).
+- Expected failures in the baseline: `hello.ns` uses `extern C` outside a class, which the language rejects;
+  `project_foreach_negative_test` is a negative example.
+- Exit codes that are not 0 by design: `return_42.ns` and the `project_repro_*` programs return their checked value;
+  `project_stage53_5` expects the 7 arguments its stage test passes; `project_stage53_3` checks Windows path rules
+  (`C:\Users\...`) and exits 1 on Linux paths; `project_stage53_1` is recorded as timing-dependent (its Stopwatch
+  check measures a loop the optimizer removes). `project_stage52` aborts (see the defects).
+
 ## Adaptations of copied tests
 
 Only Windows mechanisms are adapted; a test that fails is a compiler defect until shown otherwise.
@@ -66,7 +93,8 @@ Only Windows mechanisms are adapted; a test that fails is a compiler defect unti
   `_putenv_s`, `_dupenv_s`, `_dup2` and `_getpid` their POSIX meaning; the sources are unchanged.
 - A1, object format and target: COFF object checks become ELF object checks (`CoffObjectVerifier` →
   `ElfObjectVerifier`, machine 0x8664 → 62, EM_X86_64) and `LlvmTargetMachine::createWindowsX64` →
-  `createDefaultX64` (the x86-64 Linux target). Files: - `tests/unit/GenericInliningTests.cpp` - `tests/unit/ForceInlineModifierTests.cpp` - `tests/unit/Stage45LlvmWin64EhBasicTests.cpp` - `tests/unit/Item389NativeSanitizerTests.cpp` - `tests/unit/Stage54_4MonitorTests.cpp` - `tests/unit/MainArgumentsEntryFixture.cpp` - `tests/unit/CppClangSessionTests.cpp` - `tests/unit/LlvmOptimizationTests.cpp` - `tests/unit/Stage42DelegatesEventsTests.cpp` - `tests/unit/Stage41ArraysStringsCoreTests.cpp` - `tests/unit/NativeSharpT05OperatorTraitTests.cpp` - `tests/unit/LlvmCodeGenerationTests.cpp` - `tests/unit/IntegratedAssemblyMirTests.cpp` - `tests/unit/MacroAOopTests.cpp` - `tests/unit/Stage45NativeExceptionRuntimeTests.cpp` - `tests/unit/Stage38PropertiesIndexersOperatorsTests.cpp` - `tests/unit/Stage44GenericsMonomorphizationTests.cpp` - `tests/unit/NoInlineModifierTests.cpp` - `tests/unit/Stage35RecoveryTests.cpp` - `tests/unit/Stage51CompleteStringTests.cpp` - `tests/unit/Stage53_2EnvironmentTests.cpp` - `tests/unit/Stage52_3ForeachTests.cpp` - `tests/unit/Stage39RttiCastsTests.cpp` - `tests/unit/PreStage56UtilitiesTests.cpp` - `tests/unit/Stage52_4OwnedCleanupRuntimeTests.cpp` - `tests/unit/Stage36RecoveryTests.cpp` - `tests/unit/Stage37StaticInitializationTests.cpp` - `tests/unit/Stage53_1TimeTests.cpp` - `tests/unit/Stage53_3FilesystemPathsTests.cpp` - `tests/unit/Item363CpuFeatureSelectionTests.cpp` - `tests/unit/Stage45TypedCatchRttiTests.cpp` - `tests/unit/Stage54_1ThreadsTests.cpp` - `tests/unit/Stage53_2bEnvironmentVariablesTests.cpp` - `tests/unit/Stage55_1ProcessTests.cpp` - `tests/unit/Stage40StructValueAbiTests.cpp` - `tests/unit/ProjectOopLoweringTests.cpp` - `tests/unit/Stage52_2VarKeywordTests.cpp` - `tests/unit/Stage54_3MutexTests.cpp` - `tests/unit/ProjectOopAddressSanitizerTests.cpp` - `tests/unit/Stage53_4FilesystemPathsCierreTests.cpp` - `tests/unit/Stage53_5CommandLineArgsTests.cpp` - `tests/unit/Stage55_3DiagnosticsTests.cpp` - `tests/unit/WindowsRuntimeTests.cpp` - `tests/unit/Stage51EnumOopSupportTests.cpp` - `tests/unit/Stage43LambdasClosuresTests.cpp` - `tests/unit/Stage45LlvmCleanupFuncletTests.cpp` - `tests/unit/Stage54_5SyncPrimitivesTests.cpp` - `tests/unit/Stage55_2HardwareTests.cpp` - `tests/unit/Stage52_1GenericCollectionsAdditionsTests.cpp` - `tests/unit/Stage53_3bFilesystemPathsContentTests.cpp` - `tests/unit/Stage52GenericCollectionsCompilerFixesTests.cpp` - `tests/unit/Stage53_6DirectoryEnumerationTests.cpp` - `tests/unit/Stage54_2AtomicsTests.cpp` - `tests/unit/StructInterfaceInliningTests.cpp` 
+  `createDefaultX64` (the x86-64 Linux target). 54 files of `tests/unit` (those that used
+  `CoffObjectVerifier` or `createWindowsX64`).
 - A2, linker: NSLink is optional for the harness link cases (`tests/harness/nsc_test/command.py`); Linux products are
   linked by the LLD inside nsc.
 - A3, runtime: there is no separate runtime archive or import library directory on Linux (the runtime is embedded);
@@ -79,3 +107,88 @@ Only Windows mechanisms are adapted; a test that fails is a compiler defect unti
   not copied; the ten integration scripts that read it fail until a Linux producer is built by the test.
 - A7, builder runs: the language contracts and bug triage reproducers, which the Windows tree runs from its builder
   tool, run through `tests/scripts/real_program.py` (PIE and static, O0-O3, exit 42).
+- A8, exit status: `std::system` returns the exit code on Windows and the wait status on Linux; the copied sources
+  that do not decode it call `nsc_linux::system` (`LinuxPortability.h`), which returns the exit code, or 128 plus
+  the signal (129 files of `tests/unit`).
+- A9, renamed target helpers: the language and target helpers that the sweep of 2026-12-01 renamed keep their meaning
+  under their Linux names (`computeWindowsX64AggregateLayout` → `computeAggregateLayout`, `...VariantLayout`,
+  `canonicalWindowsModuleIdentity` → `canonicalModuleIdentity`, `TargetInfo/TargetDataLayout::WindowsX64` →
+  `DefaultX64`; 9 files). `<algorithm>` is included first (the Windows C++ library reaches it through other headers)
+  and `tests/support/linux-include/process.h` stands in for the Windows header.
+- A10, harness: the manifest harness and many integration scripts required the Windows tree's isolated `A:` drive;
+  on Linux they require an existing absolute folder (`tests/harness/nsc_test`, the integration scripts that the
+  notes list). Gates that refused to run off Windows were removed where the subject is not Windows; `.exe` names,
+  `ctypes.WinDLL`, Windows import libraries and Windows EH IR shapes (`cleanuppad`/`catchswitch` → `landingpad`/
+  `cleanup`/`resume`, with the same cleanup calls) were replaced by their Linux forms. No assertion about compiler
+  behavior was removed. Per-script notes: `/root/nsc-linux-work/parity-port/notes-i1.md`, `notes-i2.md`.
+- A11, target strings in manifest cases: `0x8664` → `x86-64 (62)`, `x86_64-pc-windows-msvc` →
+  `x86_64-unknown-linux-gnu`, `flavor: Windows COFF/PE` → `flavor: ELF`, `PE executable emission` → `executable
+  emission`; the `nsc.emit-exe` source imports `getpid` from libc instead of `GetCurrentProcessId` from kernel32.
+- A12, relocation: the example projects moved one folder deeper (`tests/examples`); the paths of the tests that read
+  them and the forwarding project of `project_stage56_c8` follow. The book examples are copied to
+  `tests/book_examples`.
+- A13, Windows-target APIs in 31 test executables: PE → `ElfExecutableVerifier`, COFF archives →
+  `ElfArchiveVerifier`/`TargetArchiveVerifier`, DLL → shared library (`--emit-project-oop-so`), the Windows runtime
+  IR checks → the Linux runtime's real calls (pthread, futex, `shm_open`, `_Unwind_RaiseException`, `write`),
+  programs that ran under Wine run natively; MSVC volatile, Windows ARM64, PDB, SEH funclets and the Win64-only
+  helpers are removed from the copies with a `// Linux:` comment each. Registrations: `restored` part of
+  `CompilerSuite.cmake`; helpers in `tests/support/LinuxParity.h`; per-file notes in
+  `/root/nsc-linux-work/parity-port/notes-c1*.md`. The runtime ABI fingerprint of `nsc.item400` is the Linux
+  contract's (`4235113313b990cd`, after the C convention label became `sysv-c`).
+- A14, environment: every suite test gets `NS_LIB_ROOT` and `NSC_CORE_LIBRARY_ROOT` (the stdlib of the
+  `linux.stdlib.O0` setup, as the Windows harness sets its installed library root) and, unless it names its own,
+  `NSC_TEST_CORE_BINARY` (that stdlib's Core).
+
+## Compiler defects found by the suite
+
+Fixed in this round (the copied test passes):
+
+- The compiler ran its frontend and lowering on the 8 MiB stack of Linux threads; a 20000-term expression ended it
+  with SIGSEGV in a compilation worker. nsc now runs on a 128 MiB stack, the default of its worker threads too
+  (`src/nsc/Internal/CompilerThreadStack.cpp`), as the Windows compiler links with `/STACK:128MB`
+  (`nsc.compiler.llvm-lowering-boundaries`).
+- The executable report lacked the artifact cache and ThinLTO counters that the other products print, and named every
+  executable static (`nsc.integration.async-future-factory-binary`).
+- `compilerExecutablePath()` returned nothing on Linux, so installed packages beside nsc were never found; it reads
+  `/proc/self/exe` (`nsc.integration.standard-package-resolution`).
+- Package restore and generated-project staging used fixed names instead of the process id; two restores of a
+  project shared their staging folder (`nsc.sdk.package-restore-changed-source`).
+- The shared libraries of referenced packages were not copied beside the executable that needs them
+  (`nsc.sdk.package-mixed-runtime`).
+- `--emit-project-oop-so` wrote no C header; it writes `lib<name>.h` and reports `host-header:` (stage48_1/3/4).
+- A shared library whose public surface is only metadata (enums, generic types, interfaces) was refused; its version
+  script now has only `local: *;` (`nsc.stage46.native-libraries`).
+- Every referenced shared library became a `DT_NEEDED` entry even when unused; references are linked `--as-needed`,
+  as the Windows compiler imports only the DLLs a program uses (`nsc.stage46.native-libraries`).
+- The runtime ABI manifest and the library ABI report named the C convention `win64-c` on Linux; they say `sysv-c`
+  (NativeSharp's own convention keeps the name `native-win64`, L10) (`nsc.item400.runtime-abi-contract`).
+- `LinuxExecutableBuilder` created a missing output folder; it refuses it, as the Windows builder does
+  (`nsc.windows-linker`).
+
+Open, same code as the Windows tree (probably failing there too; to confirm on Windows):
+
+- `public borrowed R Get() { return f; }` over an owned field is accepted (L-044 `ownedThisField` rule), the tests
+  expect "borrowed return requires a borrowed value" (`nsc.compiler.owner-reassignment-borrow-boundaries`,
+  `nsc.compiler.callable-iteration-and-place-boundaries`).
+- The bit-field address diagnostic wording differs from the test's (`nsc.compiler.library-antecedent-boundaries`).
+- A named constant as a default parameter value and a conditional over two sibling classes are accepted
+  (`nsc.compiler.generic-member-and-macro-boundaries`, `nsc.compiler.assignment-and-call-boundaries`).
+- A borrowed view of an owner field stays alive while the field is overwritten through a computed receiver
+  (`nsc.integration.operator-computed-receiver-vistas`).
+- NS3020 on a heap array pointer stored in static storage after a pointer cast (`nsc.sdk.shared-control-storage`).
+- The test's parser of the API surface reads 10 fields where `LibraryApiDiff.cpp` writes 11
+  (`nsc.integration.binary-shared-view-tuple`).
+- Two manifest cases expect output that the current compiler no longer produces in either tree
+  (`nsc.dump-llvm-phi`: no `phi i32` at O0; `nsc.stage35-recovery.mir-dump`: a `raii` local is not deleted
+  explicitly since `9f6dff63d`).
+- Four checks of `nsc.project-oop-lowering` (a delete with three frees, the async poll throw rewrite, two compound
+  property/indexer orders) and `nsc.stage54-2.atomics` compiled in process without its library metadata.
+
+- `tests/examples/project_stage52` aborts with "double free detected" in the destructor of a
+  `Dictionary<int, string>` after `TryGetValue(1, outSlot)` and `delete[] outSlot`: either the `TValue : copy` store
+  into the slot shares the string with the dictionary or the example deletes a value it does not own. No Windows test
+  runs this program (its tests only lower it), so it is probably latent there too; the examples baseline records the
+  abort (exit 134) until it is resolved.
+
+Not implemented on Linux yet: AddressSanitizer (`--sanitize-address`, owner step 4): the ASan tests fail or are
+not built.

@@ -19,6 +19,8 @@
 # - linux.faults: stack overflow and invalid access end the program with SIGSEGV (faults/).
 # - linux.diagnostic.<case>: the diagnostics nsc reports for a project of diagnostics/, against its expected.txt.
 # - linux.examples: NativeSharp.Core and the tutorial examples at O0-O3, against baselines/examples.txt.
+# - linux.examples.projects[.static]: the other examples of examples/ (projects and single files) at O0-O3, against
+#   baselines/examples-projects.txt; a compiler fixture without Main has its LLVM generated and verified.
 # - linux.libraries.O0: every library package at O0 (setup of the regression cases).
 # - linux.regression.<case>: each case of baselines/regression-O0.txt at O0; the cases of
 #   baselines/regression-expected-failures.txt are expected to fail on Linux; those of baselines/regression-long.txt
@@ -255,6 +257,18 @@ add_test(NAME linux.examples.static
         --work "${_nsc_tests_work}/examples-static" --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples.txt"
         --nsc-flag=-static)
 set_tests_properties(linux.examples linux.examples.static PROPERTIES TIMEOUT 7200 LABELS "linux;compiler")
+add_test(NAME linux.examples.projects
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_projects.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${CMAKE_CURRENT_SOURCE_DIR}/examples"
+        --work "${_nsc_tests_work}/examples-projects"
+        --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples-projects.txt")
+add_test(NAME linux.examples.projects.static
+    COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/examples_projects.py" --nsc $<TARGET_FILE:nsc>
+        --libraries "${NSC_LIBRARIES_SOURCE_ROOT}" --examples "${CMAKE_CURRENT_SOURCE_DIR}/examples"
+        --work "${_nsc_tests_work}/examples-projects-static"
+        --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baselines/examples-projects.txt" --nsc-flag=-static)
+set_tests_properties(linux.examples.projects linux.examples.projects.static PROPERTIES TIMEOUT 7200
+    LABELS "linux;compiler")
 
 add_test(NAME linux.libraries.O0
     COMMAND ${_nsc_tests_python} "${_nsc_tests_scripts}/libraries_build.py" --nsc $<TARGET_FILE:nsc>

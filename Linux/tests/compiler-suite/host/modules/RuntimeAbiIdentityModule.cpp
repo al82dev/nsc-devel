@@ -61,7 +61,7 @@ void manifestContract(TestContext& context, std::size_t variant)
             "manifest must start with the frozen ABI and symbol-set versions");
     else if (variant == 2)
         context.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
-            manifest.find("calling_convention=win64-c\n") != std::string::npos,
+            manifest.find("calling_convention=sysv-c\n") != std::string::npos,
             "manifest must serialize target and calling convention");
     else if (variant == 3)
         for (const RuntimeAbiSymbol& symbol : kRuntimeAbiSymbols)

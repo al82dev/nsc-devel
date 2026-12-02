@@ -20,7 +20,21 @@ class ProcessMemoryCounters(ctypes.Structure):
     ]
 
 
+def linux_private_bytes(pid):
+    """Linux counterpart of PrivateUsage: anonymous private memory, resident (RssAnon) or swapped (VmSwap)."""
+    total = 0
+    with open(f"/proc/{pid}/status", encoding="utf-8") as status:
+        for line in status:
+            name, _, value = line.partition(":")
+            if name not in ("RssAnon", "VmSwap"):
+                continue
+            total += int(value.split()[0]) * 1024
+    return total
+
+
 def check_process(executable, cwd, env):
+    if os.name != "nt":
+        return check_process_linux(executable, cwd, env)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     psapi = ctypes.WinDLL("psapi", use_last_error=True)
     kernel.OpenProcess.restype = wintypes.HANDLE
@@ -60,6 +74,37 @@ def check_process(executable, cwd, env):
         if process.poll() is None:
             process.kill()
             process.communicate()
+
+
+def check_process_linux(executable, cwd, env):
+    """The same measurement point, exit status and retained-memory bound as check_process, read from /proc."""
+    process = subprocess.Popen([str(executable)], cwd=cwd, env=env, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    messages = queue.Queue()
+    reader = threading.Thread(target=read_first_line, args=(process, messages), daemon=True)
+    reader.start()
+    try:
+        try:
+            line = messages.get(timeout=30)
+        except queue.Empty:
+            raise RuntimeError("snapshot fixture did not reach the measurement point")
+        if line.strip() != "ready":
+            raise RuntimeError(f"snapshot fixture stopped early: {line!r}, exit={process.poll()}")
+        retained = linux_private_bytes(process.pid)
+        _, error = process.communicate(input="\n", timeout=30)
+        if process.returncode:
+            raise RuntimeError(f"snapshot fixture exited {process.returncode}: {error}")
+        if retained >= 24 * 1024 * 1024:
+            raise RuntimeError(f"snapshot fixture retained {retained} private bytes")
+        return retained
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+
+
+def read_first_line(process, messages):
+    messages.put(process.stdout.readline())
 
 
 def main():

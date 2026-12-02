@@ -221,7 +221,7 @@ void testPackagedExampleAtOptimizationLevel(
     std::string_view levelLabel)
 {
     const std::filesystem::path project =
-        std::filesystem::path(NSC_SOURCE_DIR) / "examples/project_stage54_1/Stage54_1Threads.nsproj";
+        std::filesystem::path(NSC_SOURCE_DIR) / "tests/examples/project_stage54_1/Stage54_1Threads.nsproj";
     tests.expect(std::filesystem::exists(project),
         "packaged Stage 54.1 threads example project exists in the source tree");
     if (!std::filesystem::exists(project)) return;

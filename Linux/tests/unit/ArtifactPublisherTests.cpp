@@ -35,7 +35,7 @@ void testObjectPublication(
     nativesharp::driver::ArtifactPublisher publisher;
     nativesharp::driver::ObjectPublication publication;
     std::string error;
-    const fs::path destination = root / "object" / "Product.obj";
+    const fs::path destination = root / "object" / "Product.o";
     const bool prepared = publisher.prepareObject(destination, publication, error);
     tests.expect(prepared && publication.destination == destination &&
             publication.stage.filename() == destination.filename(),
@@ -49,44 +49,39 @@ void testExecutablePublication(
     nativesharp::tests::TestContext& tests,
     const fs::path& root)
 {
-    const fs::path destination = root / "executable" / "Product.exe";
-    const fs::path pdb = root / "executable" / "Product.pdb";
-    const fs::path state = root / "executable" / "Product.exe.nslinc";
+    // Linux: no PDB companion (debug information is DWARF inside the ELF executable); the runtime artifact is the
+    // shared runtime library published next to a dynamic executable (L15).
+    const fs::path destination = root / "executable" / "Product";
+    const fs::path state = root / "executable" / "Product.nslinc";
     writeFile(destination, "old-exe");
-    writeFile(pdb, "old-pdb");
     writeFile(state, "old-state");
 
     nativesharp::driver::ArtifactPublisher publisher;
     nativesharp::driver::ExecutablePublication publication;
     std::string error;
-    const bool prepared = publisher.prepareExecutable(
-        destination, true, true, publication, error);
+    const bool prepared = publisher.prepareExecutable(destination, true, publication, error);
     const bool seeded = prepared &&
-        nativesharp::driver::ArtifactPublisher::seedExecutable(publication, error) &&
-        nativesharp::driver::ArtifactPublisher::seedExecutablePdb(publication, error);
+        nativesharp::driver::ArtifactPublisher::seedExecutable(publication, error);
     tests.expect(seeded && readFile(publication.stage) == "old-exe" &&
-            readFile(publication.pdbStage) == "old-pdb" &&
             readFile(publication.stateStage) == "old-state",
-        "incremental executable staging seeds PE, PDB, and link state without renaming");
+        "incremental executable staging seeds the ELF executable and link state without renaming");
 
-    const fs::path runtimeStage = root / "runtime-stage" / "Runtime.dll";
+    const fs::path runtimeStage = root / "runtime-stage" / "libnativesharp.so.1";
     if (seeded)
     {
         writeFile(publication.stage, "new-exe");
-        writeFile(publication.pdbStage, "new-pdb");
         writeFile(publication.stateStage, "new-state");
         writeFile(runtimeStage, "runtime");
     }
     const std::array<fs::path, 1> runtimes = {runtimeStage};
     const bool companionsAdded = seeded &&
-        publisher.addExecutablePdb(publication, error) &&
         publisher.addExecutableState(publication, error) &&
         publisher.addRuntimeArtifacts(destination.parent_path(), runtimes, error);
     const bool committed = companionsAdded && publisher.commit(error);
     tests.expect(committed && readFile(destination) == "new-exe" &&
-            readFile(pdb) == "new-pdb" && readFile(state) == "new-state" &&
-            readFile(destination.parent_path() / "Runtime.dll") == "runtime",
-        "executable publication commits PE, PDB, state, and runtimes as one set: " + error);
+            readFile(state) == "new-state" &&
+            readFile(destination.parent_path() / "libnativesharp.so.1") == "runtime",
+        "executable publication commits the executable, state, and runtime library as one set: " + error);
 }
 
 void testStaticLibraryPublication(
@@ -96,10 +91,10 @@ void testStaticLibraryPublication(
     nativesharp::driver::ArtifactPublisher publisher;
     nativesharp::driver::StaticLibraryPublication publication;
     std::string error;
-    const fs::path destination = root / "static" / "Product.lib";
+    const fs::path destination = root / "static" / "libProduct.a";
     const bool prepared = publisher.prepareStaticLibrary(destination, publication, error);
-    tests.expect(prepared && publication.headerDestination == root / "static" / "Product.h" &&
-            publication.metadataDestination == root / "static" / "Product.nsmeta",
+    tests.expect(prepared && publication.headerDestination == root / "static" / "libProduct.h" &&
+            publication.metadataDestination == root / "static" / "libProduct.nsmeta",
         "static-library strategy derives the established header and NSMETA companions");
     if (prepared)
     {
@@ -113,45 +108,8 @@ void testStaticLibraryPublication(
         "a missing static-library companion prevents every member from publishing");
 }
 
-void testDynamicLibraryPublication(
-    nativesharp::tests::TestContext& tests,
-    const fs::path& root)
-{
-    nativesharp::driver::ArtifactPublisher publisher;
-    nativesharp::driver::DynamicLibraryPublication publication;
-    std::string error;
-    const fs::path destination = root / "dynamic" / "Product.lib";
-    const bool prepared = publisher.prepareDynamicLibrary(
-        destination, true, publication, error);
-    tests.expect(prepared &&
-            publication.importLibraryDestination == root / "dynamic" / "Product.lib.import.lib" &&
-            publication.headerDestination == root / "dynamic" / "Product.h" &&
-            publication.metadataDestination == root / "dynamic" / "Product.nsmeta" &&
-            publication.pdbDestination == root / "dynamic" / "Product.pdb",
-        "DLL strategy preserves import-library fallback and companion names");
-    if (prepared)
-    {
-        writeFile(publication.stage, "dll");
-        writeFile(publication.importLibraryStage, "import");
-        writeFile(publication.headerStage, "header");
-        writeFile(publication.metadataStage, "metadata");
-        // The .nsproducts companion joined the DLL publication in 5b948560b; the test never staged it.
-        // El acompañante .nsproducts se unió a la publicación DLL en 5b948560b; la prueba no lo preparaba.
-        if (!publication.productSidecarStage.empty()) writeFile(publication.productSidecarStage, "products");
-        writeFile(publication.pdbStage, "pdb");
-    }
-    const bool committed = prepared &&
-        publisher.addDynamicLibraryPdb(publication, error) &&
-        publisher.commit(error);
-    tests.expect(committed && readFile(destination) == "dll" &&
-            readFile(publication.importLibraryDestination) == "import" &&
-            readFile(publication.headerDestination) == "header" &&
-            readFile(publication.metadataDestination) == "metadata" &&
-            readFile(publication.pdbDestination) == "pdb" &&
-            (publication.productSidecarDestination.empty() ||
-             readFile(publication.productSidecarDestination) == "products"),
-        "DLL publication commits its primary and every companion together: " + error);
-}
+// Linux: the DLL publication strategy (import library, PDB) has no Linux counterpart in ArtifactPublisher; shared
+// libraries are covered by linux.nslibrary.shared.
 }
 
 int main()
@@ -165,7 +123,6 @@ int main()
     testObjectPublication(tests, root);
     testExecutablePublication(tests, root);
     testStaticLibraryPublication(tests, root);
-    testDynamicLibraryPublication(tests, root);
 
     fs::remove_all(root, ignored);
     return tests.result();

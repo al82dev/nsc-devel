@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .process import ProcessResult
+from .workspace import authorized_location
 from .verify import TestResult
 
 
@@ -22,7 +23,7 @@ class TestRunRecord:
 class ReportWriter:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
-        if self.root.drive.upper() != "A:":
+        if not authorized_location(self.root):
             raise ValueError(f"report root must be on A: {self.root}")
 
     def write(

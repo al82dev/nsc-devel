@@ -40,8 +40,8 @@ def project(root, name, statement, prefix=PREFIX):
 
 
 def main():
-    if os.name != 'nt' or len(sys.argv) != 2:
-        raise SystemExit('usage: simd_mask_index.py <Windows compiler>')
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: simd_mask_index.py <compiler>')
     compiler = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix='nsc-89-mask-index-') as temporary:
         root = Path(temporary)
