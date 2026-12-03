@@ -1541,8 +1541,21 @@ void collectTypeAliases(const clang::DeclContext& context, clang::ASTContext& as
             collectTypeAliases(*linkage, astContext, seen, result);
             continue;
         }
+        // EN: TA2. The public typedefs of a defined, non-template class are named through it, as C++ qualified lookup
+        //     does (`btThreadSupportInterface::ThreadFunc`, a function pointer type of the SDK's task support).
+        // ES: TA2. Los typedefs publicos de una clase definida y no plantilla se nombran a traves de ella, como la
+        //     busqueda calificada de C++.
+        if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration))
+        {
+            if (record->isThisDeclarationADefinition() && !record->isDependentContext() &&
+                !record->getName().empty() && !llvm::isa<clang::ClassTemplateSpecializationDecl>(record) &&
+                !record->getDescribedClassTemplate())
+                collectTypeAliases(*record, astContext, seen, result);
+            continue;
+        }
         const auto* alias = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
         if (!alias || alias->isImplicit() || alias->getName().empty() || context.isDependentContext() ||
+            (llvm::isa<clang::CXXRecordDecl>(context) && alias->getAccess() != clang::AS_public) ||
             !seen.insert(alias->getCanonicalDecl()).second)
             continue;
         CppTypeAliasDeclaration value;
