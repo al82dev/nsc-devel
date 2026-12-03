@@ -1831,6 +1831,41 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
         }
     }
     if (!anyOperator && !deductionRequested) return std::nullopt;
+    // EN: OA1. When multiple C++ `operator()` overloads are viable, rank them by argument conversions and
+    //     receiver mutability: on a mutable receiver a non-const `operator()` (`Ref`) beats a `const` one (`In`)
+    //     with equal argument conversions, as in C++ [over.ics.rank] (`btInverseDynamics::vec3::operator()(int)`).
+    // ES: OA1. Si varias sobrecargas de `operator()` C++ son viables, se desempatan por conversiones de argumentos y
+    //     mutabilidad del receptor: en receptor mutable gana la no const (`Ref`) sobre la `const` (`In`).
+    if (viable.size() > 1)
+    {
+        const auto receiverRank = [&](std::size_t ordinal) -> int {
+            if (!(callee.assignable || temporary)) return 0;
+            return functions[ordinal].parameters[0].passKind == ParameterPassKind::Ref ? 0 : 1;
+        };
+        const auto dominates = [&](const auto& better, const auto& worse) -> bool {
+            if (better.second.size() != worse.second.size()) return false;
+            bool strictlyBetter = false;
+            const int br = receiverRank(better.first);
+            const int wr = receiverRank(worse.first);
+            if (br > wr) return false;
+            if (br < wr) strictlyBetter = true;
+            for (std::size_t i = 1; i < better.second.size(); ++i)
+            {
+                if (better.second[i].rank > worse.second[i].rank) return false;
+                if (better.second[i].rank < worse.second[i].rank) strictlyBetter = true;
+            }
+            return strictlyBetter;
+        };
+        std::vector<std::pair<std::size_t, std::vector<ProjectImplicitConversion>>> best;
+        for (std::size_t i = 0; i < viable.size(); ++i)
+        {
+            bool dominated = false;
+            for (std::size_t j = 0; j < viable.size() && !dominated; ++j)
+                if (i != j && dominates(viable[j], viable[i])) dominated = true;
+            if (!dominated) best.push_back(viable[i]);
+        }
+        viable = std::move(best);
+    }
     const std::string owner = callee.typeKey.substr(5);
     if (viable.size() != 1)
     {
