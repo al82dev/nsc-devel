@@ -276,6 +276,25 @@ void ProjectNameLookup::bindNode(
             {
                 scopedEnvironments.push_back(*activeEnvironment);
                 scopedEnvironments.back().enclosingTypeOrdinals.push_back(*ordinal);
+                for (const ast::AstNode* child : node->children())
+                    if (child != nullptr && child->kind() == ast::AstNodeKind::FieldDeclaration &&
+                        !child->text().empty())
+                        scopedEnvironments.back().visibleValueNames.insert(child->text());
+                activeEnvironment = &scopedEnvironments.back();
+            }
+            if (!genericArgumentPrepass_ &&
+                (node->kind() == ast::AstNodeKind::MethodDeclaration ||
+                 node->kind() == ast::AstNodeKind::ConstructorDeclaration ||
+                 node->kind() == ast::AstNodeKind::FunctionDeclaration ||
+                 node->kind() == ast::AstNodeKind::BlockStatement ||
+                 node->kind() == ast::AstNodeKind::ForStatement ||
+                 node->kind() == ast::AstNodeKind::ForeachStatement ||
+                 node->kind() == ast::AstNodeKind::CatchClause))
+            {
+                scopedEnvironments.push_back(*activeEnvironment);
+                if ((node->kind() == ast::AstNodeKind::ForeachStatement ||
+                     node->kind() == ast::AstNodeKind::CatchClause) && !node->text().empty())
+                    scopedEnvironments.back().visibleValueNames.insert(node->text());
                 activeEnvironment = &scopedEnvironments.back();
             }
             if (genericArgumentPrepass_ && !node->genericParameters().empty())
@@ -347,7 +366,22 @@ void ProjectNameLookup::bindNode(
 
             if (node->typeSyntax() != nullptr && node->kind() != ast::AstNodeKind::NameOfExpression)
             {
-                bindTypeSyntax(unit, node->typeSyntax(), namespaceSegments, scope, diagnostics, index);
+                if (node->kind() == ast::AstNodeKind::CastExpression)
+                {
+                    LookupEnvironment castScope = scope;
+                    castScope.inCastType = true;
+                    bindTypeSyntax(unit, node->typeSyntax(), namespaceSegments, castScope, diagnostics, index);
+                }
+                else
+                {
+                    bindTypeSyntax(unit, node->typeSyntax(), namespaceSegments, scope, diagnostics, index);
+                }
+                if ((node->kind() == ast::AstNodeKind::ParameterDeclaration ||
+                     node->kind() == ast::AstNodeKind::VariableDeclarationStatement) &&
+                    !node->text().empty() && activeEnvironment != &environment)
+                {
+                    const_cast<LookupEnvironment*>(activeEnvironment)->visibleValueNames.insert(node->text());
+                }
                 std::vector<const ast::AstNode*> arrayCounts;
                 for (const ast::TypeModifierSyntax& modifier : node->typeSyntax()->modifiers())
                 {

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace nativesharp::frontend
@@ -26,5 +27,11 @@ struct ProjectNameLookup::LookupEnvironment final
     std::vector<std::size_t> enclosingTypeOrdinals;
     // Parameters visible only while binding an open generic constraint.
     std::vector<std::string> openConstraintParameters;
+    // EN: QD2. Value names (fields, parameters, locals) visible in the current lexical scope, used to diagnose
+    //     `(x*)y` casts where `x` is a variable in scope rather than a type.
+    // ES: QD2. Nombres de valor (campos, parametros, locales) visibles en el ambito lexico actual, para diagnosticar
+    //     casts `(x*)y` donde `x` es una variable en ambito y no un tipo.
+    std::unordered_set<std::string> visibleValueNames;
+    bool inCastType = false;
 };
 }

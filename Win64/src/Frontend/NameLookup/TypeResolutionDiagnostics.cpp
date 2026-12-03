@@ -103,6 +103,7 @@ void ProjectNameLookup::reportUnresolvedType(
     const ProjectSyntaxUnit& unit,
     const ast::TypeSyntax* syntax,
     const std::vector<std::string>& namespaceSegments,
+    const LookupEnvironment& environment,
     std::size_t projectOrdinal,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
@@ -141,6 +142,16 @@ void ProjectNameLookup::reportUnresolvedType(
     {
         reportInaccessibleReferencedType(
             unit, syntax, internalMatch, inaccessibleOrdinal, diagnostics);
+        return;
+    }
+    if (environment.inCastType && syntax->typeArguments().empty() &&
+        environment.visibleValueNames.contains(syntax->baseName()))
+    {
+        diagnostics.report(
+            diagnostics::DiagnosticId::UnknownTypeName,
+            diagnostics::DiagnosticSeverity::Error,
+            syntax->range(),
+            "'" + syntax->baseName() + "' is a variable in scope, not a type");
         return;
     }
     diagnostics.report(
