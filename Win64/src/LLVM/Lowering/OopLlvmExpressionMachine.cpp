@@ -2345,10 +2345,11 @@ bool OopLlvmImplementation::lowerExpressionFrame041Convert(
         values.push_back(value);
         return true;
     }
-    // EN: X3-04. A class converted to the abstract C++ interface it implements binds the C++ adapter object in its
-    //     hidden fields (vtable pointer, NativeSharp object) and yields its address.
-    // ES: X3-04. Una clase convertida a la interfaz C++ que implementa enlaza el objeto adaptador C++ en sus campos
-    //     ocultos (puntero de vtable, objeto NativeSharp) y entrega su direccion.
+    // EN: X3-04 / X3c. A class converted to a pointer to the C++ base it derives from (or a public non-virtual base
+    //     of it) binds the C++ adapter object in its hidden fields and yields its (optionally upcasted) address; a
+    //     null class reference yields a null pointer as in C++.
+    // ES: X3-04 / X3c. Una clase convertida a puntero a la base C++ de la que deriva (o a una base publica no virtual)
+    //     enlaza el objeto adaptador C++ en sus campos ocultos y entrega su direccion; una referencia nula da nulo.
     if (current->memberOrdinal && memberModel_ != nullptr && *current->memberOrdinal < memberModel_->members().size() &&
         memberModel_->members()[*current->memberOrdinal].cppInterfaceTypeOrdinal)
     {
@@ -2359,20 +2360,55 @@ bool OopLlvmImplementation::lowerExpressionFrame041Convert(
             values.push_back(failValue(error, "X3-04 C++ interface has no Clang identity"));
             return true;
         }
-        LLVMValueRef object = checkedReceiver(value, error);
-        if (object == nullptr) { values.push_back(nullptr); return true; }
+        std::uint64_t upcastOffset = 0;
+        if (current->typeKey.size() > 6 && current->typeKey.starts_with("type:") && current->typeKey.ends_with('*'))
+        {
+            const auto targetOrd = nameLookup_.typeOrdinalForIdentity(
+                std::string_view(current->typeKey).substr(5, current->typeKey.size() - 6));
+            if (targetOrd && *targetOrd != *field.cppInterfaceTypeOrdinal)
+            {
+                const auto* targetImported = nameLookup_.cppImportedType(*targetOrd);
+                if (targetImported && targetImported->clangUsr)
+                    for (const auto& upcast : interface->cppPointerUpcasts)
+                        if (upcast.baseClangUsr == *targetImported->clangUsr)
+                        {
+                            upcastOffset = upcast.offsetBytes;
+                            break;
+                        }
+            }
+        }
+        LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
+        LLVMValueRef nullPtr = LLVMConstNull(pointer);
+        LLVMValueRef isNull = LLVMBuildICmp(builder_, LLVMIntEQ, value, nullPtr, "cpp.interface.null");
+        LLVMBasicBlockRef currentBlock = LLVMGetInsertBlock(builder_);
+        LLVMBasicBlockRef bindBlock = appendBlock("cpp.interface.bind");
+        LLVMBasicBlockRef mergeBlock = appendBlock("cpp.interface.merge");
+        LLVMBuildCondBr(builder_, isNull, mergeBlock, bindBlock);
+        enterBlock(bindBlock);
         LLVMValueRef offset = LLVMConstInt(LLVMInt64TypeInContext(context_), current->immediate, 0);
-        LLVMValueRef storage = LLVMBuildGEP2(builder_, LLVMInt8TypeInContext(context_), object, &offset, 1,
+        LLVMValueRef storage = LLVMBuildGEP2(builder_, LLVMInt8TypeInContext(context_), value, &offset, 1,
                                              "cpp.interface.storage");
         const std::string symbol = interop::cppInterfaceBindSymbol(
             nameLookup_.namedTypes()[field.declaringTypeOrdinal].identity.key(), *interface->clangUsr);
-        LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
         LLVMTypeRef parameters[] = {pointer, pointer};
         LLVMTypeRef bindType = LLVMFunctionType(pointer, parameters, 2, 0);
         LLVMValueRef bind = LLVMGetNamedFunction(module_, symbol.c_str());
         if (bind == nullptr) bind = LLVMAddFunction(module_, symbol.c_str(), bindType);
-        LLVMValueRef arguments[] = {storage, object};
-        values.push_back(LLVMBuildCall2(builder_, bindType, bind, arguments, 2, "cpp.interface"));
+        LLVMValueRef arguments[] = {storage, value};
+        LLVMValueRef bound = LLVMBuildCall2(builder_, bindType, bind, arguments, 2, "cpp.interface");
+        if (upcastOffset != 0)
+        {
+            LLVMValueRef baseOffset = LLVMConstInt(LLVMInt64TypeInContext(context_), upcastOffset, 0);
+            bound = LLVMBuildGEP2(builder_, LLVMInt8TypeInContext(context_), bound, &baseOffset, 1,
+                                  "cpp.interface.upcast");
+        }
+        LLVMBuildBr(builder_, mergeBlock);
+        enterBlock(mergeBlock);
+        LLVMValueRef phi = LLVMBuildPhi(builder_, pointer, "cpp.interface.result");
+        LLVMValueRef incomingValues[] = {nullPtr, bound};
+        LLVMBasicBlockRef incomingBlocks[] = {currentBlock, bindBlock};
+        LLVMAddIncoming(phi, incomingValues, incomingBlocks, 2);
+        values.push_back(phi);
         return true;
     }
     // EN: T12-003. A derived-to-base C++ pointer conversion adds Clang's base offset; a null pointer stays

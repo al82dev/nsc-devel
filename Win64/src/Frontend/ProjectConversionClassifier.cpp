@@ -265,6 +265,53 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
                     return conversion;
                 }
     }
+    // EN: X3c. A NativeSharp class deriving from a C++ class converts implicitly to a pointer to that C++ class
+    //     or any public non-virtual base of it (`setDebugDrawer(m_debugDraw)`, `setOverlapFilterCallback(cb)`).
+    // ES: X3c. Una clase NativeSharp que deriva de una clase C++ se convierte implicitamente a puntero a esa clase
+    //     C++ o a cualquiera de sus bases publicas no virtuales.
+    if (lookup && memberModel_ != nullptr && sourceType.has_value() && !sourceImported &&
+        inheritanceModel_.isClass(*sourceType) && targetTypeKey.size() > 1 && targetTypeKey.back() == '*' &&
+        !targetTypeKey.ends_with("**"))
+    {
+        const auto baseOrdinal = inheritanceModel_.typeOrdinalForTypeKey(
+            targetTypeKey.substr(0, targetTypeKey.size() - 1));
+        const auto* base = baseOrdinal ? lookup->cppImportedType(*baseOrdinal) : nullptr;
+        if (base && base->origin == CppImportedTypeOrigin::CppRecord && base->deferredImportError.empty())
+        {
+            for (std::optional<std::size_t> cursor = *sourceType; cursor.has_value();
+                 cursor = inheritanceModel_.baseTypeOrdinal(*cursor))
+            {
+                for (const std::size_t memberOrdinal : memberModel_->membersOfType(*cursor))
+                {
+                    if (memberOrdinal >= memberModel_->members().size()) continue;
+                    const ClassMemberSymbol& field = memberModel_->members()[memberOrdinal];
+                    if (!field.cppInterfaceTypeOrdinal || field.name != "__nsc_cpp_interface_vptr") continue;
+                    if (*field.cppInterfaceTypeOrdinal == *baseOrdinal)
+                    {
+                        ProjectImplicitConversion conversion{ProjectConversionKind::CppPointerUpcast, 5,
+                            std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+                        conversion.cppPointerOffset = 0;
+                        return conversion;
+                    }
+                    const auto* iface = lookup->cppImportedType(*field.cppInterfaceTypeOrdinal);
+                    if (iface && iface->origin == CppImportedTypeOrigin::CppRecord && base->clangUsr &&
+                        iface->projectOrdinal == base->projectOrdinal && iface->deferredImportError.empty())
+                    {
+                        for (const auto& upcast : iface->cppPointerUpcasts)
+                        {
+                            if (upcast.baseClangUsr == *base->clangUsr)
+                            {
+                                ProjectImplicitConversion conversion{ProjectConversionKind::CppPointerUpcast, 5,
+                                    std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+                                conversion.cppPointerOffset = upcast.offsetBytes;
+                                return conversion;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     const auto isCEnum = [](const auto* type) {
         return type && type->origin == CppImportedTypeOrigin::CEnum && type->enumBase &&
             type->deferredImportError.empty();

@@ -1296,6 +1296,31 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
             classifyImplicit(arguments[argumentOrdinal].typeKey + "*", parameter.typeKey);
         if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
     }
+    // EN: X3c. A NativeSharp class deriving from a C++ class binds a C++ `const Base&` parameter directly via its
+    //     embedded C++ adapter pointer (`btParallelFor(..., rayLooper)`).
+    if (!conversion.exists() && !packElement && parameter.cppConstReference && !parameter.cppRvalueReference &&
+        arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
+        parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*' &&
+        arguments[argumentOrdinal].typeKey.starts_with("type:") && !arguments[argumentOrdinal].typeKey.ends_with('*'))
+    {
+        const ProjectImplicitConversion upcast = classifyImplicit(arguments[argumentOrdinal].typeKey, parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
+    // EN: X3c. `ref obj` where `obj` is a NativeSharp class deriving from a C++ class binds a C++ `Base&` / `const Base&`
+    //     parameter via its embedded C++ adapter pointer (`rayTest(..., ref cb)`).
+    if (!conversion.exists() && !packElement &&
+        (arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Ref ||
+         arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::In) &&
+        parameter.passKind == arguments[argumentOrdinal].argumentPassKind &&
+        arguments[argumentOrdinal].typeKey.starts_with("type:") && arguments[argumentOrdinal].typeKey.ends_with('*') &&
+        !arguments[argumentOrdinal].typeKey.ends_with("**") &&
+        parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*')
+    {
+        const std::string_view classKey =
+            std::string_view(arguments[argumentOrdinal].typeKey).substr(0, arguments[argumentOrdinal].typeKey.size() - 1);
+        const ProjectImplicitConversion upcast = classifyImplicit(classKey, parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
     // EN: Items 3.2 and 3.3 (D3): the C conversions only at a C boundary, a function with C linkage (its symbol is
     //     not a decorated C++ name). A C++ function or method keeps NativeSharp's conversions, so a private better
     //     overload still leaves no viable one (pruebas-tanda-10-acceso).
@@ -1447,9 +1472,10 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
          (conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable)))
         ++conversion.rank;
     // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
-    //     address; another type is converted and materialized.
+    //     address; another type is converted and materialized (X3c class-to-C++-base conversions bind by value).
     if ((placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity) ||
-        (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast))
+        (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast &&
+         conversion.sourceTypeKey.ends_with('*')))
         evaluated.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     return conversion;
 }
@@ -7381,6 +7407,26 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
         const ProjectImplicitConversion upcast = classifyImplicit(argument.typeKey + "*", parameter.typeKey);
         if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
     }
+    // EN: X3c. As for namespace functions, a NativeSharp class deriving from a C++ class binds a C++ `const Base&`
+    //     or `ref obj` -> `Base&` parameter via its embedded C++ adapter pointer.
+    if (!conversion.exists() && !packElement && parameter.cppConstReference && !parameter.cppRvalueReference &&
+        argument.argumentPassKind == ParameterPassKind::Value &&
+        parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*' &&
+        argument.typeKey.starts_with("type:") && !argument.typeKey.ends_with('*'))
+    {
+        const ProjectImplicitConversion upcast = classifyImplicit(argument.typeKey, parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
+    if (!conversion.exists() && !packElement &&
+        (argument.argumentPassKind == ParameterPassKind::Ref || argument.argumentPassKind == ParameterPassKind::In) &&
+        parameter.passKind == argument.argumentPassKind &&
+        argument.typeKey.starts_with("type:") && argument.typeKey.ends_with('*') && !argument.typeKey.ends_with("**") &&
+        parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*')
+    {
+        const std::string_view classKey = std::string_view(argument.typeKey).substr(0, argument.typeKey.size() - 1);
+        const ProjectImplicitConversion upcast = classifyImplicit(classKey, parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
     // Items 3.2 and 3.3: the C conversions at a C/C++ boundary. / Las conversiones C en una frontera C/C++.
     const bool cLinkage =
         candidate.isImportedC || (candidate.isCppExternal && !candidate.cppExternalSymbol.starts_with('?'));
@@ -7509,9 +7555,10 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
          (conversion.kind == ProjectConversionKind::Identity && !argument.addressable)))
         ++conversion.rank;
     // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
-    //     address; another type is converted and materialized.
+    //     address; another type is converted and materialized (X3c class-to-C++-base conversions bind by value).
     if ((placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity) ||
-        (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast))
+        (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast &&
+         conversion.sourceTypeKey.ends_with('*')))
         candidateBinding.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     candidateBinding.conversions.push_back(std::move(conversion));
 }

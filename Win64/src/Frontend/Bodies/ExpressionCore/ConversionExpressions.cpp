@@ -358,13 +358,16 @@ void ProjectMethodBodyModel::validateReferenceCast(
         referenceTypeOrdinalForTypeKey(result.typeKey);
     const bool targetIsReference = targetType.has_value();
     if (!sourceIsReference && !targetIsReference) return;
-    // EN: X3-04. A class that implements an abstract C++ interface converts explicitly to a pointer to that interface:
-    //     the object C++ sees, held in the class's hidden fields.
-    // ES: X3-04. Una clase que implementa una interfaz C++ abstracta se convierte explicitamente a un puntero a esa
-    //     interfaz: el objeto que ve C++, guardado en los campos ocultos de la clase.
+    // EN: X3-04 / X3c. A class that derives from a C++ class converts to a pointer to that C++ class or any public
+    //     non-virtual base of it: the object C++ sees, held in the class's hidden fields.
+    // ES: X3-04 / X3c. Una clase que deriva de una clase C++ se convierte a un puntero a esa clase C++ o a cualquiera
+    //     de sus bases publicas no virtuales: el objeto que ve C++, guardado en los campos ocultos de la clase.
     if (sourceIsReference && !targetIsReference && memberModel_ != nullptr && nameLookup_ != nullptr &&
         result.typeKey.starts_with("type:") && result.typeKey.ends_with('*') && !result.typeKey.ends_with("**"))
     {
+        const ProjectImplicitConversion implicit =
+            classifier.classifyImplicit(operand.typeKey, result.typeKey, operand.integerConstant);
+        if (implicit.exists() && implicit.kind == ProjectConversionKind::CppPointerUpcast) return;
         const auto source = referenceTypeOrdinalForTypeKey(operand.typeKey);
         const auto target = nameLookup_->typeOrdinalForIdentity(
             std::string_view(result.typeKey).substr(5, result.typeKey.size() - 6));
