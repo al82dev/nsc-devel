@@ -5166,7 +5166,10 @@ public:
                          bool heapDelete = false;
                          // CS1: `return &(*self)[i];` through the record's pointer conversion. / A traves de la
                          //     conversion a puntero del record.
-                         bool conversionSubscript = false; };
+                         bool conversionSubscript = false;
+                         // X3b: `self->Base::m(args)` non-virtual base call for `base.m(args)`. / Llamada no virtual
+                         //     a la base para `base.m(args)`.
+                         bool nonVirtual = false; };
         const auto defaultArities = [](const clang::FunctionDecl& function) {
             std::vector<std::size_t> arities;
             for (unsigned index = 0; index < function.getNumParams(); ++index)
@@ -5221,6 +5224,19 @@ public:
                                 auto symbol = cppMemberThunkSymbol(*recordUsr, *usr);
                                 if (wanted.contains(symbol) && found.insert(symbol).second)
                                     requests.push_back({std::move(symbol), record, method});
+                                // X3b: non-virtual base call thunk (`self->Base::m(args)`). / Adaptador no virtual.
+                                if (!method->isStatic() && !llvm::isa<clang::CXXConstructorDecl>(method) &&
+                                    !llvm::isa<clang::CXXDestructorDecl>(method))
+                                {
+                                    auto nonVirtualSymbol = cppNonVirtualMemberThunkSymbol(
+                                        cppMemberThunkSymbol(*recordUsr, *usr));
+                                    if (wanted.contains(nonVirtualSymbol) && found.insert(nonVirtualSymbol).second)
+                                    {
+                                        Request request{std::move(nonVirtualSymbol), record, method};
+                                        request.nonVirtual = true;
+                                        requests.push_back(std::move(request));
+                                    }
+                                }
                                 // X3-03: the lifetime adapters of a record with virtual bases. / Los adaptadores de vida
                                 //     de un record con bases virtuales.
                                 if (current == record && record->getNumVBases() != 0 &&
@@ -5258,6 +5274,20 @@ public:
                                         if (wanted.contains(adapter) && found.insert(adapter).second)
                                             requests.push_back({std::move(adapter), record, method, false, nullptr,
                                                                 arity});
+                                        if (!method->isStatic() && !llvm::isa<clang::CXXConstructorDecl>(method) &&
+                                            !llvm::isa<clang::CXXDestructorDecl>(method))
+                                        {
+                                            auto nonVirtualDefault = cppNonVirtualMemberThunkSymbol(
+                                                cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity));
+                                            if (wanted.contains(nonVirtualDefault) &&
+                                                found.insert(nonVirtualDefault).second)
+                                            {
+                                                Request request{std::move(nonVirtualDefault), record, method, false,
+                                                                nullptr, arity};
+                                                request.nonVirtual = true;
+                                                requests.push_back(std::move(request));
+                                            }
+                                        }
                                     }
                                 // T12-004: an own member operator, called as a free function.
                                 // X2: a conversion operator too. / Tambien un operador de conversion.
@@ -5545,8 +5575,8 @@ public:
                 }
                 if (instance)
                 {
-                    parameters = std::string(method->isConst() ? "const " : "") +
-                        alias("s", context.getCanonicalTagType(request.record)) + "* self";
+                    selfType = alias("s", context.getCanonicalTagType(request.record));
+                    parameters = std::string(method->isConst() ? "const " : "") + selfType + "* self";
                     if (classResult) parameters += ", " + alias("r", result) + "* out";
                 }
                 for (std::size_t index = 0; index < *request.defaultArity; ++index)
@@ -5571,6 +5601,18 @@ public:
                 if (constructor && request.heapNew) call = "new " + selfType + "(" + arguments + ")";
                 else if (constructor) call = "::new (static_cast<void*>(self), " + placeTag + "{}) " + selfType + "(" +
                     arguments + ")";
+                else if (instance && request.nonVirtual)
+                {
+                    if (method->getAccess() == clang::AS_protected)
+                    {
+                        const std::string accessor = name + "_nv";
+                        aliases += "struct " + accessor + " : " + selfType + " {};\n";
+                        call = "static_cast<" + std::string(method->isConst() ? "const " : "") + accessor +
+                            "*>(self)->" + selfType + "::" + method->getNameAsString() + "(" + arguments + ")";
+                    }
+                    else
+                        call = "self->" + selfType + "::" + method->getNameAsString() + "(" + arguments + ")";
+                }
                 else if (instance) call = "self->" + method->getNameAsString() + "(" + arguments + ")";
                 else if (method)
                     call = alias("o", context.getCanonicalTagType(method->getParent())) + "::" +
@@ -5756,13 +5798,29 @@ public:
                 case clang::CC_X86RegCall: convention = "__regcall "; break;
                 default: break;
                 }
-            const std::string member = "static_cast<" + resultAlias + " (" + convention + ownerType + "::*)(" +
-                parameterTypes + ")" +
-                (method->isConst() ? " const" : "") + (rvalueReceiver ? " &&" : "") + ">(&" + self + "::" +
-                memberName + ")";
-            const std::string call = rvalueReceiver && !request.freeOperator
-                ? "(static_cast<" + self + "&&>(*self).*" + member + ")(" + arguments + ")"
-                : (request.freeOperator ? "(self.*" : "(self->*") + member + ")(" + arguments + ")";
+            std::string call;
+            if (request.nonVirtual && !request.freeOperator)
+            {
+                if (method->getAccess() == clang::AS_protected)
+                {
+                    const std::string accessor = name + "_nv";
+                    aliases += "struct " + accessor + " : " + self + " {};\n";
+                    call = "static_cast<" + std::string(method->isConst() ? "const " : "") + accessor +
+                        "*>(self)->" + self + "::" + memberName + "(" + arguments + ")";
+                }
+                else
+                    call = "self->" + self + "::" + memberName + "(" + arguments + ")";
+            }
+            else
+            {
+                const std::string member = "static_cast<" + resultAlias + " (" + convention + ownerType + "::*)(" +
+                    parameterTypes + ")" +
+                    (method->isConst() ? " const" : "") + (rvalueReceiver ? " &&" : "") + ">(&" + self + "::" +
+                    memberName + ")";
+                call = rvalueReceiver && !request.freeOperator
+                    ? "(static_cast<" + self + "&&>(*self).*" + member + ")(" + arguments + ")"
+                    : (request.freeOperator ? "(self.*" : "(self->*") + member + ")(" + arguments + ")";
+            }
             std::string resultType = "void";
             std::string body = call + ";";
             // A class result is trivially copyable (the projection only maps those): its bytes are copied to the
