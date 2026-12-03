@@ -234,8 +234,14 @@ struct CppRecordSpecialization;
 
 struct CppTemplateArgument
 {
-    enum class Kind { Type, Integral, Boolean, Template, NativeStruct };
+    enum class Kind { Type, Integral, Boolean, Template, NativeStruct, FunctionPointer };
     Kind kind = Kind::Type;
+    // EN: FN1. A FunctionPointer argument (a NativeSharp static function passed to `quickSort(compareFunc)`) is a
+    //     pointer to a C function: functionParts[0] is its result type, the rest its parameter types, each a Type
+    //     argument. / ES: FN1. Un argumento FunctionPointer (una funcion static NativeSharp pasada a
+    //     `quickSort(compareFunc)`) es un puntero a funcion C: functionParts[0] es su tipo de resultado y el resto los
+    //     tipos de sus parametros, cada uno un argumento Type.
+    std::vector<CppTemplateArgument> functionParts;
     std::string builtin;
     std::optional<std::string> recordUsr;
     // NA3: the qualified C++ name of the record (`tinyxml2::XMLElement`), so a session that does not declare it can

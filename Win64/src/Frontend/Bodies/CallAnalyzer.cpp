@@ -810,7 +810,14 @@ ProjectMethodBodyModel::bindNamespaceFunctionMethodGroupArgument(
         const std::size_t parameterOrdinal =
             mapping.explicitParameterOrdinals[mappedArgumentOrdinal];
         if (parameterOrdinal >= candidate.parameters.size()) continue;
-        const std::string& target = candidate.parameters[parameterOrdinal].typeKey;
+        // EN: FN1. A C++ `const F&` parameter of function pointer type F (`quickSort(const L& CompareFunc)` deduced
+        //     with L a function pointer) binds the method group as an F value, which the call materializes (X1-04).
+        // ES: FN1. Un parametro C++ `const F&` de tipo puntero a funcion F enlaza el grupo de metodos como un valor F,
+        //     que la llamada materializa (X1-04).
+        const MethodParameterSymbol& parameter = candidate.parameters[parameterOrdinal];
+        const std::string& target = parameter.cppConstReference && parameter.passKind == ParameterPassKind::In &&
+                isDelegateTypeKey(parameter.pointeeTypeKey)
+            ? parameter.pointeeTypeKey : parameter.typeKey;
         if (methodGroupExactlyMatchesDelegate(analyzed, target) &&
             std::ranges::find(targets, target) == targets.end())
         {
@@ -9699,7 +9706,31 @@ void ProjectMethodBodyModel::recordCppMemberTemplateDeduction(
             argument->kind() == ast::AstNodeKind::UnaryExpression &&
             std::string_view(argument->auxiliaryText()).starts_with("pass:");
         const ExpressionResult value = analyzeExpression(
-            place ? argument->first() : argument, methodMemberOrdinal, scopeOrdinal, scratch);
+            place ? argument->first() : argument, methodMemberOrdinal, scopeOrdinal, scratch, !place);
+        // EN: FN1. A method group naming one static method by value (`quickSort(compareFunc)`) deduces as a pointer to
+        //     a C function of that method's signature, as a C++ function name decays to a function pointer; a `T const*`
+        //     part carries the `cpointee:` mark. Only value parameters map to C parameters.
+        // ES: FN1. Un grupo de metodos que nombra un metodo static por valor se deduce como un puntero a funcion C de
+        //     la firma de ese metodo, como el nombre de una funcion C++ decae a un puntero a funcion; una parte
+        //     `T const*` lleva la marca `cpointee:`. Solo los parametros por valor corresponden a parametros C.
+        if (value.methodGroup && !place)
+        {
+            const ClassMemberSymbol* target =
+                value.methodCandidates.size() == 1 ? methodSymbol(value.methodCandidates.front()) : nullptr;
+            if (target == nullptr || !target->isStatic) return;
+            language::FunctionType function;
+            function.carrier = language::FunctionCarrier::Pointer;
+            function.callingConvention = language::CallingConvention::C;
+            function.result = target->declaredTypeKey;
+            for (const MethodParameterSymbol& parameter : target->parameters)
+            {
+                if (parameter.passKind != ParameterPassKind::Value) return;
+                function.parameters.push_back(
+                    (parameter.pointerPointeeReadonly ? "cpointee:" : "") + parameter.typeKey);
+            }
+            request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
+            continue;
+        }
         if (!value.valid || value.typeKey.empty()) return;
         const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";
         request.argumentTypeKeys.push_back((readonlyPlace ? "clvalue:" : place ? "lvalue:" : "") + value.typeKey);
