@@ -6566,6 +6566,8 @@ public:
                         " is not a type that a C++ template argument can name");
                     return result;
                 }
+                // TC1: `btAlignedObjectArray<byte const*>` is `btAlignedObjectArray<const unsigned char*>`.
+                if (argument.pointeeConst && argument.pointerDepth > 0) type = context.getConstType(type);
                 for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
                 key += type.getCanonicalType().getAsString(policy);
                 explicitArguments.addArgument(
@@ -8061,6 +8063,20 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_) return {};
         return macroConstantsLocked().names;
+    }
+    // NM1: `#define btInverseDynamics btInverseDynamicsBullet3` gives "btInverseDynamicsBullet3".
+    std::optional<std::string> identifierMacroExpansion(std::string_view name) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (!ast_ || name.empty()) return std::nullopt;
+        auto& preprocessor = ast_->getPreprocessor();
+        auto* identifier = preprocessor.getIdentifierInfo(name);
+        const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+        if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() != 1)
+            return std::nullopt;
+        const clang::Token& token = info->getReplacementToken(0);
+        if (!token.is(clang::tok::identifier) || !token.getIdentifierInfo()) return std::nullopt;
+        return token.getIdentifierInfo()->getName().str();
     }
     std::optional<std::vector<CppNamespaceDeclaration>> namespacesSnapshot() const override
     {
