@@ -628,6 +628,7 @@ private:
         const ProjectSyntaxUnit& unit,
         const ast::TypeSyntax* syntax,
         const std::vector<std::string>& namespaceSegments,
+        const LookupEnvironment& environment,
         std::size_t projectOrdinal,
         diagnostics::DiagnosticEngine& diagnostics) const;
     void resolveTypeNameBinding(

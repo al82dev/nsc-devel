@@ -135,7 +135,7 @@ void ProjectNameLookup::resolveTypeNameBinding(
     {
         binding.kind = TypeNameBindingKind::Unresolved;
         reportUnresolvedType(
-            unit, syntax, namespaceSegments, binding.projectOrdinal, diagnostics);
+            unit, syntax, namespaceSegments, environment, binding.projectOrdinal, diagnostics);
         return;
     }
     if (binding.candidateTypeOrdinals.size() == 1)
