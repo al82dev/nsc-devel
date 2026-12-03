@@ -262,8 +262,24 @@ bool ProjectOopHirModel::acceptVariableInitializer(
         if (const auto record = nameLookup_->typeOrdinalForIdentity(std::string_view(local.typeKey).substr(5)))
         {
             const ast::AstNode* source = frame.syntax->first();
-            auto pointer = makeNode(ProjectOopHirNodeKind::AddressValue, source, local.typeKey + "*");
-            pointer->children.push_back(std::move(child));
+            std::unique_ptr<ProjectOopHirNode> pointer;
+            // CQ1: `T x = c ? a : b;` copy-constructs x from the selected place: the address is `c ? &a : &b`.
+            if (child->kind == ProjectOopHirNodeKind::Conditional && child->children.size() == 3)
+            {
+                pointer = makeNode(ProjectOopHirNodeKind::Conditional, source, local.typeKey + "*");
+                pointer->children.push_back(std::move(child->children[0]));
+                for (std::size_t branch = 1; branch < 3; ++branch)
+                {
+                    auto address = makeNode(ProjectOopHirNodeKind::AddressValue, source, local.typeKey + "*");
+                    address->children.push_back(std::move(child->children[branch]));
+                    pointer->children.push_back(std::move(address));
+                }
+            }
+            else
+            {
+                pointer = makeNode(ProjectOopHirNodeKind::AddressValue, source, local.typeKey + "*");
+                pointer->children.push_back(std::move(child));
+            }
             auto construction = makeNode(ProjectOopHirNodeKind::ValueConstruction, source, local.typeKey);
             construction->targetTypeOrdinal = *record;
             construction->memberOrdinal = *local.cppCopyConstructorOrdinal;

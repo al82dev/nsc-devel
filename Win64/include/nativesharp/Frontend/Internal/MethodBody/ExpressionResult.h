@@ -14,6 +14,11 @@ struct ExpressionResult final
     // and dereferences). Properties may be assignable through a setter but are not memory
     // locations and therefore cannot satisfy an inline-assembly `m` constraint.
     bool addressable = false;
+    // EN: CQ1. A conditional over two places of a non-trivial C++ record (`c ? a : b`): not itself a place, but a local
+    //     initialized from it is copy-constructed from the selected place (`c ? &a : &b`), as C++ does.
+    // ES: CQ1. Un condicional sobre dos lugares de un record C++ no trivial: no es un lugar, pero un local inicializado
+    //     con el se construye por copia desde el lugar elegido, como en C++.
+    bool conditionalOfPlaces = false;
     // True when the value is a struct location reached through `in`, a readonly field, or
     // the implicit receiver of a readonly struct member. Reads remain legal; writes and calls
     // to mutating instance members do not.

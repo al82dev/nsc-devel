@@ -3103,16 +3103,23 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConditionalExpressio
     bool addressContext,
     std::string& error)
 {
-    if (addressContext)
+    // EN: CQ1. The only conditional the body model lets reach an address context is the initializer of a C++ record
+    //     local copy-constructed from one of two places (`T x = c ? a : b;`, conditionalOfPlaces): its branches are
+    //     lowered as places, and the declaration builds `c ? &a : &b` from them.
+    // ES: CQ1. El unico condicional que el modelo de cuerpos deja llegar a un contexto de direccion es el inicializador
+    //     de un local record C++ construido por copia desde uno de dos lugares: sus ramas se bajan como lugares y la
+    //     declaracion construye `c ? &a : &b` con ellas.
+    const bool placeBranches = addressContext && expression->second() != nullptr && expression->third() != nullptr;
+    if (addressContext && !placeBranches)
     {
         error = "a conditional expression produces a value, not addressable storage";
         return nullptr;
     }
     auto condition = lowerExpression(expression->first(), memberOrdinal, false, error);
     if (condition == nullptr) return nullptr;
-    auto whenTrue = lowerExpression(expression->second(), memberOrdinal, false, error);
+    auto whenTrue = lowerExpression(expression->second(), memberOrdinal, placeBranches, error);
     if (whenTrue == nullptr) return nullptr;
-    auto whenFalse = lowerExpression(expression->third(), memberOrdinal, false, error);
+    auto whenFalse = lowerExpression(expression->third(), memberOrdinal, placeBranches, error);
     if (whenFalse == nullptr) return nullptr;
     return buildConditionalExpression(
         expression,
