@@ -911,7 +911,13 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         address->children.push_back(std::move(argument));
         argument = std::move(address);
     }
-    if (!arithmeticOperandConversion && argumentIndex < binding.selectedConversions.size() &&
+    // BR1: a place bound by address with CppPointerUpcast takes its address before applying the upcast in
+    //     HirCallFrameLowering; skip wrapping the unaddressed place here.
+    const bool placeReferenceUpcast = !target->isUserOperator && argumentIndex < binding.selectedConversions.size() &&
+        binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
+        std::find(binding.placeReferenceArgumentSyntaxes.begin(), binding.placeReferenceArgumentSyntaxes.end(),
+                  argumentSyntax) != binding.placeReferenceArgumentSyntaxes.end();
+    if (!arithmeticOperandConversion && !placeReferenceUpcast && argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind != ProjectConversionKind::Identity)
     {
         argument = wrapImplicitConversion(
