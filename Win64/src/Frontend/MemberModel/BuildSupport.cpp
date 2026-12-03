@@ -54,10 +54,31 @@ void ProjectMemberModel::initializeBuildState(
     promotedMembersByType_.resize(nameLookup.namedTypes().size());
     membersByName_.resize(nameLookup.namedTypes().size());
     transitiveOwnershipCache_.assign(nameLookup.namedTypes().size(), 0);
+    enumCollectionState_.assign(nameLookup.namedTypes().size(), 0);
     typeOrdinalByKey_.reserve(nameLookup.namedTypes().size());
     for (std::size_t typeOrdinal = 0; typeOrdinal < nameLookup.namedTypes().size(); ++typeOrdinal)
         typeOrdinalByKey_.emplace(
             nameLookup.namedTypes()[typeOrdinal].identity.key(), typeOrdinal);
+}
+
+void ProjectMemberModel::ensureEnumMembersCollected(
+    std::size_t typeOrdinal,
+    diagnostics::DiagnosticEngine& diagnostics)
+{
+    // EN: EI1. An enum initializer may name a constant of another enum (`GEOM_INITIALIZE_SAT_FEATURES =
+    //     (int)eURDF_Flags.URDF_INITIALIZE_SAT_FEATURES`), which may come later in type order: that enum is collected
+    //     first. An enum being collected is not collected again, so a cycle of initializers stays unresolved.
+    // ES: EI1. Un inicializador de enum puede nombrar una constante de otro enum, que puede venir despues en el orden
+    //     de tipos: ese enum se recoge antes. Un enum en curso no se recoge otra vez; un ciclo queda sin resolver.
+    if (nameLookup_ == nullptr || typeOrdinal >= nameLookup_->namedTypes().size()) return;
+    if (enumCollectionState_.size() < nameLookup_->namedTypes().size())
+        enumCollectionState_.resize(nameLookup_->namedTypes().size(), 0);
+    if (enumCollectionState_[typeOrdinal] != 0) return;
+    const NamedTypeDeclaration& type = nameLookup_->namedTypes()[typeOrdinal];
+    if (type.kind != NamedTypeDeclarationKind::Enum) return;
+    enumCollectionState_[typeOrdinal] = 1;
+    collectEnumMembers(typeOrdinal, type, diagnostics);
+    enumCollectionState_[typeOrdinal] = 2;
 }
 
 void ProjectMemberModel::collectDeclaredTypeMembers(
@@ -74,7 +95,7 @@ void ProjectMemberModel::collectDeclaredTypeMembers(
         }
         if (type.kind == NamedTypeDeclarationKind::Enum)
         {
-            collectEnumMembers(typeOrdinal, type, diagnostics);
+            ensureEnumMembersCollected(typeOrdinal, diagnostics);
             continue;
         }
         if (type.kind != NamedTypeDeclarationKind::Class &&

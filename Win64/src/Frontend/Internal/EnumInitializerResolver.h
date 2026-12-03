@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -14,9 +15,11 @@ namespace nativesharp::frontend::internal
 class EnumInitializerResolver final : public ProjectConstantMemberResolver
 {
 public:
+    // EI1: `collectEnum` collects the members of another enum named in an initializer (`E.Member`) before it is read.
     EnumInitializerResolver(
         const ProjectMemberModel& members,
-        const ProjectNameLookup& names) noexcept;
+        const ProjectNameLookup& names,
+        std::function<void(std::size_t)> collectEnum = {}) noexcept;
 
     std::optional<std::size_t> resolveConstantMember(
         const ast::AstNode* syntax,
@@ -36,5 +39,6 @@ public:
 private:
     const ProjectMemberModel& members_;
     const ProjectNameLookup& names_;
+    std::function<void(std::size_t)> collectEnum_;
 };
 }

@@ -128,6 +128,8 @@ EnumSuccessor enumValueNext(EnumValue value)
 // deliberately resolves only names already registered in the enum being collected. That permits
 // the normal left-to-right idiom (`All = Red | Green | Blue | Alpha`) without making a dynamic
 // expression, a member from another type, or a forward reference look constant by accident.
+// EI1: the one exception is a constant of another enum written qualified (`(int)Other.X`), as C# allows; that
+// enum is collected first (ProjectMemberModel::ensureEnumMembersCollected).
 using internal::EnumInitializerResolver;
 
 EnumValue enumValueFromIntegerConstant(const ProjectIntegerValue& value)
@@ -308,7 +310,9 @@ bool ProjectMemberModel::collectEnumMembers(
     }
 
     std::unordered_map<std::string, const ast::AstNode*> seen;
-    const EnumInitializerResolver initializerResolver(*this, *nameLookup_);
+    const EnumInitializerResolver initializerResolver(
+        *this, *nameLookup_,
+        [this, &diagnostics](std::size_t ordinal) { ensureEnumMembersCollected(ordinal, diagnostics); });
     const ProjectIntegerEvaluator integerEvaluator(&initializerResolver);
     EnumSuccessor nextValue;
     for (const ast::AstNode* memberNode : type.syntax->children())
