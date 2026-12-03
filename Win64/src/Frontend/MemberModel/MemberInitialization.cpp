@@ -415,22 +415,21 @@ void ProjectMemberModel::validateStaticOwnedMember(
         !nameLookup_->cppValueTraitsPending() &&
         symbol.declaredTypeKey.starts_with("type:") && !symbol.declaredTypeKey.ends_with('*'))
         if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(symbol.declaredTypeKey).substr(5)))
-            // SF1: only the destructor matters here (nothing runs it at process exit). A record with a trivial
-            //     destructor and a non-trivial copy (`btTransform gVRTrackingObjectTr = btTransform::getIdentity();`
-            //     of PhysicsServerCommandProcessor) is constructed in place by the type initializer.
-            //     / Solo importa el destructor; un record con destructor trivial se construye en su lugar.
+            // SF1/SF2: a static field may hold any complete C++ record (trivial or non-trivial destructor).
+            //     The type initializer constructs it in place and, when its destructor is non-trivial, registers
+            //     its destructor thunk with __nativesharp_at_exit (as SL1/SL2 do for static locals).
+            //     / Un campo estatico puede guardar un record C++ con destructor trivial o no trivial; su
+            //     destructor se registra en __nativesharp_at_exit al completar la construccion.
             if (const auto* imported = nameLookup_->cppImportedType(*ordinal);
                 imported && imported->origin == CppImportedTypeOrigin::CppRecord &&
-                !nameLookup_->cppTrivialValueEligible(*ordinal) &&
-                !(imported->cppValueTraits && imported->cppValueTraits->trivialDestructor))
+                imported->isIncomplete)
             {
                 diagnostics.report(
                     diagnostics::DiagnosticId::InvalidType,
                     diagnostics::DiagnosticSeverity::Error,
                     symbol.range,
-                    "static field '" + symbol.name + "' cannot hold C++ type '" + symbol.declaredTypeKey.substr(5) +
-                        "', which is not trivially destructible: nothing runs at process exit to destroy it; hold "
-                        "it by pointer or in an instance field");
+                    "static field '" + symbol.name + "' cannot hold incomplete C++ type '" +
+                        symbol.declaredTypeKey.substr(5) + "'");
                 return;
             }
     if (symbol.kind != ClassMemberKind::Field || !symbol.isStatic ||

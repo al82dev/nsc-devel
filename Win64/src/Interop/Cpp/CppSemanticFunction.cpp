@@ -2205,6 +2205,27 @@ bool planCppImplicitLifetimeFromValues(
     std::vector<std::size_t> selected;
     std::vector<const frontend::ProjectOopMirNode*> pending;
     for (const auto& function : mir.functions()) if (function.body) pending.push_back(function.body.get());
+    // SF2: static field initializers that construct C++ records may use an implicit default/copy constructor and
+    //     register an implicit destructor for process exit; include them in lifetime emission planning.
+    //     / Los inicializadores estaticos de records C++ pueden requerir constructor o destructor implicito.
+    for (const auto& initializer : mir.fieldInitializers())
+    {
+        if (!initializer.isStatic || initializer.isConst || !initializer.value) continue;
+        pending.push_back(initializer.value.get());
+        const auto* value = initializer.value.get();
+        if (value->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+            value->targetTypeOrdinal && value->memberOrdinal &&
+            lookup.cppImportedType(*value->targetTypeOrdinal) &&
+            *value->memberOrdinal < members.members().size())
+        {
+            if (members.members()[*value->memberOrdinal].cppLifetimeImplicit)
+                selected.push_back(*value->memberOrdinal);
+            const auto destructors = members.findMembers(*value->targetTypeOrdinal, ".dtor");
+            if (destructors.size() == 1 && destructors[0] < members.members().size() &&
+                members.members()[destructors[0]].cppLifetimeImplicit)
+                selected.push_back(destructors[0]);
+        }
+    }
     while (!pending.empty())
     {
         const auto* node = pending.back();

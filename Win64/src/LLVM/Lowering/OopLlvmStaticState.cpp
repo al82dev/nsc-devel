@@ -4,6 +4,7 @@
 #include "../Internal/MatchValuePop.h"
 #include "OopLlvmSupport.h"
 
+#include "nativesharp/Interop/CppRecordDeclaration.h"
 #include "nativesharp/Language/StaticInitializationState.h"
 
 #include <cstdint>
@@ -576,8 +577,10 @@ bool OopLlvmImplementation::emitTypeInitializerBody(
                 return fail(error, "Stage 37 runtime static initializer lost its field global");
             }
             classifyArrayElementAccesses(initializer.value.get());
-            // SF1: a static C++ record with a non-trivial copy is constructed in its global, never stored bytewise.
-            //     / Un record C++ estatico con copia no trivial se construye en su global, nunca se copia por bytes.
+            // SF1/SF2: a static C++ record with a non-trivial copy or destructor is constructed in its global, never
+            //     stored bytewise; if its destructor is non-trivial, register its exit destructor thunk once
+            //     construction completes (as SL1/SL2 do for static locals).
+            //     / Un record C++ estatico no trivial se construye en su global y registra su destructor al salir.
             if (const auto* construction = initializer.value.get();
                 construction != nullptr && construction->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
                 construction->targetTypeOrdinal && nameLookup_.cppImportedType(*construction->targetTypeOrdinal) &&
@@ -589,6 +592,17 @@ bool OopLlvmImplementation::emitTypeInitializerBody(
                 {
                     staticInitializationFailureUnwindBlock_ = nullptr;
                     return false;
+                }
+                const auto* imported = nameLookup_.cppImportedType(*construction->targetTypeOrdinal);
+                const bool trivialDtor = imported->cppValueTraits && imported->cppValueTraits->trivialDestructor;
+                if (!trivialDtor && !terminated())
+                {
+                    if (!emitStaticFieldExitRegistration(
+                            initializer.memberOrdinal, globalFound->second, construction->typeKey, error))
+                    {
+                        staticInitializationFailureUnwindBlock_ = nullptr;
+                        return false;
+                    }
                 }
                 continue;
             }
@@ -751,6 +765,72 @@ bool OopLlvmImplementation::defineTypeInitializers(std::string& error)
         currentDebugSubprogram_ = nullptr;
         currentDebugScope_ = nullptr;
         currentDebugFileKey_ = 0;
+        return true;
+    }
+
+// SF2: private exit-destructor thunk for a static C++ record field with a non-trivial destructor.
+LLVMValueRef OopLlvmImplementation::staticFieldDestructor(std::size_t memberOrdinal)
+{
+        const std::string name = "__nsc_static_field_destroy_" + std::to_string(memberOrdinal);
+        LLVMValueRef function = LLVMGetNamedFunction(module_, name.c_str());
+        if (function != nullptr) return function;
+        LLVMTypeRef functionType = LLVMFunctionType(LLVMVoidTypeInContext(context_), nullptr, 0, 0);
+        function = LLVMAddFunction(module_, name.c_str(), functionType);
+        LLVMSetLinkage(function, LLVMPrivateLinkage);
+        return function;
+    }
+
+bool OopLlvmImplementation::emitStaticFieldExitRegistration(
+        std::size_t memberOrdinal,
+        LLVMValueRef global,
+        const std::string& typeKey,
+        std::string& error)
+{
+        if (global == nullptr)
+            return fail(error, "SF2 static field exit registration lost its global");
+        LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
+        LLVMTypeRef fields[] = {ptr, ptr};
+        LLVMTypeRef nodeType = LLVMStructTypeInContext(context_, fields, 2, 0);
+        const std::string nodeName = "__nsc_static_field_exit_" + std::to_string(memberOrdinal);
+        LLVMValueRef node = LLVMAddGlobal(module_, nodeType, nodeName.c_str());
+        LLVMValueRef values[] = {LLVMConstNull(ptr), staticFieldDestructor(memberOrdinal)};
+        LLVMSetInitializer(node, LLVMConstNamedStruct(nodeType, values, 2));
+        LLVMSetLinkage(node, LLVMPrivateLinkage);
+        LLVMSetAlignment(node, 8U);
+        staticFieldDestructors_.push_back(StaticFieldDestructorEntry{memberOrdinal, global, typeKey, node});
+
+        LLVMTypeRef registerType = LLVMFunctionType(LLVMVoidTypeInContext(context_), &ptr, 1, 0);
+        LLVMValueRef registration = LLVMGetNamedFunction(module_, "__nativesharp_at_exit");
+        if (registration == nullptr) registration = LLVMAddFunction(module_, "__nativesharp_at_exit", registerType);
+        LLVMValueRef arguments[] = {node};
+        buildNoUnwindCall(registerType, registration, arguments, 1, "");
+        return true;
+    }
+
+bool OopLlvmImplementation::defineStaticFieldDestructors(std::string& error)
+{
+        if (staticFieldDestructors_.empty()) return true;
+        for (const StaticFieldDestructorEntry& entry : staticFieldDestructors_)
+        {
+            LLVMValueRef function = staticFieldDestructor(entry.memberOrdinal);
+            if (!LLVMIsDeclaration(function))
+                return fail(error, "SF2 static field destructor is defined twice");
+            applyUwtableAttribute(function);
+            currentFunction_ = function;
+            currentMirFunction_ = nullptr;
+            blockCounter_ = 0;
+            localStorage_.clear();
+            activeCleanupRegions_.clear();
+            cleanupRegions_.clear();
+            currentDebugSubprogram_ = nullptr;
+            currentDebugScope_ = nullptr;
+
+            LLVMBasicBlockRef entryBlock = appendBlock("static.field.destroy.entry");
+            enterBlock(entryBlock);
+            if (!emitValueDropAddress(entry.global, entry.typeKey, "static.field.value", error)) return false;
+            if (!terminated()) LLVMBuildRetVoid(builder_);
+        }
+        currentFunction_ = nullptr;
         return true;
     }
 
