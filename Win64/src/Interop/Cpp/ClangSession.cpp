@@ -2244,11 +2244,13 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             }
             value.parameters.push_back(std::move(captured));
         }
-        // Item 15.6: a C++ internal definition of the header is imported under its mangled name. / Una definicion
-        //     interna C++ del encabezado se importa con su nombre decorado.
+        // Item 15.6 / SI2: a C++ internal definition of the header (`static inline`, including a function template
+        //     specialization such as `BaryEval`) is imported under its mangled name. / Una definicion interna C++ del
+        //     encabezado (incluida una especializacion de plantilla) se importa con su nombre decorado.
         if (astContext.getLangOpts().CPlusPlus && !value.externalLinkage && definition && definition->hasBody() &&
-            definition->getTemplatedKind() == clang::FunctionDecl::TK_NonTemplate && !definition->isDependentContext() &&
-            mangler.shouldMangleDeclName(function))
+            (definition->getTemplatedKind() == clang::FunctionDecl::TK_NonTemplate ||
+             definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplateSpecialization) &&
+            !definition->isDependentContext() && mangler.shouldMangleDeclName(function))
         {
             llvm::SmallString<128> symbol;
             llvm::raw_svector_ostream stream(symbol);
@@ -7358,11 +7360,12 @@ public:
                     const auto* definition = function->getDefinition();
                     const auto* ctor = llvm::dyn_cast_or_null<clang::CXXConstructorDecl>(definition);
                     const auto* dtor = llvm::dyn_cast_or_null<clang::CXXDestructorDecl>(definition);
-                    // Item 15.6: an internal definition (`static inline`) is emitted too. / Tambien una definicion
-                    //     interna.
+                    // Item 15.6 / SI2: an internal definition (`static inline`, including a function template
+                    //     specialization) is emitted too. / Tambien una definicion interna (incluida especializacion).
                     const bool internalDefinition = definition == function && definition->hasBody() &&
                         !definition->isExternallyVisible() && !ctor && !dtor && !definition->isDependentContext() &&
-                        definition->getTemplatedKind() == clang::FunctionDecl::TK_NonTemplate;
+                        (definition->getTemplatedKind() == clang::FunctionDecl::TK_NonTemplate ||
+                         definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplateSpecialization);
                     if (internalDefinition) consider(clang::GlobalDecl(definition));
                     else if (definition == function && definition->isInlined() &&
                         (definition->hasBody() || ((ctor || dtor) && definition->isExplicitlyDefaulted())) &&
@@ -7457,10 +7460,15 @@ public:
                     for (const auto* specialization : functionTemplate->specializations())
                     {
                         offer(specialization);
-                        // T6: a constructor template specialization is emitted as its complete-object constructor,
-                        //     the symbol its import names. / Como su constructor de objeto completo.
+                        // T6 / SI2: a constructor template specialization is emitted as its complete-object
+                        //     constructor, the symbol its import names; internal `static inline` function template
+                        //     specializations (`BaryEval`) are emitted too. / Como su constructor de objeto completo;
+                        //     tambien especializaciones internas `static inline`.
                         if (!specialization->isInvalidDecl() && !specialization->isDependentContext() &&
-                            specialization->isExternallyVisible() &&
+                            (specialization->isExternallyVisible() ||
+                             (!llvm::isa<clang::CXXConstructorDecl>(specialization) &&
+                              !llvm::isa<clang::CXXDestructorDecl>(specialization) &&
+                              (specialization->hasBody() || specialization->isImplicitlyInstantiable()))) &&
                             specialization->getTemplateSpecializationKind() != clang::TSK_ExplicitInstantiationDeclaration)
                         {
                             if (const auto* constructor = llvm::dyn_cast<clang::CXXConstructorDecl>(specialization))
