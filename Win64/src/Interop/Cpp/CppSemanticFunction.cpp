@@ -244,14 +244,13 @@ std::optional<CppScalarTypeMapping> mapFunctionType(
             const bool cRecord = imported && allowCStoredRecordPointer &&
                 (imported->origin == frontend::CppImportedTypeOrigin::CStruct ||
                  imported->origin == frontend::CppImportedTypeOrigin::CUnion);
+            // EN: FP1. Inside a C++ function pointer (`depth >= 2`, behind a pointer or reference parameter/result such
+            //     as `const btCollisionObjectWrapper*` in `ContactAddedCallback`), the record is passed by address, not
+            //     by value: non-trivial and incomplete C++ records qualify just as in direct calls.
+            // ES: FP1. Dentro de un puntero a funcion C++ (`depth >= 2`, detras de un puntero o referencia), el record
+            //     se pasa por direccion, no por valor: tambien valen records C++ no triviales o incompletos.
             const bool cppRecord = imported && allowCppRecordValue && ordinal &&
-                imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
-                lookup->cppTrivialValueEligible(*ordinal) && !imported->isIncomplete && imported->objectLayout &&
-                type.recordIdentity && type.recordIdentity->clangUsr &&
-                imported->clangUsr == type.recordIdentity->clangUsr && type.sizeBits && type.alignmentBits &&
-                *type.sizeBits % 8 == 0 && *type.alignmentBits % 8 == 0 &&
-                imported->objectLayout->sizeBytes == *type.sizeBits / 8 &&
-                imported->objectLayout->alignmentBytes == *type.alignmentBits / 8;
+                imported->origin == frontend::CppImportedTypeOrigin::CppRecord;
             if (!imported || (!reconciled && imported->projectOrdinal != *owner) ||
                 !imported->deferredImportError.empty() ||
                 (!cRecord && !cppRecord) ||
