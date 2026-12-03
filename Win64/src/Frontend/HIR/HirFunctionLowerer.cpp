@@ -109,6 +109,64 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerImplicitReceiver(
         std::string(receiverTypeKey));
 }
 
+std::optional<std::string> cppInterfacePointerTypeForReceiver(
+    const ProjectMemberModel* memberModel,
+    const ProjectNameLookup* nameLookup,
+    const ProjectInheritanceModel* inheritanceModel,
+    std::string_view receiverTypeKey,
+    std::size_t targetMemberOrdinal)
+{
+    if (memberModel == nullptr || nameLookup == nullptr ||
+        targetMemberOrdinal >= memberModel->members().size())
+        return std::nullopt;
+    const ClassMemberSymbol& member = memberModel->members()[targetMemberOrdinal];
+    if (!member.isCppExternal || member.isStatic) return std::nullopt;
+    if (!receiverTypeKey.starts_with("type:") || receiverTypeKey.ends_with('*'))
+        return std::nullopt;
+    const auto receiverType = nameLookup->typeOrdinalForIdentity(receiverTypeKey.substr(5));
+    if (!receiverType.has_value() || *receiverType == member.declaringTypeOrdinal)
+        return std::nullopt;
+    std::optional<std::size_t> current = *receiverType;
+    while (current.has_value())
+    {
+        for (const std::size_t ordinal : memberModel->membersOfType(*current))
+        {
+            if (ordinal >= memberModel->members().size()) continue;
+            const ClassMemberSymbol& field = memberModel->members()[ordinal];
+            if (field.kind == ClassMemberKind::Field &&
+                field.name == "__nsc_cpp_interface_vptr" &&
+                field.cppInterfaceTypeOrdinal == member.declaringTypeOrdinal &&
+                member.declaringTypeOrdinal < nameLookup->namedTypes().size())
+            {
+                return "type:" + nameLookup->namedTypes()[member.declaringTypeOrdinal].identity.key() + "*";
+            }
+        }
+        current = inheritanceModel != nullptr
+            ? inheritanceModel->baseTypeOrdinal(*current)
+            : std::nullopt;
+    }
+    return std::nullopt;
+}
+
+std::unique_ptr<ProjectOopHirNode> wrapCppInterfaceReceiverIfNeeded(
+    const ProjectMemberModel* memberModel,
+    const ProjectNameLookup* nameLookup,
+    const ProjectInheritanceModel* inheritanceModel,
+    std::unique_ptr<ProjectOopHirNode> receiver,
+    std::size_t targetMemberOrdinal)
+{
+    if (receiver == nullptr) return nullptr;
+    const std::optional<std::string> pointerType = cppInterfacePointerTypeForReceiver(
+        memberModel, nameLookup, inheritanceModel, receiver->typeKey, targetMemberOrdinal);
+    if (!pointerType.has_value()) return receiver;
+    auto convert = makeNode(
+        ProjectOopHirNodeKind::Conversion,
+        receiver->syntax,
+        *pointerType);
+    convert->children.push_back(std::move(receiver));
+    return convert;
+}
+
 std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerReceiver(
     const ast::AstNode* receiverSyntax,
     std::string_view receiverTypeKey,

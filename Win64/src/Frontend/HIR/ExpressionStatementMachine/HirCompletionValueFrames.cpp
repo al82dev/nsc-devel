@@ -189,6 +189,8 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledInstanceFieldFrame(
              lowered->kind == ProjectOopHirNodeKind::AddressValue))
             field->volatileAccess = true;
         field->baseReceiver = binding.baseReceiver;
+        lowered = wrapCppInterfaceReceiverIfNeeded(
+            memberModel_, nameLookup_, inheritanceModel_, std::move(lowered), *field->memberOrdinal);
         field->children.push_back(std::move(lowered));
         lowered = std::move(field);
         frames.pop_back();

@@ -544,12 +544,7 @@ void ProjectMethodBodyModel::collectIdentifierMemberCandidates(
             uncapturedReceiverFound = true;
             continue;
         }
-        if (!ProjectMemberAccessibility::isAccessible(
-                member,
-                accessingTypeOrdinal,
-                accessingTypeOrdinal,
-                *nameLookup_,
-                *inheritanceModel_))
+        if (!memberAccessibleFromCallable(member, methodMemberOrdinal, accessingTypeOrdinal))
         {
             inaccessibleFound = true;
             if (member.kind == ClassMemberKind::Method && member.isCppExternal)

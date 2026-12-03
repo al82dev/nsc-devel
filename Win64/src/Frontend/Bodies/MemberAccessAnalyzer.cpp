@@ -679,8 +679,42 @@ bool ProjectMethodBodyModel::memberAccessibleFromCallable(
     const ClassMemberSymbol* caller = methodSymbol(methodMemberOrdinal);
     if (caller == nullptr || nameLookup_ == nullptr || inheritanceModel_ == nullptr) return false;
     if (caller->declaringTypeOrdinal < nameLookup_->namedTypes().size())
-        return ProjectMemberAccessibility::isAccessible(member, caller->declaringTypeOrdinal,
-            receiverTypeOrdinal, *nameLookup_, *inheritanceModel_);
+    {
+        if (ProjectMemberAccessibility::isAccessible(member, caller->declaringTypeOrdinal,
+                receiverTypeOrdinal, *nameLookup_, *inheritanceModel_))
+            return true;
+        // X3a: a NativeSharp class deriving from a C++ class has protected access to its C++ base's members.
+        if (member.accessibility == ClassMemberAccessibility::Protected &&
+            member.isCppExternal && memberModel_ != nullptr)
+        {
+            bool derivesFromCppBase = false;
+            std::optional<std::size_t> current = caller->declaringTypeOrdinal;
+            while (current.has_value() && !derivesFromCppBase)
+            {
+                for (const std::size_t ordinal : memberModel_->membersOfType(*current))
+                {
+                    if (ordinal >= memberModel_->members().size()) continue;
+                    const ClassMemberSymbol& field = memberModel_->members()[ordinal];
+                    if (field.kind == ClassMemberKind::Field &&
+                        field.name == "__nsc_cpp_interface_vptr" &&
+                        field.cppInterfaceTypeOrdinal == member.declaringTypeOrdinal)
+                    {
+                        derivesFromCppBase = true;
+                        break;
+                    }
+                }
+                current = inheritanceModel_->baseTypeOrdinal(*current);
+            }
+            if (derivesFromCppBase)
+            {
+                if (!receiverTypeOrdinal.has_value()) return true;
+                return *receiverTypeOrdinal == caller->declaringTypeOrdinal ||
+                    inheritanceModel_->isDerivedFrom(*receiverTypeOrdinal, caller->declaringTypeOrdinal) ||
+                    *receiverTypeOrdinal == member.declaringTypeOrdinal;
+            }
+        }
+        return false;
+    }
     // Namespace callables have no declaring type. Their project is carried by
     // the namespace function itself; it must not confer private/protected access.
     if (member.accessibility == ClassMemberAccessibility::Public) return true;
@@ -1009,7 +1043,8 @@ bool ProjectMethodBodyModel::analyzeFieldMember(
     const bool unalignedImportedField = field.isCppExternal && field.explicitFieldAlignment &&
         naturalScalarAlignment != 0 && *field.explicitFieldAlignment < naturalScalarAlignment;
     const bool unaddressableValueReceiver = field.isCppExternal && !typeReceiver &&
-        !ProjectTypeConversion::isPointer(receiver.typeKey) && !receiver.addressable &&
+        !ProjectTypeConversion::isPointer(receiver.typeKey) &&
+        !isReferenceTypeKey(receiver.typeKey) && !receiver.addressable &&
         !receiver.readonlyReceiver && !receiver.volatileStorage;
     // EN: T08-D06. As in C, `&` of a member of `const` C storage (or of a `const` member) is a pointer to
     //     constant data: analyzeAddressOf marks the pointee readonly. A member that is itself a pointer to

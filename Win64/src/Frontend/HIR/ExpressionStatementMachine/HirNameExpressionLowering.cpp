@@ -229,6 +229,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerFieldNameBinding(
     auto receiver = lowerReceiver(
         binding.receiverSyntax, binding.receiverTypeKey, memberOrdinal, error);
     if (receiver == nullptr) return nullptr;
+    receiver = wrapCppInterfaceReceiverIfNeeded(
+        memberModel_, nameLookup_, inheritanceModel_, std::move(receiver), fieldOrdinal);
     auto node = makeNode(
         addressContext
             ? ProjectOopHirNodeKind::FieldAddress
