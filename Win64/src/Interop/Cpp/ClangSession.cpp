@@ -1623,6 +1623,33 @@ std::optional<std::string> fullNamespacePath(const clang::DeclContext* context)
     return path;
 }
 
+// EN: NM2/NM3. The object-like macros whose one token names a top-level namespace (`#define btInverseDynamics
+//     btInverseDynamicsBullet3`): each is a namespace alias of that namespace, for its types (NM2) and its functions
+//     and globals (NM3), as the preprocessor makes `btInverseDynamics::f` name `btInverseDynamicsBullet3::f`.
+// ES: NM2/NM3. Las macros de objeto cuyo unico token nombra un namespace de nivel superior: cada una es un alias de
+//     ese namespace, para sus tipos (NM2) y sus funciones y globales (NM3).
+std::vector<std::pair<std::string, const clang::NamespaceDecl*>> macroNamespaceAliases(
+    clang::Preprocessor& preprocessor, clang::ASTContext& context)
+{
+    std::vector<std::pair<std::string, const clang::NamespaceDecl*>> aliases;
+    for (const auto& [identifier, state] : preprocessor.macros())
+    {
+        const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+        if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() != 1) continue;
+        const clang::Token& token = info->getReplacementToken(0);
+        if (!token.is(clang::tok::identifier) || !token.getIdentifierInfo() || token.getIdentifierInfo() == identifier)
+            continue;
+        for (const auto* declaration : context.getTranslationUnitDecl()->lookup(
+                 clang::DeclarationName(token.getIdentifierInfo())))
+            if (const auto* space = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+            {
+                aliases.emplace_back(identifier->getName().str(), space);
+                break;
+            }
+    }
+    return aliases;
+}
+
 // EN: T19-005. A namespace alias `namespace A = B;` names every type of B as A::T, and the types of the
 //     namespaces nested in B as A::N::T, as C++ qualified lookup does. Each such name becomes a type alias of
 //     the type it names, so NativeSharp resolves `A.T` like `B.T`. Inline namespaces add no segment. Class
@@ -1937,7 +1964,8 @@ void addInlineNamespaceTypeNames(clang::ASTContext& astContext, std::vector<CppT
 //     anidados; una declaracion using nombra solo las funciones que introduce. Una directiva using en un
 //     namespace con nombre N hace que N::f encuentre la funcion f del namespace nominado, de forma
 //     transitiva, salvo que N declare su propia f, como la busqueda calificada de C++.
-void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFunctionDeclaration>& functions)
+void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFunctionDeclaration>& functions,
+    const std::vector<std::pair<std::string, const clang::NamespaceDecl*>>& macroAliases = {})
 {
     std::vector<std::pair<std::string, std::string>> aliases;   // alias path, target path
     std::vector<std::pair<std::string, std::string>> directives;   // namespace path, nominated path
@@ -1980,6 +2008,10 @@ void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFuncti
         }
     };
     visit(*context.getTranslationUnitDecl());
+    // NM3: a macro alias names the functions of its namespace. / Un alias de macro nombra las funciones del namespace.
+    for (const auto& [name, target] : macroAliases)
+        if (const auto there = target ? fullNamespacePath(target) : std::nullopt; there && !there->empty())
+            aliases.emplace_back(name, *there);
     if (aliases.empty() && shadows.empty() && directives.empty()) return;
     // A name a namespace declares itself (directly, through an inline namespace or a using-declaration)
     // hides the same name reached through a using-directive.
@@ -2824,7 +2856,8 @@ void collectGlobals(const clang::DeclContext& context, clang::ASTContext& astCon
 //     una declaracion mas del mismo almacenamiento (mismo simbolo y USR), asi que NativeSharp encuentra
 //     `counter` despues de `using T::counter;` y `A.counter` despues de `namespace A = T;`. Se conserva el nombre
 //     que el ambito declara el mismo.
-void addAlternateGlobalNames(clang::ASTContext& context, std::vector<CppGlobalDeclaration>& globals)
+void addAlternateGlobalNames(clang::ASTContext& context, std::vector<CppGlobalDeclaration>& globals,
+    const std::vector<std::pair<std::string, const clang::NamespaceDecl*>>& macroAliases = {})
 {
     std::vector<std::pair<std::string, std::string>> aliases;   // alias path, target path
     std::vector<std::pair<std::string, std::string>> directives;   // namespace path, nominated path
@@ -2864,6 +2897,10 @@ void addAlternateGlobalNames(clang::ASTContext& context, std::vector<CppGlobalDe
         }
     };
     visit(*context.getTranslationUnitDecl());
+    // NM3: a macro alias names the globals of its namespace. / Un alias de macro nombra los globales del namespace.
+    for (const auto& [name, target] : macroAliases)
+        if (const auto there = target ? fullNamespacePath(target) : std::nullopt; there && !there->empty())
+            aliases.emplace_back(name, *there);
     if (aliases.empty() && shadows.empty() && directives.empty()) return;
     std::set<std::string> declared;
     for (const auto& global : globals) declared.insert(global.qualifiedName);
@@ -4262,7 +4299,7 @@ public:
             }
             for (auto& value : comparisons) result.push_back(std::move(value));
         }
-        addAlternateFunctionNames(context, result);
+        addAlternateFunctionNames(context, result, macroNamespaceAliases(ast_->getPreprocessor(), context)); // NM3
         // EN: T19-039. A C operator of a `_Complex` carrier is reported as the C++ operator it stands for
         //     (`operator*`), so NativeSharp demands it from an expression as it demands a C++ free operator; it
         //     links by its own C name, as a macro wrapper does (cMacroWrapper).
@@ -4859,26 +4896,7 @@ public:
         addInlineNamespaceTypeNames(context, result);
         // NM2: the object-like macros whose one token names a top-level namespace. / Las macros de objeto cuyo unico
         //     token nombra un namespace de nivel superior.
-        std::vector<std::pair<std::string, const clang::NamespaceDecl*>> macroNamespaces;
-        {
-            auto& preprocessor = ast_->getPreprocessor();
-            for (const auto& [identifier, state] : preprocessor.macros())
-            {
-                const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
-                if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() != 1) continue;
-                const clang::Token& token = info->getReplacementToken(0);
-                if (!token.is(clang::tok::identifier) || !token.getIdentifierInfo() ||
-                    token.getIdentifierInfo() == identifier) continue;
-                const auto found = context.getTranslationUnitDecl()->lookup(
-                    clang::DeclarationName(token.getIdentifierInfo()));
-                for (const auto* declaration : found)
-                    if (const auto* space = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
-                    {
-                        macroNamespaces.emplace_back(identifier->getName().str(), space);
-                        break;
-                    }
-            }
-        }
+        const auto macroNamespaces = macroNamespaceAliases(ast_->getPreprocessor(), context);
         addNamespaceAliasTypeNames(context, result, macroNamespaces);
         addInheritedNestedTypeNames(context, result); // IN2
         // T19-003: a C macro that names a type is an alias with its name. / Una macro C que nombra un tipo es un alias
@@ -7909,7 +7927,8 @@ public:
         std::vector<CppGlobalDeclaration> result;
         std::set<const clang::VarDecl*> seen;
         collectGlobals(*context.getTranslationUnitDecl(), context, *mangler, seen, result);
-        if (context.getLangOpts().CPlusPlus) addAlternateGlobalNames(context, result);
+        if (context.getLangOpts().CPlusPlus) // NM3: and the macro aliases of namespaces. / Y las macros alias.
+            addAlternateGlobalNames(context, result, macroNamespaceAliases(ast_->getPreprocessor(), context));
         const auto& macros = macroConstantsLocked();
         result.insert(result.end(), macros.constants.begin(), macros.constants.end());
         // T19-003: the value of a C macro is imported under its name. / El valor de una macro C se importa con su
