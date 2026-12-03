@@ -1793,6 +1793,9 @@ std::optional<ast::AstNodeKind> Parser::classifyPrimaryToken(TokenKind kind) con
     switch (kind)
     {
         case TokenKind::Identifier: return ast::AstNodeKind::IdentifierExpression;
+        // GM1: `get`/`set` are contextual; in an expression they name a member (`TGAColor c1 = get(i, j);`).
+        case TokenKind::KwGet:
+        case TokenKind::KwSet: return ast::AstNodeKind::IdentifierExpression;
         case TokenKind::IntegerLiteral: return ast::AstNodeKind::IntegerLiteralExpression;
         case TokenKind::FloatingLiteral: return ast::AstNodeKind::FloatingLiteralExpression;
         case TokenKind::CharacterLiteral: return ast::AstNodeKind::CharacterLiteralExpression;
