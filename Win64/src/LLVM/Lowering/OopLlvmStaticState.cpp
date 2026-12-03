@@ -85,6 +85,20 @@ bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineS
                 for (auto it = dimensions.rbegin(); it != dimensions.rend(); ++it)
                     type = LLVMArrayType2(type, *it);
             }
+            // SF1: a C++ record with a non-trivial copy (only a trivial destructor is allowed in a static field) is
+            //     stored as its bytes with the record's alignment, as a static local (SL2); the type initializer
+            //     constructs it there. / Un record C++ con copia no trivial se guarda como sus bytes, como SL2.
+            unsigned cppRecordAlignment = 0;
+            if (type == nullptr && !field.isCppExternal && field.typeKey.starts_with("type:"))
+                if (const auto ordinal = nameLookup_.typeOrdinalForIdentity(std::string_view(field.typeKey).substr(5)))
+                    if (const auto* imported = nameLookup_.cppImportedType(*ordinal);
+                        imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                        imported->objectLayout && imported->objectLayout->sizeBytes != 0 &&
+                        !nameLookup_.cppTrivialValueEligible(*ordinal))
+                    {
+                        type = LLVMArrayType2(LLVMInt8TypeInContext(context_), imported->objectLayout->sizeBytes);
+                        cppRecordAlignment = static_cast<unsigned>(imported->objectLayout->alignmentBytes);
+                    }
             if (type == nullptr) type = llvmType(field.typeKey, error);
             if (type == nullptr || type == LLVMVoidTypeInContext(context_))
             {
@@ -128,6 +142,7 @@ bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineS
             if (global == nullptr)
                 return fail(error, "Stage 37 failed to declare static field global " + field.storageSymbol);
             staticFieldGlobals_[field.memberOrdinal] = global;
+            if (cppRecordAlignment > 1U) LLVMSetAlignment(global, cppRecordAlignment); // SF1
             if (field.cppDllImport) LLVMSetDLLStorageClass(global, LLVMDLLImportStorageClass);
             if (field.isCppExternal && field.cppThreadLocal && !field.cppDllImport) LLVMSetThreadLocal(global, 1);
             if (!defineStorage || field.isCppExternal)
@@ -561,6 +576,22 @@ bool OopLlvmImplementation::emitTypeInitializerBody(
                 return fail(error, "Stage 37 runtime static initializer lost its field global");
             }
             classifyArrayElementAccesses(initializer.value.get());
+            // SF1: a static C++ record with a non-trivial copy is constructed in its global, never stored bytewise.
+            //     / Un record C++ estatico con copia no trivial se construye en su global, nunca se copia por bytes.
+            if (const auto* construction = initializer.value.get();
+                construction != nullptr && construction->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+                construction->targetTypeOrdinal && nameLookup_.cppImportedType(*construction->targetTypeOrdinal) &&
+                nameLookup_.cppImportedType(*construction->targetTypeOrdinal)->origin ==
+                    frontend::CppImportedTypeOrigin::CppRecord &&
+                !nameLookup_.cppTrivialValueEligible(*construction->targetTypeOrdinal))
+            {
+                if (lowerValueConstruction(construction, error, nullptr, false, globalFound->second) == nullptr)
+                {
+                    staticInitializationFailureUnwindBlock_ = nullptr;
+                    return false;
+                }
+                continue;
+            }
             LLVMValueRef value = lowerExpression(initializer.value.get(), error);
             if (value == nullptr)
             {
