@@ -1702,6 +1702,30 @@ std::optional<std::size_t> ProjectMethodBodyModel::selectNamespaceFunctionCandid
             if (!specialization) nonTemplates.push_back(index);
         }
         if (anyTemplate && nonTemplates.size() == 1) return nonTemplates.front();
+        // EN: LD1. On Win64 MSVC `long double` has IEEE binary64 layout and maps to `builtin:double`, so C++ `<cmath>`
+        //     overloads (`long double modf(long double, long double *)`) tie with C's `double` overloads
+        //     (`double modf(double, double *)`). Prefer the non-`long double` overload when conversions tie.
+        // ES: LD1. En Win64 MSVC `long double` mapea a `builtin:double`, por lo que las sobrecargas `long double` de
+        //     `<cmath>` empatan con las `double` de C; en un empate gana la sobrecarga que no usa `long double`.
+        if (nonDominated.size() > 1)
+        {
+            std::vector<std::size_t> withoutLongDouble;
+            bool anyLongDouble = false;
+            for (const std::size_t index : nonDominated)
+            {
+                const std::size_t ordinal = call.evaluatedCandidates[index].memberOrdinal;
+                const bool isLongDouble = ordinal < namespaceFunctionModel_->functions().size() &&
+                    namespaceFunctionModel_->functions()[ordinal].cppCanonicalIdentity.find("long double") !=
+                        std::string::npos;
+                anyLongDouble = anyLongDouble || isLongDouble;
+                if (!isLongDouble) withoutLongDouble.push_back(index);
+            }
+            if (anyLongDouble && !withoutLongDouble.empty() && withoutLongDouble.size() < nonDominated.size())
+            {
+                nonDominated = std::move(withoutLongDouble);
+                if (nonDominated.size() == 1) return nonDominated.front();
+            }
+        }
         // EN: L-020. Redeclarations of one C++ function (GLM declares `value_ptr` in type_ptr.hpp and defines it in
         //     type_ptr.inl) can reach the call as several candidates; when every tied candidate names the same
         //     external symbol they are one function, not an ambiguity.
