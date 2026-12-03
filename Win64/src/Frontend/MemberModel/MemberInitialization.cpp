@@ -17,6 +17,7 @@
 #include "nativesharp/Frontend/ProjectIntegerEvaluator.h"
 #include "nativesharp/Frontend/PrecompiledMemberIdentityIndex.h"
 #include "nativesharp/Frontend/ProjectTypeConversion.h"
+#include "nativesharp/Interop/CppRecordDeclaration.h"
 
 #include "nativesharp/Diagnostics/DiagnosticEngine.h"
 #include "nativesharp/Diagnostics/DiagnosticId.h"
@@ -414,9 +415,14 @@ void ProjectMemberModel::validateStaticOwnedMember(
         !nameLookup_->cppValueTraitsPending() &&
         symbol.declaredTypeKey.starts_with("type:") && !symbol.declaredTypeKey.ends_with('*'))
         if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(symbol.declaredTypeKey).substr(5)))
+            // SF1: only the destructor matters here (nothing runs it at process exit). A record with a trivial
+            //     destructor and a non-trivial copy (`btTransform gVRTrackingObjectTr = btTransform::getIdentity();`
+            //     of PhysicsServerCommandProcessor) is constructed in place by the type initializer.
+            //     / Solo importa el destructor; un record con destructor trivial se construye en su lugar.
             if (const auto* imported = nameLookup_->cppImportedType(*ordinal);
                 imported && imported->origin == CppImportedTypeOrigin::CppRecord &&
-                !nameLookup_->cppTrivialValueEligible(*ordinal))
+                !nameLookup_->cppTrivialValueEligible(*ordinal) &&
+                !(imported->cppValueTraits && imported->cppValueTraits->trivialDestructor))
             {
                 diagnostics.report(
                     diagnostics::DiagnosticId::InvalidType,

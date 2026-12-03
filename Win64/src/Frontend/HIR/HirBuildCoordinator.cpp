@@ -3103,6 +3103,56 @@ bool ProjectOopHirModel::buildFieldInitializer(
             return true;
         }
     if (field.syntax == nullptr || field.syntax->first() == nullptr) return true;
+    // EN: SF1. A static field of a C++ record with a trivial destructor and a non-trivial copy is constructed in place
+    //     by the type initializer: `= new T(...)` (or a C++ function returning T) as written, and `= place` (the
+    //     `const T&` of `btTransform::getIdentity()`) with the record's copy constructor from the place's address, as
+    //     CC1 builds a local.
+    // ES: SF1. Un campo estatico de un record C++ con destructor trivial y copia no trivial lo construye en su lugar
+    //     el inicializador de tipo: la construccion escrita, o `= lugar` con el constructor de copia, como CC1.
+    std::optional<std::size_t> staticRecord;
+    if (field.isStatic && field.declaredTypeKey.starts_with("type:") && !field.declaredTypeKey.ends_with('*'))
+        if (const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(field.declaredTypeKey).substr(5));
+            type && nameLookup_->cppImportedType(*type) &&
+            nameLookup_->cppImportedType(*type)->origin == CppImportedTypeOrigin::CppRecord &&
+            !nameLookup_->cppTrivialValueEligible(*type))
+            staticRecord = *type;
+    if (staticRecord)
+    {
+        auto source = lowerExpression(field.syntax->first(), memberOrdinal, true, error);
+        if (source == nullptr) return false;
+        if (source->kind != ProjectOopHirNodeKind::ValueConstruction)
+        {
+            std::optional<std::size_t> copyConstructor;
+            for (const std::size_t member : memberModel_->findMembers(*staticRecord, ".ctor"))
+            {
+                if (member >= memberModel_->members().size()) continue;
+                const auto& constructor = memberModel_->members()[member];
+                if (!constructor.isCppExternal || constructor.cppDeleted || constructor.cppFactoryConstructor ||
+                    constructor.parameters.size() != 1 ||
+                    constructor.accessibility != ClassMemberAccessibility::Public) continue;
+                const auto& parameter = constructor.parameters[0];
+                if (parameter.pointeeTypeKey == field.declaredTypeKey && parameter.passKind == ParameterPassKind::In)
+                    copyConstructor = member;
+            }
+            if (!copyConstructor)
+            {
+                error = "C++ static field '" + field.name + "' of type '" + field.declaredTypeKey.substr(5) +
+                    "' has no accessible copy constructor; initialize it with a construction (= new T(...))";
+                return false;
+            }
+            auto pointer = makeNode(ProjectOopHirNodeKind::AddressValue, field.syntax->first(),
+                                    field.declaredTypeKey + "*");
+            pointer->children.push_back(std::move(source));
+            source = makeNode(ProjectOopHirNodeKind::ValueConstruction, field.syntax->first(), field.declaredTypeKey);
+            source->targetTypeOrdinal = *staticRecord;
+            source->memberOrdinal = *copyConstructor;
+            source->argumentCount = 1;
+            source->children.push_back(std::move(pointer));
+        }
+        fieldInitializers_.push_back(ProjectOopHirFieldInitializer{
+            memberOrdinal, field.declaringTypeOrdinal, field.isStatic, field.isConst, std::move(source)});
+        return true;
+    }
     auto value = lowerExpression(field.syntax->first(), memberOrdinal, false, error);
     if (value == nullptr) return false;
     const MethodExpressionTypeBinding* sourceType = expressionType(field.syntax->first());
