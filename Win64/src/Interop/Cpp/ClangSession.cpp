@@ -6864,8 +6864,52 @@ public:
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
         std::vector<clang::Expr*> arguments;
+        // FN1: the C++ type of one part (result or parameter) of a FunctionPointer argument. / El tipo C++ de una parte
+        //     (resultado o parametro) de un argumento FunctionPointer.
+        const auto functionPartType = [&](const CppTemplateArgument& part) {
+            clang::QualType type;
+            if (part.kind != CppTemplateArgument::Kind::Type) return type;
+            if (part.recordUsr)
+            {
+                const auto* tag = tagForTemplateArgument(part);
+                if (!tag) return type;
+                type = context.getCanonicalTagType(tag);
+            }
+            else type = part.builtin == "void" ? context.VoidTy : builtinTemplateArgumentType(context, part.builtin);
+            if (type.isNull()) return type;
+            if (part.pointeeConst && part.pointerDepth > 0) type = context.getConstType(type);
+            for (unsigned depth = 0; depth < part.pointerDepth; ++depth) type = context.getPointerType(type);
+            return type;
+        };
         for (const auto& argument : argumentTypes)
         {
+            // EN: FN1. A NativeSharp static function passed by name (`quickSort(compareFunc)`) is a prvalue pointer to
+            //     a C function of its signature, as the C++ name of a function decays to one in a call argument.
+            // ES: FN1. Una funcion static NativeSharp pasada por nombre es un prvalue puntero a funcion C de su firma,
+            //     como el nombre C++ de una funcion decae a uno en un argumento de llamada.
+            if (argument.kind == CppTemplateArgument::Kind::FunctionPointer)
+            {
+                if (argument.functionParts.empty()) return std::nullopt;
+                const clang::QualType resultType = functionPartType(argument.functionParts.front());
+                std::vector<clang::QualType> parameterTypes;
+                bool complete = !resultType.isNull();
+                for (std::size_t part = 1; complete && part < argument.functionParts.size(); ++part)
+                {
+                    parameterTypes.push_back(functionPartType(argument.functionParts[part]));
+                    complete = !parameterTypes.back().isNull() && !parameterTypes.back()->isVoidType();
+                }
+                if (!complete)
+                {
+                    result.diagnostics.push_back("argument " + std::to_string(&argument - argumentTypes.data() + 1) +
+                        " is a function whose signature has no C++ equivalent");
+                    return result;
+                }
+                const clang::QualType functionType =
+                    context.getFunctionType(resultType, parameterTypes, clang::FunctionProtoType::ExtProtoInfo());
+                arguments.push_back(new (context) clang::OpaqueValueExpr(
+                    location, context.getPointerType(functionType), clang::VK_PRValue));
+                continue;
+            }
             // MM1: a NativeSharp struct argument is its C++ mirror (a functor). / Un argumento struct NativeSharp es
             //     su espejo C++ (un functor).
             if (argument.kind != CppTemplateArgument::Kind::Type &&

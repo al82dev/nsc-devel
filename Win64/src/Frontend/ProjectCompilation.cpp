@@ -19,6 +19,7 @@
 #include "nativesharp/AST/AstArena.h"
 #include "nativesharp/AST/AstNode.h"
 #include "nativesharp/AST/TypeSyntax.h"
+#include "nativesharp/Language/CallableSemantics.h"
 #include "nativesharp/Parser/Parser.h"
 #include "nativesharp/Lexer/TokenKind.h"
 #include "nativesharp/Source/SourceFile.h"
@@ -2015,6 +2016,46 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 continue;
             }
             std::string_view base(key);
+            // EN: FN1. A NativeSharp static function passed by name deduces as a pointer to a C function of its
+            //     signature; each part is a builtin or a C++ record, through any pointers, with the `cpointee:` mark of
+            //     a `T const*` part.
+            // ES: FN1. Una funcion static NativeSharp pasada por nombre se deduce como un puntero a funcion C de su
+            //     firma; cada parte es un builtin o un record C++, a traves de punteros, con la marca `cpointee:` de
+            //     una parte `T const*`.
+            if (const auto function = language::isFunctionTypeIdentity(base)
+                    ? language::parseFunctionTypeIdentity(base) : std::nullopt)
+            {
+                const auto mapPart = [&](std::string_view part, interop::CppTemplateArgument& out) {
+                    if (part.starts_with("cpointee:")) { out.pointeeConst = true; part.remove_prefix(9); }
+                    while (part.ends_with('*')) { ++out.pointerDepth; part.remove_suffix(1); }
+                    if (part == "builtin:void") { out.builtin = "void"; return true; }
+                    if (part.starts_with("builtin:"))
+                    {
+                        const auto found = builtins.find(part.substr(8));
+                        if (found == builtins.end()) return false;
+                        out.builtin = found->second;
+                        return true;
+                    }
+                    if (!part.starts_with("type:") || !nameLookup_) return false;
+                    const auto ordinal = nameLookup_->typeOrdinalForIdentity(part.substr(5));
+                    const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+                    if (!imported || !imported->clangUsr) return false;
+                    out.recordUsr = imported->clangUsr;
+                    return true;
+                };
+                argument.kind = interop::CppTemplateArgument::Kind::FunctionPointer;
+                argument.functionParts.emplace_back();
+                mapped = mapPart(function->result, argument.functionParts.back());
+                for (const std::string& parameter : function->parameters)
+                {
+                    if (!mapped) break;
+                    argument.functionParts.emplace_back();
+                    mapped = mapPart(parameter, argument.functionParts.back());
+                }
+                if (!mapped) break;
+                arguments.push_back(std::move(argument));
+                continue;
+            }
             // X2: a string literal deduces as the `const char*` its array decays to. / Un literal se deduce como el
             //     `const char*` al que decae su arreglo.
             if (base == "string-literal")
