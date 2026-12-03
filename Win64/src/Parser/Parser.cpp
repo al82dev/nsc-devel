@@ -502,17 +502,17 @@ bool Parser::looksLikeParenthesizedType() const noexcept
     //     `(a.b*)` and `(a.b const*)` are never expressions, the product has no right operand.
     // ES: QC1. Un nombre calificado que el parser no conoce (un tipo de namespace C++) seguido solo de punteros antes
     //     de `)` es un cast, como QD1 lo lee en una declaracion; `(a.b*)` nunca es expresion: falta el operando.
+    // EN: QC2. Also a simple name (`(btMultiBodyJointMotor*)mb->getLink(j).m_userPtr`, a C++ type the parser does not
+    //     know yet): `(a*)` is never an expression either.
+    // ES: QC2. Tambien un nombre simple (un tipo C++ que el parser aun no conoce): `(a*)` tampoco es expresion.
     std::size_t cursor = index_ + 1U;
     if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier) return false;
     ++cursor;
-    bool qualified = false;
     while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
            tokens_[cursor + 1U].kind() == TokenKind::Identifier)
     {
         cursor += 2U;
-        qualified = true;
     }
-    if (!qualified) return false;
     if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst) ++cursor;
     if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star) return false;
     while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
