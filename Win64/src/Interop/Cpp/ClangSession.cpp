@@ -9790,6 +9790,36 @@ private:
                         visit(function->getBody());
             };
             if (!failed) visitWrapper();
+            // EN: MD1. A macro whose expansion declares a local object with a destructor (`B3_PROFILE(name)` is
+            //     `b3ProfileZone __profile(name)`) keeps it alive until the end of the caller's scope in C++; inside the
+            //     wrapper it would be destroyed when the call returns. A NativeSharp call cannot declare a local of its
+            //     caller, so the call is rejected and the diagnostic names the declaration to write instead.
+            // ES: MD1. Una macro cuya expansion declara un objeto local con destructor lo mantiene vivo hasta el final
+            //     del ambito del llamador en C++; dentro del envoltorio se destruiria al volver la llamada. Una llamada
+            //     NativeSharp no puede declarar un local de su llamador, asi que se rechaza y el diagnostico nombra la
+            //     declaracion que hay que escribir.
+            if (!failed && cpp)
+                for (const auto* declaration : unit->getASTContext().getTranslationUnitDecl()->decls())
+                    if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
+                        function && function->getIdentifier() && function->getName() == wrapper && function->getBody())
+                        for (const auto* statement : function->getBody()->children())
+                            if (const auto* declarations = llvm::dyn_cast<clang::DeclStmt>(statement))
+                                for (const auto* item : declarations->decls())
+                                    if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(item);
+                                        variable && variable->hasLocalStorage() && variable->getType()->getAsCXXRecordDecl() &&
+                                        variable->getType()->getAsCXXRecordDecl()->hasDefinition() &&
+                                        !variable->getType()->getAsCXXRecordDecl()->hasTrivialDestructor())
+                                    {
+                                        clang::PrintingPolicy policy(unit->getASTContext().getLangOpts());
+                                        const std::string type = variable->getType().getUnqualifiedType()
+                                            .getAsString(policy);
+                                        result.diagnostics.push_back("the macro declares the local object '" +
+                                            variable->getNameAsString() + "' of type '" + type + "', which C++ "
+                                            "destroys at the end of the caller's scope; a NativeSharp call cannot "
+                                            "declare a local of its caller: declare it as `" + type + " " +
+                                            variable->getNameAsString() + " = new " + type + "(...);`");
+                                        return result;
+                                    }
             // EN: T19-040. Instead, the wrapper Clang accepted is preprocessed, each `"__nsc_aK"` (or `"(*__nsc_aK)"`
             //     for a `ref` argument) becomes the text the call wrote, as C writes `#x` of that argument, and the
             //     result is analyzed again. This covers `#x` directly and through another macro.
