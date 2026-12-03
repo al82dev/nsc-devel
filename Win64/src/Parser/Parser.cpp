@@ -495,8 +495,28 @@ bool Parser::looksLikeParenthesizedType() const noexcept
     }
 
     std::size_t afterType = index_ + 1U;
-    if (!scanTypeAt(index_ + 1U, afterType)) return false;
-    return afterType < tokens_.size() && tokens_[afterType].kind() == TokenKind::RightParen;
+    if (scanTypeAt(index_ + 1U, afterType))
+        return afterType < tokens_.size() && tokens_[afterType].kind() == TokenKind::RightParen;
+    // EN: QC1. `(Bullet.btMultiBodyDoubleData*)bf->m_multiBodies[i]`: a qualified name the parser does not know (a C++
+    //     namespace type) followed only by pointers before `)` is a cast, as QD1 reads it in a declaration;
+    //     `(a.b*)` and `(a.b const*)` are never expressions, the product has no right operand.
+    // ES: QC1. Un nombre calificado que el parser no conoce (un tipo de namespace C++) seguido solo de punteros antes
+    //     de `)` es un cast, como QD1 lo lee en una declaracion; `(a.b*)` nunca es expresion: falta el operando.
+    std::size_t cursor = index_ + 1U;
+    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Identifier) return false;
+    ++cursor;
+    bool qualified = false;
+    while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
+           tokens_[cursor + 1U].kind() == TokenKind::Identifier)
+    {
+        cursor += 2U;
+        qualified = true;
+    }
+    if (!qualified) return false;
+    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst) ++cursor;
+    if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star) return false;
+    while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
+    return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::RightParen;
 }
 
 ast::TypeSyntax* Parser::parseType()

@@ -1032,6 +1032,16 @@ bool Parser::looksLikeSizeofTypeForm(std::size_t cursor) const noexcept
     while (cursor < tokens_.size())
     {
         if (tokens_[cursor].kind() == TokenKind::Star) { ++cursor; continue; }
+        // EN: QC1. `sizeof(sbyte const*)`: `const`/`volatile` before a `*` qualify the pointee; `x const*` is never an
+        //     expression. / ES: QC1. `const`/`volatile` antes de un `*` califican el apuntado; nunca es expresion.
+        if ((tokens_[cursor].kind() == TokenKind::KwConst || tokens_[cursor].kind() == TokenKind::KwVolatile) &&
+            cursor + 1 < tokens_.size() &&
+            (tokens_[cursor + 1].kind() == TokenKind::Star || tokens_[cursor + 1].kind() == TokenKind::KwConst ||
+             tokens_[cursor + 1].kind() == TokenKind::KwVolatile))
+        {
+            ++cursor;
+            continue;
+        }
         if (tokens_[cursor].kind() != TokenKind::LeftBracket) break;
         int depth = 1;
         for (++cursor; cursor < tokens_.size() && depth != 0; ++cursor)
