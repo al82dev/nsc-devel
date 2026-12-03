@@ -945,7 +945,20 @@ ProjectMethodBodyModel::analyzeExpressionKindConditionalExpression(
                 diagnostics.append(diagnostic);
         }
     }
-    if (result.valid && memberModel_ != nullptr && memberModel_->typeIsMoveOnly(result.typeKey) &&
+    // EN: CQ1. A non-trivial C++ record (`btTransform`, with a user-provided copy constructor) is copied by its own
+    //     copy constructor, as an assignment copies it by its operator= (X2-05): a conditional over it is a copy,
+    //     not the duplication of a NativeSharp move-only value.
+    // ES: CQ1. Un record C++ no trivial se copia con su propio constructor de copia, como una asignacion lo copia con
+    //     su operator= (X2-05): un condicional sobre el es una copia, no la duplicacion de un valor move-only.
+    bool cppCopyableRecord = false;
+    if (result.valid && nameLookup_ != nullptr && result.typeKey.starts_with("type:"))
+        if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(result.typeKey).substr(5));
+            ordinal && nameLookup_->cppImportedType(*ordinal) != nullptr &&
+            nameLookup_->cppImportedType(*ordinal)->origin == CppImportedTypeOrigin::CppRecord)
+            cppCopyableRecord = true;
+    if (cppCopyableRecord && whenTrue.addressable && whenFalse.addressable)
+        result.conditionalOfPlaces = true;
+    if (result.valid && !cppCopyableRecord && memberModel_ != nullptr && memberModel_->typeIsMoveOnly(result.typeKey) &&
         (whenTrue.addressable || whenFalse.addressable))
     {
         diagnostics.report(

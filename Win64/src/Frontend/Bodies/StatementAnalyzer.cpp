@@ -4402,7 +4402,8 @@ void ProjectMethodBodyModel::validateVariableOwnershipInitializer(
     if (!variable->text().starts_with("$"))
         rejectOwnedTemporaryBorrowEscape(
             initializer, variable->first(), "the local '" + variable->text() + "'", diagnostics);
-    if (isMoveOnly && initializer.valid && initializer.addressable &&
+    // CQ1: also `T x = c ? a : b;` over two places of the record (conditionalOfPlaces).
+    if (isMoveOnly && initializer.valid && (initializer.addressable || initializer.conditionalOfPlaces) &&
         !isCompilerGeneratedMatchSnapshot && !isCompilerGeneratedForeachViewSnapshot &&
         variable->first()->kind() != ast::AstNodeKind::MoveExpression)
     {

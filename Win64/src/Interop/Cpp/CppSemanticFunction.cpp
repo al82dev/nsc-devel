@@ -2257,7 +2257,9 @@ bool planCppImplicitLifetimeFromValues(
         const bool copy = !value->constructionOrdinal && value->memberOrdinal &&
             *value->memberOrdinal < members.members().size() && value->argumentCount == 1 &&
             value->children.size() == 1 && value->children[0] &&
-            value->children[0]->kind == frontend::ProjectOopMirNodeKind::AddressValue &&
+            // CQ1: or the selected place of `T x = c ? a : b;`, the pointer `c ? &a : &b`.
+            (value->children[0]->kind == frontend::ProjectOopMirNodeKind::AddressValue ||
+             value->children[0]->kind == frontend::ProjectOopMirNodeKind::Conditional) &&
             value->children[0]->typeKey == value->typeKey + "*";
         if (!factory && !copy && (!value->constructionOrdinal || *value->constructionOrdinal >= constructions.size() ||
             !value->memberOrdinal || *value->memberOrdinal >= members.members().size()))
