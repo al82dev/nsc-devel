@@ -35,6 +35,15 @@ inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_v
     return symbol;
 }
 
+// EN: X3b. Non-virtual base call adapter (`self->Base::m(args)`) for `base.m(args)` inside a NativeSharp class
+//     deriving from a C++ class, bypassing the adapter's virtual override so it does not recurse.
+// ES: X3b. Adaptador de llamada no virtual a la base (`self->Base::m(args)`) para `base.m(args)` desde una clase
+//     NativeSharp derivada de una clase C++, sin pasar por la sobreescritura virtual del adaptador.
+inline std::string cppNonVirtualMemberThunkSymbol(std::string_view memberSymbol)
+{
+    return cppMemberThunkSymbol("#nonvirtual", memberSymbol);
+}
+
 // EN: T12-004. The adapter of a member operator called as a free function: its first parameter is the object.
 // ES: T12-004. El adaptador de un operador miembro llamado como funcion libre: su primer parametro es el objeto.
 inline std::string cppMemberOperatorSymbol(std::string_view ownerUsr, std::string_view methodUsr)

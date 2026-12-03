@@ -2089,6 +2089,18 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup19(
                 result->calleeName = target->mangledName;
             }
             result->virtualSlot = dynamicDispatch ? slot : std::nullopt;
+            // EN: X3b. `base.f(args)` of a class derived from a C++ class calls the non-virtual member thunk
+            //     (`self->Base::f(args)`), bypassing the adapter's virtual override.
+            // ES: X3b. `base.f(args)` de una clase derivada de una clase C++ llama al adaptador no virtual
+            //     (`self->Base::f(args)`), sin pasar por la sobreescritura virtual del adaptador.
+            if (node->kind == ProjectOopHirNodeKind::InstanceCall && node->baseReceiver &&
+                target != nullptr && target->isCppExternal &&
+                std::string_view(target->mangledName).starts_with(interop::cppMemberThunkPrefix))
+            {
+                result->secondaryCalleeName =
+                    interop::cppNonVirtualMemberThunkSymbol(target->mangledName);
+                result->immediate = 0;
+            }
             // EN: X3-01. `base(args)` of a class derived from a C++ class: the adapter's constructor entry, at the
             //     hidden storage of the C++ object (immediate offset from the receiver).
             // ES: X3-01. `base(args)` de una clase derivada de una clase C++: la entrada de construccion del

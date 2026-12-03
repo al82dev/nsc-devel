@@ -232,14 +232,75 @@ bool ProjectMethodBodyModel::analyzeBaseMemberReceiver(
     }
     const std::optional<std::size_t> baseType =
         inheritanceModel_->baseTypeOrdinal(accessingTypeOrdinal);
-    if (!baseType.has_value())
+    const bool implicitObjectBase = baseType.has_value() && nameLookup_ != nullptr &&
+        *baseType < nameLookup_->namedTypes().size() &&
+        nameLookup_->namedTypes()[*baseType].identity.fullyQualifiedName() == "NativeSharp.Core.Object";
+    if (!baseType.has_value() || implicitObjectBase)
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::InvalidMemberAccess,
-            diagnostics::DiagnosticSeverity::Error,
-            expression->first()->range(),
-            "base cannot be used because the containing class has no base class");
-        return false;
+        // X3b: a NativeSharp class deriving directly from a C++ class (no user NativeSharp base class)
+        // resolves `base` to its C++ base (preserving `Object` fallback for Object's own methods).
+        std::vector<std::size_t> cppBases;
+        if (memberModel_ != nullptr)
+        {
+            for (const std::size_t ordinal : memberModel_->membersOfType(accessingTypeOrdinal))
+            {
+                if (ordinal >= memberModel_->members().size()) continue;
+                const ClassMemberSymbol& field = memberModel_->members()[ordinal];
+                if (field.kind == ClassMemberKind::Field &&
+                    field.name == "__nsc_cpp_interface_vptr" &&
+                    field.cppInterfaceTypeOrdinal.has_value())
+                {
+                    cppBases.push_back(*field.cppInterfaceTypeOrdinal);
+                }
+            }
+        }
+        std::optional<std::size_t> selectedCppBase;
+        if (!cppBases.empty() && expression != nullptr && memberModel_ != nullptr)
+        {
+            for (const std::size_t candidateBase : cppBases)
+            {
+                if (!memberModel_->findMembers(candidateBase, expression->text()).empty())
+                {
+                    selectedCppBase = candidateBase;
+                    break;
+                }
+            }
+            if (!selectedCppBase.has_value())
+            {
+                const bool objectHasMember = implicitObjectBase &&
+                    !memberModel_->findMembers(*baseType, expression->text()).empty();
+                if (!objectHasMember) selectedCppBase = cppBases.front();
+            }
+        }
+        else if (!cppBases.empty())
+        {
+            selectedCppBase = cppBases.front();
+        }
+        if (selectedCppBase.has_value())
+        {
+            // Keep the receiver's value typeKey as the NativeSharp class so HIR ThisValue lowers through
+            // wrapCppInterfaceReceiverIfNeeded -> cppInterfaceBindSymbol, while member lookup searches the C++ base.
+            receiver.typeKey = inheritanceModel_->typeKeyForOrdinal(accessingTypeOrdinal);
+            receiver.valid = true;
+            receiver.receiverSyntax = expression->first();
+            receiver.receiverTypeKey = receiver.typeKey;
+            receiver.receiverTypeOrdinal = selectedCppBase;
+            receiver.baseReceiver = true;
+            recordNameBinding(MethodNameBinding{
+                MethodNameBindingKind::BaseReference, expression->first(), methodMemberOrdinal,
+                scopeOrdinal, "base", receiver.typeKey, std::nullopt, std::nullopt, {},
+                expression->first(), receiver.typeKey, selectedCppBase, true});
+            return true;
+        }
+        if (!baseType.has_value())
+        {
+            diagnostics.report(
+                diagnostics::DiagnosticId::InvalidMemberAccess,
+                diagnostics::DiagnosticSeverity::Error,
+                expression->first()->range(),
+                "base cannot be used because the containing class has no base class");
+            return false;
+        }
     }
     receiver.typeKey = inheritanceModel_->typeKeyForOrdinal(*baseType);
     receiver.valid = true;

@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/CppRecordDeclaration.h"
+#include "nativesharp/Interop/CppMemberThunk.h"
 #include "nativesharp/Interop/CppAbiPlanQueries.h"
 #include "nativesharp/Interop/CppRegCallAbiValidation.h"
 #include "nativesharp/Interop/CppVariadicAbiValidation.h"
@@ -775,9 +776,12 @@ LLVMValueRef OopLlvmImplementation::lowerCall(
         if (!node->secondaryCalleeName.empty() && node->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall &&
             found->second.mirFunction != nullptr && found->second.mirFunction->isCppExternal)
         {
-            LLVMValueRef offset = LLVMConstInt(LLVMInt64TypeInContext(context_), node->immediate, 0);
-            receiver = LLVMBuildGEP2(builder_, LLVMInt8TypeInContext(context_), receiver, &offset, 1,
-                                     "cpp.base.storage");
+            if (!std::string_view(node->secondaryCalleeName).starts_with(interop::cppMemberThunkPrefix))
+            {
+                LLVMValueRef offset = LLVMConstInt(LLVMInt64TypeInContext(context_), node->immediate, 0);
+                receiver = LLVMBuildGEP2(builder_, LLVMInt8TypeInContext(context_), receiver, &offset, 1,
+                                         "cpp.base.storage");
+            }
             target = LLVMGetNamedFunction(module_, node->secondaryCalleeName.c_str());
             if (target == nullptr)
                 target = LLVMAddFunction(module_, node->secondaryCalleeName.c_str(), found->second.functionType);
