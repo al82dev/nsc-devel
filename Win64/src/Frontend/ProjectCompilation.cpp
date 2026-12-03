@@ -4733,6 +4733,14 @@ private:
             }
         }
         else return std::nullopt;
+        // EN: TC1. `T const*` (the original's `const unsigned char*`): `const` before the first `*` qualifies the
+        //     pointee. / ES: TC1. `const` antes del primer `*` califica al apuntado.
+        if (index + 1 < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::KwConst &&
+            tokens_[index + 1].kind() == lexer::TokenKind::Star && value.kind == interop::CppTemplateArgument::Kind::Type)
+        {
+            value.pointeeConst = true;
+            ++index;
+        }
         while (index < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Star)
         {
             ++value.pointerDepth;
@@ -5735,7 +5743,25 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
             instantiated.emplace(key, name);
             return name;
         };
+        std::function<std::optional<std::string>(const std::string&, bool)> typeUsrLookup;
         const auto typeUsr = [&](const std::string& dottedName) -> std::optional<std::string> {
+            return typeUsrLookup(dottedName, true);
+        };
+        typeUsrLookup = [&](const std::string& dottedName, bool expandMacro) -> std::optional<std::string> {
+            // EN: NM1. A first segment that is an object-like macro naming one identifier
+            //     (`#define btInverseDynamics btInverseDynamicsBullet3`) is expanded, as the C++ preprocessor does for
+            //     `btInverseDynamics::MultiBodyTree`, when the name as written finds nothing.
+            // ES: NM1. Un primer segmento que es una macro de objeto que nombra un identificador se expande, como hace
+            //     el preprocesador C++, cuando el nombre tal como se escribio no encuentra nada.
+            const auto retryExpanded = [&]() -> std::optional<std::string> {
+                const auto dot = dottedName.find('.');
+                if (!expandMacro || dot == std::string::npos) return std::nullopt;
+                for (auto* session : project->second.sessions)
+                    if (const auto expanded = session->identifierMacroExpansion(dottedName.substr(0, dot)))
+                        if (*expanded != dottedName.substr(0, dot))
+                            return typeUsrLookup(*expanded + dottedName.substr(dot), false);
+                return std::nullopt;
+            };
             for (const auto& type : experimentalCppImportedTypes_)
                 if (type.projectOrdinal == projectOrdinal && type.clangUsr &&
                     (type.origin == CppImportedTypeOrigin::CppRecord || type.origin == CppImportedTypeOrigin::CppEnum) &&
@@ -5763,7 +5789,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                         for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;) dotted.replace(at, 2, ".");
                         if (dotted == dottedName) return record.clangUsr;
                     }
-            return std::nullopt;
+            return retryExpanded();
         };
         auto& tokens = unit->tokens_;
         std::vector<lexer::Token> rewritten;

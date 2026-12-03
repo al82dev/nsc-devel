@@ -521,6 +521,10 @@ public:
     virtual bool functionTemplateHasUnboundPack(std::string_view, std::size_t) const { return false; }
     // T14-001: the macros of the header and whether each is an imported constant. / Las macros del encabezado.
     virtual std::vector<CppMacroName> macrosSnapshot() const { return {}; }
+    // EN: NM1. The identifier an object-like macro expands to when its whole expansion is one identifier
+    //     (`#define btInverseDynamics btInverseDynamicsBullet3`), or nullopt.
+    // ES: NM1. El identificador al que se expande una macro de objeto cuya expansion entera es un identificador.
+    virtual std::optional<std::string> identifierMacroExpansion(std::string_view) const { return std::nullopt; }
     // Evaluates one object-like macro in the original translation unit, preserving its Clang type and value.
     // Evalua una macro de objeto en la unidad original, conservando el tipo y el valor de Clang.
     virtual std::optional<CppGlobalDeclaration> evaluateObjectMacroConstant(std::string_view) const
