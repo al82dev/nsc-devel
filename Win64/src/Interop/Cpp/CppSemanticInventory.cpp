@@ -191,7 +191,8 @@ bool captureCppTemplateAliasCandidates(const compilation::ProjectGraph& graph,
 namespace
 {
 std::optional<CppScalarTypeMapping> mapGlobalType(const CppType& type, std::size_t projectOrdinal,
-    std::string_view moduleName, const frontend::ProjectNameLookup* lookup, bool cLanguage)
+    std::string_view moduleName, const frontend::ProjectNameLookup* lookup, bool cLanguage,
+    bool allowNonTrivialRecord = false)
 {
     // EN: NSC-CPP-GLOBAL-FNPTR. A global that holds a function pointer is projected as the stored callback type in a
     //     C++ header too (Bullet's `extern ContactProcessedCallback gContactProcessedCallback;`), as a C++ alias of
@@ -310,10 +311,15 @@ std::optional<CppScalarTypeMapping> mapGlobalType(const CppType& type, std::size
             const auto identity = projectCppRecordTypeIdentity(type, moduleName);
             const auto ordinal = identity ? lookup->typeOrdinalForIdentity(identity->key()) : std::nullopt;
             const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
-            // EN: T10-004. A C++ global holds a record by value only when the record is a trivial C++ value.
-            // ES: T10-004. Una global C++ guarda un record por valor solo si es un valor C++ trivial.
+            // EN: T10-004 / GR1. A non-thread-local C++ global may hold a complete C++ record (including non-trivial
+            //     records such as std::cout): storage lives in the C++ library and NativeSharp addresses it without
+            //     copying. Thread-local and array elements still require trivial value eligibility.
+            // ES: T10-004 / GR1. Una global C++ no thread_local puede guardar un record C++ completo aunque no sea
+            //     trivial (como std::cout): su almacenamiento vive en la biblioteca C++ y NativeSharp solo toma su
+            //     direccion.
             if (!cLanguage && (!imported || imported->origin != frontend::CppImportedTypeOrigin::CppRecord ||
-                               !lookup->cppTrivialValueEligible(*ordinal))) return std::nullopt;
+                               (!allowNonTrivialRecord && !lookup->cppTrivialValueEligible(*ordinal))))
+                return std::nullopt;
             // EN: T08-D26: a reconciled record names the canonical one of another producer.
             // ES: T08-D26: un record conciliado nombra el canonico de otro productor.
             const bool reconciled = identity && lookup->isReconciledCppTypeIdentity(identity->key());
@@ -588,7 +594,7 @@ static CppSemanticGlobalResult projectGlobalWithLookup(
     // ES: T19-038. Una global C `_Atomic T*` se mapea como su portador, un puntero a T con la marca atomica.
     const auto atomicPointee = cLanguage && !supportedAtomicTls ? cAtomicPointeeCarrier(global.type) : std::nullopt;
     auto type = mapGlobalType(supportedAtomicTls ? *global.type.element : atomicPointee ? *atomicPointee : global.type,
-                              projectOrdinal, moduleName, lookup, cLanguage);
+                              projectOrdinal, moduleName, lookup, cLanguage, !global.threadLocal);
     if (!type || global.type.kind == CppTypeKind::Void)
         return failure("C/C++ global type is not yet mapped");
     if (supportedAtomicTls)

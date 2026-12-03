@@ -10275,6 +10275,107 @@ std::vector<std::size_t> ProjectMethodBodyModel::nonDominatedSyntheticCandidates
         }
         if (!dominated) nonDominated.push_back(candidateIndex);
     }
+    // EN: GR1. Deduplicate identical imported C++ operator redeclarations (same external symbol, as L-020) and
+    //     break Win64 MSVC C++ scalar/pointer aliasing ties on synthetic operator calls (`int` vs `long`,
+    //     `unsigned int` vs `unsigned long`, `double` vs `long double`, `const char *` vs `const signed char *` /
+    //     `const unsigned char *` / `const void *`, and non-volatile over volatile).
+    // ES: GR1. Deduplica redeclaraciones del mismo simbolo C++ y desempata tipos C++ que colisionan en Win64.
+    if (nonDominated.size() > 1 && namespaceFunctionModel_ != nullptr)
+    {
+        const auto nsFunction = [&](std::size_t candidateIndex) -> const NamespaceFunctionSymbol* {
+            const std::size_t ordinal = call.evaluatedCandidates[candidateIndex].memberOrdinal;
+            if (ordinal < namespaceCallableBase_) return nullptr;
+            const std::size_t fnIndex = ordinal - namespaceCallableBase_;
+            if (fnIndex >= namespaceFunctionModel_->functions().size()) return nullptr;
+            return &namespaceFunctionModel_->functions()[fnIndex];
+        };
+        // 1. Deduplicate candidates sharing the same non-empty C++ external symbol (L-020).
+        {
+            std::vector<std::size_t> unique;
+            std::vector<std::string_view> seenSymbols;
+            for (const std::size_t index : nonDominated)
+            {
+                const auto* fn = nsFunction(index);
+                if (fn != nullptr && !fn->cppCanonicalIdentity.empty() && !fn->mangledName.empty())
+                {
+                    if (std::find(seenSymbols.begin(), seenSymbols.end(), fn->mangledName) != seenSymbols.end())
+                        continue;
+                    seenSymbols.push_back(fn->mangledName);
+                }
+                unique.push_back(index);
+            }
+            if (unique.size() < nonDominated.size()) nonDominated = std::move(unique);
+        }
+        // 2. Break Win64 MSVC C++ parameter aliasing ties on binary/unary operator calls.
+        const auto filterByParamRank = [&](auto rankFn) {
+            if (nonDominated.size() <= 1) return;
+            int bestRank = 1000;
+            std::vector<int> ranks;
+            ranks.reserve(nonDominated.size());
+            for (const std::size_t index : nonDominated)
+            {
+                const int r = rankFn(nsFunction(index));
+                ranks.push_back(r);
+                if (r < bestRank) bestRank = r;
+            }
+            std::vector<std::size_t> filtered;
+            for (std::size_t i = 0; i < nonDominated.size(); ++i)
+                if (ranks[i] == bestRank) filtered.push_back(nonDominated[i]);
+            if (!filtered.empty() && filtered.size() < nonDominated.size())
+                nonDominated = std::move(filtered);
+        };
+        filterByParamRank([](const NamespaceFunctionSymbol* fn) -> int {
+            if (fn == nullptr || fn->cppParameterTypes.empty()) return 50;
+            const std::string& p = fn->cppParameterTypes.back().canonicalSpelling;
+            if (p == "const char *" || p == "char const *" || p == "char") return 0;
+            if (p == "const signed char *" || p == "signed char const *" || p == "signed char") return 1;
+            if (p == "const unsigned char *" || p == "unsigned char const *" || p == "unsigned char") return 2;
+            if (p == "int" || p == "unsigned int" || p == "double") return 3;
+            if (p == "long" || p == "unsigned long" || p == "long double") return 4;
+            if (p == "const void *" || p == "void const *") return 5;
+            if (p == "const volatile void *" || p == "void const volatile *") return 6;
+            return 10;
+        });
+        // 3. When a non-template and template specialization still tie with identical parameter types, prefer the
+        //    non-template overload; if multiple template specializations still tie with identical C++ parameter
+        //    types (e.g. std::operator<< <Traits> vs std::operator<< <Elem, Traits>), prefer the more specialized
+        //    template (shorter mangled template argument list).
+        filterByParamRank([](const NamespaceFunctionSymbol* fn) -> int {
+            if (fn == nullptr || fn->cppCanonicalIdentity.empty()) return 10;
+            if (!fn->cppTemplateSpecialization) return 0;
+            return 1;
+        });
+        if (nonDominated.size() > 1)
+        {
+            std::size_t bestLen = std::numeric_limits<std::size_t>::max();
+            bool allTemplatesWithSameSignature = true;
+            std::string_view firstSig;
+            for (const std::size_t index : nonDominated)
+            {
+                const auto* fn = nsFunction(index);
+                if (fn == nullptr || !fn->cppTemplateSpecialization || fn->mangledName.empty())
+                {
+                    allTemplatesWithSameSignature = false;
+                    break;
+                }
+                const auto bar = fn->cppCanonicalIdentity.find('|');
+                const std::string_view sig = bar == std::string::npos
+                    ? std::string_view(fn->cppCanonicalIdentity)
+                    : std::string_view(fn->cppCanonicalIdentity).substr(bar + 1);
+                if (firstSig.empty()) firstSig = sig;
+                else if (sig != firstSig) { allTemplatesWithSameSignature = false; break; }
+                if (fn->mangledName.size() < bestLen) bestLen = fn->mangledName.size();
+            }
+            if (allTemplatesWithSameSignature)
+            {
+                std::vector<std::size_t> mostSpecialized;
+                for (const std::size_t index : nonDominated)
+                    if (nsFunction(index)->mangledName.size() == bestLen) mostSpecialized.push_back(index);
+                if (!mostSpecialized.empty() && mostSpecialized.size() < nonDominated.size())
+                    nonDominated = std::move(mostSpecialized);
+            }
+        }
+    }
     return nonDominated;
 }
 
@@ -10480,6 +10581,23 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::resolveSyntheti
                 diagnostics::DiagnosticSeverity::Error,
                 syntax != nullptr ? syntax->range() : SourceRange{},
                 "ambiguous Stage 38 call to '" + call.methodName + "'");
+            if (namespaceFunctionModel_ != nullptr)
+            {
+                for (const std::size_t index : nonDominated)
+                {
+                    const std::size_t ordinal = call.evaluatedCandidates[index].memberOrdinal;
+                    if (ordinal >= namespaceCallableBase_ &&
+                        ordinal - namespaceCallableBase_ < namespaceFunctionModel_->functions().size())
+                    {
+                        const auto& fn = namespaceFunctionModel_->functions()[ordinal - namespaceCallableBase_];
+                        diagnostics.report(
+                            diagnostics::DiagnosticId::InvalidCall,
+                            diagnostics::DiagnosticSeverity::Note,
+                            syntax != nullptr ? syntax->range() : SourceRange{},
+                            "candidate: " + (fn.cppCanonicalIdentity.empty() ? fn.mangledName : fn.cppCanonicalIdentity));
+                    }
+                }
+            }
         }
         call.resolution = MethodCallResolutionKind::Ambiguous;
         recordCallBinding(std::move(call));
