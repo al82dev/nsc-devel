@@ -1743,6 +1743,34 @@ void ProjectGenericModel::scheduleProcessedNodeChildren(
         }
         childScopes.push_back(node->kind() == ast::AstNodeKind::LoopExpression && child == node->first()
             ? loopBodyScope : sequentialScope);
+        // EN: DL1. `float winx = 0, winy = 0, winz = 0;` is a "declaration-list" block of declarators that belong to the
+        //     enclosing block: each one is a local of the following statements, so generic inference sees its type
+        //     (`projectWorldCoordToScreen(..., &winx, &winy, &winz)` infers T from them).
+        // ES: DL1. Una declaracion con varios declaradores es un bloque "declaration-list" cuyos declaradores pertenecen
+        //     al bloque que lo contiene: cada uno es un local de las sentencias siguientes y la inferencia ve su tipo.
+        if (child != nullptr && child->kind() == ast::AstNodeKind::BlockStatement &&
+            child->auxiliaryText() == "declaration-list")
+        {
+            for (const ast::AstNode* declarator : child->children())
+            {
+                if (declarator == nullptr || declarator->kind() != ast::AstNodeKind::VariableDeclarationStatement)
+                    continue;
+                ast::TypeSyntax* declaratorType = nullptr;
+                if (declarator->typeSyntax() != nullptr &&
+                    declarator->typeSyntax()->baseTokenKind() != lexer::TokenKind::KwVar)
+                {
+                    bool conflict = false;
+                    declaratorType = cloneAliasType(unit.arena(), declarator->typeSyntax(), {}, conflict);
+                    if (declaratorType != nullptr)
+                        substitutedTypeCloneSources_.emplace(declaratorType, declarator->typeSyntax());
+                }
+                else if (declarator->first() != nullptr)
+                    declaratorType = inferExpressionType(unit, declarator->first(), sequentialScope);
+                if (declaratorType != nullptr)
+                    sequentialScope.addValueType(declarator->text(), declaratorType);
+            }
+            continue;
+        }
         if (child == nullptr || child->kind() != ast::AstNodeKind::VariableDeclarationStatement)
             continue;
         const ast::AstNode* initializer = child->first();
