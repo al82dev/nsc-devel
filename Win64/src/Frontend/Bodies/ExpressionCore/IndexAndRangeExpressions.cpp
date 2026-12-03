@@ -591,13 +591,13 @@ bool ProjectMethodBodyModel::analyzeUserIndexer(
     const std::optional<std::size_t> receiverType = base.valid
         ? accessorReceiverTypeOrdinalForTypeKey(base.typeKey) : std::nullopt;
     if (!receiverType.has_value()) return false;
-    if (base.readonlyBorrowedObject)
-    {
-        diagnostics.report(diagnostics::DiagnosticId::InvalidOperand,
-            diagnostics::DiagnosticSeverity::Error, expression->range(),
-            "readonly borrowed object cannot invoke an unchecked indexer");
-        return true;
-    }
+    // EN: Item CI1. A readonly borrowed object (e.g. the `const btAlignedObjectArray&` that a const C++ method
+    //     returns) may invoke a C++ `operator[] const`: that getter is checked readonly by C++ itself, as a const
+    //     C++ method is on the call path. Any other indexer stays rejected below.
+    // ES: Item CI1. Un objeto prestado readonly (p. ej. el `const btAlignedObjectArray&` que devuelve un metodo C++
+    //     const) puede invocar un `operator[] const` de C++: C++ mismo garantiza que ese getter es readonly, como un
+    //     metodo C++ const en la ruta de llamadas. Cualquier otro indexador sigue rechazado abajo.
+    const bool readonlyIndexReceiver = base.readonlyReceiver || base.readonlyBorrowedObject;
     const ClassMemberSymbol* caller = methodSymbol(methodMemberOrdinal);
     if (caller == nullptr) return true;
     const std::size_t accessingTypeOrdinal = caller->declaringTypeOrdinal;
@@ -616,9 +616,26 @@ bool ProjectMethodBodyModel::analyzeUserIndexer(
         std::vector<std::size_t> matching;
         for (const std::size_t getter : getters)
             if (getter < memberModel_->members().size() && memberModel_->members()[getter].isCppExternal &&
-                memberModel_->members()[getter].isReadonly == base.readonlyReceiver)
+                memberModel_->members()[getter].isReadonly == readonlyIndexReceiver)
                 matching.push_back(getter);
         if (!matching.empty() && matching.size() < getters.size()) getters = std::move(matching);
+    }
+    if (base.readonlyBorrowedObject)
+    {
+        std::vector<std::size_t> constGetters;
+        if (memberModel_ != nullptr)
+            for (const std::size_t getter : getters)
+                if (getter < memberModel_->members().size() && memberModel_->members()[getter].isCppExternal &&
+                    memberModel_->members()[getter].isReadonly)
+                    constGetters.push_back(getter);
+        if (constGetters.empty())
+        {
+            diagnostics.report(diagnostics::DiagnosticId::InvalidOperand,
+                diagnostics::DiagnosticSeverity::Error, expression->range(),
+                "readonly borrowed object cannot invoke an unchecked indexer");
+            return true;
+        }
+        getters = std::move(constGetters);
     }
     if (getters.empty())
     {
@@ -634,7 +651,7 @@ bool ProjectMethodBodyModel::analyzeUserIndexer(
     result = resolveSyntheticCall(
         expression, methodMemberOrdinal, scopeOrdinal, "get_Item", getters, indices,
         expression->first(), base.typeKey, receiverType, false, interfaceCall,
-        diagnostics, true, base.readonlyReceiver);
+        diagnostics, true, readonlyIndexReceiver);
     const std::vector<std::size_t> setters = stage38AccessorCandidates(
         *receiverType, "set_Item", false, false, false,
         accessingTypeOrdinal, *receiverType);
@@ -645,11 +662,11 @@ bool ProjectMethodBodyModel::analyzeUserIndexer(
     //     uno asignable.
     const bool referenceGetter = result.addressable;
     const bool readonlyReference = referenceGetter && result.readonlyReceiver;
-    result.assignable = result.valid && !base.readonlyReceiver &&
+    result.assignable = result.valid && !readonlyIndexReceiver &&
         ((referenceGetter && !readonlyReference) || !setters.empty());
     result.addressable = result.valid && referenceGetter &&
-        (readonlyReference || !base.readonlyReceiver);
-    result.readonlyReceiver = base.readonlyReceiver || readonlyReference;
+        (readonlyReference || !readonlyIndexReceiver);
+    result.readonlyReceiver = readonlyIndexReceiver || readonlyReference;
     result.receiverSyntax = expression->first();
     result.receiverTypeKey = base.typeKey;
     result.receiverTypeOrdinal = receiverType;
