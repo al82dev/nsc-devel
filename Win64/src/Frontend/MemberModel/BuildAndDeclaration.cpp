@@ -1137,9 +1137,14 @@ bool ProjectMemberModel::defaultParameterValueIsCompatible(
             parameter.typeKey == "builtin:double";
     if (valueKind == ast::AstNodeKind::BooleanLiteralExpression)
         return parameter.typeKey == "builtin:bool";
+    // EN: SD2. As in a call (D2), a literal is also the default of a `sbyte const*` / `byte const*` parameter
+    //     (`sbyte const* postFixStr = ""`, the `const char*` of b3PluginManager): its NUL-terminated UTF-8 bytes.
+    // ES: SD2. Como en una llamada (D2), un literal es tambien el predeterminado de un `sbyte const*` / `byte const*`.
     if (valueKind == ast::AstNodeKind::StringLiteralExpression)
         return parameter.typeKey == "builtin:string" ||
-            parameter.typeKey == "builtin:char*";
+            parameter.typeKey == "builtin:char*" ||
+            ((parameter.typeKey == "builtin:sbyte*" || parameter.typeKey == "builtin:byte*") &&
+             parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly);
     if (valueKind != ast::AstNodeKind::NullLiteralExpression) return false;
     const NamedTypeDeclaration* named = namedTypeForKey(parameter.typeKey, nameLookup);
     return parameter.typeKey == "builtin:string" ||

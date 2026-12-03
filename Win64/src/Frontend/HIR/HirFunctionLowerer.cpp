@@ -204,8 +204,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerDefaultArgument(
         {
             value = makeNode(ProjectOopHirNodeKind::StringLiteral, current, "string-literal");
             value->stringValue = current->text();
-            const ProjectImplicitConversion conversion =
+            ProjectImplicitConversion conversion =
                 classifyImplicit("string-literal", target, std::nullopt);
+            // SD2: the member model accepted it for a readonly `sbyte*` / `byte*` only (D2). / Solo apuntado const.
+            if (!conversion.exists() && (target == "builtin:sbyte*" || target == "builtin:byte*"))
+                conversion = ProjectImplicitConversion{ProjectConversionKind::StringLiteralToCharPointer, 4,
+                                                       "string-literal", target, std::nullopt};
             if (!conversion.exists())
             {
                 error = "NSC-LIMIT-020 string default cannot convert to parameter type '" +
