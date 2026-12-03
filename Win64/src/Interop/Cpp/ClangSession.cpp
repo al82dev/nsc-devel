@@ -2729,7 +2729,15 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
         }
         for (const clang::CXXMethodDecl* method : operatorMethods)
         {
-            const bool assignment = method == moveAssignment || method == copyAssignment;
+            // EN: BA1. A user-declared public `operator=(Other)` taking a different type (`btInverseDynamics::vec3`'s
+            //     `operator=(const btVector3&)`) is published through the same assignment adapter as copy/move
+            //     assignment so `v = rhs` can invoke it.
+            // ES: BA1. Un `operator=(Otro)` publico declarado por el usuario con otro tipo se publica con el mismo
+            //     adaptador de asignacion que copia/movimiento.
+            const bool customAssignment = method->getOverloadedOperator() == clang::OO_Equal &&
+                !method->isImplicit() && !method->isCopyAssignmentOperator() && !method->isMoveAssignmentOperator() &&
+                method->getNumParams() == 1;
+            const bool assignment = method == moveAssignment || method == copyAssignment || customAssignment;
             if (!method->isOverloadedOperator() || method->isStatic() || method->isDeleted() ||
                 (method->isImplicit() && !assignment) || method->getAccess() != clang::AS_public ||
                 method->isVariadic() ||

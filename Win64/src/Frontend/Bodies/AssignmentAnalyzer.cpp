@@ -4384,21 +4384,22 @@ bool ProjectMethodBodyModel::tryCppAssignment(
     ExpressionResult& out)
 {
     if (namespaceFunctionModel_ == nullptr || nameLookup_ == nullptr || !left.valid || !right.valid ||
-        !left.assignable || !left.typeKey.starts_with("type:") || right.typeKey != left.typeKey ||
+        !left.assignable || !left.typeKey.starts_with("type:") ||
         expression->tokenKind() != lexer::TokenKind::Equal)
         return false;
+    const bool sameType = right.typeKey == left.typeKey;
     // T18: the dynamic initializer of a namespace state (L-023) initializes storage that holds no object yet, so a
     //     construction `new T(...)` is constructed in that storage, as C++ initializes a namespace-scope variable,
     //     instead of assigned to it with operator=. A store of a construction of a non-trivial C++ record is
     //     lowered as construction in its destination (X2-06). Other initializers keep C++ assignment.
-    if (expression->auxiliaryText() == "namespace-state-initializer" && !right.addressable &&
+    if (sameType && expression->auxiliaryText() == "namespace-state-initializer" && !right.addressable &&
         expression->second() != nullptr &&
         expression->second()->kind() == ast::AstNodeKind::ObjectCreationExpression)
         return false;
     const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(left.typeKey).substr(5));
     const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
     if (imported == nullptr || imported->origin != CppImportedTypeOrigin::CppRecord ||
-        nameLookup_->cppTrivialValueEligible(*ordinal))
+        (sameType && nameLookup_->cppTrivialValueEligible(*ordinal)))
         return false;
     const auto& functions = namespaceFunctionModel_->functions();
     const auto find = [&](std::string_view name) -> std::optional<std::size_t> {
@@ -4407,9 +4408,19 @@ bool ProjectMethodBodyModel::tryCppAssignment(
             const auto& function = functions[index];
             if (function.name != name || function.parameters.size() != 2) continue;
             if (function.parameters[0].passKind != ParameterPassKind::Ref ||
-                function.parameters[0].pointeeTypeKey != left.typeKey ||
-                function.parameters[1].passKind == ParameterPassKind::Value ||
-                function.parameters[1].pointeeTypeKey != left.typeKey) continue;
+                function.parameters[0].pointeeTypeKey != left.typeKey) continue;
+            if (sameType)
+            {
+                if (function.parameters[1].passKind == ParameterPassKind::Value ||
+                    function.parameters[1].pointeeTypeKey != left.typeKey) continue;
+            }
+            else
+            {
+                // BA1: overloaded `operator=(const Other&)` or `operator=(Other)` taking a different RHS type.
+                const std::string& rhsTarget = function.parameters[1].passKind == ParameterPassKind::Value
+                    ? function.parameters[1].typeKey : function.parameters[1].pointeeTypeKey;
+                if (rhsTarget != right.typeKey) continue;
+            }
             return index;
         }
         return std::nullopt;
@@ -4419,6 +4430,7 @@ bool ProjectMethodBodyModel::tryCppAssignment(
     if (!selected) selected = find("__nsc_cpp_assign_copy");
     if (!selected)
     {
+        if (!sameType) return false;
         diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
             expression->range(), "C++ type '" + imported->identity.fullyQualifiedName() + "' has no accessible "
             "assignment from " + std::string(prvalue ? "an rvalue" : "an lvalue") + " (its selected operator= is "
@@ -4426,6 +4438,7 @@ bool ProjectMethodBodyModel::tryCppAssignment(
         out = {};
         return true;
     }
+    const bool rhsByValue = functions[*selected].parameters[1].passKind == ParameterPassKind::Value;
     NamespaceFunctionCallBinding call;
     call.resolution = MethodCallResolutionKind::Resolved;
     call.syntax = expression;
@@ -4438,7 +4451,8 @@ bool ProjectMethodBodyModel::tryCppAssignment(
     call.selectedConversions = {
         ProjectImplicitConversion{ProjectConversionKind::Identity, 0, left.typeKey + "*", left.typeKey + "*",
                                   std::nullopt},
-        ProjectImplicitConversion{ProjectConversionKind::Identity, 0, right.typeKey + "*",
+        ProjectImplicitConversion{ProjectConversionKind::Identity, 0,
+                                  rhsByValue ? right.typeKey : right.typeKey + "*",
                                   functions[*selected].parameters[1].typeKey, std::nullopt}};
     call.selectedArgumentParameterOrdinals = {0, 1};
     call.selectedArgumentSyntaxes = {expression->first(), expression->second()};
