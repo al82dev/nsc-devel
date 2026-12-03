@@ -1631,7 +1631,8 @@ std::optional<std::string> fullNamespacePath(const clang::DeclContext* context)
 //     namespaces anidados en B como A::N::T, como la busqueda calificada de C++. Cada nombre se vuelve un alias
 //     del tipo que nombra, asi que NativeSharp resuelve `A.T` como `B.T`. Los namespaces inline no agregan
 //     segmento. Quedan fuera las plantillas de clase, sus especializaciones y los nombres que ya existen.
-void addNamespaceAliasTypeNames(clang::ASTContext& astContext, std::vector<CppTypeAliasDeclaration>& result)
+void addNamespaceAliasTypeNames(clang::ASTContext& astContext, std::vector<CppTypeAliasDeclaration>& result,
+    const std::vector<std::pair<std::string, const clang::NamespaceDecl*>>& macroAliases = {})
 {
     // EN: T19-005. Also a using-directive `using namespace B;` in a namespace N or in the global namespace, which
     //     names the types of B as N::T (or T), and a using-declaration `using B::T;`, which names one type. The
@@ -1674,6 +1675,12 @@ void addNamespaceAliasTypeNames(clang::ASTContext& astContext, std::vector<CppTy
         }
     };
     visit(*astContext.getTranslationUnitDecl());
+    // EN: NM2. An object-like macro naming a top-level namespace (`#define btInverseDynamics
+    //     btInverseDynamicsBullet3`) names its types as an alias of that namespace does.
+    // ES: NM2. Una macro de objeto que nombra un namespace de nivel superior nombra sus tipos como lo hace un alias
+    //     de ese namespace.
+    for (const auto& [name, target] : macroAliases)
+        if (target) aliases.emplace_back(name, target, target);
     if (aliases.empty() && shadows.empty()) return;
     std::set<std::string> known;
     for (const auto& value : result) known.insert(value.qualifiedName);
@@ -4850,7 +4857,29 @@ public:
         std::set<const clang::TypedefNameDecl*> seen;
         collectTypeAliases(*context.getTranslationUnitDecl(), context, seen, result);
         addInlineNamespaceTypeNames(context, result);
-        addNamespaceAliasTypeNames(context, result);
+        // NM2: the object-like macros whose one token names a top-level namespace. / Las macros de objeto cuyo unico
+        //     token nombra un namespace de nivel superior.
+        std::vector<std::pair<std::string, const clang::NamespaceDecl*>> macroNamespaces;
+        {
+            auto& preprocessor = ast_->getPreprocessor();
+            for (const auto& [identifier, state] : preprocessor.macros())
+            {
+                const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+                if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() != 1) continue;
+                const clang::Token& token = info->getReplacementToken(0);
+                if (!token.is(clang::tok::identifier) || !token.getIdentifierInfo() ||
+                    token.getIdentifierInfo() == identifier) continue;
+                const auto found = context.getTranslationUnitDecl()->lookup(
+                    clang::DeclarationName(token.getIdentifierInfo()));
+                for (const auto* declaration : found)
+                    if (const auto* space = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+                    {
+                        macroNamespaces.emplace_back(identifier->getName().str(), space);
+                        break;
+                    }
+            }
+        }
+        addNamespaceAliasTypeNames(context, result, macroNamespaces);
         addInheritedNestedTypeNames(context, result); // IN2
         // T19-003: a C macro that names a type is an alias with its name. / Una macro C que nombra un tipo es un alias
         //     con su nombre.
