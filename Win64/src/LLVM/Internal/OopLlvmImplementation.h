@@ -1120,6 +1120,14 @@ private:
 
     bool defineStaticLocalDestructors(std::string& error);
 
+    LLVMValueRef staticFieldDestructor(std::size_t memberOrdinal);
+    bool emitStaticFieldExitRegistration(
+        std::size_t memberOrdinal,
+        LLVMValueRef global,
+        const std::string& typeKey,
+        std::string& error);
+    bool defineStaticFieldDestructors(std::string& error);
+
     bool lowerStatement(const frontend::ProjectOopMirNode* node, std::string& error);
     bool sharedEmptyDefault(const std::string& typeKey) const;
     LLVMValueRef completeDelegatedConstructorCall(
@@ -3733,6 +3741,15 @@ private:
     // T01-F06. Each declaration owns private module storage even in partitioned builds; only the
     // code unit that defines the containing function emits the storage and its unload thunk.
     std::unordered_map<std::size_t, StaticLocalStorage> staticLocalStorage_;
+    // SF2: static C++ record fields with non-trivial destructors registered with __nativesharp_at_exit.
+    struct StaticFieldDestructorEntry
+    {
+        std::size_t memberOrdinal = 0;
+        LLVMValueRef global = nullptr;
+        std::string typeKey;
+        LLVMValueRef exitNode = nullptr;
+    };
+    std::vector<StaticFieldDestructorEntry> staticFieldDestructors_;
     // Non-null only while the generated body of one type-initialization guard is being lowered.
     // Potentially throwing calls and native-unwind panic use this cleanuppad to publish the
     // terminal Failed state before preserving the original unwind to the caller.

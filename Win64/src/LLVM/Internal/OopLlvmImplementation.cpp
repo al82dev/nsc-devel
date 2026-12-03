@@ -152,6 +152,7 @@ bool OopLlvmImplementation::lower(std::string& error)
             !tracePhase("typed-catch-filters", [&] { return defineTypedCatchFilters(error); }) ||
             ((!partitioned_ || ownsModuleGlobals_) &&
              (!tracePhase("define-type-initializers", [&] { return defineTypeInitializers(error); }) ||
+              !tracePhase("static-field-destructors", [&] { return defineStaticFieldDestructors(error); }) ||
               !tracePhase("define-static-accessors", [&] { return defineStaticFieldAccessors(error); }))) ||
             !tracePhase("callback-thunks", [&] {
                 return defineCallbackGuardThunks(error, !partitioned_ || ownsModuleGlobals_); }) ||

@@ -3073,9 +3073,13 @@ bool ProjectOopHirModel::buildFieldInitializer(
     //     their declarations (without initializers), so it neither requires nor emits their construction.
     //     / Los campos de una clase precompilada los construyen los constructores del productor; el consumidor solo ve
     //     sus declaraciones, asi que no exige ni emite su construccion.
+    // EN: X2-06 / SF2. A non-trivial C++ record field (instance or static) without an initializer is constructed by
+    //     default: with the object for instance fields, or by the type initializer for static fields.
+    // ES: X2-06 / SF2. Un campo record C++ no trivial (de instancia o estatico) sin inicializador se construye por
+    //     defecto.
     const bool precompiledDeclaringType = field.declaringTypeOrdinal < nameLookup_->namedTypes().size() &&
         nameLookup_->namedTypes()[field.declaringTypeOrdinal].isPrecompiled;
-    if (!precompiledDeclaringType && !field.isStatic && field.syntax != nullptr && field.syntax->first() == nullptr &&
+    if (!precompiledDeclaringType && field.syntax != nullptr && field.syntax->first() == nullptr &&
         field.declaredTypeKey.starts_with("type:") && !field.declaredTypeKey.ends_with('*'))
         if (const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(field.declaredTypeKey).substr(5));
             type && nameLookup_->cppImportedType(*type) &&
