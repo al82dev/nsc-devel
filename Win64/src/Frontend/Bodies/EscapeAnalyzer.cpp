@@ -158,6 +158,18 @@ MethodEscapeOrigin ProjectMethodBodyModel::pointerValueEscapeOriginOfExpression(
                 return local.pointerValueOrigin;
         }
     }
+    // EN: EC2. A pointer cast of a pointer (`(byte*)data2`, `(unsigned char*)data2` of SimpleOpenGL3App) points where
+    //     its operand points: the origin of the operand, not the frame. A cast of a non-pointer keeps the old rule.
+    // ES: EC2. Un cast de puntero a puntero apunta donde apunta su operando: el origen del operando, no el marco. Un
+    //     cast de algo que no es puntero conserva la regla anterior.
+    if (expression != nullptr && expression->kind() == ast::AstNodeKind::CastExpression &&
+        expression->first() != nullptr && scopeOrdinal < scopes_.size())
+    {
+        const MethodExpressionTypeBinding* operandType =
+            expressionTypeBinding(expression->first(), scopes_[scopeOrdinal].methodMemberOrdinal);
+        if (operandType != nullptr && operandType->typeKey.ends_with("*"))
+            return pointerValueEscapeOriginOfExpression(expression->first(), scopeOrdinal);
+    }
     return referenceEscapeOriginOfExpression(expression, scopeOrdinal);
 }
 
