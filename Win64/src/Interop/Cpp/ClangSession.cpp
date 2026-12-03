@@ -9576,9 +9576,13 @@ private:
                     return result;
                 }
                 callSpecific = true;
-                key += (index ? ",#" : "(#") + argument.sourceSpelling;
-                unevaluated += (unevaluated.empty() ? "" : ", ") + argument.sourceSpelling;
-                passed += (passed.empty() ? "" : ", ") + argument.sourceSpelling;
+                // MA1: the `null` of a NativeSharp call is `nullptr` in C++ and `((void*)0)` in C. / En C es
+                //     `((void*)0)`.
+                const std::string tokenSpelling = !cpp && argument.sourceSpelling == "nullptr"
+                    ? std::string("((void*)0)") : argument.sourceSpelling;
+                key += (index ? ",#" : "(#") + tokenSpelling;
+                unevaluated += (unevaluated.empty() ? "" : ", ") + tokenSpelling;
+                passed += (passed.empty() ? "" : ", ") + tokenSpelling;
                 continue;
             }
             std::string spelling;

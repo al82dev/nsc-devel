@@ -2065,6 +2065,18 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 arguments.push_back(std::move(argument));
                 continue;
             }
+            // EN: MA1. `null` in a macro call is the null pointer constant the C/C++ caller writes (`NULL` of
+            //     `CreateEvent(NULL, TRUE, FALSE, NULL)`): it enters the expansion as written, `nullptr` in C++
+            //     (`((void*)0)` in C), not as a wrapper parameter of some pointer type.
+            // ES: MA1. `null` en una llamada a macro es la constante de puntero nulo que escribe el llamador C/C++:
+            //     entra en la expansion como texto, no como parametro del envoltorio.
+            if (request.functionMacro && base == "builtin:null")
+            {
+                argument.token = true;
+                argument.sourceSpelling = "nullptr";
+                arguments.push_back(std::move(argument));
+                continue;
+            }
             if (base.starts_with("lvalue:")) { argument.lvalue = true; base.remove_prefix(7); }
             if (base.starts_with("clvalue:")) { argument.lvalue = argument.constQualified = true; base.remove_prefix(8); }
             // C5-02: a C `signed char` value. / Un valor C `signed char`.
@@ -2083,6 +2095,18 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 const auto ordinal = nameLookup_->typeOrdinalForIdentity(base.substr(5));
                 const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
                 if (imported && imported->clangUsr) argument.recordUsr = imported->clangUsr;
+                // EN: MA1. A NativeSharp class reference is the object's address, the `T*` of the C++ class it ports
+                //     (`b3AlignedFree(barrier)` with `b3Barrier* barrier`): a macro receives it as `void*`, which the
+                //     expansion converts as C++ converts any object pointer.
+                // ES: MA1. Una referencia de clase NativeSharp es la direccion del objeto, el `T*` de la clase C++ que
+                //     porta: una macro la recibe como `void*`.
+                else if (request.functionMacro && argument.pointerDepth == 0 && ordinal &&
+                         *ordinal < nameLookup_->namedTypes().size() &&
+                         nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class)
+                {
+                    argument.builtin = "void";
+                    argument.pointerDepth = 1;
+                }
                 else
                 {
                     // EN: MM1. A NativeSharp struct argument (a functor for `quickSort(sorter)`) deduces as its C++
