@@ -1552,7 +1552,13 @@ ast::AstNode* Parser::parseNamedClassMember(
     {
         this->rejectControlledSpecialization(state, declarationKind);
     };
-    if (!at(TokenKind::Identifier))
+    // EN: GM1. `get` and `set` are contextual: as in C#, a method may be named so (`TGAColor get(int x, int y)` of
+    //     TinyRenderer's TGAImage), which `(` or `<` after the name tells from an accessor. Calls already accept it.
+    // ES: GM1. `get` y `set` son contextuales: como en C#, un metodo puede llamarse asi, lo que `(` o `<` tras el
+    //     nombre distingue de un accesor. Las llamadas ya lo aceptan.
+    const bool contextualMethodName = (at(TokenKind::KwGet) || at(TokenKind::KwSet)) &&
+        (peek().kind() == TokenKind::LeftParen || peek().kind() == TokenKind::Less);
+    if (!at(TokenKind::Identifier) && !contextualMethodName)
     {
         rejectControlledSpecialization("an invalid member declaration");
         expect(TokenKind::Identifier, "class member name");
