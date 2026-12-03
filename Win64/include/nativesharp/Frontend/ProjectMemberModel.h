@@ -595,6 +595,9 @@ private:
         std::size_t typeOrdinal,
         const NamedTypeDeclaration& type,
         diagnostics::DiagnosticEngine& diagnostics);
+    // EI1: collects the members of a project enum once, before the enum that names one of its constants in an
+    //     initializer needs them. / Recoge una vez los miembros de un enum, antes de que otro enum los use.
+    void ensureEnumMembersCollected(std::size_t typeOrdinal, diagnostics::DiagnosticEngine& diagnostics);
     bool collectAnonymousMemberPromotions(
         const ProjectNameLookup& nameLookup,
         diagnostics::DiagnosticEngine& diagnostics);
@@ -678,6 +681,8 @@ private:
         TransparentStringHash,
         std::equal_to<>> typeOrdinalByKey_;
     std::vector<std::uint8_t> transitiveOwnershipCache_;
+    // EI1: 0 not collected, 1 being collected (a cycle of initializers), 2 collected. / Estado por enum.
+    std::vector<std::uint8_t> enumCollectionState_;
     std::unordered_map<const ast::AstNode*, std::size_t> memberBySyntax_;
     std::unordered_map<const ast::AstNode*, ClassMemberSymbol> snapshotMembers_;
     std::size_t installedSnapshotMembers_ = 0;
