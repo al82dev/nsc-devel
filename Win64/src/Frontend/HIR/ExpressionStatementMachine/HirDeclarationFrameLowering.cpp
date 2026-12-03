@@ -307,6 +307,28 @@ bool ProjectOopHirModel::acceptVariableInitializer(
         child = wrapImplicitConversion(
             std::move(child), conversion, frame.syntax->first());
     }
+    // EN: BR1. Slicing a derived C++ record to a trivially copyable public non-virtual base (`btVector3 bv = v;`):
+    //     materialize the derived value, upcast its pointer by Clang's base offset, and load the base subobject.
+    // ES: BR1. Inicializar un record base C++ trivialmente copiable desde un record derivado materializa el derivado,
+    //     convierte el puntero con el offset de base de Clang y lee el subobjeto base.
+    else if (!conversion.exists() && !local.isReference && child->typeKey != local.typeKey &&
+             local.typeKey.starts_with("type:") && child->typeKey.starts_with("type:"))
+    {
+        const ProjectImplicitConversion upcast =
+            classifyExpressionConversion(frame.syntax->first(), child->typeKey + "*", local.typeKey + "*");
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast)
+        {
+            auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, frame.syntax->first(), child->typeKey);
+            temporary->elementTypeKey = child->typeKey;
+            temporary->children.push_back(std::move(child));
+            auto address = makeNode(ProjectOopHirNodeKind::AddressValue, frame.syntax->first(), upcast.sourceTypeKey);
+            address->children.push_back(std::move(temporary));
+            auto basePtr = wrapImplicitConversion(std::move(address), upcast, frame.syntax->first());
+            auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, frame.syntax->first(), local.typeKey);
+            load->children.push_back(std::move(basePtr));
+            child = std::move(load);
+        }
+    }
     if (local.ownership == sema::OwnershipKind::Borrowed &&
         local.localBorrowBindingOrdinal.has_value() &&
         *local.localBorrowBindingOrdinal < methodBodyModel_->localBorrowBindings().size())

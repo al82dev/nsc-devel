@@ -4613,6 +4613,27 @@ void ProjectMethodBodyModel::validateVariableInitializerConversion(
     if (!conversion.exists() && initializer.typeKey == "string-literal" && declaredPointerPointeeReadonly &&
         (typeKey == "builtin:sbyte*" || typeKey == "builtin:byte*" || typeKey == "builtin:char*"))
         return;
+    // EN: BR1. Initializing a trivially copyable C++ base record local from a derived C++ record
+    //     (`btVector3 bv = world_origin;` where `vec3 : btVector3`): slice the base subobject via `CppPointerUpcast`.
+    // ES: BR1. Inicializar un local de record base C++ trivialmente copiable desde un record derivado copia el
+    //     subobjeto base mediante `CppPointerUpcast`.
+    if (!conversion.exists() && !isVarInferred && initializer.valid && nameLookup_ != nullptr &&
+        typeKey.starts_with("type:") && initializer.typeKey.starts_with("type:"))
+    {
+        const auto targetOrdinal = nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
+        const auto sourceOrdinal = nameLookup_->typeOrdinalForIdentity(std::string_view(initializer.typeKey).substr(5));
+        const auto* targetImported = targetOrdinal ? nameLookup_->cppImportedType(*targetOrdinal) : nullptr;
+        const auto* sourceImported = sourceOrdinal ? nameLookup_->cppImportedType(*sourceOrdinal) : nullptr;
+        if (targetImported != nullptr && targetImported->origin == CppImportedTypeOrigin::CppRecord &&
+            nameLookup_->cppTrivialValueEligible(*targetOrdinal) &&
+            sourceImported != nullptr && sourceImported->origin == CppImportedTypeOrigin::CppRecord &&
+            nameLookup_->cppTransportValueEligible(*sourceOrdinal))
+        {
+            const ProjectImplicitConversion upcast =
+                classifyImplicit(initializer.typeKey + "*", std::string(typeKey) + "*");
+            if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) return;
+        }
+    }
     // CS1: a runtime string initializes a read-only 8-bit C character pointer local (`sbyte const* p = text;`). The
     //     local owns a NUL-terminated copy of the string's bytes in the declaring frame; the copy lives as long as
     //     the local and is released with the frame (a loop iteration releases its own), as a VLA is. A null string

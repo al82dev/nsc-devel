@@ -1280,6 +1280,22 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     }
     ProjectImplicitConversion conversion =
         classifyImportedFlexibleConversion(arguments[argumentOrdinal], conversionTarget);
+    // EN: BR1. A place of a derived C++ record binds a C++ `const Base&` parameter of a public non-virtual base
+    //     (`btInverseDynamics.CreateMultiBodyTree(id_creator)`), passing the base subobject's address via
+    //     `CppPointerUpcast` (as OU1 does for operators).
+    // ES: BR1. Un lugar de un record C++ derivado enlaza un parametro `const Base&` de una base publica no virtual
+    //     mediante `CppPointerUpcast`, pasando la direccion del subobjeto base.
+    const bool derivedToBasePlace = !conversion.exists() && !packElement && parameter.cppConstReference &&
+        !parameter.cppRvalueReference && arguments[argumentOrdinal].addressable &&
+        arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
+        !arguments[argumentOrdinal].volatileStorage && !arguments[argumentOrdinal].cppAtomicStorage &&
+        parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*';
+    if (derivedToBasePlace)
+    {
+        const ProjectImplicitConversion upcast =
+            classifyImplicit(arguments[argumentOrdinal].typeKey + "*", parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
     // EN: Items 3.2 and 3.3 (D3): the C conversions only at a C boundary, a function with C linkage (its symbol is
     //     not a decorated C++ name). A C++ function or method keeps NativeSharp's conversions, so a private better
     //     overload still leaves no viable one (pruebas-tanda-10-acceso).
@@ -1430,8 +1446,10 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
         (cppRecordTypeKey(parameter.pointeeTypeKey) ||
          (conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable)))
         ++conversion.rank;
-    // PR1: only the object itself is bound by address; another type is converted and materialized.
-    if (placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity)
+    // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
+    //     address; another type is converted and materialized.
+    if ((placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity) ||
+        (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast))
         evaluated.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     return conversion;
 }
@@ -7352,6 +7370,17 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     }
     ProjectImplicitConversion conversion = classifyImportedFlexibleConversion(argument, conversionTarget);
     const MethodParameterSymbol& parameter = candidate.parameters[parameterOrdinal];
+    // EN: BR1. As for namespace functions, a place of a derived C++ record binds a method/constructor `const Base&`
+    //     parameter of a public non-virtual base via `CppPointerUpcast`.
+    const bool derivedToBasePlace = !conversion.exists() && !packElement && parameter.cppConstReference &&
+        !parameter.cppRvalueReference && argument.addressable &&
+        argument.argumentPassKind == ParameterPassKind::Value && !argument.volatileStorage &&
+        !argument.cppAtomicStorage && parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*';
+    if (derivedToBasePlace)
+    {
+        const ProjectImplicitConversion upcast = classifyImplicit(argument.typeKey + "*", parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
     // Items 3.2 and 3.3: the C conversions at a C/C++ boundary. / Las conversiones C en una frontera C/C++.
     const bool cLinkage =
         candidate.isImportedC || (candidate.isCppExternal && !candidate.cppExternalSymbol.starts_with('?'));
@@ -7479,8 +7508,10 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
         (cppRecordTypeKey(parameter.pointeeTypeKey) ||
          (conversion.kind == ProjectConversionKind::Identity && !argument.addressable)))
         ++conversion.rank;
-    // PR1: only the object itself is bound by address; another type is converted and materialized.
-    if (placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity)
+    // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
+    //     address; another type is converted and materialized.
+    if ((placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity) ||
+        (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast))
         candidateBinding.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     candidateBinding.conversions.push_back(std::move(conversion));
 }

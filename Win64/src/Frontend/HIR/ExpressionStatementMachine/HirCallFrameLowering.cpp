@@ -242,16 +242,21 @@ void ProjectOopHirModel::acceptBoundCallChild(
     // L1: a temporary lent to an `in` parameter is materialized the same way.
     const bool inTemporary = parameter != nullptr &&
         lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, call.argumentSyntaxes[index]);
-    // PR1: such a place is passed by its address, as a written `in` passes it; no copy is made.
+    // PR1 / BR1: such a place is passed by its address (and upcasted to the base subobject for BR1); no copy is made.
     const bool placeReference = parameter != nullptr &&
         lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, call.argumentSyntaxes[index]) &&
         isNaturallyAddressable(call.argumentSyntaxes[index]);
     if (placeReference)
     {
+        const bool upcast = index < call.binding->selectedConversions.size() &&
+            call.binding->selectedConversions[index].kind == ProjectConversionKind::CppPointerUpcast;
         auto address = makeNode(ProjectOopHirNodeKind::AddressValue, call.argumentSyntaxes[index],
-                                std::string(parameter->typeKey));
+                                upcast ? call.binding->selectedConversions[index].sourceTypeKey
+                                       : std::string(parameter->typeKey));
         address->children.push_back(std::move(argument));
-        argument = std::move(address);
+        argument = upcast ? wrapImplicitConversion(std::move(address), call.binding->selectedConversions[index],
+                                                   call.argumentSyntaxes[index])
+                          : std::move(address);
     }
     // EN: OC1. An operand prepareBoundCallArgument already materialized is not materialized again (a scalar
     //     temporary's address would be stored as its value).
@@ -513,7 +518,11 @@ bool ProjectOopHirModel::acceptOrdinaryCallArgumentChild(
     const std::size_t parameterIndex =
         call.binding->selectedArgumentParameterOrdinals[selectedIndex];
     const ast::AstNode* argumentSyntax = call.node->syntax->children()[index];
-    if (selectedIndex < call.binding->selectedConversions.size() &&
+    const bool placeReferenceUpcast = selectedIndex < call.binding->selectedConversions.size() &&
+        call.binding->selectedConversions[selectedIndex].kind == ProjectConversionKind::CppPointerUpcast &&
+        lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax) &&
+        isNaturallyAddressable(argumentSyntax);
+    if (!placeReferenceUpcast && selectedIndex < call.binding->selectedConversions.size() &&
         call.binding->selectedConversions[selectedIndex].kind !=
             ProjectConversionKind::Identity)
     {
@@ -567,14 +576,19 @@ bool ProjectOopHirModel::acceptOrdinaryCallArgumentChild(
                 ownedValueParameter(selectedMember.parameters[parameterIndex]), call.hasOwnedTemporary);
             // T19-007: a value for a C++ `T&&` is materialized. / Un valor para un `T&&` C++ se materializa.
             const MethodParameterSymbol& parameter = selectedMember.parameters[parameterIndex];
-            // PR1: a place bound by address to a C++ `const T&` is passed by its address; no copy is made.
+            // PR1 / BR1: a place bound by address to a C++ `const T&` is passed by its address (upcasted for BR1).
             if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax) &&
                 isNaturallyAddressable(argumentSyntax))
             {
                 auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
-                                        std::string(parameter.typeKey));
+                                        placeReferenceUpcast
+                                            ? call.binding->selectedConversions[selectedIndex].sourceTypeKey
+                                            : std::string(parameter.typeKey));
                 address->children.push_back(std::move(child));
-                child = std::move(address);
+                child = placeReferenceUpcast
+                    ? wrapImplicitConversion(std::move(address), call.binding->selectedConversions[selectedIndex],
+                                             argumentSyntax)
+                    : std::move(address);
             }
             // L1: a temporary lent to an `in` parameter is materialized the same way.
             else if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
@@ -894,7 +908,11 @@ bool ProjectOopHirModel::acceptNamespaceCallArgumentChild(
         return false;
     }
     const ast::AstNode* argumentSyntax = call.node->syntax->children()[index];
-    if (selectedIndex < call.binding->selectedConversions.size() &&
+    const bool placeReferenceUpcast = selectedIndex < call.binding->selectedConversions.size() &&
+        call.binding->selectedConversions[selectedIndex].kind == ProjectConversionKind::CppPointerUpcast &&
+        lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax) &&
+        isNaturallyAddressable(argumentSyntax);
+    if (!placeReferenceUpcast && selectedIndex < call.binding->selectedConversions.size() &&
         call.binding->selectedConversions[selectedIndex].kind !=
             ProjectConversionKind::Identity)
     {
@@ -945,13 +963,18 @@ bool ProjectOopHirModel::acceptNamespaceCallArgumentChild(
             call.hasOwnedTemporary);
         // T19-007: a value for a C++ `T&&` is materialized. / Un valor para un `T&&` C++ se materializa.
         const MethodParameterSymbol& parameter = call.target->parameters[parameterOrdinal];
-        // PR1: a place bound by address to a C++ `const T&` is passed by its address; no copy is made.
+        // PR1 / BR1: a place bound by address to a C++ `const T&` is passed by its address (upcasted for BR1).
         if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax))
         {
             auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
-                                    std::string(parameter.typeKey));
+                                    placeReferenceUpcast
+                                        ? call.binding->selectedConversions[selectedIndex].sourceTypeKey
+                                        : std::string(parameter.typeKey));
             address->children.push_back(std::move(child));
-            child = std::move(address);
+            child = placeReferenceUpcast
+                ? wrapImplicitConversion(std::move(address), call.binding->selectedConversions[selectedIndex],
+                                         argumentSyntax)
+                : std::move(address);
         }
         // L1: a temporary lent to an `in` parameter is materialized the same way.
         else if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
