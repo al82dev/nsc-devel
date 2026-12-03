@@ -510,7 +510,30 @@ bool ProjectMethodBodyModel::analyzeOverloadedBinary(
     {
         diagnostics::DiagnosticEngine probe;
         std::vector<std::size_t> probeCandidates = candidates;
-        if (!resolveSyntheticCall(expression, methodMemberOrdinal, scopeOrdinal, operatorName,
+        bool needCharStreamTemplate = false;
+        if (operation == TokenKind::LessLess && namespaceFunctionModel_ != nullptr &&
+            (right.typeKey == "string-literal" || right.typeKey == "builtin:sbyte*"))
+        {
+            bool hasCharPtrCandidate = false;
+            for (const std::size_t ordinal : candidates)
+            {
+                if (ordinal >= namespaceCallableBase_ &&
+                    ordinal - namespaceCallableBase_ < namespaceFunctionModel_->functions().size())
+                {
+                    const auto& fn = namespaceFunctionModel_->functions()[ordinal - namespaceCallableBase_];
+                    if (fn.cppParameterTypes.size() == 2 &&
+                        (fn.cppParameterTypes[1].canonicalSpelling == "const char *" ||
+                         fn.cppParameterTypes[1].canonicalSpelling == "char const *"))
+                    {
+                        hasCharPtrCandidate = true;
+                        break;
+                    }
+                }
+            }
+            needCharStreamTemplate = !hasCharPtrCandidate;
+        }
+        if (needCharStreamTemplate ||
+            !resolveSyntheticCall(expression, methodMemberOrdinal, scopeOrdinal, operatorName,
                 std::move(probeCandidates), arguments, nullptr, {}, std::nullopt, false, false, probe, true).valid)
             recordOperatorTemplateDeduction();
     }
