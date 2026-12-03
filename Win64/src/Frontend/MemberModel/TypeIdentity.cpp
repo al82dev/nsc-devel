@@ -34,6 +34,8 @@
 #include <filesystem>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -508,6 +510,10 @@ struct ArrayCountNames
     std::map<std::string, const ast::AstNode*, std::less<>> literalSimple;
     std::set<std::string, std::less<>> literalAmbiguous;
     std::map<std::string, const ast::AstNode*, std::less<>> literalQualified;
+    // EN: SD1. `-PI` / `+PI` over a named numeric constant: the signed literal node built for it, once per literal and
+    //     sign. / ES: SD1. El nodo de literal con signo que se construye para `-PI` / `+PI`, uno por literal y signo.
+    mutable std::mutex signedLiteralsMutex;
+    mutable std::map<std::pair<const ast::AstNode*, int>, std::unique_ptr<ast::AstNode>> signedLiterals;
     // AC1: an array dimension inside a type that names one of that type's own constants, with its value. Several
     //     types may declare a constant of the same name with different values, which leaves the simple name
     //     ambiguous project-wide; inside the type the name is its own constant.
@@ -693,6 +699,27 @@ const ast::AstNode* ProjectMemberModel::resolveNamedDefaultValue(const ast::AstN
     //     literal, asi la validacion, la bajada y NSMETA siguen manejando literales.
     const ArrayCountNames* names = installedArrayCountNames.load(std::memory_order_acquire);
     if (syntax == nullptr || names == nullptr) return syntax;
+    // EN: SD1. A sign over a named numeric constant (`double minTheta = -PI` of BussIK's Node, PI a `const double`) is
+    //     the signed literal, as a written `-3.14...` would be.
+    // ES: SD1. Un signo sobre una constante numerica con nombre es el literal con signo, como un `-3.14...` escrito.
+    if (syntax->kind() == ast::AstNodeKind::UnaryExpression &&
+        (syntax->tokenKind() == lexer::TokenKind::Minus || syntax->tokenKind() == lexer::TokenKind::Plus) &&
+        syntax->first() != nullptr)
+    {
+        const ast::AstNode* operand = resolveNamedDefaultValue(syntax->first());
+        if (operand == syntax->first() || operand == nullptr ||
+            (operand->kind() != ast::AstNodeKind::IntegerLiteralExpression &&
+             operand->kind() != ast::AstNodeKind::FloatingLiteralExpression)) return syntax;
+        const std::lock_guard lock(names->signedLiteralsMutex);
+        auto& slot = names->signedLiterals[{operand, syntax->tokenKind() == lexer::TokenKind::Minus ? -1 : 1}];
+        if (!slot)
+        {
+            slot = std::make_unique<ast::AstNode>(ast::AstNodeKind::UnaryExpression, syntax->range());
+            slot->setTokenKind(syntax->tokenKind());
+            slot->setFirst(const_cast<ast::AstNode*>(operand));
+        }
+        return slot.get();
+    }
     if (syntax->kind() == ast::AstNodeKind::IdentifierExpression)
     {
         if (names->literalAmbiguous.contains(syntax->text())) return syntax;
