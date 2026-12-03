@@ -376,7 +376,19 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                             {
                                 if (candidate.kind != ClassMemberKind::Constructor ||
                                     candidate.declaringTypeOrdinal != *objectOrdinal ||
-                                    candidate.parameters.size() != expression->children().size()) continue;
+                                    position >= candidate.parameters.size() ||
+                                    expression->children().size() > candidate.parameters.size()) continue;
+                                // EN: DC1. Omitted trailing parameters with default values are viable for this arity.
+                                // ES: DC1. Los parametros finales omitidos con valor por defecto son viables.
+                                bool defaultsOk = true;
+                                for (std::size_t i = expression->children().size(); i < candidate.parameters.size(); ++i)
+                                    if (candidate.parameters[i].defaultValueSyntax == nullptr &&
+                                        !candidate.parameters[i].isParameterPack)
+                                    {
+                                        defaultsOk = false;
+                                        break;
+                                    }
+                                if (!defaultsOk) continue;
                                 const std::string& target = candidate.parameters[position].typeKey;
                                 if (methodGroupExactlyMatchesDelegate(argumentResult, target) &&
                                     std::ranges::find(targets, target) == targets.end())
