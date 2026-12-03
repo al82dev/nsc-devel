@@ -967,7 +967,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::finishBoundCall(
     node->nullConditionalCall = nullConditional;
     node->booleanValue = typeBinding != nullptr && typeBinding->flowActiveVariantCase.has_value();
     if (target.interfaceDispatch) node->targetTypeOrdinal = binding.receiverTypeOrdinal;
-    if (!binding.staticCall) node->children.push_back(std::move(receiver));
+    if (!binding.staticCall)
+    {
+        receiver = wrapCppInterfaceReceiverIfNeeded(
+            memberModel_, nameLookup_, inheritanceModel_, std::move(receiver), selectedMemberOrdinal);
+        node->children.push_back(std::move(receiver));
+    }
     for (auto& argument : arguments) node->children.push_back(std::move(argument));
 
     const ClassMemberSymbol* selectedMemberPtr = callableSymbol(selectedMemberOrdinal);
@@ -2435,6 +2440,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerOrdinaryCall(
     {
         auto receiver = lowerImplicitReceiver(receiverSyntax, receiverTypeKey, error);
         if (receiver == nullptr) return nullptr;
+        receiver = wrapCppInterfaceReceiverIfNeeded(
+            memberModel_, nameLookup_, inheritanceModel_, std::move(receiver), selectedMemberOrdinal);
         node->children.push_back(std::move(receiver));
     }
     const ClassMemberSymbol* selectedMember = ordinarySelectedMember(

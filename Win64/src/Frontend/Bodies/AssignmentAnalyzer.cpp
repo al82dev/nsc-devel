@@ -4113,6 +4113,25 @@ std::vector<std::size_t> ProjectMethodBodyModel::memberCandidatesForType(
         {
             return candidates;
         }
+        // X3a: a NativeSharp class deriving from a C++ class inherits its C++ base's fields and methods.
+        for (const std::size_t memberOrdinal : memberModel_->membersOfType(*current))
+        {
+            if (memberOrdinal >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& field = memberModel_->members()[memberOrdinal];
+            if (field.kind != ClassMemberKind::Field ||
+                field.name != "__nsc_cpp_interface_vptr" ||
+                !field.cppInterfaceTypeOrdinal.has_value())
+            {
+                continue;
+            }
+            const std::span<const std::size_t> cppFound =
+                memberModel_->findMembers(*field.cppInterfaceTypeOrdinal, name);
+            candidates.insert(candidates.end(), cppFound.begin(), cppFound.end());
+        }
+        if (!candidates.empty())
+        {
+            return candidates;
+        }
         current = inheritanceModel_ != nullptr
             ? inheritanceModel_->baseTypeOrdinal(*current)
             : std::nullopt;

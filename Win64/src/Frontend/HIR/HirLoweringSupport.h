@@ -42,6 +42,20 @@ std::unique_ptr<ProjectOopHirNode> buildInterpolationHandlerExpression(
 
 void destroyHirTreeIteratively(std::unique_ptr<ProjectOopHirNode>& root);
 
+std::optional<std::string> cppInterfacePointerTypeForReceiver(
+    const ProjectMemberModel* memberModel,
+    const ProjectNameLookup* nameLookup,
+    const ProjectInheritanceModel* inheritanceModel,
+    std::string_view receiverTypeKey,
+    std::size_t targetMemberOrdinal);
+
+std::unique_ptr<ProjectOopHirNode> wrapCppInterfaceReceiverIfNeeded(
+    const ProjectMemberModel* memberModel,
+    const ProjectNameLookup* nameLookup,
+    const ProjectInheritanceModel* inheritanceModel,
+    std::unique_ptr<ProjectOopHirNode> receiver,
+    std::size_t targetMemberOrdinal);
+
 template<typename ExpandTuple, typename VisitLeaf>
 bool visitHirTuplePatternLeaves(
     const ast::AstNode* syntax,

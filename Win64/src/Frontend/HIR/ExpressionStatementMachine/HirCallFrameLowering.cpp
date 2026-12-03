@@ -311,7 +311,9 @@ bool ProjectOopHirModel::initializeOrdinaryCallFrame(
     const bool selectedReceiverIsStruct = memberModel_ != nullptr &&
         call.selectedMemberOrdinal < memberModel_->members().size() &&
         memberModel_->members()[call.selectedMemberOrdinal].declaringTypeIsStruct;
-    call.receiverNeedsAddress = !call.forwardedReceiver &&
+    const bool receiverIsCppInterfaceClass = cppInterfacePointerTypeForReceiver(
+        memberModel_, nameLookup_, inheritanceModel_, call.receiver.typeKey, call.selectedMemberOrdinal).has_value();
+    call.receiverNeedsAddress = !call.forwardedReceiver && !receiverIsCppInterfaceClass &&
         (selectedReceiverIsStruct || isStructValueType(call.receiver.typeKey));
     bool interfaceDispatch = binding->interfaceCall;
     redirectOrdinaryInterfaceCall(call, interfaceDispatch);
@@ -422,6 +424,8 @@ bool ProjectOopHirModel::scheduleOrdinaryCallFrame(
         call.stage = OrdinaryCallFrameStage::Receiver;
         return true;
     }
+    call.receiver.lowered = wrapCppInterfaceReceiverIfNeeded(
+        memberModel_, nameLookup_, inheritanceModel_, std::move(call.receiver.lowered), call.selectedMemberOrdinal);
     call.node->children.push_back(std::move(call.receiver.lowered));
     if (!validateOrdinaryCallMember(call, error)) return false;
     call.stage = frame.syntax->children().empty()
@@ -494,6 +498,8 @@ bool ProjectOopHirModel::acceptOrdinaryCallReceiverChild(
     else
     {
         acceptReceiverChild(call.receiver, std::move(child));
+        call.receiver.lowered = wrapCppInterfaceReceiverIfNeeded(
+            memberModel_, nameLookup_, inheritanceModel_, std::move(call.receiver.lowered), call.selectedMemberOrdinal);
         call.node->children.push_back(std::move(call.receiver.lowered));
     }
     if (!validateOrdinaryCallMember(call, error)) return false;
