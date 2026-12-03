@@ -171,6 +171,18 @@ ProjectImplicitConversion ProjectMethodBodyModel::classifyCFrontierConversion(
         std::find(parameter.cppTransparentUnionAlternatives.begin(), parameter.cppTransparentUnionAlternatives.end(),
                   source.typeKey) != parameter.cppTransparentUnionAlternatives.end())
         return {ProjectConversionKind::PointerToVoid, 2, source.typeKey, target, std::nullopt};
+    // EN: MA1. A NativeSharp class reference is the address of its object, the `T*` of the C++ class it ports; it
+    //     reaches a C/C++ `void*` parameter as C++ converts any object pointer (the `void*` wrapper parameter of
+    //     `b3AlignedFree(barrier)`).
+    // ES: MA1. Una referencia de clase NativeSharp es la direccion de su objeto; llega a un parametro `void*` C/C++
+    //     como C++ convierte cualquier puntero a objeto.
+    if (parameter.passKind == ParameterPassKind::Value && target == "builtin:void*" && nameLookup_ != nullptr &&
+        source.typeKey.starts_with("type:") && !source.typeKey.ends_with('*'))
+        if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(source.typeKey).substr(5));
+            ordinal && *ordinal < nameLookup_->namedTypes().size() &&
+            nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class &&
+            nameLookup_->cppImportedType(*ordinal) == nullptr)
+            return {ProjectConversionKind::PointerToVoid, 4, source.typeKey, target, std::nullopt};
     // EN: Item 4.7. A fixed array decays to a pointer to its first element at a C boundary, as in C: `int[2][4]`
     //     becomes `int (*)[4]` and `int[3]` becomes `int*`. Only for an addressable array place.
     // ES: Item 4.7. Un arreglo fijo decae a puntero a su primer elemento en una frontera C, como en C: `int[2][4]`
