@@ -159,6 +159,17 @@ bool ProjectOopHirModel::nextBoundCallChild(
         addressContext = false;
         return true;
     }
+    // X3c: `ref obj` where `obj` is a NativeSharp class deriving from a C++ class lowers `obj` by value so
+    //     CppPointerUpcast binds the embedded C++ adapter pointer.
+    if (call.binding != nullptr && call.nextArgument < call.binding->selectedConversions.size() &&
+        call.binding->selectedConversions[call.nextArgument].kind == ProjectConversionKind::CppPointerUpcast &&
+        !call.binding->selectedConversions[call.nextArgument].sourceTypeKey.ends_with('*') &&
+        syntax != nullptr && syntax->auxiliaryText().starts_with("pass:") && syntax->first() != nullptr)
+    {
+        syntax = syntax->first();
+        addressContext = false;
+        return true;
+    }
     // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
     if (call.binding != nullptr && lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax) &&
         isNaturallyAddressable(syntax))
@@ -263,6 +274,7 @@ void ProjectOopHirModel::acceptBoundCallChild(
     // ES: OC1. Un operando que prepareBoundCallArgument ya materializo no se vuelve a materializar (la direccion de
     //     un temporal escalar se guardaria como su valor).
     else if ((temporaryOperand || rvalueValue || inTemporary) &&
+             !(argument != nullptr && parameter != nullptr && argument->typeKey == parameter->typeKey) &&
              !(argument != nullptr && (argument->kind == ProjectOopHirNodeKind::TemporaryAddress ||
                                        argument->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow)))
     {
@@ -456,6 +468,13 @@ bool ProjectOopHirModel::nextOrdinaryCallChild(
     addressContext = false;
     if (lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, syntax))
         syntax = inTemporaryValueSyntax(syntax);
+    // X3c: `ref obj` where `obj` is a NativeSharp class deriving from a C++ class lowers `obj` by value.
+    else if (const std::size_t selIdx = call.nextArgument + call.conversionOffset;
+             selIdx < call.binding->selectedConversions.size() &&
+             call.binding->selectedConversions[selIdx].kind == ProjectConversionKind::CppPointerUpcast &&
+             !call.binding->selectedConversions[selIdx].sourceTypeKey.ends_with('*') &&
+             syntax != nullptr && syntax->auxiliaryText().starts_with("pass:") && syntax->first() != nullptr)
+        syntax = syntax->first();
     // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
     else if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax) &&
              isNaturallyAddressable(syntax))
@@ -597,9 +616,10 @@ bool ProjectOopHirModel::acceptOrdinaryCallArgumentChild(
                     : std::move(address);
             }
             // L1: a temporary lent to an `in` parameter is materialized the same way.
-            else if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
-                 !argumentSyntax->auxiliaryText().starts_with("pass:")) ||
-                lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, argumentSyntax))
+            else if ((((parameter.cppRvalueReference || parameter.cppConstReference) &&
+                  !argumentSyntax->auxiliaryText().starts_with("pass:")) ||
+                 lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, argumentSyntax)) &&
+                !(child != nullptr && child->typeKey == parameter.typeKey))
             {
                 auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, argumentSyntax,
                                           std::string(parameter.pointeeTypeKey));
@@ -794,6 +814,22 @@ bool ProjectOopHirModel::nextNamespaceCallChild(
         syntax = inTemporaryValueSyntax(syntax);
         return true;
     }
+    // X3c: `ref obj` where `obj` is a NativeSharp class deriving from a C++ class lowers `obj` by value.
+    {
+        const auto& tokensPre = call.binding->cppMacroTokenArguments;
+        const std::size_t selIdx = call.nextArgument + call.argumentOffset -
+            static_cast<std::size_t>(std::count_if(tokensPre.begin(), tokensPre.end(),
+                                                   [&](std::size_t token) { return token < call.nextArgument; }));
+        if (selIdx < call.binding->selectedConversions.size() &&
+            call.binding->selectedConversions[selIdx].kind == ProjectConversionKind::CppPointerUpcast &&
+            !call.binding->selectedConversions[selIdx].sourceTypeKey.ends_with('*') &&
+            syntax != nullptr && syntax->auxiliaryText().starts_with("pass:") && syntax->first() != nullptr)
+        {
+            syntax = syntax->first();
+            addressContext = false;
+            return true;
+        }
+    }
     // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
     if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax))
     {
@@ -983,9 +1019,10 @@ bool ProjectOopHirModel::acceptNamespaceCallArgumentChild(
                 : std::move(address);
         }
         // L1: a temporary lent to an `in` parameter is materialized the same way.
-        else if (((parameter.cppRvalueReference || parameter.cppConstReference) &&
+        else if ((((parameter.cppRvalueReference || parameter.cppConstReference) &&
              !argumentSyntax->auxiliaryText().starts_with("pass:")) ||
-            lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, argumentSyntax))
+            lendsInTemporary(call.binding->inTemporaryArgumentSyntaxes, argumentSyntax)) &&
+            !(child != nullptr && child->typeKey == parameter.typeKey))
         {
             auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, argumentSyntax,
                                       std::string(parameter.pointeeTypeKey));

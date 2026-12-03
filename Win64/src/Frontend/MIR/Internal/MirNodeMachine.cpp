@@ -1641,20 +1641,21 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup15(
     {
         case ProjectOopHirNodeKind::Conversion:
             result->kind = ProjectOopMirNodeKind::Convert;
-            // T12-003: the byte offset of the C++ base subobject. / El offset en bytes del subobjeto base C++.
-            if (node->conversion && node->conversion->kind == ProjectConversionKind::CppPointerUpcast)
-                result->immediate = node->conversion->cppPointerOffset;
-            // EN: X3-04. A class converted to a pointer to the abstract C++ interface it implements: the hidden vptr
-            //     field (memberOrdinal) and its offset, where the conversion binds the object C++ sees.
-            // ES: X3-04. Una clase convertida a puntero a la interfaz C++ que implementa: el campo vptr oculto y su
-            //     offset, donde la conversion enlaza el objeto que ve C++.
-            else if (model_.memberModel_ != nullptr && model_.nameLookup_ != nullptr &&
-                     model_.objectLayoutModel_ != nullptr && node->children.size() == 1 && node->children[0] &&
-                     node->typeKey.starts_with("type:") && node->typeKey.ends_with('*') &&
-                     node->children[0]->typeKey.starts_with("type:") && !node->children[0]->typeKey.ends_with('*'))
+            // EN: X3-04 / X3c. A class converted (explicitly or implicitly) to a pointer to the C++ base it derives
+            //     from (or any public non-virtual base of that C++ base): the hidden vptr field (memberOrdinal) and
+            //     its offset, where the conversion binds the object C++ sees.
+            // ES: X3-04 / X3c. Una clase convertida a puntero a la base C++ de la que deriva (o a una base publica no
+            //     virtual de esta): el campo vptr oculto y su offset, donde la conversion enlaza el objeto que ve C++.
+            if (model_.memberModel_ != nullptr && model_.nameLookup_ != nullptr &&
+                model_.objectLayoutModel_ != nullptr && node->children.size() == 1 && node->children[0] &&
+                node->typeKey.starts_with("type:") && node->typeKey.ends_with('*') &&
+                node->children[0]->typeKey.starts_with("type:") && !node->children[0]->typeKey.ends_with('*'))
             {
                 const auto sourceType = model_.nameLookup_->typeOrdinalForIdentity(
                     std::string_view(node->children[0]->typeKey).substr(5));
+                const auto targetType = model_.nameLookup_->typeOrdinalForIdentity(
+                    std::string_view(node->typeKey).substr(5, node->typeKey.size() - 6));
+                const auto* targetImported = targetType ? model_.nameLookup_->cppImportedType(*targetType) : nullptr;
                 const ClassObjectLayout* classLayout = sourceType.has_value()
                     ? model_.objectLayoutModel_->layoutForType(*sourceType) : nullptr;
                 if (classLayout != nullptr)
@@ -1664,14 +1665,32 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup15(
                         if (fieldLayout.memberOrdinal >= model_.memberModel_->members().size()) continue;
                         const auto& field = model_.memberModel_->members()[fieldLayout.memberOrdinal];
                         if (!field.cppInterfaceTypeOrdinal || field.name != "__nsc_cpp_interface_vptr") continue;
-                        const auto& target = model_.nameLookup_->namedTypes()[*field.cppInterfaceTypeOrdinal];
-                        if ("type:" + target.identity.key() + "*" != node->typeKey) continue;
+                        const auto& ifaceDecl = model_.nameLookup_->namedTypes()[*field.cppInterfaceTypeOrdinal];
+                        bool matches = ("type:" + ifaceDecl.identity.key() + "*" == node->typeKey);
+                        if (!matches && targetImported && targetImported->clangUsr)
+                        {
+                            const auto* ifaceImported =
+                                model_.nameLookup_->cppImportedType(*field.cppInterfaceTypeOrdinal);
+                            if (ifaceImported && ifaceImported->projectOrdinal == targetImported->projectOrdinal)
+                            {
+                                for (const auto& upcast : ifaceImported->cppPointerUpcasts)
+                                    if (upcast.baseClangUsr == *targetImported->clangUsr)
+                                    {
+                                        matches = true;
+                                        break;
+                                    }
+                            }
+                        }
+                        if (!matches) continue;
                         result->memberOrdinal = fieldLayout.memberOrdinal;
                         result->immediate = fieldLayout.offset;
                         break;
                     }
                 }
             }
+            // T12-003: the byte offset of the C++ base subobject. / El offset en bytes del subobjeto base C++.
+            else if (node->conversion && node->conversion->kind == ProjectConversionKind::CppPointerUpcast)
+                result->immediate = node->conversion->cppPointerOffset;
             // EN: Item 3.1. A string literal is the interned global {i64 length, [N+1 x i8] bytes}; a pointer to its
             //     characters starts at the bytes, 8 bytes past the length.
             // ES: Item 3.1. Un literal de cadena es la global interna {i64 longitud, [N+1 x i8] bytes}; un puntero a

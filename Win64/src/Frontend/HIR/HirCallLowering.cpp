@@ -904,6 +904,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         target->parameters[argumentIndex].passKind != ParameterPassKind::Value &&
         argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
+        binding.selectedConversions[argumentIndex].sourceTypeKey.ends_with('*') &&
         !argument->typeKey.ends_with('*'))
     {
         auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
