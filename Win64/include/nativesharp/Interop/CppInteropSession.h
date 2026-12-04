@@ -549,6 +549,12 @@ public:
     // T13-010: Sema instantiates the template with the arguments; nullopt when it is not a template here.
     virtual std::optional<CppTemplateInstantiation> instantiateTemplate(
         std::string_view, bool, std::span<const CppTemplateArgument>) const { return std::nullopt; }
+    // EN: AR1. When NativeSharp names a C++ typedef/using alias whose underlying type is an uninstantiated class
+    //     template specialization (such as std::ofstream -> std::basic_ofstream<char, std::char_traits<char>>),
+    //     complete and instantiate that specialization on demand so it enters the imported record inventory.
+    // ES: AR1. Cuando NativeSharp nombra un alias C++ cuya especializacion de plantilla aun no se instancio
+    //     (como std::ofstream), se instancia bajo demanda para incorporarla al inventario de records.
+    virtual bool instantiateRecordAliasTarget(std::string_view) const { return false; }
     // STL (CTAD): Clang deduces the arguments of the class template with that name from the types of a
     //     construction's arguments (`pair(40, 2)`, with its deduction guides) and instantiates the specialization as
     //     instantiateTemplate does; nullopt when the template or the deduction is not available.

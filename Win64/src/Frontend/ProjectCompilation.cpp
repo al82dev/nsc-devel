@@ -5713,6 +5713,38 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
 
     bool classInstantiated = false;
     bool failed = false;
+    // EN: AR1. Map unimported C++ record aliases (dotted and simple names) to their C++ qualified alias names so
+    //     naming an alias like `std.ofstream` instantiates its underlying class template specialization on demand.
+    // ES: AR1. Mapea alias de records C++ no importados (como `std.ofstream`) para instanciar su especializacion bajo
+    //     demanda al verlos en el codigo fuente.
+    std::map<std::size_t, std::map<std::string, std::vector<std::string>>> unimportedRecordAliases;
+    {
+        std::map<std::size_t, std::set<std::string>> importedUsrs;
+        for (const auto& type : experimentalCppImportedTypes_)
+            if (type.clangUsr && !type.isIncomplete) importedUsrs[type.projectOrdinal].insert(*type.clangUsr);
+        for (const auto& alias : cppImportedTypeAliases_)
+        {
+            const interop::CppType* target = &alias.declaration.underlyingType;
+            while (target && target->kind == interop::CppTypeKind::Pointer && target->element)
+                target = target->element.get();
+            if (!target || target->kind != interop::CppTypeKind::Record || !target->recordIdentity ||
+                !target->recordIdentity->clangUsr)
+                continue;
+            const auto& present = importedUsrs[alias.projectOrdinal];
+            if (present.contains(*target->recordIdentity->clangUsr)) continue;
+            std::string dotted = alias.declaration.qualifiedName;
+            for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;) dotted.replace(at, 2, ".");
+            auto& projectMap = unimportedRecordAliases[alias.projectOrdinal];
+            auto addEntry = [&](const std::string& key) {
+                auto& list = projectMap[key];
+                if (std::find(list.begin(), list.end(), alias.declaration.qualifiedName) == list.end())
+                    list.push_back(alias.declaration.qualifiedName);
+            };
+            addEntry(dotted);
+            if (!alias.declaration.name.empty()) addEntry(alias.declaration.name);
+        }
+    }
+    std::set<std::pair<std::size_t, std::string>> attemptedRecordAliases;
     std::map<std::string, std::optional<CppTemplateUseRewriter::Specialization>> instantiated;
     for (auto& unit : units_)
     {
@@ -5824,6 +5856,34 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                 tokens[index - 1].kind() != lexer::TokenKind::QuestionDot && tokens[index - 1].kind() != lexer::TokenKind::Arrow);
             std::optional<CppTemplateUseRewriter::Use> use;
             if (qualifiedStart && tokens[index].kind() == lexer::TokenKind::Identifier)
+            {
+                // AR1: check if this identifier chain names an unimported C++ record alias (e.g. `std.ofstream`).
+                if (const auto aliasMapIt = unimportedRecordAliases.find(projectOrdinal);
+                    aliasMapIt != unimportedRecordAliases.end() && !aliasMapIt->second.empty())
+                {
+                    std::string dotted(tokens[index].lexeme());
+                    std::size_t endIdx = index;
+                    while (endIdx + 2 < tokens.size() && tokens[endIdx + 1].kind() == lexer::TokenKind::Dot &&
+                           tokens[endIdx + 2].kind() == lexer::TokenKind::Identifier)
+                    {
+                        dotted.push_back('.');
+                        dotted.append(tokens[endIdx + 2].lexeme());
+                        endIdx += 2;
+                    }
+                    if (const auto found = aliasMapIt->second.find(dotted); found != aliasMapIt->second.end())
+                    {
+                        for (const auto& cppAliasName : found->second)
+                        {
+                            if (!attemptedRecordAliases.emplace(projectOrdinal, cppAliasName).second) continue;
+                            for (auto* session : project->second.sessions)
+                                if (session->instantiateRecordAliasTarget(cppAliasName))
+                                {
+                                    classInstantiated = true;
+                                    cppClassTemplateSessions_.emplace(projectOrdinal, session);
+                                }
+                        }
+                    }
+                }
                 use = CppTemplateUseRewriter(tokens, project->second.names, instantiate, typeUsr,
                     [&](const std::string& path, bool pointer)
                     { return resolveNative(projectOrdinal, path, {}, 0, pointer); },
@@ -5879,6 +5939,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                             [&](const auto* session) {
                                 return session->functionTemplateHasUnboundPack(qualifiedName, explicitCount); });
                     }).match(index);
+            }
             if (!use || use->failed || use->next.half)
             {
                 if (changed) rewritten.push_back(tokens[index]);
