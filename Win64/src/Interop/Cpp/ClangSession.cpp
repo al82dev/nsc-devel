@@ -5316,8 +5316,10 @@ public:
                                         request.conversionSubscript = true;
                                         requests.push_back(std::move(request));
                                     }
-                                if (!method->isOverloadedOperator() &&
-                                    (current != record || !llvm::isa<clang::CXXConversionDecl>(method))) continue;
+                                // IC1: inherited conversion operators (e.g. b3Quaternion inheriting b3QuadWord::operator
+                                //     b3Scalar*()) also need member-operator thunks on the derived record.
+                                if (!method->isOverloadedOperator() && !llvm::isa<clang::CXXConversionDecl>(method))
+                                    continue;
                                 auto operatorSymbol = cppMemberOperatorSymbol(*recordUsr, *usr);
                                 if (wanted.contains(operatorSymbol) && found.insert(operatorSymbol).second)
                                     requests.push_back({std::move(operatorSymbol), record, method, true});
