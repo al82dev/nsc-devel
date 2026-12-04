@@ -227,17 +227,18 @@ void ProjectConstructionModel::evaluateConstructorArgument(
         conversion = classifyCppArithmeticArgumentConversion(
             argumentTypes[argumentOrdinal].typeKey, conversionTarget);
     }
-    // EN: X2. As for a C/C++ function (Item 3.2), a literal reaches a C++ constructor's `const char*` as its
-    //     NUL-terminated UTF-8 bytes (`new std.string("text")`).
-    // ES: X2. Como para una funcion C/C++ (Item 3.2), un literal llega al `const char*` de un constructor C++ como
-    //     sus bytes UTF-8 con terminador NUL.
-    if (!conversion.exists() && !packElement && constructor.isCppExternal &&
+    // EN: X2 / L-063 / CB1. A string literal is static NUL-terminated UTF-8, so it reaches a `const char*`
+    //     (`sbyte const*`, `byte const*`, `char const*`) parameter of any constructor (C++ or NativeSharp),
+    //     as CallAnalyzer already permits. Rank 5 for NativeSharp constructors so `string` stays preferred.
+    // ES: X2 / L-063 / CB1. Un literal de cadena es UTF-8 estatico con NUL, asi que llega al `const char*`
+    //     de cualquier constructor (C++ o NativeSharp), como ya permite CallAnalyzer.
+    if (!conversion.exists() && !packElement &&
         argumentTypes[argumentOrdinal].typeKey == "string-literal" &&
         (conversionTarget == "builtin:sbyte*" || conversionTarget == "builtin:byte*" ||
          conversionTarget == "builtin:char*") &&
         parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
-        conversion = {ProjectConversionKind::StringLiteralToCharPointer, 4, argumentTypes[argumentOrdinal].typeKey,
-                      conversionTarget, std::nullopt};
+        conversion = {ProjectConversionKind::StringLiteralToCharPointer, constructor.isCppExternal ? 4 : 5,
+                      argumentTypes[argumentOrdinal].typeKey, conversionTarget, std::nullopt};
     // EN: CS2. As for a C/C++ function (L-003), a runtime string reaches a C++ constructor's `const char*` through a
     //     NUL-terminated stack copy that the construction makes and releases after it (`new std.ifstream(path)`).
     // ES: CS2. Como para una funcion C/C++ (L-003), un string en tiempo de ejecucion llega al `const char*` de un
@@ -280,8 +281,14 @@ void ProjectConstructionModel::evaluateConstructorArgument(
             language::pointerDepthOfTypeKey(parameter.typeKey)) >
             language::PointerQualificationConversion::Allowed)
         candidate.viable = false;
+    // EN: Freeze P3 / CB1. An `in` parameter only reads its argument, so a readonly place (another `in` parameter)
+    //     may be lent to it in a constructor call, matching CallAnalyzer.
+    // ES: Congelamiento P3 / CB1. Un parametro `in` solo lee su argumento, asi que un lugar readonly puede
+    //     prestarsele en una llamada a constructor, igual que en CallAnalyzer.
+    const bool parameterPointeeReadonly =
+        parameter.pointerPointeeReadonly || parameter.passKind == ParameterPassKind::In;
     if (!packElement && !rvalueArgument && argumentTypes[argumentOrdinal].pointerPointeeReadonly &&
-        ProjectTypeConversion::isPointer(parameter.typeKey) && !parameter.pointerPointeeReadonly)
+        ProjectTypeConversion::isPointer(parameter.typeKey) && !parameterPointeeReadonly)
     {
         candidate.viable = false;
     }
