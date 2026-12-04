@@ -749,6 +749,8 @@ void describeCppMethodOverload(const CppMethodDeclaration& method, std::vector<s
 bool projectedMethodAccess(const CppMethodDeclaration& method, bool dispatched)
 {
     if (method.access == CppAccess::Public) return true;
+    // PV1: protected virtual methods of a C++ base can be overridden and invoked via base.m(...) from a NativeSharp subclass.
+    if (method.access == CppAccess::Protected && method.isVirtual) return true;
     if (dispatched || method.inherited) return false;
     return method.access == CppAccess::Protected || method.access == CppAccess::Private;
 }
