@@ -172,6 +172,9 @@ std::optional<std::string> cppEnclosingRecordName(const clang::RecordDecl& enclo
 {
     if (const auto* specialization = llvm::dyn_cast<clang::ClassTemplateSpecializationDecl>(&enclosing))
         return cppSpecializationName(*specialization);
+    if (enclosing.getName().empty())
+        if (const auto* alias = enclosing.getTypedefNameForAnonDecl())
+            return alias->getNameAsString();
     return enclosing.getNameAsString();
 }
 
@@ -1227,7 +1230,11 @@ CppType describeType(clang::QualType type, clang::ASTContext& context, unsigned 
         const auto* specialization = llvm::dyn_cast<clang::ClassTemplateSpecializationDecl>(record);
         const auto specializationName = specialization ? cppSpecializationName(*specialization) : std::nullopt;
         identity.name = specializationName ? *specializationName : record->getNameAsString();
-        if (identity.name.empty() && !context.getLangOpts().CPlusPlus)
+        // EN: AT1. In C++ too, `typedef struct { ... } S;` gives the record the name S for linkage, as Clang
+        //     mangles it (matching T19-005 for `typedef enum { ... } E;`).
+        // ES: AT1. Tambien en C++, `typedef struct { ... } S;` da al record el nombre S para el enlace, como lo
+        //     decora Clang (igual que T19-005 para `typedef enum { ... } E;`).
+        if (identity.name.empty())
             if (const auto* alias = record->getTypedefNameForAnonDecl())
                 identity.name = alias->getNameAsString();
         identity.anonymousContext = identity.name.empty();
@@ -3320,7 +3327,9 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
         const auto specializationName = specialization ? cppSpecializationName(*specialization) : std::nullopt;
         if (specialization && !specializationName) continue;
 
-        const auto* anonymousAlias = !astContext.getLangOpts().CPlusPlus && record->getName().empty()
+        // EN: AT1. In C++ too, `typedef struct { ... } S;` names the anonymous record by its typedef name.
+        // ES: AT1. Tambien en C++, `typedef struct { ... } S;` nombra el record anonimo por su typedef.
+        const auto* anonymousAlias = record->getName().empty()
             ? record->getTypedefNameForAnonDecl() : nullptr;
         if (record->getName().empty() && !anonymousAlias) continue;
 
