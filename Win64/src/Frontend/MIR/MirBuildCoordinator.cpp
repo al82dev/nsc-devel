@@ -25,6 +25,75 @@ namespace nativesharp::frontend
 {
 namespace
 {
+// EN: SA1. A static fixed-size array field of numbers or booleans whose brace initializer contains only compile-time
+//     constants is materialized as static constant data (matching L-039 for namespace state) instead of building a
+//     giant SSA aggregate in the type's runtime `.cctor` (which overflows LLVM SelectionDAG on large tables).
+// ES: SA1. Un campo estatico de arreglo fijo de numeros o booleanos con inicializador entre llaves de solo constantes
+//     se materializa como dato estatico (como L-039 en estado de namespace) en vez de armar un agregado SSA en `.cctor`.
+bool tryMaterializeConstantArrayStaticField(
+    const ProjectOopHirFieldInitializer* initializer,
+    const std::vector<ProjectOopMirStaticField>& knownFields,
+    ProjectOopMirStaticField& staticField)
+{
+    if (initializer == nullptr || initializer->value == nullptr ||
+        initializer->value->kind != ProjectOopHirNodeKind::AggregateInitializer)
+        return false;
+    const auto elementKey = ProjectMemberModel::fixedArrayElementTypeKey(staticField.typeKey);
+    const auto count = ProjectMemberModel::fixedArrayCount(staticField.typeKey);
+    if (!elementKey || !count) return false;
+    const bool floating = *elementKey == "builtin:float" || *elementKey == "builtin:double";
+    const bool boolean = *elementKey == "builtin:bool";
+    const bool integral = ProjectTypeConversion::isIntegral(*elementKey);
+    if (!floating && !boolean && !integral) return false;
+    std::uint64_t elementSize = 0;
+    if (*elementKey == "builtin:bool" || *elementKey == "builtin:sbyte" ||
+        *elementKey == "builtin:byte" || *elementKey == "builtin:char") elementSize = 1;
+    else if (*elementKey == "builtin:short" || *elementKey == "builtin:ushort") elementSize = 2;
+    else if (*elementKey == "builtin:int" || *elementKey == "builtin:uint" ||
+             *elementKey == "builtin:float") elementSize = 4;
+    else if (*elementKey == "builtin:long" || *elementKey == "builtin:ulong" ||
+             *elementKey == "builtin:nint" || *elementKey == "builtin:nuint" ||
+             *elementKey == "builtin:double") elementSize = 8;
+    else return false;
+    std::vector<std::uint64_t> integers;
+    std::vector<double> floatings;
+    if (floating) floatings.assign(static_cast<std::size_t>(*count), 0.0);
+    else integers.assign(static_cast<std::size_t>(*count), 0U);
+    for (const std::unique_ptr<ProjectOopHirNode>& slot : initializer->value->children)
+    {
+        if (slot == nullptr || slot->kind != ProjectOopHirNodeKind::AggregateElement ||
+            slot->children.size() != 1U || slot->bitWidth.has_value() ||
+            slot->typeKey != *elementKey || (slot->integerValue % elementSize) != 0U)
+            return false;
+        const std::uint64_t index = slot->integerValue / elementSize;
+        if (index >= *count) return false;
+        const ProjectOopHirNode* valueNode = slot->children.front().get();
+        if (floating)
+        {
+            const auto value = MirConstantEvaluator::floatingValue(valueNode, knownFields);
+            if (!value.has_value()) return false;
+            floatings[static_cast<std::size_t>(index)] = *value;
+        }
+        else if (boolean)
+        {
+            const auto value = MirConstantEvaluator::booleanValue(valueNode, knownFields);
+            if (!value.has_value()) return false;
+            integers[static_cast<std::size_t>(index)] = *value ? 1U : 0U;
+        }
+        else
+        {
+            const auto value = MirConstantEvaluator::integerValue(valueNode, knownFields);
+            if (!value.has_value()) return false;
+            integers[static_cast<std::size_t>(index)] = *value;
+        }
+    }
+    staticField.hasConstantInitializer = true;
+    staticField.constantArrayInitializer = true;
+    if (floating) staticField.constantArrayFloatings = std::move(floatings);
+    else staticField.constantArrayIntegers = std::move(integers);
+    return true;
+}
+
 std::string sanitizeDispatchName(std::string_view value)
 {
     return compilation::symbolFragmentForIdentityKey(value);
@@ -511,17 +580,16 @@ bool ProjectOopMirModel::lowerFieldInitializers(
     const ProjectOopHirModel& hirModel,
     std::string& error)
 {
-    hirFieldInitializerIndexBuilt_ = false;
-    hirFieldInitializerByMember_.clear();
+    std::unordered_set<std::size_t> constantArrayMembers;
+    for (const ProjectOopMirStaticField& field : staticFields_)
+    {
+        if (field.constantArrayInitializer && !field.namespaceStateOrdinal.has_value())
+            constantArrayMembers.insert(field.memberOrdinal);
+    }
     for (const ProjectOopHirFieldInitializer& source : hirModel.fieldInitializers())
     {
-        if (source.value != nullptr)
-        {
-            if (source.memberOrdinal >= hirFieldInitializerByMember_.size())
-                hirFieldInitializerByMember_.resize(source.memberOrdinal + 1U, nullptr);
-            if (hirFieldInitializerByMember_[source.memberOrdinal] == nullptr)
-                hirFieldInitializerByMember_[source.memberOrdinal] = &source;
-        }
+        if (source.isStatic && constantArrayMembers.contains(source.memberOrdinal))
+            continue;
         auto value = lowerNode(source.value.get(), error);
         if (value == nullptr)
         {
@@ -538,7 +606,6 @@ bool ProjectOopMirModel::lowerFieldInitializers(
             source.isConst,
             std::move(value)});
     }
-    hirFieldInitializerIndexBuilt_ = true;
     return true;
 }
 
@@ -627,6 +694,10 @@ bool ProjectOopMirModel::materializeStaticFieldConstant(
                 staticField.hasConstantInitializer = true;
                 staticField.constantStringValue = *value;
             }
+        }
+        else
+        {
+            tryMaterializeConstantArrayStaticField(initializer, staticFields_, staticField);
         }
     }
     if (!staticField.hasConstantInitializer)
@@ -759,6 +830,14 @@ bool ProjectOopMirModel::buildStaticFields(
         error = "Stage 37 const initializer validated semantically but could not be "
                 "materialized as a native constant";
         return false;
+    }
+    for (ProjectOopMirStaticField& field : staticFields_)
+    {
+        if (field.hasConstantInitializer || field.isConst || field.isCppExternal || field.isImported ||
+            field.namespaceStateOrdinal.has_value() || field.memberOrdinal >= hirFieldInitializerByMember_.size())
+            continue;
+        tryMaterializeConstantArrayStaticField(
+            hirFieldInitializerByMember_[field.memberOrdinal], staticFields_, field);
     }
     return true;
 }
@@ -916,7 +995,19 @@ bool ProjectOopMirModel::build(
         return false;
     }
 
-    if (!lowerFieldInitializers(hirModel, error)) return false;
+    hirFieldInitializerIndexBuilt_ = false;
+    hirFieldInitializerByMember_.clear();
+    for (const ProjectOopHirFieldInitializer& source : hirModel.fieldInitializers())
+    {
+        if (source.value != nullptr)
+        {
+            if (source.memberOrdinal >= hirFieldInitializerByMember_.size())
+                hirFieldInitializerByMember_.resize(source.memberOrdinal + 1U, nullptr);
+            if (hirFieldInitializerByMember_[source.memberOrdinal] == nullptr)
+                hirFieldInitializerByMember_[source.memberOrdinal] = &source;
+        }
+    }
+    hirFieldInitializerIndexBuilt_ = true;
     // MC1: the namespace state fields, whose C/C++ constants carry their values, are known before the const fields
     //     of types that read them are materialized; afterwards they return to their place after the type fields.
     const std::size_t namespaceStateFieldsBegin = staticFields_.size();
@@ -925,6 +1016,7 @@ bool ProjectOopMirModel::build(
     if (!buildStaticFields(nameLookup, memberModel, hirModel, error)) return false;
     std::rotate(staticFields_.begin() + static_cast<std::ptrdiff_t>(namespaceStateFieldsBegin),
                 staticFields_.begin() + static_cast<std::ptrdiff_t>(namespaceStateFieldsEnd), staticFields_.end());
+    if (!lowerFieldInitializers(hirModel, error)) return false;
     interfaceIndexesBuilt_ = false;
     interfaceBindingIndexByImplementingType_.clear();
     interfaceBindingIndexByImplementingType_.resize(nameLookup.namedTypes().size());
