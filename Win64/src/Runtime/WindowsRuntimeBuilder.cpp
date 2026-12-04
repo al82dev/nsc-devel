@@ -7711,7 +7711,7 @@ bool buildRuntimeFoundationFamily(
             true));
 }
 
-bool buildRuntimeConsoleAndEnvironmentFamily(RuntimeModuleState& state)
+bool buildRuntimeConsoleAndEnvironmentFamily(RuntimeModuleState& state, bool includePuts)
 {
     return buildConsoleWrite(
             state.context, state.module, state.getStdHandle,
@@ -7725,9 +7725,9 @@ bool buildRuntimeConsoleAndEnvironmentFamily(RuntimeModuleState& state)
             state.getStdHandle, state.getStdHandleType,
             state.readFile, state.readFileType,
             state.getLastError, state.getLastErrorType) &&
-        buildPuts(
+        (!includePuts || buildPuts(
             state.context, state.module, state.getStdHandle,
-            state.getStdHandleType, state.writeFile, state.writeFileType) &&
+            state.getStdHandleType, state.writeFile, state.writeFileType)) &&
         buildClockQueryCounter(
             state.context, state.module,
             state.queryPerformanceCounter, state.queryPerformanceCounterType) &&
@@ -8051,7 +8051,7 @@ bool buildRuntimeFamilies(
         runtimeSynchronizationImportsReady(state) &&
         runtimeSystemImportsReady(state) &&
         buildRuntimeFoundationFamily(state, mainSymbol, includeStart, crtStartup, mainArguments) &&
-        buildRuntimeConsoleAndEnvironmentFamily(state) &&
+        buildRuntimeConsoleAndEnvironmentFamily(state, includeStart && !crtStartup) &&
         buildRuntimeFilesystemFamily(state) &&
         buildRuntimePathsAndCommandLineFamily(state) &&
         buildRuntimeDirectoryFamily(state) &&
@@ -8125,5 +8125,34 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildInternal(
         return nullptr;
     }
     return finalizeRuntimeModule(state, includeStart, error);
+}
+
+std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSupportPuts(std::string& error) const
+{
+    error.clear();
+    RuntimeModuleState state;
+    if (!initializeRuntimeModule(state, error)) return nullptr;
+    LLVMTypeRef ptr = LLVMPointerTypeInContext(state.context, 0);
+    state.getStdHandleType = functionType(ptr, {state.i32Type});
+    state.getStdHandle = LLVMAddFunction(state.module, "GetStdHandle", state.getStdHandleType);
+    state.writeFileType = functionType(state.i32Type, {ptr, ptr, state.i32Type, ptr, ptr});
+    state.writeFile = LLVMAddFunction(state.module, "WriteFile", state.writeFileType);
+    if (!buildPuts(state.context, state.module, state.getStdHandle, state.getStdHandleType,
+            state.writeFile, state.writeFileType))
+    {
+        LLVMDisposeModule(state.module);
+        LLVMContextDispose(state.context);
+        error = "failed to construct Windows runtime puts module";
+        return nullptr;
+    }
+    std::unique_ptr<llvm_backend::LlvmModule> result(
+        new llvm_backend::LlvmModule(state.context, state.module));
+    std::string verificationError;
+    if (!result->verify(verificationError))
+    {
+        error = "NativeSharp Windows runtime puts LLVM verification failed: " + verificationError;
+        return nullptr;
+    }
+    return result;
 }
 }

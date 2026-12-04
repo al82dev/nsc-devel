@@ -25,6 +25,8 @@ public:
         std::string_view mainSymbol,
         std::string& error) const;
     std::unique_ptr<llvm_backend::LlvmModule> buildSupport(std::string& error) const;
+    // WP1: standalone COFF archive member for fallback `puts` when no C runtime (`ucrt.lib`) is linked.
+    std::unique_ptr<llvm_backend::LlvmModule> buildSupportPuts(std::string& error) const;
     std::unique_ptr<llvm_backend::LlvmModule> buildEntry(
         std::string_view mainSymbol,
         std::string& error) const;
