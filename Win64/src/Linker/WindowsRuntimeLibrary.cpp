@@ -190,12 +190,10 @@ bool createRuntimeTemporaryFiles(
     return true;
 }
 
-bool emitAndVerifyRuntimeObjects(
+bool emitAndVerifyRuntimeObject(
     llvm_backend::LlvmModule& module,
-    llvm_backend::LlvmModule& putsModule,
     const llvm_backend::LlvmTargetMachine& targetMachine,
     const TemporaryFiles& temporary,
-    const std::filesystem::path& putsObject,
     std::string& error)
 {
     std::string targetError;
@@ -206,26 +204,12 @@ bool emitAndVerifyRuntimeObjects(
         return false;
     }
     llvm_backend::CoffObjectVerifier objectVerifier;
-    if (!objectVerifier.verify(temporary.object()))
-    {
-        error = "independent Windows runtime object verification failed: " + objectVerifier.error();
-        return false;
-    }
-    if (!targetMachine.emit(putsModule, putsObject,
-            llvm_backend::LlvmCodeGenFileType::Object, targetError))
-    {
-        error = "independent Windows runtime puts object emission failed: " + targetError;
-        return false;
-    }
-    if (objectVerifier.verify(putsObject)) return true;
-    error = "independent Windows runtime puts object verification failed: " + objectVerifier.error();
+    if (objectVerifier.verify(temporary.object())) return true;
+    error = "independent Windows runtime object verification failed: " + objectVerifier.error();
     return false;
 }
 
-bool createAndVerifyRuntimeArchive(
-    const TemporaryFiles& temporary,
-    const std::filesystem::path& putsObject,
-    std::string& error)
+bool createAndVerifyRuntimeArchive(const TemporaryFiles& temporary, std::string& error)
 {
     std::string targetError;
     std::unique_ptr<LldLinker> linker = LldLinker::discover(targetError);
@@ -234,7 +218,7 @@ bool createAndVerifyRuntimeArchive(
         error = targetError;
         return false;
     }
-    const std::vector<std::filesystem::path> objects = {temporary.object(), putsObject};
+    const std::vector<std::filesystem::path> objects = {temporary.object()};
     if (!linker->createStaticLibrary(objects, temporary.archive(), targetError))
     {
         error = "independent Windows runtime archive creation failed: " + targetError;
@@ -267,31 +251,10 @@ bool writeWindowsRuntimeLibrary(const std::filesystem::path& destination, std::s
     std::unique_ptr<llvm_backend::LlvmModule> module;
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
     if (!buildOptimizedWindowsRuntime(module, targetMachine, error)) return false;
-    runtime::WindowsRuntimeBuilder putsBuilder;
-    std::unique_ptr<llvm_backend::LlvmModule> putsModule = putsBuilder.buildSupportPuts(error);
-    if (putsModule == nullptr)
-    {
-        error = "cannot construct independent Windows runtime puts module: " + error;
-        return false;
-    }
-    {
-        llvm_backend::LlvmOptimizer optimizer;
-        llvm_backend::LlvmOptimizationObservation observation;
-        std::string targetError;
-        if (!optimizer.optimize(*putsModule, *targetMachine, llvm_backend::LlvmOptimizationLevel::O2,
-                &observation, targetError))
-        {
-            error = "independent Windows runtime puts optimization failed: " + targetError;
-            return false;
-        }
-    }
     std::unique_ptr<TemporaryFiles> temporary;
     if (!createRuntimeTemporaryFiles(parent, temporary, error)) return false;
-    const std::filesystem::path putsObject =
-        temporary->object().parent_path() / "NativeSharp.Runtime.Win32.puts.obj";
-    if (!emitAndVerifyRuntimeObjects(*module, *putsModule, *targetMachine, *temporary, putsObject, error))
-        return false;
-    if (!createAndVerifyRuntimeArchive(*temporary, putsObject, error)) return false;
+    if (!emitAndVerifyRuntimeObject(*module, *targetMachine, *temporary, error)) return false;
+    if (!createAndVerifyRuntimeArchive(*temporary, error)) return false;
     return publishRuntimeArchive(*temporary, destination, error);
 }
 }

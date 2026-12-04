@@ -274,6 +274,21 @@ bool executableUsesIndependentRuntime(const std::filesystem::path& runtimeLibrar
     return !runtimeLibrary.empty();
 }
 
+bool linksCRuntimeLibrary(std::span<const std::filesystem::path> extraLinkLibraries)
+{
+    for (const std::filesystem::path& library : extraLinkLibraries)
+    {
+        std::string name = library.filename().string();
+        std::transform(name.begin(), name.end(), name.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (name == "ucrt.lib" || name == "ucrtd.lib" || name == "libucrt.lib" || name == "libucrtd.lib" ||
+            name == "ucrtbase.lib" || name == "msvcrt.lib" || name == "msvcrtd.lib" ||
+            name == "libcmt.lib" || name == "libcmtd.lib")
+            return true;
+    }
+    return false;
+}
+
 /// Identity of the executable runtime object: a fixed format version, the entry symbol, which
 /// runtime builder entry point runs (`build` or `buildEntry`) and, for an independent runtime,
 /// the size and SHA-256 of the runtime library. Everything the runtime object is built from.
@@ -281,6 +296,7 @@ bool executableRuntimeIdentity(
     const std::filesystem::path& runtimeLibrary,
     std::string_view mainSymbol,
     bool crtStartup,
+    bool includeFallbackPuts,
     bool mainArguments,
     std::string& identity,
     std::string& error)
@@ -290,6 +306,7 @@ bool executableRuntimeIdentity(
     // T15: only a C runtime startup adds the line, so every other identity stays as before.
     // T15: solo un arranque por el runtime de C agrega la linea; toda otra identidad queda igual.
     if (crtStartup) identity += "startup crt\n";
+    if (!includeFallbackPuts && !crtStartup) identity += "fallback-puts no\n";
     identity += mainArguments ? "entry-arguments yes\n" : "entry-arguments no\n";
     if (!executableUsesIndependentRuntime(runtimeLibrary))
     {
@@ -327,6 +344,7 @@ bool buildExecutableRuntime(
     const std::filesystem::path& runtimeLibrary,
     std::string_view mainSymbol,
     bool crtStartup,
+    bool includeFallbackPuts,
     bool mainArguments,
     std::unique_ptr<llvm_backend::LlvmModule>& runtimeModule,
     std::string& error)
@@ -334,6 +352,7 @@ bool buildExecutableRuntime(
     const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary);
     runtime::WindowsRuntimeBuilder runtimeBuilder;
     runtimeBuilder.setCrtStartup(crtStartup);
+    runtimeBuilder.setIncludeFallbackPuts(includeFallbackPuts);
     runtimeBuilder.setMainArguments(mainArguments);
     std::string runtimeError;
     runtimeModule = independentRuntime
@@ -555,6 +574,7 @@ bool buildExecutableRuntimeObject(
     const std::filesystem::path& runtimeLibrary,
     std::string_view mainSymbol,
     bool crtStartup,
+    bool includeFallbackPuts,
     bool mainArguments,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
     const std::filesystem::path& runtimeObject,
@@ -563,8 +583,8 @@ bool buildExecutableRuntimeObject(
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
     if (!createExecutableTargetMachine(optimizationLevel, targetMachine, error)) return false;
     std::unique_ptr<llvm_backend::LlvmModule> runtimeModule;
-    if (!buildExecutableRuntime(runtimeLibrary, mainSymbol, crtStartup, mainArguments, runtimeModule,
-            error)) return false;
+    if (!buildExecutableRuntime(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
+            runtimeModule, error)) return false;
     if (!optimizeExecutableRuntime(*runtimeModule, *targetMachine, optimizationLevel, error)) return false;
     std::string targetError;
     if (!targetMachine->emit(
@@ -602,13 +622,14 @@ bool verifyRestoredRuntimeObject(
     const std::filesystem::path& runtimeLibrary,
     std::string_view mainSymbol,
     bool crtStartup,
+    bool includeFallbackPuts,
     bool mainArguments,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
     const std::filesystem::path& runtimeObject,
     std::string& error)
 {
     const std::filesystem::path rebuilt = runtimeObject.parent_path() / "runtime.verify.obj";
-    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, mainArguments,
+    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
             optimizationLevel, rebuilt, error))
         return false;
     basic::Sha256Digest restoredDigest{};
@@ -629,6 +650,7 @@ bool provideExecutableRuntimeObject(
     const std::filesystem::path& runtimeLibrary,
     std::string_view mainSymbol,
     bool crtStartup,
+    bool includeFallbackPuts,
     bool mainArguments,
     llvm_backend::LlvmOptimizationLevel optimizationLevel,
     std::string_view runtimeKey,
@@ -647,10 +669,11 @@ bool provideExecutableRuntimeObject(
     {
         if (llvm_backend::kCacheVerifyEnabled)
             return verifyRestoredRuntimeObject(
-                runtimeLibrary, mainSymbol, crtStartup, mainArguments, optimizationLevel, runtimeObject, error);
+                runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments, optimizationLevel,
+                runtimeObject, error);
         return true;
     }
-    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, mainArguments,
+    if (!buildExecutableRuntimeObject(runtimeLibrary, mainSymbol, crtStartup, includeFallbackPuts, mainArguments,
             optimizationLevel, runtimeObject, error))
         return false;
     return cache == nullptr || !cache->enabled() || cache->storeObject(runtimeKey, runtimeObject, error);
@@ -693,16 +716,17 @@ bool WindowsExecutableBuilder::build(
     std::unique_ptr<llvm_backend::LlvmTargetMachine> targetMachine;
     if (!createExecutableTargetMachine(optimizationLevel, targetMachine, error)) return false;
     if (!optimizeExecutableProgram(programModule, *targetMachine, optimizationLevel, error)) return false;
+    const bool includeFallbackPuts = !crtStartup_ && !linksCRuntimeLibrary(extraLinkLibraries_);
     std::string runtimeIdentity;
-    if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, mainArguments_, runtimeIdentity,
-            error)) return false;
+    if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
+            runtimeIdentity, error)) return false;
     const std::string runtimeKey = executableRuntimeKey(runtimeIdentity, optimizationLevel);
     const bool independentRuntime = executableUsesIndependentRuntime(runtimeLibrary_);
     std::unique_ptr<ScopedTemporaryDirectory> temporaryDirectory;
     std::filesystem::path runtimeObject;
     if (!provideExecutableRuntimeObject(
-            runtimeLibrary_, mainSymbol, crtStartup_, mainArguments_, optimizationLevel, runtimeKey, temporaryDirectory,
-            runtimeObject, error)) return false;
+            runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_, optimizationLevel,
+            runtimeKey, temporaryDirectory, runtimeObject, error)) return false;
     const std::filesystem::path programObject = temporaryDirectory->path() / "program.obj";
     if (!emitProgramObject(programModule, *targetMachine, programObject, error)) return false;
     std::unique_ptr<LldLinker> linker;
@@ -816,9 +840,10 @@ bool WindowsExecutableBuilder::buildObjects(
         return false;
     }
     if (!verifyExecutableRuntimeLibrary(runtimeLibrary_, error)) return false;
+    const bool includeFallbackPuts = !crtStartup_ && !linksCRuntimeLibrary(extraLinkLibraries_);
     std::string runtimeIdentity;
-    if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, mainArguments_, runtimeIdentity,
-            error)) return false;
+    if (!executableRuntimeIdentity(runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_,
+            runtimeIdentity, error)) return false;
     const std::string runtimeKey = executableRuntimeKey(runtimeIdentity, optimizationLevel);
     std::string incrementalKey;
     std::filesystem::path statePath;
@@ -832,8 +857,8 @@ bool WindowsExecutableBuilder::buildObjects(
     std::unique_ptr<ScopedTemporaryDirectory> temporaryDirectory;
     std::filesystem::path runtimeObject;
     if (!provideExecutableRuntimeObject(
-            runtimeLibrary_, mainSymbol, crtStartup_, mainArguments_, optimizationLevel, runtimeKey, temporaryDirectory,
-            runtimeObject, error)) return false;
+            runtimeLibrary_, mainSymbol, crtStartup_, includeFallbackPuts, mainArguments_, optimizationLevel,
+            runtimeKey, temporaryDirectory, runtimeObject, error)) return false;
     std::unique_ptr<LldLinker> linker;
     std::vector<std::filesystem::path> importLibraries;
     // The import closure is canonical and external imports are explicit. The retained IR-text
