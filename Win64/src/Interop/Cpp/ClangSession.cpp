@@ -8185,6 +8185,8 @@ public:
         nativeStructMirrorOrder_.clear(); // MM1
         nativeStructLayouts_.clear();
         instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
+        const auto aliasTargets = recordAliasInstantiations_;
+        for (const auto& target : aliasTargets) instantiateRecordAliasTargetLocked(target);
         const auto uses = templateUses_;
         for (const auto& use : uses) instantiateTemplateLocked(use.name, use.function, use.arguments);
         const auto deductions = templateDeductions_;
@@ -10047,6 +10049,8 @@ private:
                 nativeStructMirrorOrder_.clear(); // MM1
                 nativeStructLayouts_.clear();
                 instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
+                const auto aliasTargets = recordAliasInstantiations_;
+                for (const auto& target : aliasTargets) instantiateRecordAliasTargetLocked(target);
                 const auto uses = templateUses_;
                 for (const auto& use : uses) instantiateTemplateLocked(use.name, use.function, use.arguments);
                 const auto deductions = templateDeductions_;
@@ -10489,7 +10493,83 @@ private:
         bool function = false;
         std::vector<CppTemplateArgument> arguments;
     };
+    bool instantiateRecordAliasTargetLocked(std::string_view qualifiedAliasName) const
+    {
+        if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly ||
+            qualifiedAliasName.empty())
+            return false;
+        auto& context = ast_->getASTContext();
+        auto& sema = postParseSema();
+        const clang::TypedefNameDecl* found = nullptr;
+        std::function<void(const clang::DeclContext&)> search = [&](const clang::DeclContext& scope) {
+            if (found) return;
+            for (const auto* declaration : scope.decls())
+            {
+                if (found) return;
+                if (llvm::isa<clang::NamespaceDecl>(declaration) || llvm::isa<clang::LinkageSpecDecl>(declaration) ||
+                    llvm::isa<clang::ExportDecl>(declaration))
+                {
+                    search(*llvm::cast<clang::DeclContext>(declaration));
+                    continue;
+                }
+                if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration))
+                {
+                    if (record->isThisDeclarationADefinition() && !record->isDependentContext() &&
+                        !llvm::isa<clang::ClassTemplateSpecializationDecl>(record) &&
+                        !record->getDescribedClassTemplate())
+                        search(*record);
+                    continue;
+                }
+                if (const auto* alias = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
+                    alias && !alias->isInvalidDecl() && alias->getQualifiedNameAsString() == qualifiedAliasName)
+                {
+                    found = alias;
+                    return;
+                }
+            }
+        };
+        search(*context.getTranslationUnitDecl());
+        if (!found) return false;
+        clang::QualType type = found->getUnderlyingType();
+        for (int depth = 0; depth < 32 && !type.isNull(); ++depth)
+        {
+            type = type.getCanonicalType();
+            if (type->isDependentType()) return false;
+            if (const auto* ptr = type->getAs<clang::PointerType>()) { type = ptr->getPointeeType(); continue; }
+            if (const auto* ref = type->getAs<clang::ReferenceType>()) { type = ref->getPointeeType(); continue; }
+            if (const auto* arr = context.getAsArrayType(type)) { type = arr->getElementType(); continue; }
+            break;
+        }
+        auto* record = type.isNull() ? nullptr : type->getAsCXXRecordDecl();
+        if (!record) return false;
+        if (!llvm::isa<clang::ClassTemplateSpecializationDecl>(record) && !record->getInstantiatedFromMemberClass())
+            return false;
+        clang::SourceLocation location = found->getLocation();
+        if (const auto* spec = llvm::dyn_cast<clang::ClassTemplateSpecializationDecl>(record);
+            spec && spec->getSpecializedTemplate() && spec->getSpecializedTemplate()->getLocation().isValid())
+            location = spec->getSpecializedTemplate()->getLocation();
+        auto& diagnostics = sema.getDiagnostics();
+        const bool suppressed = diagnostics.getSuppressAllDiagnostics();
+        diagnostics.setSuppressAllDiagnostics(true);
+        const bool completed = record->hasDefinition() || sema.isCompleteType(location, type);
+        diagnostics.setSuppressAllDiagnostics(suppressed);
+        if (!completed) return false;
+        const auto* def = record->getDefinition();
+        if (!def || def->isInvalidDecl()) return false;
+        instantiateNamedSpecializations(context, sema, type, location);
+        if (std::find(recordAliasInstantiations_.begin(), recordAliasInstantiations_.end(), qualifiedAliasName) ==
+            recordAliasInstantiations_.end())
+            recordAliasInstantiations_.emplace_back(qualifiedAliasName);
+        return true;
+    }
+    bool instantiateRecordAliasTarget(std::string_view qualifiedAliasName) const override
+    {
+        std::lock_guard lock(mutex_);
+        return instantiateRecordAliasTargetLocked(qualifiedAliasName);
+    }
+
     mutable std::vector<TemplateUse> templateUses_;
+    mutable std::vector<std::string> recordAliasInstantiations_;
     struct TemplateDeduction
     {
         std::string name;
