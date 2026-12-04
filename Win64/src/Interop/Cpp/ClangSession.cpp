@@ -3840,13 +3840,15 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             for (const clang::FieldDecl* field : baseRecord->fields())
                             {
                                 const auto offset = baseLayout.getFieldOffset(fieldIndex++);
-                                if (field->getAccess() != clang::AS_public || field->isAnonymousStructOrUnion() ||
+                                if ((field->getAccess() != clang::AS_public && field->getAccess() != clang::AS_protected) ||
+                                    field->isAnonymousStructOrUnion() ||
                                     field->getName().empty()) continue;
                                 CppRecordField promoted;
                                 promoted.clangUsr = declarationUsr(field);
                                 promoted.name = field->getNameAsString();
                                 promoted.type = describeType(field->getType(), astContext);
-                                promoted.access = CppAccess::Public;
+                                promoted.access = field->getAccess() == clang::AS_protected
+                                    ? CppAccess::Protected : CppAccess::Public;
                                 promoted.offsetBits = baseOffset + offset;
                                 if (field->isBitField()) promoted.bitWidth = field->getBitWidthValue();
                                 reached[promoted.name].push_back(std::move(promoted));
@@ -3982,9 +3984,11 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                     owners[method->getNameAsString()].insert(baseRecord);
                                     const bool usingExposed = method->getAccess() == clang::AS_protected &&
                                         publicUsing.contains(method->getNameAsString());
+                                    const bool protectedVirtual =
+                                        method->getAccess() == clang::AS_protected && method->isVirtual();
                                     if (method->isStatic() || method->isDependentContext() ||
                                         method->getDescribedFunctionTemplate() || method->isDeleted() ||
-                                        (method->getAccess() != clang::AS_public && !usingExposed) ||
+                                        (method->getAccess() != clang::AS_public && !usingExposed && !protectedVirtual) ||
                                         llvm::isa<clang::CXXConstructorDecl>(method) ||
                                         llvm::isa<clang::CXXDestructorDecl>(method)) continue;
                                     if (usingExposed) exposed.insert(method);
@@ -5606,12 +5610,21 @@ public:
                     if (method->getAccess() == clang::AS_protected)
                     {
                         const std::string accessor = name + "_nv";
-                        aliases += "struct " + accessor + " : " + selfType + " {};\n";
+                        aliases += "struct " + accessor + " : " + selfType + " { using " + selfType + "::" +
+                            method->getNameAsString() + "; };\n";
                         call = "static_cast<" + std::string(method->isConst() ? "const " : "") + accessor +
-                            "*>(self)->" + selfType + "::" + method->getNameAsString() + "(" + arguments + ")";
+                            "*>(self)->" + accessor + "::" + method->getNameAsString() + "(" + arguments + ")";
                     }
                     else
                         call = "self->" + selfType + "::" + method->getNameAsString() + "(" + arguments + ")";
+                }
+                else if (instance && method->getAccess() == clang::AS_protected)
+                {
+                    const std::string accessor = name + "_pa";
+                    aliases += "struct " + accessor + " : " + selfType + " { using " + selfType + "::" +
+                        method->getNameAsString() + "; };\n";
+                    call = "static_cast<" + std::string(method->isConst() ? "const " : "") + accessor +
+                        "*>(self)->" + method->getNameAsString() + "(" + arguments + ")";
                 }
                 else if (instance) call = "self->" + method->getNameAsString() + "(" + arguments + ")";
                 else if (method)
@@ -5804,12 +5817,24 @@ public:
                 if (method->getAccess() == clang::AS_protected)
                 {
                     const std::string accessor = name + "_nv";
-                    aliases += "struct " + accessor + " : " + self + " {};\n";
+                    aliases += "struct " + accessor + " : " + self + " { using " + self + "::" + memberName + "; };\n";
                     call = "static_cast<" + std::string(method->isConst() ? "const " : "") + accessor +
-                        "*>(self)->" + self + "::" + memberName + "(" + arguments + ")";
+                        "*>(self)->" + accessor + "::" + memberName + "(" + arguments + ")";
                 }
                 else
                     call = "self->" + self + "::" + memberName + "(" + arguments + ")";
+            }
+            else if (method->getAccess() == clang::AS_protected && !request.freeOperator)
+            {
+                const std::string accessor = name + "_pa";
+                aliases += "struct " + accessor + " : " + self + " { using " + self + "::" + memberName + "; };\n";
+                const std::string member = "static_cast<" + resultAlias + " (" + convention + ownerType + "::*)(" +
+                    parameterTypes + ")" +
+                    (method->isConst() ? " const" : "") + (rvalueReceiver ? " &&" : "") + ">(&" + accessor + "::" +
+                    memberName + ")";
+                call = rvalueReceiver
+                    ? "(static_cast<" + self + "&&>(*self).*" + member + ")(" + arguments + ")"
+                    : "(self->*" + member + ")(" + arguments + ")";
             }
             else
             {

@@ -646,7 +646,10 @@ bool ProjectCompilation::buildInheritanceModel()
             // ES: Cada sobrecarga C++ de un nombre se empareja por su firma NativeSharp; una pura debe implementarse y
             //     un metodo NativeSharp de ese nombre debe implementar alguna.
             const auto sameSignature = [](const ClassMemberSymbol& own, const ClassMemberSymbol& cpp) {
-                return !own.isStatic && own.accessibility == ClassMemberAccessibility::Public &&
+                const bool accessOk = own.accessibility == ClassMemberAccessibility::Public ||
+                    (cpp.accessibility == ClassMemberAccessibility::Protected &&
+                     own.accessibility == ClassMemberAccessibility::Protected);
+                return !own.isStatic && accessOk &&
                     own.declaredTypeKey == cpp.declaredTypeKey && own.parameters.size() == cpp.parameters.size() &&
                     std::equal(own.parameters.begin(), own.parameters.end(), cpp.parameters.begin(),
                         [](const auto& left, const auto& right) {
