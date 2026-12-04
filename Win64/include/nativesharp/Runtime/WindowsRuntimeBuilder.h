@@ -25,8 +25,6 @@ public:
         std::string_view mainSymbol,
         std::string& error) const;
     std::unique_ptr<llvm_backend::LlvmModule> buildSupport(std::string& error) const;
-    // WP1: standalone COFF archive member for fallback `puts` when no C runtime (`ucrt.lib`) is linked.
-    std::unique_ptr<llvm_backend::LlvmModule> buildSupportPuts(std::string& error) const;
     std::unique_ptr<llvm_backend::LlvmModule> buildEntry(
         std::string_view mainSymbol,
         std::string& error) const;
@@ -38,6 +36,8 @@ public:
         std::string& error) const;
     // T15: the entry also defines `main` for the C runtime startup. / La entrada define tambien `main`.
     void setCrtStartup(bool crtStartup) noexcept;
+    // WP2: emit fallback `puts` only when no C runtime library (`ucrt.lib` / `msvcrt.lib`) is linked.
+    void setIncludeFallbackPuts(bool enabled) noexcept { includeFallbackPuts_ = enabled; }
 
 private:
     bool mainArguments_ = false;
@@ -52,5 +52,6 @@ private:
         std::string& error) const;
 
     bool crtStartup_ = false;
+    bool includeFallbackPuts_ = true;
 };
 }

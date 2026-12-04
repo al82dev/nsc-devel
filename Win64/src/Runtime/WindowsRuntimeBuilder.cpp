@@ -6867,6 +6867,22 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildEntry(
         error = "failed to construct the NativeSharp Windows runtime entry";
         return nullptr;
     }
+    // WP2: provide fallback `puts` only in non-CRT executables; CRT executables resolve `puts` from ucrt.lib.
+    if (!crtStartup_ && includeFallbackPuts_)
+    {
+        LLVMTypeRef getStdHandleType = functionType(pointerType, {i32Type});
+        LLVMValueRef getStdHandle = LLVMAddFunction(module, "GetStdHandle", getStdHandleType);
+        LLVMTypeRef writeFileType = functionType(i32Type, {pointerType, pointerType, i32Type, pointerType, pointerType});
+        LLVMValueRef writeFile = LLVMAddFunction(module, "WriteFile", writeFileType);
+        if (getStdHandle == nullptr || writeFile == nullptr ||
+            !buildPuts(context, module, getStdHandle, getStdHandleType, writeFile, writeFileType))
+        {
+            LLVMDisposeModule(module);
+            LLVMContextDispose(context);
+            error = "failed to construct the NativeSharp Windows runtime entry fallback puts";
+            return nullptr;
+        }
+    }
     std::unique_ptr<llvm_backend::LlvmModule> result(
         new llvm_backend::LlvmModule(context, module));
     std::string verificationError;
@@ -8045,13 +8061,14 @@ bool buildRuntimeFamilies(
     std::string_view mainSymbol,
     bool includeStart,
     bool crtStartup,
+    bool includeFallbackPuts,
     bool mainArguments)
 {
     return runtimeFoundationImportsReady(state) &&
         runtimeSynchronizationImportsReady(state) &&
         runtimeSystemImportsReady(state) &&
         buildRuntimeFoundationFamily(state, mainSymbol, includeStart, crtStartup, mainArguments) &&
-        buildRuntimeConsoleAndEnvironmentFamily(state, includeStart && !crtStartup) &&
+        buildRuntimeConsoleAndEnvironmentFamily(state, includeStart && !crtStartup && includeFallbackPuts) &&
         buildRuntimeFilesystemFamily(state) &&
         buildRuntimePathsAndCommandLineFamily(state) &&
         buildRuntimeDirectoryFamily(state) &&
@@ -8117,7 +8134,7 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildInternal(
     declareRuntimeDiagnosticsAndUtilities(state);
     declareRuntimeExceptionState(state, !includeStart || crtStartup_);
 
-    if (!buildRuntimeFamilies(state, mainSymbol, includeStart, crtStartup_, mainArguments_))
+    if (!buildRuntimeFamilies(state, mainSymbol, includeStart, crtStartup_, includeFallbackPuts_, mainArguments_))
     {
         LLVMDisposeModule(state.module);
         LLVMContextDispose(state.context);
@@ -8125,34 +8142,5 @@ std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildInternal(
         return nullptr;
     }
     return finalizeRuntimeModule(state, includeStart, error);
-}
-
-std::unique_ptr<llvm_backend::LlvmModule> WindowsRuntimeBuilder::buildSupportPuts(std::string& error) const
-{
-    error.clear();
-    RuntimeModuleState state;
-    if (!initializeRuntimeModule(state, error)) return nullptr;
-    LLVMTypeRef ptr = LLVMPointerTypeInContext(state.context, 0);
-    state.getStdHandleType = functionType(ptr, {state.i32Type});
-    state.getStdHandle = LLVMAddFunction(state.module, "GetStdHandle", state.getStdHandleType);
-    state.writeFileType = functionType(state.i32Type, {ptr, ptr, state.i32Type, ptr, ptr});
-    state.writeFile = LLVMAddFunction(state.module, "WriteFile", state.writeFileType);
-    if (!buildPuts(state.context, state.module, state.getStdHandle, state.getStdHandleType,
-            state.writeFile, state.writeFileType))
-    {
-        LLVMDisposeModule(state.module);
-        LLVMContextDispose(state.context);
-        error = "failed to construct Windows runtime puts module";
-        return nullptr;
-    }
-    std::unique_ptr<llvm_backend::LlvmModule> result(
-        new llvm_backend::LlvmModule(state.context, state.module));
-    std::string verificationError;
-    if (!result->verify(verificationError))
-    {
-        error = "NativeSharp Windows runtime puts LLVM verification failed: " + verificationError;
-        return nullptr;
-    }
-    return result;
 }
 }
