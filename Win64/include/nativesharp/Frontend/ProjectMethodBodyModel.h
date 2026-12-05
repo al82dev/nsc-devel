@@ -5321,7 +5321,9 @@ private:
     const std::vector<ArrayReferenceFieldEffect>& arrayReferenceFieldEffects(std::size_t callable) const;
     std::size_t arrayReferenceFieldArray(std::size_t receiverObject, std::size_t field);
     std::optional<bool> arrayReferenceTrackedField(std::size_t fieldOrdinal, bool allowStatic = false) const;
+    bool arrayReferenceTypeMatchesStorageType(std::string_view objectTypeKey, std::string_view storageTypeKey) const;
     bool arrayReferenceObjectMatchesStorageType(std::size_t objectId, std::string_view storageTypeKey) const;
+    bool arrayReferenceReceiverMayHoldType(std::size_t receiverTypeOrdinal, std::size_t objectTypeOrdinal) const;
     bool arrayReferenceReceiverMayHoldObject(std::size_t receiverTypeOrdinal, std::size_t objectId) const;
     bool arrayReferenceCppExternalMethodNoEffects(
         std::size_t receiverTypeOrdinal, const ClassMemberSymbol& target) const;

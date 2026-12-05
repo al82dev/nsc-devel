@@ -290,6 +290,58 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             arrayReferenceFlow_.markUnknown();
         }
     };
+    const auto isListAddCall = [&](const ClassMemberSymbol* calleeTarget) -> bool
+    {
+        if (binding.resolution != MethodCallResolutionKind::Resolved || binding.staticCall ||
+            binding.interfaceCall || calleeTarget == nullptr || calleeTarget->isVirtual ||
+            calleeTarget->isOverride || calleeTarget->isAbstract ||
+            calleeTarget->name != "Add" || calleeTarget->parameters.size() != 1U ||
+            calleeTarget->parameters[0].ownership != sema::OwnershipKind::Owned ||
+            nameLookup_ == nullptr || calleeTarget->declaringTypeOrdinal >= nameLookup_->namedTypes().size())
+            return false;
+        return nameLookup_->namedTypes()[calleeTarget->declaringTypeOrdinal]
+            .identity.fullyQualifiedName().starts_with("NativeSharp.Core.Collections.Generic.List");
+    };
+    const auto tryAdoptListAddMove = [&](const ClassMemberSymbol* calleeTarget, std::size_t ownerLocal) -> bool
+    {
+        if (!isListAddCall(calleeTarget) || binding.receiverSyntax == nullptr) return false;
+        if (binding.receiverSyntax->kind() == ast::AstNodeKind::IdentifierExpression)
+        {
+            const std::optional<ScopeName> recvName = lookupScopeName(
+                binding.scopeOrdinal, binding.receiverSyntax->text());
+            if (recvName.has_value() && recvName->kind == ScopeNameKind::Local &&
+                recvName->semanticOrdinal != ownerLocal &&
+                arrayReferenceFlow_.owners.contains(recvName->semanticOrdinal))
+            {
+                arrayReferenceFlow_.adopt(ownerLocal, recvName->semanticOrdinal);
+                return true;
+            }
+        }
+        const auto ownerIt = arrayReferenceFlow_.owners.find(ownerLocal);
+        if (ownerIt == arrayReferenceFlow_.owners.end()) return false;
+        for (const std::size_t id : ownerIt->second)
+        {
+            if (arrayReferenceFlow_.routeExposed.contains(id) ||
+                arrayReferenceFlow_.lifeEnded.contains(id) ||
+                arrayReferenceFlow_.lifeMaybeEnded.contains(id))
+                return false;
+            for (const auto& [slot, slotIds] : arrayReferenceFlow_.slots)
+                if (slotIds.contains(id)) return false;
+            for (const auto& [valLocal, valObjs] : arrayReferenceValueLocals_)
+                if (valObjs.objects.contains(id)) return false;
+        }
+        const ArrayReferenceFlowState::IdSet movedIds = ownerIt->second;
+        arrayReferenceFlow_.owners.erase(ownerIt);
+        arrayReferenceFlow_.maybeAbsentOwners.erase(ownerLocal);
+        for (const std::size_t id : movedIds)
+        {
+            bool stillOwned = false;
+            for (const auto& [otherOwner, otherIds] : arrayReferenceFlow_.owners)
+                if (otherIds.contains(id)) { stillOwned = true; break; }
+            if (!stillOwned) arrayReferenceFlow_.objects.erase(id);
+        }
+        return true;
+    };
     // EN: A call without a usable summary may store any reference it receives into any array it
     //     receives, and a `move` of a tracked owner into it ends that owner without a proven outcome.
     //     Record both before the facts are invalidated, so the conservative rule still sees them.
@@ -297,7 +349,7 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     //     cualquier arreglo que recibe, y un `move` de un dueno rastreado hacia ella termina ese
     //     dueno sin resultado demostrado. Ambos se registran antes de invalidar los hechos, para que
     //     la regla conservadora los siga viendo.
-    const auto noteUnsummarizedArguments = [&]
+    const auto noteUnsummarizedArguments = [&](const ClassMemberSymbol* calleeTarget)
     {
         std::vector<const ast::AstNode*> arguments(
             binding.selectedArgumentSyntaxes.begin(), binding.selectedArgumentSyntaxes.end());
@@ -315,6 +367,7 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
             const auto owner = arrayReferenceFlow_.owners.find(name->semanticOrdinal);
             if (owner != arrayReferenceFlow_.owners.end())
             {
+                if (moved && tryAdoptListAddMove(calleeTarget, name->semanticOrdinal)) continue;
                 arrayReferenceFlow_.exposedObjects.insert(owner->second.begin(), owner->second.end());
                 if (moved) arrayReferenceFlow_.releaseUnproven(name->semanticOrdinal);
             }
@@ -328,7 +381,7 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     if (binding.resolution != MethodCallResolutionKind::Resolved ||
         !binding.selectedMemberOrdinal.has_value() || binding.interfaceCall)
     {
-        noteUnsummarizedArguments();
+        noteUnsummarizedArguments(nullptr);
         invalidateTrackedFacts();
         return;
     }
@@ -337,7 +390,7 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
     if (target == nullptr || target->isVirtual || target->isOverride || target->isAbstract ||
         arrayReferenceReplaySource_->arrayReferenceWritesUnknown(callee))
     {
-        noteUnsummarizedArguments();
+        noteUnsummarizedArguments(target);
         invalidateTrackedFacts();
         markArrayReferenceCallWithoutNormalExit(binding);
         return;
@@ -521,6 +574,10 @@ void ProjectMethodBodyModel::recordArrayReferenceCall(const MethodCallBinding& b
                 arrayReferenceReplaySource_->arrayReferenceAdoptsParameter(callee, parameter))
             {
                 arrayReferenceFlow_.adopt(*owner, *receiver);
+                continue;
+            }
+            if (tryAdoptListAddMove(target, *owner))
+            {
                 continue;
             }
         }
