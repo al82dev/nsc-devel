@@ -461,12 +461,21 @@ void ProjectMethodBodyModel::processIfFrame(
             pushBlockFrame(frames, elseSyntax, branchScope, true, methodMemberOrdinal);
         return;
     }
+    const ast::AstNode* const condNode = frame.statement->first();
+    const bool literalFalseCond = condNode != nullptr &&
+        condNode->kind() == ast::AstNodeKind::BooleanLiteralExpression &&
+        condNode->tokenKind() == lexer::TokenKind::KwFalse;
+    const bool literalTrueCond = condNode != nullptr &&
+        condNode->kind() == ast::AstNodeKind::BooleanLiteralExpression &&
+        condNode->tokenKind() == lexer::TokenKind::KwTrue;
     const OwnershipFlowSnapshot elseState = captureOwnershipFlow();
     const OwnershipFlowSnapshot thenState = std::move(frame.thenState);
     std::optional<OwnershipFlowSnapshot> restoreAfterExit =
         std::move(frame.restoreAfterExit);
     frames.pop_back();
     commitBranchJoin(thenState, elseState);
+    if (arrayReferenceReplaySource_ != nullptr && (literalFalseCond || literalTrueCond))
+        arrayReferenceFlow_ = literalFalseCond ? elseState.arrayReferences : thenState.arrayReferences;
     if (restoreAfterExit.has_value()) restoreOwnershipFlow(*restoreAfterExit);
 }
 
