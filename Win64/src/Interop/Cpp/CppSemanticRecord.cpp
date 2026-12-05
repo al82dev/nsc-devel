@@ -6082,6 +6082,15 @@ bool selectExperimentalCppRecordTypesForCompilation(
         if (!value) continue;
         type.cppValueTraits = std::make_shared<const CppRecordValueTraits>(value->traits);
         type.cppValueOperations = std::make_shared<const CppRecordValueOperations>(value->operations);
+        // X3-01: a C++ base with no user-declared destructor but an implicit non-trivial destructor
+        // (e.g. inherited virtual destructor or non-trivial members like btCollisionDispatcherMt) still
+        // needs its C++ subobject destroyed when the derived NativeSharp object is destroyed.
+        if (!type.cppInterfaceMethods.empty() && !type.cppInterfaceDestructor && !value->traits.trivialDestructor)
+        {
+            const auto& declaration = observation.inventory[*selected].declaration;
+            if (declaration.implicitLifetimeMembers && declaration.implicitLifetimeMembers->destructor)
+                type.cppInterfaceDestructor = true;
+        }
         }
     }
     std::vector<frontend::CppImportedTypeDeclaration> enumCandidates;

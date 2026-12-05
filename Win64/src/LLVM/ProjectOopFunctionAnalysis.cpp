@@ -293,7 +293,7 @@ void ProjectOopFunctionReachabilityAnalysis::markTypeConstructed(
          table->interfaceTables)
         for (const std::string& callee : interfaceTable.calleeNames)
             addReachableFunctionName(callee, work);
-    bool hasCppInterfaceAdapter = false;
+    bool hasCppInterfaceAdapter = table->hasCppInterfaceAdapter;
     for (const frontend::ProjectOopMirDispatchTable::DestructionStep& step :
          table->destructionSteps)
     {

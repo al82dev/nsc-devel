@@ -103,6 +103,9 @@ struct ProjectOopMirDispatchTable final
     struct InterfaceTable;
     std::string interfaceMapName;
     std::vector<InterfaceTable> interfaceTables;
+    // X3-04: true when this class (or an ancestor in its chain) carries a C++ interface/base adapter
+    // (__nsc_cpp_interface_vptr), even when the C++ base has a trivial or implicit destructor.
+    bool hasCppInterfaceAdapter = false;
 };
 }
 

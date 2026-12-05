@@ -503,6 +503,7 @@ bool ProjectOopMirModel::appendOwnedFieldDestructionSteps(
         {
             const ClassMemberSymbol& field = memberModel.members()[memberOrdinal];
             if (!field.cppInterfaceTypeOrdinal || field.name != "__nsc_cpp_interface_vptr") continue;
+            table.hasCppInterfaceAdapter = true;
             const auto* interface = nameLookup.cppImportedType(*field.cppInterfaceTypeOrdinal);
             if (interface == nullptr || !interface->cppInterfaceDestructor || !interface->clangUsr) continue;
             ProjectOopMirDispatchTable::DestructionStep step;
