@@ -575,9 +575,41 @@ void ProjectOopHirModel::ownCppTemporaries()
                     continue;
                 }
             }
+            // X2-05: a discarded call returning a non-trivial C++ record (`Make();`, already wrapped by
+            //     ownDroppableTemporaries as FullExpressionCleanup(OwnedTemporaryBorrow(call))) constructs its result
+            //     in the hidden owner's slot and destroys it at the end of the full expression.
+            if (node->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && !node->referenceResult &&
+                node->children.size() == 1 &&
+                (constructedCall(node->children.front().get()) || cppConstruction(node->children.front().get())))
+            {
+                const bool underDiscardedStatement =
+                    parent->second->kind == ProjectOopHirNodeKind::ExpressionStatement ||
+                    (parent->second->kind == ProjectOopHirNodeKind::FullExpressionCleanup &&
+                     [&]() {
+                         const auto grand = parents.find(parent->second);
+                         return grand != parents.end() &&
+                                grand->second->kind == ProjectOopHirNodeKind::ExpressionStatement;
+                     }());
+                if (underDiscardedStatement)
+                {
+                    node->referenceResult = true;
+                    node->automaticDestruction = true;
+                    if (parent->second->kind == ProjectOopHirNodeKind::FullExpressionCleanup)
+                        parent->second->referenceResult = true;
+                    continue;
+                }
+            }
             const bool materialized = node->kind == ProjectOopHirNodeKind::TemporaryAddress &&
                 node->children.size() == 1 && (cppConstruction(node->children.front().get()) ||
                                                constructedCall(node->children.front().get()));
+            const bool discardedConstructed = constructedCall(node) &&
+                (parent->second->kind == ProjectOopHirNodeKind::ExpressionStatement ||
+                 (parent->second->kind == ProjectOopHirNodeKind::FullExpressionCleanup &&
+                  [&]() {
+                      const auto grand = parents.find(parent->second);
+                      return grand != parents.end() &&
+                             grand->second->kind == ProjectOopHirNodeKind::ExpressionStatement;
+                  }()));
             // A non-trivial C++ record argument of a call always travels by address (`const T&`, `T&&`, the self
             //     of a member adapter). / Un argumento record C++ no trivial de una llamada viaja por direccion.
             //     A by-value adapter (`@nsc-byvalue`) would copy the prvalue where C++ constructs the parameter
@@ -606,7 +638,7 @@ void ProjectOopHirModel::ownCppTemporaries()
                 (parent->second->kind == ProjectOopHirNodeKind::AddressValue ||
                  (callee != nullptr && !(callee->cppClangUsr && callee->cppClangUsr->ends_with("@nsc-byvalue")) &&
                   byAddressParameter()));
-            if (!materialized && !addressed) continue;
+            if (!materialized && !addressed && !discardedConstructed) continue;
             std::unique_ptr<ProjectOopHirNode>* slot = hirChildSlot(*parent->second, node);
             if (slot == nullptr) continue;
             const bool destroyedByCallee = calleeDestroyed.contains(node);
