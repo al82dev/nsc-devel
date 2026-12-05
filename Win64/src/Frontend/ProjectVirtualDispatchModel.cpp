@@ -369,20 +369,30 @@ bool ProjectVirtualDispatchModel::processNewVirtualMethod(
                     "hiding is outside Macro A");
         return false;
     }
-    // EN: The vtable of a precompiled class was emitted by its producer with the slots it knew; a slot
-    //     appended here for a specialization of a generic method would index past that table. An override
-    //     of such a specialization cannot be registered either (its name carries its own template), so the
-    //     declaring specialization is the only target and is called directly.
-    // ES: La vtable de una clase precompilada la emitió su productor con los slots que conocía; un slot
-    //     añadido aquí para una especialización de un método genérico indexaría más allá de esa tabla.
-    //     Tampoco puede registrarse un override de esa especialización (su nombre lleva su propia
-    //     plantilla), así que la especialización declarante es el único destino y se llama directamente.
-    if (method.genericTemplateOrdinal.has_value() && !method.isAbstract &&
-        method.declaringTypeOrdinal < nameLookup_->namedTypes().size() &&
-        nameLookup_->namedTypes()[method.declaringTypeOrdinal].isPrecompiled)
+    // EN: T16-05. Generic virtual/abstract methods are rejected at declaration time (TemplateCollector).
+    //     Keep a defensive direct-dispatch guard solely for legacy precompiled metadata whose producer
+    //     emitted a fixed vtable without a slot for a generic method specialization; reject any
+    //     non-precompiled or abstract generic virtual specialization here as defense in depth.
+    // ES: T16-05. Los metodos genericos virtual/abstract se rechazan desde la declaracion (TemplateCollector).
+    //     Se conserva una guardia defensiva solo para metadatos precompilados heredados; cualquier otra
+    //     especializacion virtual/abstracta generica se rechaza aqui como defensa en profundidad.
+    if (method.genericTemplateOrdinal.has_value())
     {
-        directGenericVirtualSpecializations_.insert(memberOrdinal);
-        return true;
+        if (!method.isAbstract &&
+            method.declaringTypeOrdinal < nameLookup_->namedTypes().size() &&
+            nameLookup_->namedTypes()[method.declaringTypeOrdinal].isPrecompiled)
+        {
+            directGenericVirtualSpecializations_.insert(memberOrdinal);
+            return true;
+        }
+        diagnostics.report(
+            diagnostics::DiagnosticId::InvalidOverride,
+            diagnostics::DiagnosticSeverity::Error,
+            method.range,
+            "method '" + method.signatureKey +
+                "' cannot be both generic and " + (method.isAbstract ? "abstract" : "virtual") +
+                " because dynamic dispatch uses a fixed vtable");
+        return false;
     }
     VirtualMethodInfo info;
     info.memberOrdinal = memberOrdinal;
@@ -423,6 +433,16 @@ bool ProjectVirtualDispatchModel::processClassMethod(
     }
     if (method.isOverride)
     {
+        if (method.genericTemplateOrdinal.has_value())
+        {
+            diagnostics.report(
+                diagnostics::DiagnosticId::InvalidOverride,
+                diagnostics::DiagnosticSeverity::Error,
+                method.range,
+                "method '" + method.signatureKey +
+                    "' cannot be both generic and override because dynamic dispatch uses a fixed vtable");
+            return false;
+        }
         const bool overrideOk = processOverrideMethod(
             typeOrdinal, memberOrdinal, method, inherited, table, diagnostics);
         return ok && overrideOk;
