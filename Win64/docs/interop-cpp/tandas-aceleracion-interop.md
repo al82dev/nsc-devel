@@ -54,8 +54,8 @@
 | **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `En progreso` | Desbloqueada |
-| **T18** | *(Externa — Instalador SDK / vcpkg / CMake)* Precompilación selectiva y precache `<sdk>/cache/` | T17 | 5 | `Pendiente` | Bloqueada por T17 |
+| **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T18** | *(Externa — Instalador SDK / vcpkg / CMake)* Precompilación selectiva y precache `<sdk>/cache/` | T17 | 5 | `Pendiente` | Desbloqueada *(fuera de este alcance)* |
 
 **Total:** 18 tandas · 126 ítems atómicos (incluyendo sus 18 compuertas `TK-GATE`).
 
@@ -717,22 +717,22 @@
 **Objetivo:** Eliminar jerga interna del compilador en diagnósticos de usuario y actualizar estáticamente las cadenas esperadas en el código de pruebas.  
 **Depende de:** T16 cerrada.
 
-- [ ] **`T17-01`** · Estado: `Pendiente`
+- [x] **`T17-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Generics/GenericCallInference.cpp:1626-1640` (`ProjectGenericModel::rewriteGenericCall`)
   - **Cambio:** Reemplazar `"has no visible Stage 44 generic method template"` y la variante de ambigüedad por diagnósticos claros orientados al usuario sin `"Stage 44"`, agregando nota explicativa cuando el receptor sea una `interface`.
   - **Verificación estática:** Revisar formato exacto de cadenas y `DiagnosticId`/`DiagnosticSeverity`.
 
-- [ ] **`T17-02`** · Estado: `Pendiente`
+- [x] **`T17-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectVirtualDispatchModel.cpp:256-272, 360-371, 436-444` (`validateOverrideSignature`, `processNewVirtualMethod`, `processClassMethod`)
   - **Cambio:** Reemplazar las cadenas que exponen `"Macro A"` / `"Macro A language subset"` por explicaciones directas de la regla del lenguaje y la acción correctiva (`override`, marcar base `virtual` o renombrar).
   - **Verificación estática:** Buscar otras ocurrencias de `"Macro A"` en `src/Frontend/ProjectVirtualDispatchModel.cpp` para no dejar mensajes inconsistentes.
 
-- [ ] **`T17-03`** · Estado: `Pendiente`
+- [x] **`T17-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `tests/` (edición estática de aserciones de texto de diagnóstico)
   - **Cambio:** Localizar mediante búsqueda estática todas las pruebas en `tests/` que comprueben literalmente `"Stage 44"` o `"Macro A"` y actualizar sus cadenas esperadas a los nuevos mensajes de `T17-01` / `T17-02`.
   - **Verificación estática:** Confirmar que no quedan referencias obsoletas a las cadenas reemplazadas en las pruebas afectadas.
 
-- [ ] **`T17-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 17 (Cierre de implementación en `nsc-devel`)**
+- [x] **`T17-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 17 (Cierre de implementación en `nsc-devel`)**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T18 (o la fase posterior con NSC Builder).**
 
 ---

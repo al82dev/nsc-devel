@@ -337,7 +337,7 @@ class Program { public static int Main() { Gamma.Box<int> value; return value.Ec
                     diagnostic = ('outside a pack of length 2' if name in ('own-value-pack-invalid', 'own-dependent-pack-invalid', 'own-computed-dependent-pack-invalid', 'own-dependent-pack-array-element-invalid', 'own-generic-field-dependent-pack-invalid', 'own-generic-field-array-invalid', 'own-inherited-field-invalid', 'own-inherited-generic-chain-invalid') else
                                   'does not implement it' if name.startswith('dependent-constraint-') else
                                   'requires a reference type' if name == 'constraint-invalid' else
-                                  'has no visible Stage 44 generic method template'
+                                  'does not match any visible generic method declaration'
                                   if name.endswith('explicit') else 'has no compatible member named')
                     if not result.returncode or diagnostic not in result.stdout + result.stderr:
                         failures.append((name, level, 'expected receiver rejection'))
