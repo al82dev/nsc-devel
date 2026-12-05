@@ -332,7 +332,13 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     std::set<std::string> called;
     {
         std::vector<const frontend::ProjectOopMirNode*> pending;
-        for (const auto& function : mir.functions()) pending.push_back(function.body.get());
+        for (const auto& function : mir.functions())
+        {
+            pending.push_back(function.body.get());
+            for (const auto& cleanup : function.cleanupRegions) pending.push_back(cleanup.action);
+            for (const auto& exit : function.exceptionFlow.nonlocalExits) pending.push_back(exit.node);
+        }
+        for (const auto& initializer : mir.fieldInitializers()) pending.push_back(initializer.value.get());
         while (!pending.empty())
         {
             const auto* node = pending.back();
