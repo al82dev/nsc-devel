@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/CppMemberThunk.h"
+#include "nativesharp/Interop/CppRecordDeclaration.h"
 #include "MirNodeMachine.h"
 #include "../../Internal/TypeIndexShadowCheck.h"
 #include "nativesharp/Frontend/ProjectCompilationIndexes.h"
@@ -2382,13 +2383,17 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup22(
             const auto* importedType = model_.nameLookup_ != nullptr
                 ? model_.nameLookup_->cppImportedType(*node->targetTypeOrdinal) : nullptr;
             const bool importedCpp = importedType != nullptr;
-            // EN: T19-002. `new S()` of a C struct or union, which has no constructors, is its zero value: the
-            //     storage Clang lays out, zero-initialized, with no constructor call.
-            // ES: T19-002. `new S()` de un struct o una union C, que no tiene constructores, es su valor cero: el
-            //     almacenamiento que dispone Clang, inicializado a cero, sin llamada a constructor.
+            // EN: T19-002. `new S()` of a C struct/union or a C++ record with a trivial default constructor
+            //     and no selected constructor is its zero value: the storage Clang lays out, zero-initialized,
+            //     with no constructor call.
+            // ES: T19-002. `new S()` de un struct/union C o un record C++ con constructor por defecto trivial
+            //     sin constructor seleccionado es su valor cero: almacenamiento inicializado a cero, sin llamada.
             const bool cZeroValue = importedCpp && !node->memberOrdinal.has_value() && node->argumentCount == 0 &&
                 (importedType->origin == CppImportedTypeOrigin::CStruct ||
-                 importedType->origin == CppImportedTypeOrigin::CUnion);
+                 importedType->origin == CppImportedTypeOrigin::CUnion ||
+                 (importedType->origin == CppImportedTypeOrigin::CppRecord &&
+                  importedType->cppValueTraits &&
+                  importedType->cppValueTraits->trivialDefaultConstructor));
             if (cZeroValue)
             {
                 const auto cLayout = model_.objectLayoutModel_->valueLayoutForTypeKey(
