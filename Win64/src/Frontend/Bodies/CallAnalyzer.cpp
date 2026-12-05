@@ -10214,14 +10214,20 @@ void ProjectMethodBodyModel::diagnoseSyntheticNoViable(
                  index < only.parameters.size();
              ++index)
         {
-            if (only.parameters[index].passKind == arguments[index].argumentPassKind) continue;
+            const auto& param = only.parameters[index];
+            if (param.passKind == arguments[index].argumentPassKind) continue;
+            if (inTemporaryArgumentAllowed(arguments[index], only, param)) continue;
+            if (arguments[index].argumentPassKind == ParameterPassKind::Value &&
+                (param.cppRvalueReference || param.cppConstReference)) continue;
             reportedPassKind = true;
             break;
         }
         if (reportedPassKind)
         {
+            const std::size_t errorsBefore = diagnostics.errorCount();
             checkArgumentPassKinds(
                 syntax, call.methodName, soleCandidate, arguments, diagnostics);
+            reportedPassKind = diagnostics.errorCount() > errorsBefore;
         }
     }
     if (!reportedPassKind)
