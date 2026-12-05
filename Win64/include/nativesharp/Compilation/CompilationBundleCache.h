@@ -61,6 +61,10 @@ struct CppSessionDependencyFile final
     std::uintmax_t size = 0;
     std::int64_t mtimeTicks = 0;
     std::string sha256Hex;
+    // Optional on-disk size/digest when Clang's in-memory buffer differs from the raw file on disk
+    // (e.g. single-file headers to which synthetic macro/wrapper declarations were appended).
+    std::uintmax_t diskSize = 0;
+    std::string diskSha256Hex;
 };
 
 struct CppSessionDependencyRecord final

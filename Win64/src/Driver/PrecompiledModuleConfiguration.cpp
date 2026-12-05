@@ -448,6 +448,7 @@ struct ExpectedCppSessionEntry final
     std::string ownerKey;
     std::size_t referenceIndex = 0;
     std::string optionsIdentity;
+    std::string virtualInputPathKey;
 };
 
 std::string computeCppDepsOptionsKey(
@@ -467,13 +468,16 @@ std::string computeCppDepsOptionsKey(
             const interop::CppSessionOptions options =
                 interop::buildCppLibraryReferenceOptions(references[index], environment);
             const std::string identity = interop::cppSessionConfigurationIdentity(options);
+            std::string virtualInputPathKey;
+            if (const auto* bufferInput = std::get_if<interop::CppBufferInput>(&options.input))
+                virtualInputPathKey = foldedPathKey(bufferInput->virtualPath);
             material += owner;
             material.push_back('\t');
             material += std::to_string(index);
             material.push_back('\t');
             material += identity;
             material.push_back('\n');
-            expected.push_back({owner, index, identity});
+            expected.push_back({owner, index, identity, std::move(virtualInputPathKey)});
         }
     }
     if (expected.empty()) return {};
@@ -515,17 +519,28 @@ bool tryResolveCachedCppInputs(
     };
     std::vector<UniqueSourceCheck> uniqueSources;
     std::unordered_map<std::string, std::size_t> seenPaths;
-    for (const auto& record : records)
+    for (std::size_t recIdx = 0; recIdx < records.size(); ++recIdx)
     {
+        const auto& record = records[recIdx];
+        const std::string& virtualInputKey = expected[recIdx].virtualInputPathKey;
         for (const auto& source : record.sources)
         {
+            if (source.mtimeTicks == 0 && !virtualInputKey.empty() &&
+                foldedPathKey(pathFromUtf8(source.utf8Path)) == virtualInputKey)
+            {
+                std::error_code existEc;
+                if (!std::filesystem::exists(pathFromUtf8(source.utf8Path), existEc) && !existEc)
+                    continue;
+            }
+            const std::uintmax_t checkSize = source.diskSha256Hex.empty() ? source.size : source.diskSize;
+            const std::string& checkSha256 = source.diskSha256Hex.empty() ? source.sha256Hex : source.diskSha256Hex;
             const auto [it, inserted] = seenPaths.emplace(source.utf8Path, uniqueSources.size());
             if (inserted)
             {
-                uniqueSources.push_back({pathFromUtf8(source.utf8Path), source.size, source.sha256Hex});
+                uniqueSources.push_back({pathFromUtf8(source.utf8Path), checkSize, checkSha256});
             }
-            else if (uniqueSources[it->second].expectedSize != source.size ||
-                     uniqueSources[it->second].expectedSha256 != source.sha256Hex)
+            else if (uniqueSources[it->second].expectedSize != checkSize ||
+                     uniqueSources[it->second].expectedSha256 != checkSha256)
             {
                 return false;
             }
@@ -740,7 +755,26 @@ bool configurePrecompiledModules(
                         const std::int64_t mtimeTicks = mtimeEc
                             ? 0
                             : static_cast<std::int64_t>(writeTime.time_since_epoch().count());
-                        depRecord.sources.push_back({path, source.size, mtimeTicks, digestHex});
+                        std::uintmax_t diskSize = 0;
+                        std::string diskSha256Hex;
+                        if (!mtimeEc)
+                        {
+                            std::error_code sizeEc;
+                            const auto rawSize = std::filesystem::file_size(source.path, sizeEc);
+                            if (!sizeEc && rawSize != source.size)
+                            {
+                                basic::Sha256Digest rawDigest{};
+                                std::uintmax_t hashedSize = 0;
+                                std::string hashErr;
+                                if (basic::sha256File(source.path, rawDigest, hashedSize, hashErr))
+                                {
+                                    diskSize = hashedSize;
+                                    diskSha256Hex = basic::sha256Hex(rawDigest);
+                                }
+                            }
+                        }
+                        depRecord.sources.push_back({path, source.size, mtimeTicks, digestHex,
+                                                     diskSize, std::move(diskSha256Hex)});
                     }
                     if (recordManifestInputs)
                         manifest.addInputFile(options.driverReferencePath);
