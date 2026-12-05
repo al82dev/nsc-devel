@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -65,6 +66,10 @@ struct CppSessionOptions
     //     expandir las macros de funcion C que llaman sus plantillas publicadas: informa solo esas macros y sus
     //     envoltorios; cualquier otra declaracion viene del catalogo del productor.
     bool macroExpansionOnly = false;
+    // T15-02: Optional precompiled header (.pch) accelerator passed as `-include-pch <path>`.
+    // Deliberately excluded from cppSessionConfigurationIdentity() because it accelerates loading
+    // without changing semantic identity.
+    std::optional<std::filesystem::path> precompiledHeaderPath;
 };
 
 // Stable identity of these option values. It is not a complete cache key: file

@@ -14,9 +14,15 @@
 #include <iterator>
 #include <set>
 #ifdef NSC_ENABLE_CPP_INTEROP
+#include "nativesharp/Basic/Version.h"
+#include "nativesharp/Driver/CompilationWorkerPool.h"
 #include "nativesharp/Frontend/ProjectConstructionModel.h"
 #include "nativesharp/Frontend/ProjectNamespaceFunctionModel.h"
 #include "nativesharp/Frontend/PrecompiledSyntaxModule.h"
+#include "nativesharp/Interop/CppCachedSessionFactory.h"
+#include "nativesharp/Interop/CppClangSessionFactory.h"
+#include "nativesharp/Interop/CppHeaderCacheKey.h"
+#include "nativesharp/Interop/CppProjectSessions.h"
 #include "nativesharp/Interop/CppSemanticInventory.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/Interop/CppMemberThunk.h"
@@ -2558,5 +2564,187 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
     publishCompilationBundle(*manifest);
     output << resultOutput.str();
     return ExitCode::Success;
+}
+
+ExitCode Driver::runBuildCppCache(
+    std::string_view inputPath,
+    const std::filesystem::path& outCacheDirectory,
+    std::ostream& output,
+    std::ostream& error)
+{
+#ifndef NSC_ENABLE_CPP_INTEROP
+    (void)inputPath;
+    (void)outCacheDirectory;
+    (void)output;
+    error << "nsc: error: this compiler was built without C/C++ interoperability\n";
+    return ExitCode::CommandLineError;
+#else
+    if (activeExecutionScope == nullptr || !activeExecutionScope->cppSessionEnvironment.has_value())
+    {
+        error << "nsc: error: --build-cpp-cache requires --cpp-clang-root=<absolute-directory>\n";
+        return ExitCode::CommandLineError;
+    }
+    const std::filesystem::path inputFile = pathFromUtf8(inputPath);
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(inputFile, ec) || ec)
+    {
+        error << "nsc: error: --build-cpp-cache input file does not exist: '" << inputPath << "'\n";
+        return ExitCode::CommandLineError;
+    }
+
+    std::vector<std::filesystem::path> projectFiles;
+    if (inputFile.extension() == ".nsproj")
+    {
+        projectFiles.push_back(inputFile);
+    }
+    else
+    {
+        std::ifstream manifestStream(inputFile);
+        if (!manifestStream)
+        {
+            error << "nsc: error: cannot open C/C++ cache manifest '" << inputPath << "'\n";
+            return ExitCode::CompilationError;
+        }
+        std::string line;
+        while (std::getline(manifestStream, line))
+        {
+            const auto first = line.find_first_not_of(" \t\r\n");
+            if (first == std::string::npos || line[first] == '#') continue;
+            const auto last = line.find_last_not_of(" \t\r\n");
+            const std::string_view trimmed(line.data() + first, last - first + 1);
+            std::filesystem::path entryPath = pathFromUtf8(trimmed);
+            if (!entryPath.is_absolute()) entryPath = inputFile.parent_path() / entryPath;
+            entryPath = entryPath.lexically_normal();
+            if (!std::filesystem::is_regular_file(entryPath, ec) || ec)
+            {
+                error << "nsc: error: C/C++ cache manifest entry does not exist: '"
+                      << pathToUtf8(entryPath) << "'\n";
+                return ExitCode::CompilationError;
+            }
+            projectFiles.push_back(std::move(entryPath));
+        }
+        if (projectFiles.empty())
+        {
+            error << "nsc: error: C/C++ cache manifest '" << inputPath << "' contains no project paths\n";
+            return ExitCode::CommandLineError;
+        }
+    }
+
+    struct CacheBuildJob
+    {
+        std::string key;
+        std::string displayName;
+        interop::CppSessionOptions options;
+    };
+    std::vector<CacheBuildJob> jobs;
+    std::unordered_set<std::string> seenKeys;
+    const auto clangVersion = interop::cppHeaderIndexClangVersion();
+    const auto& environment = *activeExecutionScope->cppSessionEnvironment;
+
+    for (const auto& projectFile : projectFiles)
+    {
+        std::string loadError;
+        auto manifest = loadCompilationInputManifest(projectFile, loadError);
+        if (!manifest.has_value())
+        {
+            error << "nsc: error: " << loadError << '\n';
+            return ExitCode::CompilationError;
+        }
+        for (const auto& project : manifest->projectGraph().projects())
+        {
+            for (const auto& reference : project.cppLibraryReferences())
+            {
+                auto options = interop::buildCppLibraryReferenceOptions(reference, environment);
+                auto key = interop::computeCppHeaderCacheKey(options, kCompilerBuildId, clangVersion);
+                if (!seenKeys.insert(key).second) continue;
+                std::string label = reference.headerPath.empty()
+                    ? key
+                    : pathToUtf8(reference.headerPath.filename());
+                jobs.push_back(CacheBuildJob{std::move(key), std::move(label), std::move(options)});
+            }
+        }
+    }
+
+    std::filesystem::create_directories(outCacheDirectory, ec);
+    if (ec)
+    {
+        error << "nsc: error: cannot create --out-cache directory '"
+              << pathToUtf8(outCacheDirectory) << "': " << ec.message() << '\n';
+        return ExitCode::CompilationError;
+    }
+
+    if (jobs.empty())
+    {
+        output << "C/C++ header cache built: 0 index(es), 0 PCH file(s) in "
+               << pathToUtf8(outCacheDirectory) << '\n';
+        return ExitCode::Success;
+    }
+
+    std::vector<std::string> jobErrors(jobs.size());
+    std::vector<std::uint8_t> emittedPchFlags(jobs.size(), 0);
+    const std::size_t workerCount = std::max<std::size_t>(
+        1U, std::min<std::size_t>(effectiveCompilationJobs(), jobs.size()));
+    interop::CppClangSessionFactory clangFactory;
+
+    auto runOne = [&](std::size_t idx) {
+        auto opened = clangFactory.open(jobs[idx].options, interop::CppCancellationToken{});
+        if (const auto* fail = std::get_if<interop::CppSessionOpenFailure>(&opened))
+        {
+            jobErrors[idx] = "failed to open C/C++ session for '" + jobs[idx].displayName +
+                             "': " + fail->message;
+            return;
+        }
+        auto& session = std::get<std::unique_ptr<interop::CppInteropSession>>(opened);
+        if (!session || session->state() != interop::CppSessionState::Ready)
+        {
+            jobErrors[idx] = "C/C++ session for '" + jobs[idx].displayName + "' is not ready";
+            return;
+        }
+        std::string keyOut;
+        bool emittedPch = false;
+        std::string publishErr;
+        if (!interop::CppCachedSessionFactory::publishSessionCacheEntry(
+                *session, outCacheDirectory, true, kCompilerBuildId, keyOut, emittedPch, publishErr))
+        {
+            jobErrors[idx] = "failed to publish cache entry for '" + jobs[idx].displayName +
+                             "': " + publishErr;
+            return;
+        }
+        emittedPchFlags[idx] = emittedPch ? 1U : 0U;
+        session->close();
+    };
+
+    if (workerCount <= 1U)
+    {
+        for (std::size_t i = 0; i < jobs.size(); ++i) runOne(i);
+    }
+    else
+    {
+        CompilationWorkerPool pool(workerCount);
+        for (std::size_t i = 0; i < jobs.size(); ++i)
+            pool.submit([&runOne, i](std::size_t) { runOne(i); });
+        pool.wait();
+    }
+
+    bool anyFailed = false;
+    std::size_t pchCount = 0;
+    for (std::size_t i = 0; i < jobs.size(); ++i)
+    {
+        if (!jobErrors[i].empty())
+        {
+            error << "nsc: error: " << jobErrors[i] << '\n';
+            anyFailed = true;
+        }
+        else if (emittedPchFlags[i] != 0U)
+        {
+            ++pchCount;
+        }
+    }
+    if (anyFailed) return ExitCode::CompilationError;
+
+    output << "C/C++ header cache built: " << jobs.size() << " index(es), " << pchCount
+           << " PCH file(s) in " << pathToUtf8(outCacheDirectory) << '\n';
+    return ExitCode::Success;
+#endif
 }
 } // namespace nativesharp::driver

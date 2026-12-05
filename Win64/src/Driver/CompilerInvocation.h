@@ -80,6 +80,9 @@ struct CompilerInvocation final
     compilation::ProjectLoadOptions projectLoadOptions;
     std::optional<std::filesystem::path> cppClangRoot;
     std::vector<std::filesystem::path> cppSystemIncludes;
+    std::vector<std::filesystem::path> cppHeaderCacheDirs;
+    bool cppHeaderCacheDisabled = false;
+    std::optional<std::filesystem::path> buildCppCacheOutDir;
     std::optional<std::size_t> requestedJobs;
     std::optional<std::size_t> reservedCores;
     std::optional<std::uint64_t> timeoutMilliseconds;

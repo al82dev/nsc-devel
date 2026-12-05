@@ -430,6 +430,15 @@ CompilerActionDispatcher::dispatchLibraryAndFrontend(std::string_view action) co
 CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchTwoArguments() const
 {
     const std::string_view action = arguments_[0];
+    if (action == "--build-cpp-cache")
+    {
+        if (!invocation_.buildCppCacheOutDir.has_value())
+        {
+            error_ << "nsc: error: --build-cpp-cache requires --out-cache=<dir>\n";
+            return ExitCode::CommandLineError;
+        }
+        return Driver::runBuildCppCache(arguments_[1], *invocation_.buildCppCacheOutDir, output_, error_);
+    }
     Result result = dispatchDeprecationSimulation();
     if (result.has_value()) return result;
     result = dispatchMigrationAnalysis(action);

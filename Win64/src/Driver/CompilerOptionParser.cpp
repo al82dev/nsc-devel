@@ -551,6 +551,51 @@ OptionResult handleCppInteropPaths(OptionContext& context)
     return matched();
 }
 
+OptionResult handleCppHeaderCache(OptionContext& context)
+{
+    if (context.argument == "--no-cpp-header-cache")
+    {
+        context.invocation.cppHeaderCacheDisabled = true;
+        return matched();
+    }
+    constexpr std::string_view cachePrefix = "--cpp-header-cache=";
+    if (context.argument.starts_with(cachePrefix))
+    {
+        const auto value = context.argument.substr(cachePrefix.size());
+        if (value.empty())
+        {
+            context.error << "nsc: error: --cpp-header-cache requires a non-empty directory path\n";
+            return matched(ExitCode::CommandLineError);
+        }
+        std::filesystem::path path(std::u8string(value.begin(), value.end()));
+        std::error_code ec;
+        if (!path.is_absolute()) path = std::filesystem::absolute(path, ec);
+        context.invocation.cppHeaderCacheDirs.push_back(path.lexically_normal());
+        return matched();
+    }
+    constexpr std::string_view outCachePrefix = "--out-cache=";
+    if (context.argument.starts_with(outCachePrefix))
+    {
+        const auto value = context.argument.substr(outCachePrefix.size());
+        if (value.empty())
+        {
+            context.error << "nsc: error: --out-cache requires a non-empty directory path\n";
+            return matched(ExitCode::CommandLineError);
+        }
+        if (context.invocation.buildCppCacheOutDir.has_value())
+        {
+            context.error << "nsc: error: duplicate --out-cache\n";
+            return matched(ExitCode::CommandLineError);
+        }
+        std::filesystem::path path(std::u8string(value.begin(), value.end()));
+        std::error_code ec;
+        if (!path.is_absolute()) path = std::filesystem::absolute(path, ec);
+        context.invocation.buildCppCacheOutDir = path.lexically_normal();
+        return matched();
+    }
+    return noMatch();
+}
+
 OptionResult handleGenericDepth(OptionContext& context)
 {
     constexpr std::string_view prefix = "--generic-depth-limit=";
@@ -832,6 +877,7 @@ constexpr OptionHandler kOptionHandlers[] = {
     handleArtifactCacheMaximum,
     handleLibraryReferenceRoot,
     handleCppInteropPaths,
+    handleCppHeaderCache,
     handleGenericDepth,
     handleGenericCount,
     handleTimeout,

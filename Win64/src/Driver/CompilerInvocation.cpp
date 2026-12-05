@@ -287,6 +287,11 @@ ExitCode parseCompilerInvocation(
             "la política de caché de artefactos tiene opciones incompatibles\n");
         return ExitCode::CommandLineError;
     }
+    if (invocation.cppHeaderCacheDisabled && !invocation.cppHeaderCacheDirs.empty())
+    {
+        error << "nsc: error: --no-cpp-header-cache cannot be combined with --cpp-header-cache\n";
+        return ExitCode::CommandLineError;
+    }
 #if 0 // INSTRUMENTATION CODE: preserve automatic opening before project settings load.
     if (isProjectSettingsAction(invocation.arguments) && !invocation.genericsTraceSeen)
     {
@@ -359,6 +364,31 @@ ExitCode validateCompilerInvocation(
             return ExitCode::CommandLineError;
         }
         invocation.artifactCacheDisabled = true;
+    }
+    const bool isBuildCppCache =
+        !invocation.arguments.empty() && invocation.arguments[0] == "--build-cpp-cache";
+    if (invocation.buildCppCacheOutDir.has_value() && !isBuildCppCache)
+    {
+        error << "nsc: error: --out-cache is only valid with --build-cpp-cache\n";
+        return ExitCode::CommandLineError;
+    }
+    if (isBuildCppCache)
+    {
+        if (invocation.arguments.size() != 2U)
+        {
+            error << "nsc: error: --build-cpp-cache requires <file.nsproj|manifest> and --out-cache=<dir>\n";
+            return ExitCode::CommandLineError;
+        }
+        if (!invocation.buildCppCacheOutDir.has_value())
+        {
+            error << "nsc: error: --build-cpp-cache requires --out-cache=<dir>\n";
+            return ExitCode::CommandLineError;
+        }
+        if (!invocation.cppClangRoot.has_value())
+        {
+            error << "nsc: error: --build-cpp-cache requires --cpp-clang-root=<absolute-directory>\n";
+            return ExitCode::CommandLineError;
+        }
     }
     const InvocationCapabilities capabilities = classifyInvocation(invocation.arguments);
     const ExitCode validation = validateActionOptions(invocation, capabilities, error);

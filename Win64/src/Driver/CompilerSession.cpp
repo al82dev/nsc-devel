@@ -1,6 +1,7 @@
 #include "Internal/DriverInternal.h"
 #include "nativesharp/Target/TargetInfo.h"
 #if defined(NSC_ENABLE_CPP_INTEROP)
+#include "nativesharp/Interop/CppCachedSessionFactory.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 #endif
 
@@ -50,6 +51,8 @@ ExitCode parseAndConfigureInvocation(std::span<const std::string_view> arguments
     executionScope.addressSanitizerRuntime = invocation.addressSanitizerRuntime;
     executionScope.progressFormat = invocation.progressFormat;
     executionScope.projectLoadOptions = invocation.projectLoadOptions;
+    executionScope.cppHeaderCacheDirs = invocation.cppHeaderCacheDirs;
+    executionScope.cppHeaderCacheDisabled = invocation.cppHeaderCacheDisabled;
     if (invocation.timeoutMilliseconds.has_value())
     {
         executionScope.deadline = executionScope.started + std::chrono::milliseconds(*invocation.timeoutMilliseconds);
@@ -167,7 +170,8 @@ ExitCode executeCompilerSession(const Driver &driver, std::span<const std::strin
     }
     target::CpuFeatureLevelScope cpuLevelScope(cpuLevel);
 #if defined(NSC_ENABLE_CPP_INTEROP)
-    interop::CppClangSessionFactory cppFactory;
+    auto cppFactory = std::make_shared<interop::CppClangSessionFactory>();
+    std::unique_ptr<interop::CppCachedSessionFactory> cachedCppFactory;
     if (invocation.cppClangRoot.has_value())
     {
         std::error_code ec;
@@ -185,7 +189,34 @@ ExitCode executeCompilerSession(const Driver &driver, std::span<const std::strin
         if (cpuLevel != target::CpuFeatureLevel::Baseline)
             executionScope.cppSessionEnvironment->targetCpu =
                 std::string(target::TargetInfo::WindowsX64(cpuLevel, cpuLevel).llvmCpuName());
-        executionScope.cppSessionFactory = &cppFactory;
+
+        if (!invocation.cppHeaderCacheDisabled &&
+            !(invocation.arguments.size() >= 1U && invocation.arguments[0] == "--build-cpp-cache"))
+        {
+            interop::CppHeaderCacheConfig cacheConfig;
+            cacheConfig.readOnlyCacheDirs = invocation.cppHeaderCacheDirs;
+            cacheConfig.emitPchForTemplatesOrInline = true;
+            cacheConfig.compilerBuildId = std::string(kCompilerBuildId);
+            if (invocation.arguments.size() >= 2U)
+            {
+                const std::filesystem::path candidate(
+                    std::u8string(invocation.arguments[1].begin(), invocation.arguments[1].end()));
+                if (candidate.extension() == ".nsproj")
+                {
+                    std::error_code pathEc;
+                    const auto absProject = std::filesystem::absolute(candidate, pathEc);
+                    if (!pathEc && absProject.has_parent_path())
+                        cacheConfig.localCacheDir = absProject.parent_path() / "obj" / "nativesharp" / "cpp-cache";
+                }
+            }
+            cachedCppFactory = std::make_unique<interop::CppCachedSessionFactory>(
+                cppFactory, std::move(cacheConfig));
+            executionScope.cppSessionFactory = cachedCppFactory.get();
+        }
+        else
+        {
+            executionScope.cppSessionFactory = cppFactory.get();
+        }
     }
 #else
     if (invocation.cppClangRoot.has_value())
