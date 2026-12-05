@@ -52,8 +52,8 @@
 | **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `En progreso` | Desbloqueada |
-| **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `Pendiente` | Bloqueada por T15 |
+| **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `En progreso` | Desbloqueada |
 | **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `Pendiente` | Bloqueada por T16 |
 | **T18** | *(Externa — Instalador SDK / vcpkg / CMake)* Precompilación selectiva y precache `<sdk>/cache/` | T17 | 5 | `Pendiente` | Bloqueada por T17 |
 
@@ -639,42 +639,42 @@
 **Objetivo:** Integrar `.nscppidx` + `.pch` en el driver real de `nsc` con caché de 2 niveles (SDK compartida + caché local incremental del proyecto) y apertura *lazy* de Clang.  
 **Depende de:** T14 cerrada.
 
-- [ ] **`T15-01`** · Estado: `Pendiente`
+- [x] **`T15-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/IndexedCppSession.h`, `src/Interop/Cpp/IndexedCppSession.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar `IndexedCppSession : public CppInteropSession` respondiendo `optionsSnapshot`, `sourceFileContentsSnapshot`, `namespacesSnapshot`, `typeAliasesSnapshot`, `enumsSnapshot`, `recordsSnapshot`, `freeFunctionsSnapshot`, `globalsSnapshot`, `templatesSnapshot`, `macrosSnapshot`, `recordValueOperations` e `implicitLifetimeDeclarations` directo desde `CppHeaderIndexReader` con `clangSession_ == nullptr`.
   - **Verificación estática:** Revisar todos los métodos virtuales puros de `CppInteropSession.h` para confirmar 100% de overrides implementados.
 
-- [ ] **`T15-02`** · Estado: `Pendiente`
+- [x] **`T15-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppSessionOptions.h`, `src/Interop/Cpp/ClangInvocationBuilder.cpp:16-37`, `src/Interop/Cpp/ClangSessionAction.cpp`
   - **Cambio:** Agregar `std::optional<std::filesystem::path> precompiledHeaderPath` a `CppSessionOptions`; emitir `-include-pch <path>` en `buildClangInvocationArguments` cuando esté definido; agregar `emitClangPrecompiledHeader(options, pchOutPath)` usando `clang::GeneratePCHAction`.
   - **Verificación estática:** Comprobar que `precompiledHeaderPath` NO se incluye en `cppSessionConfigurationIdentity` (es un acelerador de carga, no parte de la identidad semántica).
 
-- [ ] **`T15-03`** · Estado: `Pendiente`
+- [x] **`T15-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/IndexedCppSession.cpp` (`ensureClangMaterializedLocked`)
   - **Cambio:** Implementar apertura *lazy* de `clangSession_` (reutilizando `<key>.pch` si existe y es fresco) únicamente cuando se invoque una operación que requiera Sema/CodeGen (`instantiateClassTemplate`, `deduceFunctionTemplateCallWithExplicit`, `deduceFunctionMacroCallsBatch`, `emitCppInlineIR`, `emitCppMemberThunkIR`, `emitCppInterfaceAdapterIR`, `structurallyEquivalentRecord` fuera de fast-path).
   - **Verificación estática:** Verificar thread-safety bajo `mutex_` y propagación correcta de `astGeneration()` tras materializar.
 
-- [ ] **`T15-04`** · Estado: `Pendiente`
+- [x] **`T15-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppIncrementalTemplateCache.h`, `src/Interop/Cpp/CppIncrementalTemplateCache.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar almacén incremental por proyecto `<project>/obj/nativesharp/cpp-cache/<key>.nscppinc` para persistir especializaciones de templates C++ y firmas de macros deducidas, recargándolas en `IndexedCppSession` al abrir.
   - **Verificación estática:** Verificar invalidación automática si cambia `configHash` del `.nscppidx` base.
 
-- [ ] **`T15-05`** · Estado: `Pendiente`
+- [x] **`T15-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppCachedSessionFactory.h`, `src/Interop/Cpp/CppCachedSessionFactory.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar `CppCachedSessionFactory : public CppInteropSessionFactory` con búsqueda de 2 niveles: Nivel 1 (`--cpp-header-cache` / `<sdk>/cache/`, solo lectura) → Nivel 2 (`<project>/obj/nativesharp/cpp-cache/`, lectura/escritura). En hit fresco devuelve `IndexedCppSession`; en miss delega a `CppClangSessionFactory` y publica `.nscppidx` (+ `.pch` si hay templates o inline C++) atómicamente en Nivel 2.
   - **Verificación estática:** Verificar seguridad ante múltiples procesos `nsc` paralelos escribiendo al mismo directorio (nombres temporales con PID + rename atómico).
 
-- [ ] **`T15-06`** · Estado: `Pendiente`
+- [x] **`T15-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/CompilerOptionParser.cpp`, `src/Driver/CompilerInvocation.cpp`, `src/Driver/CompilerSession.cpp:169-189`
   - **Cambio:** Agregar opciones CLI `--cpp-header-cache=<dir>` (repetible) y `--no-cpp-header-cache`, documentarlas en `--help` y cablear `CppCachedSessionFactory` en `executeCompilerSession`.
   - **Verificación estática:** Verificar propagación de `cppHeaderCacheDirs` en `DriverExecutionScope` y desactivación limpia con `--no-cpp-header-cache`.
 
-- [ ] **`T15-07`** · Estado: `Pendiente`
+- [x] **`T15-07`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/CompilerOptionParser.cpp`, `src/Driver/CompilerSession.cpp`, `src/Driver/DriverArtifactGeneration.cpp`
   - **Cambio:** Agregar subcomando/flag CLI `--build-cpp-cache <file.nsproj|manifest> --out-cache=<dir>` que abre las referencias C/C++ en paralelo y publica `<dir>/<key>.nscppidx` + `<dir>/<key>.pch`.
   - **Verificación estática:** Verificar validación de argumentos CLI, códigos de salida y manejo de errores.
 
-- [ ] **`T15-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 15**
+- [x] **`T15-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 15**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T16.**
 
 ---

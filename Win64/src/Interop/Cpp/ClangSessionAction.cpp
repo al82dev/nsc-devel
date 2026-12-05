@@ -1,4 +1,5 @@
 #include "ClangSessionSupport.h"
+#include "nativesharp/Interop/CppPrecompiledHeader.h"
 
 #include <clang/Basic/FileManager.h>
 #include <clang/Frontend/ASTUnit.h>
@@ -16,7 +17,23 @@
 #include <llvm/Support/SHA256.h>
 #include <llvm/Support/raw_ostream.h>
 
+#include <atomic>
+#include <fstream>
+#include <sstream>
 #include <utility>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace nativesharp::interop::detail
 {
@@ -238,5 +255,180 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     if (!invocation.run()) return nullptr;
     if (trace && !trace->hasUnstableBuiltin) *preprocessingFingerprint = trace->hash.result();
     return ast;
+}
+}
+
+namespace nativesharp::interop
+{
+namespace
+{
+std::atomic<std::uint64_t> gPchTempOrdinal{0};
+
+std::string pathToUtf8(const std::filesystem::path& path)
+{
+    const auto value = path.u8string();
+    return {reinterpret_cast<const char*>(value.data()), value.size()};
+}
+
+class EmitPchToolAction final : public clang::tooling::ToolAction
+{
+public:
+    explicit EmitPchToolAction(std::string outputPath) : outputPath_(std::move(outputPath)) {}
+
+    bool runInvocation(std::shared_ptr<clang::CompilerInvocation> invocation,
+                       clang::FileManager* files,
+                       std::shared_ptr<clang::PCHContainerOperations> pch,
+                       clang::DiagnosticConsumer* consumer) override
+    {
+        if (invocation->getLangOpts().CPlusPlus)
+            invocation->getLangOpts().DelayedTemplateParsing = false;
+        invocation->getFrontendOpts().OutputFile = outputPath_;
+        invocation->getFrontendOpts().ProgramAction = clang::frontend::GeneratePCH;
+
+        clang::CompilerInstance compiler(std::move(invocation), std::move(pch));
+        compiler.setFileManager(llvm::IntrusiveRefCntPtr<clang::FileManager>(files));
+        compiler.createDiagnostics(consumer, false);
+        if (!compiler.hasDiagnostics()) return false;
+        compiler.createSourceManager();
+        clang::GeneratePCHAction action;
+        return compiler.ExecuteAction(action);
+    }
+
+private:
+    std::string outputPath_;
+};
+}
+
+bool emitClangPrecompiledHeader(const CppSessionOptions& options,
+                                const std::filesystem::path& pchOutPath,
+                                std::string& error)
+{
+    error.clear();
+    if (pchOutPath.empty())
+    {
+        error = "precompiled header output path is empty";
+        return false;
+    }
+
+    std::string source;
+    std::filesystem::path inputPath;
+    if (const auto* file = std::get_if<CppFileInput>(&options.input))
+    {
+        inputPath = file->path;
+        std::ifstream stream(file->path, std::ios::binary);
+        if (!stream)
+        {
+            error = "failed to read C/C++ header input for PCH generation";
+            return false;
+        }
+        std::ostringstream buffer;
+        buffer << stream.rdbuf();
+        source = buffer.str();
+    }
+    else
+    {
+        const auto& buffer = std::get<CppBufferInput>(options.input);
+        inputPath = buffer.virtualPath;
+        source = buffer.contents;
+    }
+
+    std::error_code ec;
+    if (pchOutPath.has_parent_path())
+    {
+        std::filesystem::create_directories(pchOutPath.parent_path(), ec);
+        if (ec)
+        {
+            error = "failed to create PCH cache directory: " + ec.message();
+            return false;
+        }
+    }
+
+    const auto ordinal = gPchTempOrdinal.fetch_add(1, std::memory_order_relaxed);
+#ifdef _WIN32
+    const auto pid = static_cast<std::uint64_t>(_getpid());
+#else
+    const auto pid = static_cast<std::uint64_t>(getpid());
+#endif
+    auto tempPchPath = pchOutPath;
+    tempPchPath += ".tmp." + std::to_string(pid) + "." + std::to_string(ordinal);
+
+    CppSessionOptions pchOptions = options;
+    pchOptions.precompiledHeaderPath.reset();
+    auto builtArgs = detail::buildClangInvocationArguments(pchOptions);
+    for (std::size_t i = 0; i + 1 < builtArgs.size(); ++i)
+    {
+        if (builtArgs[i] == "-x")
+        {
+            builtArgs[i + 1] = options.language == CppLanguageMode::C ? "c-header" : "c++-header";
+            break;
+        }
+    }
+
+    const std::string inputUtf8 = pathToUtf8(inputPath);
+    auto realFs = llvm::vfs::getRealFileSystem();
+    if (!options.workingDirectory.empty())
+    {
+        if (auto cwdFs = llvm::vfs::createPhysicalFileSystem())
+        {
+            (void)cwdFs->setCurrentWorkingDirectory(pathToUtf8(options.workingDirectory));
+            realFs = std::move(cwdFs);
+        }
+    }
+    auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(realFs));
+    auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+    overlay->pushOverlay(memory);
+    memory->addFile(inputUtf8, 0,
+                    llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size())));
+    auto files = llvm::makeIntrusiveRefCnt<clang::FileManager>(clang::FileSystemOptions(), overlay);
+
+    std::vector<std::string> args{pathToUtf8(options.driverReferencePath), "-Wno-pragma-once-outside-header"};
+    const auto adjusted = clang::tooling::getClangStripDependencyFileAdjuster()(builtArgs, inputUtf8);
+    args.insert(args.end(), adjusted.begin(), adjusted.end());
+    args.push_back(inputUtf8);
+
+    std::vector<CppSessionDiagnostic> diagnostics;
+    detail::DiagnosticCollector collector(diagnostics);
+    EmitPchToolAction action(pathToUtf8(tempPchPath));
+    clang::tooling::ToolInvocation invocation(
+        std::move(args), &action, files.get(), std::make_shared<clang::PCHContainerOperations>());
+    invocation.setDiagnosticConsumer(&collector);
+
+    const bool ran = invocation.run();
+    bool hasError = !ran;
+    for (const auto& d : diagnostics)
+    {
+        if (d.severity == CppSessionDiagnosticSeverity::Error ||
+            d.severity == CppSessionDiagnosticSeverity::Fatal)
+        {
+            hasError = true;
+            if (error.empty()) error = describeCppDiagnostic(d);
+        }
+    }
+    if (hasError || !std::filesystem::is_regular_file(tempPchPath, ec))
+    {
+        std::filesystem::remove(tempPchPath, ec);
+        if (error.empty()) error = "Clang failed to emit precompiled header";
+        return false;
+    }
+
+#ifdef _WIN32
+    if (!MoveFileExW(tempPchPath.c_str(), pchOutPath.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    {
+        const DWORD lastErr = GetLastError();
+        std::filesystem::remove(tempPchPath, ec);
+        error = "failed to publish precompiled header (Win32 error " + std::to_string(lastErr) + ")";
+        return false;
+    }
+#else
+    std::filesystem::rename(tempPchPath, pchOutPath, ec);
+    if (ec)
+    {
+        std::filesystem::remove(tempPchPath, ec);
+        error = "failed to publish precompiled header: " + ec.message();
+        return false;
+    }
+#endif
+    return true;
 }
 }

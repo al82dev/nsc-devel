@@ -56,6 +56,8 @@ struct DriverExecutionScope final
     // The caller owns the factory for the duration of this synchronous execution.
     std::optional<interop::CppProjectSessionEnvironment> cppSessionEnvironment;
     interop::CppInteropSessionFactory* cppSessionFactory = nullptr;
+    std::vector<std::filesystem::path> cppHeaderCacheDirs;
+    bool cppHeaderCacheDisabled = false;
     frontend::ProjectCompilationLifetime compilationLifetime;
     bool reportTiming = false;
     bool reportProgress = false;

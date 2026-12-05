@@ -33,6 +33,11 @@ std::vector<std::string> buildClangInvocationArguments(const CppSessionOptions& 
     }
     for (const auto& macro : options.macros)
         args.push_back((macro.action == CppMacroAction::Define ? "-D" : "-U") + macro.text);
+    if (options.precompiledHeaderPath && !options.precompiledHeaderPath->empty())
+    {
+        args.push_back("-include-pch");
+        args.push_back(utf8(*options.precompiledHeaderPath));
+    }
     return args;
 }
 }

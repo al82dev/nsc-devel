@@ -149,6 +149,11 @@ private:
         std::ostream& output,
         std::ostream& error,
         llvm_backend::LlvmOptimizationLevel optimizationLevel = llvm_backend::LlvmOptimizationLevel::O0);
+    static ExitCode runBuildCppCache(
+        std::string_view inputPath,
+        const std::filesystem::path& outCacheDirectory,
+        std::ostream& output,
+        std::ostream& error);
     // EN: Freeze C-05: a file action (`nsc <file.ns>`, `--check`, the file dumps) runs on the
     //     implicit project of the file: the file plus a reference to NativeSharp.Core.
     // ES: Congelamiento C-05: una accion de archivo (`nsc <file.ns>`, `--check`, los dumps de

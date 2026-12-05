@@ -1,0 +1,61 @@
+#pragma once
+
+#include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Basic/TransparentStringHash.h"
+#include "nativesharp/Interop/CppInteropSession.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+
+namespace nativesharp::interop
+{
+// T15-04: Per-project incremental store (<project>/obj/nativesharp/cpp-cache/<key>.nscppinc)
+// persisting deduced C++ template instantiations, macro call signatures, and integer constant
+// expression evaluations. Automatically invalidated when the base .nscppidx configHash changes.
+class CppIncrementalTemplateCache
+{
+public:
+    CppIncrementalTemplateCache() = default;
+
+    void reset(const basic::Sha256Digest& configHash);
+
+    bool load(const std::filesystem::path& path,
+              const basic::Sha256Digest& expectedConfigHash,
+              std::string& error);
+
+    bool saveAtomic(const std::filesystem::path& path, std::string& error) const;
+
+    bool isDirty() const noexcept { return dirty_; }
+    void markClean() noexcept { dirty_ = false; }
+
+    // Canonical request key builders for templates and function-like macros.
+    static std::string makeTemplateKey(std::string_view kindTag,
+                                       std::string_view name,
+                                       bool isFunction,
+                                       std::span<const CppTemplateArgument> arguments,
+                                       std::span<const CppTemplateArgument> explicitArguments = {},
+                                       const CppMacroCallSite* site = nullptr);
+
+    std::optional<CppTemplateInstantiation> findInstantiation(std::string_view key) const;
+    void recordInstantiation(std::string key, CppTemplateInstantiation value);
+
+    // Optional<pair<bits, isSigned>> cached for evaluateIntegerConstantExpression (nullopt = not cached;
+    // pair with hasValue=false means Clang rejected it).
+    std::optional<std::optional<std::pair<std::uint64_t, bool>>> findIntegerConstExpr(std::string_view expr) const;
+    void recordIntegerConstExpr(std::string expr, std::optional<std::pair<std::uint64_t, bool>> value);
+
+private:
+    basic::Sha256Digest configHash_{};
+    bool dirty_ = false;
+    std::unordered_map<std::string, CppTemplateInstantiation,
+                       basic::TransparentStringHash, std::equal_to<>> instantiations_;
+    std::unordered_map<std::string, std::optional<std::pair<std::uint64_t, bool>>,
+                       basic::TransparentStringHash, std::equal_to<>> intConstExprs_;
+};
+}
