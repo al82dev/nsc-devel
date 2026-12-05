@@ -55,12 +55,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <set>
@@ -8629,6 +8632,21 @@ public:
         return {};
     }
 
+    struct PendingMacroDeclarations
+    {
+        std::string code;
+        std::vector<std::string> values;
+        std::vector<std::string> types;
+        std::vector<std::pair<std::string, bool>> accessors;
+        bool contains(std::string_view name) const
+        {
+            for (const auto& v : values) if (v == name) return true;
+            for (const auto& t : types) if (t == name) return true;
+            for (const auto& [a, lvalue] : accessors) if (a == name) return true;
+            return false;
+        }
+    };
+
     CppSessionOpenFailure initialize(const CppCancellationToken& cancellation)
     {
         auto failure = [this](std::string phase, std::string message) {
@@ -8704,21 +8722,77 @@ public:
             ast_.reset();
             return failure("parse", "Clang did not retain the semantic context");
         }
-        if (ast_->getASTContext().getLangOpts().CPlusPlus)
-            instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         // T19-001: the carriers of the `_Complex` types of the unit. / Los portadores de los `_Complex` de la unidad.
         synthesizeComplexCarriers(ast_->getASTContext());
-        // EN: T19-003. The macros are evaluated before any snapshot or template request, because the values and
-        //     types of some are declared in the translation unit, which a reparse then replaces.
-        // ES: T19-003. Las macros se evaluan antes de cualquier captura o pedido de plantilla, porque los valores y
-        //     tipos de algunas se declaran en la unidad, que un nuevo analisis reemplaza entonces.
-        macroConstantsLocked();
-        // T19-039: the C operators of the `_Complex` carriers. / Los operadores C de los portadores `_Complex`.
-        declareCComplexOperators();
-        // VO1: the built-in operators of the C++ vector types.
-        declareCppVectorOperators();
-        // L-057: the Clang builtins the header declares without a definition. / Los builtins de Clang sin definicion.
-        declareCBuiltinWrappers();
+        // EN: T09-03. Collect all synthetic initialize() declarations (macros, C _Complex operators, C++ vector
+        //     operators, C builtin wrappers) and adopt them in one single Clang reparse, running
+        //     instantiateNamedSpecializations only once at the end.
+        PendingMacroDeclarations pendingMacros;
+        macroConstantsLocked(&pendingMacros);
+        const std::string complexCode = collectCComplexOperatorCode();
+        const std::string vectorCode = collectCppVectorOperatorCode();
+        auto builtinCandidates = collectCBuiltinWrapperCandidates();
+
+        const auto commitPendingMacros = [&]() {
+            for (const auto& name : pendingMacros.values) macroOfStorage_.emplace("__nsc_macro_value_" + name, name);
+            for (const auto& name : pendingMacros.types) macroOfType_.emplace("__nsc_macro_type_" + name, name);
+            for (const auto& [name, lvalue] : pendingMacros.accessors)
+                macroOfAccessor_.emplace((lvalue ? "__nsc_macro_ref_" : "__nsc_macro_get_") + name,
+                                         std::make_pair(name, lvalue));
+        };
+        const auto rollbackPendingMacroNames = [&]() {
+            if (!macroConstants_) return;
+            std::unordered_set<std::string_view> dropped;
+            for (const auto& name : pendingMacros.values) dropped.insert(name);
+            for (const auto& name : pendingMacros.types) dropped.insert(name);
+            for (const auto& [name, lvalue] : pendingMacros.accessors) dropped.insert(name);
+            for (auto& macro : macroConstants_->names)
+                if (!macro.functionLike && dropped.contains(macro.name)) macro.constant = false;
+        };
+
+        std::string allBuiltinCode;
+        std::set<std::string> allBuiltinNames;
+        for (const auto& [name, line] : builtinCandidates)
+        {
+            allBuiltinCode += line;
+            allBuiltinNames.insert(name);
+        }
+        const std::string combinedCode = pendingMacros.code + complexCode + vectorCode + allBuiltinCode;
+        if (!combinedCode.empty())
+        {
+            if (adoptSyntheticDeclarations(combinedCode, !allBuiltinCode.empty()))
+            {
+                commitPendingMacros();
+                if (!allBuiltinNames.empty()) builtinWrapped_ = std::move(allBuiltinNames);
+            }
+            else
+            {
+                // Fault-isolated fallback: adopt non-builtin synthetics first, then filter builtin wrappers.
+                const std::string nonBuiltinCode = pendingMacros.code + complexCode + vectorCode;
+                if (!nonBuiltinCode.empty())
+                {
+                    if (adoptSyntheticDeclarations(nonBuiltinCode, false))
+                    {
+                        commitPendingMacros();
+                    }
+                    else
+                    {
+                        if (!pendingMacros.code.empty())
+                        {
+                            if (adoptSyntheticDeclarations(pendingMacros.code, false)) commitPendingMacros();
+                            else rollbackPendingMacroNames();
+                        }
+                        if (!complexCode.empty()) adoptSyntheticDeclarations(complexCode, false);
+                        if (!vectorCode.empty()) adoptSyntheticDeclarations(vectorCode, false);
+                    }
+                }
+                if (!builtinCandidates.empty())
+                    adoptCBuiltinWrappersWithRejection(std::move(builtinCandidates));
+            }
+        }
+        if (ast_->getASTContext().getLangOpts().CPlusPlus)
+            instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
+        synthesizeComplexCarriers(ast_->getASTContext());
         invalidateAstCachesLocked(true);
         state_ = CppSessionState::Ready;
         return {};
@@ -8964,7 +9038,224 @@ private:
         std::set<const clang::MacroInfo*> visited;
         return macroExpandsToPragma(info, preprocessor, visited);
     }
-    const MacroConstants& macroConstantsLocked() const
+    struct DirectMacroEvaluation
+    {
+        clang::QualType type;
+        CppConstantValue constant;
+    };
+    static std::pair<std::size_t, std::size_t> stripOuterMacroParens(llvm::ArrayRef<clang::Token> tokens)
+    {
+        std::size_t begin = 0;
+        std::size_t end = tokens.size();
+        while (end - begin >= 2 && tokens[begin].is(clang::tok::l_paren) && tokens[end - 1].is(clang::tok::r_paren))
+        {
+            int depth = 0;
+            bool wrapped = true;
+            for (std::size_t i = begin; i < end; ++i)
+            {
+                if (tokens[i].is(clang::tok::l_paren)) ++depth;
+                else if (tokens[i].is(clang::tok::r_paren))
+                {
+                    --depth;
+                    if (depth == 0 && i + 1 < end) { wrapped = false; break; }
+                }
+            }
+            if (!wrapped || depth != 0) break;
+            ++begin;
+            --end;
+        }
+        return {begin, end};
+    }
+    static bool isTrivialNarrowStringMacro(const clang::MacroInfo& info, clang::Preprocessor& preprocessor)
+    {
+        const auto tokens = info.tokens();
+        const auto [begin, end] = stripOuterMacroParens(tokens);
+        if (end - begin != 1 || !tokens[begin].is(clang::tok::string_literal)) return false;
+        const std::string spelling = preprocessor.getSpelling(tokens[begin]);
+        return spelling.size() >= 2 && spelling.front() == '"' && spelling.back() == '"';
+    }
+    static std::optional<DirectMacroEvaluation> tryEvaluateTrivialMacroTokens(
+        const clang::MacroInfo& info, clang::Preprocessor& preprocessor, clang::ASTContext& context,
+        const std::unordered_map<std::string_view, DirectMacroEvaluation>& resolved)
+    {
+        const auto tokens = info.tokens();
+        auto [begin, end] = stripOuterMacroParens(tokens);
+        if (begin >= end) return std::nullopt;
+        clang::tok::TokenKind unary = clang::tok::unknown;
+        if (end - begin == 2 && tokens[begin].isOneOf(clang::tok::plus, clang::tok::minus, clang::tok::tilde))
+        {
+            unary = tokens[begin].getKind();
+            ++begin;
+        }
+        if (end - begin != 1) return std::nullopt;
+        const clang::Token& tok = tokens[begin];
+        if (tok.is(clang::tok::numeric_constant))
+        {
+            const std::string spelling = preprocessor.getSpelling(tok);
+            if (spelling.empty() || spelling.find('\'') != std::string::npos) return std::nullopt;
+            const bool isHex = spelling.size() > 2 && spelling[0] == '0' &&
+                (spelling[1] == 'x' || spelling[1] == 'X');
+            const bool isBin = spelling.size() > 2 && spelling[0] == '0' &&
+                (spelling[1] == 'b' || spelling[1] == 'B');
+            const bool hasDot = spelling.find('.') != std::string::npos;
+            const bool hasDecExp = !isHex && !isBin &&
+                (spelling.find('e') != std::string::npos || spelling.find('E') != std::string::npos);
+            const bool hasHexExp = isHex &&
+                (spelling.find('p') != std::string::npos || spelling.find('P') != std::string::npos);
+            if (hasDot || hasDecExp || hasHexExp)
+            {
+                if (hasHexExp || isBin || unary == clang::tok::tilde) return std::nullopt;
+                std::size_t suffixStart = spelling.size();
+                clang::QualType floatType = context.DoubleTy;
+                const char last = spelling.back();
+                if (last == 'f' || last == 'F') { floatType = context.FloatTy; --suffixStart; }
+                else if (last == 'l' || last == 'L')
+                {
+                    if (context.getTypeSize(context.LongDoubleTy) > 64) return std::nullopt;
+                    floatType = context.LongDoubleTy;
+                    --suffixStart;
+                }
+                if (suffixStart == 0) return std::nullopt;
+                const std::string numStr = spelling.substr(0, suffixStart);
+                errno = 0;
+                char* endPtr = nullptr;
+                double value = std::strtod(numStr.c_str(), &endPtr);
+                if (errno != 0 || endPtr != numStr.c_str() + numStr.size() || !std::isfinite(value))
+                    return std::nullopt;
+                if (unary == clang::tok::minus) value = -value;
+                if (floatType == context.FloatTy) value = static_cast<double>(static_cast<float>(value));
+                CppConstantValue constant;
+                constant.kind = CppConstantValue::Kind::Floating;
+                constant.floating = value;
+                return DirectMacroEvaluation{floatType.withConst(), constant};
+            }
+            unsigned base = 10;
+            std::size_t pos = 0;
+            if (isHex) { base = 16; pos = 2; }
+            else if (isBin) { base = 2; pos = 2; }
+            else if (spelling.size() > 1 && spelling[0] == '0' &&
+                     spelling[1] >= '0' && spelling[1] <= '9')
+            { base = 8; pos = 1; }
+            const std::size_t digitStart = pos;
+            std::uint64_t magnitude = 0;
+            while (pos < spelling.size())
+            {
+                const char ch = spelling[pos];
+                unsigned digit = 99;
+                if (ch >= '0' && ch <= '9') digit = static_cast<unsigned>(ch - '0');
+                else if (base == 16 && ch >= 'a' && ch <= 'f') digit = 10U + static_cast<unsigned>(ch - 'a');
+                else if (base == 16 && ch >= 'A' && ch <= 'F') digit = 10U + static_cast<unsigned>(ch - 'A');
+                else break;
+                if (digit >= base) return std::nullopt;
+                if (magnitude > (std::numeric_limits<std::uint64_t>::max() - digit) / base)
+                    return std::nullopt;
+                magnitude = magnitude * base + digit;
+                ++pos;
+            }
+            if (pos == digitStart) return std::nullopt;
+            bool hasU = false;
+            int lCount = 0;
+            char lChar = 0;
+            while (pos < spelling.size())
+            {
+                const char ch = spelling[pos++];
+                if (ch == 'u' || ch == 'U')
+                {
+                    if (hasU) return std::nullopt;
+                    hasU = true;
+                }
+                else if (ch == 'l' || ch == 'L')
+                {
+                    if (lCount == 0) { lChar = ch; lCount = 1; }
+                    else if (lCount == 1 && ch == lChar) { lCount = 2; }
+                    else return std::nullopt;
+                }
+                else return std::nullopt;
+            }
+            const clang::QualType candidatesDec[6][3] = {
+                {context.IntTy, context.LongTy, context.LongLongTy},
+                {context.UnsignedIntTy, context.UnsignedLongTy, context.UnsignedLongLongTy},
+                {context.LongTy, context.LongLongTy, {}},
+                {context.UnsignedLongTy, context.UnsignedLongLongTy, {}},
+                {context.LongLongTy, {}, {}},
+                {context.UnsignedLongLongTy, {}, {}},
+            };
+            const clang::QualType candidatesRadix[6][6] = {
+                {context.IntTy, context.UnsignedIntTy, context.LongTy, context.UnsignedLongTy,
+                 context.LongLongTy, context.UnsignedLongLongTy},
+                {context.UnsignedIntTy, context.UnsignedLongTy, context.UnsignedLongLongTy, {}, {}, {}},
+                {context.LongTy, context.UnsignedLongTy, context.LongLongTy, context.UnsignedLongLongTy, {}, {}},
+                {context.UnsignedLongTy, context.UnsignedLongLongTy, {}, {}, {}, {}},
+                {context.LongLongTy, context.UnsignedLongLongTy, {}, {}, {}, {}},
+                {context.UnsignedLongLongTy, {}, {}, {}, {}, {}},
+            };
+            const int row = lCount * 2 + (hasU ? 1 : 0);
+            clang::QualType chosen;
+            const auto tryList = [&](const clang::QualType* list, std::size_t count) {
+                for (std::size_t k = 0; k < count; ++k)
+                {
+                    if (list[k].isNull()) break;
+                    const unsigned width = context.getIntWidth(list[k]);
+                    if (width > 64) continue;
+                    const bool isSigned = list[k]->isSignedIntegerType();
+                    const std::uint64_t maxVal = isSigned
+                        ? ((std::uint64_t{1} << (width - 1)) - 1ULL)
+                        : (width == 64 ? std::numeric_limits<std::uint64_t>::max()
+                                       : ((std::uint64_t{1} << width) - 1ULL));
+                    if (magnitude <= maxVal) { chosen = list[k]; return; }
+                }
+            };
+            if (base == 10) tryList(candidatesDec[row], 3);
+            else tryList(candidatesRadix[row], 6);
+            if (chosen.isNull()) return std::nullopt;
+            const unsigned width = context.getIntWidth(chosen);
+            const bool isSigned = chosen->isSignedIntegerType();
+            const std::uint64_t mask = width == 64 ? std::numeric_limits<std::uint64_t>::max()
+                                                   : ((std::uint64_t{1} << width) - 1ULL);
+            std::uint64_t bits = magnitude;
+            if (unary == clang::tok::minus)
+            {
+                if (isSigned)
+                {
+                    if (magnitude == (std::uint64_t{1} << (width - 1))) return std::nullopt;
+                    bits = static_cast<std::uint64_t>(-static_cast<std::int64_t>(magnitude));
+                }
+                else
+                {
+                    bits = (~magnitude + 1ULL) & mask;
+                }
+            }
+            else if (unary == clang::tok::tilde)
+            {
+                if (isSigned) bits = static_cast<std::uint64_t>(~static_cast<std::int64_t>(magnitude));
+                else bits = (~magnitude) & mask;
+            }
+            CppConstantValue constant;
+            constant.kind = CppConstantValue::Kind::Integer;
+            constant.integerBits = bits;
+            return DirectMacroEvaluation{chosen.withConst(), constant};
+        }
+        if (unary == clang::tok::unknown && context.getLangOpts().CPlusPlus &&
+            (tok.is(clang::tok::kw_true) || tok.is(clang::tok::kw_false)))
+        {
+            CppConstantValue constant;
+            constant.kind = CppConstantValue::Kind::Boolean;
+            constant.boolean = tok.is(clang::tok::kw_true);
+            return DirectMacroEvaluation{context.BoolTy.withConst(), constant};
+        }
+        if (unary == clang::tok::unknown)
+        {
+            if (const auto* id = tok.getIdentifierInfo())
+            {
+                const auto raw = id->getName();
+                if (const auto found = resolved.find(std::string_view(raw.data(), raw.size()));
+                    found != resolved.end())
+                    return found->second;
+            }
+        }
+        return std::nullopt;
+    }
+    const MacroConstants& macroConstantsLocked(PendingMacroDeclarations* pendingOut = nullptr) const
     {
         if (macroConstants_) return *macroConstants_;
         macroConstants_.emplace();
@@ -8991,6 +9282,15 @@ private:
                 sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location)) continue;
             const std::string name = identifier->getName().str();
             if (name.starts_with("__nsc_")) continue;
+            // T09-02: skip reserved internal system-header macros (`__...` or `_A...`) from bulk probing;
+            // object-like ones remain listed in `names` so explicit on-demand evaluation (T08-04) still works.
+            if (sources.isInSystemHeader(location) && name.size() >= 2 && name[0] == '_' &&
+                (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z')))
+            {
+                if (!info->isFunctionLike())
+                    macroConstants_->names.push_back({name, false, false});
+                continue;
+            }
             if (info->isFunctionLike())
                 macroConstants_->names.push_back({name, true, false, macroTokenParameters(*info, preprocessor)});
             // EN: C2-09. An object-like macro whose whole expansion names a function of the header
@@ -9214,61 +9514,134 @@ private:
         //     de macros del productor con sus opciones) evalua tambien las macros de objeto, asi las constantes,
         //     valores y listas llegan a las plantillas publicadas; solo informa esas (globalsSnapshot).
         if (objectLike.empty()) return *macroConstants_;
-        const bool cpp = ast_->getASTContext().getLangOpts().CPlusPlus;
-        std::string code = source_ + "\n";
-        for (const auto& name : objectLike)
-        {
-            // C2-03: a brace initializer takes the type it initializes. / Una lista entre llaves toma el tipo que
-            //     inicializa.
-            if (const auto brace = braceElements_.find(name); brace != braceElements_.end())
-            {
-                code += "static const " + brace->second.first + " __nsc_macro_" + name + " = " +
-                    brace->second.second + ";\n";
-                continue;
-            }
-            code += (cpp ? "constexpr auto __nsc_macro_" : "static const __auto_type __nsc_macro_") + name + " = (" +
-                name + ");\n";
-        }
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        std::vector<CppSessionDiagnostic> macroDiagnostics;
-        detail::DiagnosticCollector collector(macroDiagnostics);
-        auto arguments = detail::buildClangInvocationArguments(options_);
-        arguments.push_back("-ferror-limit=0");
-        std::unique_ptr<clang::ASTUnit> unit;
-        if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
-            unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
-                                                 &collector, std::move(filesystem), CppCancellationToken{});
+        // T09-01: directly evaluate trivial numeric/bool/alias scalar macros and trivial narrow string macros
+        // from clang::MacroInfo tokens without invoking a Clang reparse.
         std::set<std::string> constants;
-        if (unit)
+        std::unordered_map<std::string_view, DirectMacroEvaluation> directResolved;
+        std::vector<std::string> directStringValues;
+        std::vector<std::string> probeObjectLike;
         {
-            auto& context = unit->getASTContext();
-            for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+            auto& astContext = ast_->getASTContext();
+            std::vector<std::string> pendingEval;
+            pendingEval.reserve(objectLike.size());
+            for (const auto& name : objectLike)
             {
-                const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
-                if (!variable || !variable->getIdentifier() || !variable->getName().starts_with("__nsc_macro_")) continue;
-                const auto constant = evaluateScalarConstant(*variable, context);
-                if (!constant) continue;
-                CppGlobalDeclaration value;
-                value.name = variable->getName().drop_front(12).str();
-                value.qualifiedName = value.name;
-                value.type = describeType(variable->getType(), context);
-                value.constantValue = constant;
-                value.macro = true;
-                constants.insert(value.name);
-                macroConstants_->constants.push_back(std::move(value));
+                if (braceElements_.contains(name))
+                {
+                    probeObjectLike.push_back(name);
+                    continue;
+                }
+                auto* id = preprocessor.getIdentifierInfo(name);
+                const auto* info = id ? preprocessor.getMacroInfo(id) : nullptr;
+                if (!info)
+                {
+                    probeObjectLike.push_back(name);
+                    continue;
+                }
+                if (isTrivialNarrowStringMacro(*info, preprocessor))
+                {
+                    directStringValues.push_back(name);
+                    continue;
+                }
+                pendingEval.push_back(name);
+            }
+            for (int pass = 0; pass < 4 && !pendingEval.empty(); ++pass)
+            {
+                std::vector<std::string> nextPending;
+                bool progressed = false;
+                for (const auto& name : pendingEval)
+                {
+                    auto* id = preprocessor.getIdentifierInfo(name);
+                    const auto* info = id ? preprocessor.getMacroInfo(id) : nullptr;
+                    if (!info) { nextPending.push_back(name); continue; }
+                    if (auto eval = tryEvaluateTrivialMacroTokens(*info, preprocessor, astContext, directResolved))
+                    {
+                        const auto rawId = id->getName();
+                        auto [it, inserted] = directResolved.emplace(
+                            std::string_view(rawId.data(), rawId.size()), *eval);
+                        if (inserted)
+                        {
+                            CppGlobalDeclaration value;
+                            value.name = name;
+                            value.qualifiedName = name;
+                            value.type = describeType(eval->type, astContext);
+                            value.constantValue = eval->constant;
+                            value.macro = true;
+                            constants.insert(name);
+                            macroConstants_->constants.push_back(std::move(value));
+                            progressed = true;
+                        }
+                    }
+                    else
+                    {
+                        nextPending.push_back(name);
+                    }
+                }
+                pendingEval = std::move(nextPending);
+                if (!progressed) break;
+            }
+            for (auto& name : pendingEval) probeObjectLike.push_back(std::move(name));
+        }
+
+        const bool cpp = ast_->getASTContext().getLangOpts().CPlusPlus;
+        std::unique_ptr<clang::ASTUnit> unit;
+        if (!probeObjectLike.empty())
+        {
+            std::string code = source_ + "\n";
+            for (const auto& name : probeObjectLike)
+            {
+                // C2-03: a brace initializer takes the type it initializes. / Una lista entre llaves toma el tipo que
+                //     inicializa.
+                if (const auto brace = braceElements_.find(name); brace != braceElements_.end())
+                {
+                    code += "static const " + brace->second.first + " __nsc_macro_" + name + " = " +
+                        brace->second.second + ";\n";
+                    continue;
+                }
+                code += (cpp ? "constexpr auto __nsc_macro_" : "static const __auto_type __nsc_macro_") + name + " = (" +
+                    name + ");\n";
+            }
+            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+            std::vector<CppSessionDiagnostic> macroDiagnostics;
+            detail::DiagnosticCollector collector(macroDiagnostics);
+            auto arguments = detail::buildClangInvocationArguments(options_);
+            arguments.push_back("-ferror-limit=0");
+            if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
+                unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
+                                                     &collector, std::move(filesystem), CppCancellationToken{});
+            if (unit)
+            {
+                auto& context = unit->getASTContext();
+                for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+                {
+                    const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+                    if (!variable || !variable->getIdentifier() || !variable->getName().starts_with("__nsc_macro_")) continue;
+                    const auto constant = evaluateScalarConstant(*variable, context);
+                    if (!constant) continue;
+                    CppGlobalDeclaration value;
+                    value.name = variable->getName().drop_front(12).str();
+                    value.qualifiedName = value.name;
+                    value.type = describeType(variable->getType(), context);
+                    value.constantValue = constant;
+                    value.macro = true;
+                    constants.insert(value.name);
+                    macroConstants_->constants.push_back(std::move(value));
+                }
             }
         }
-        // T19-003: in C, the values that are not scalar constants and the types. / En C, los valores que no son
-        //     constantes escalares y los tipos.
-        if (unit) declareCMacroValuesAndTypes(*unit, objectLike, constants);
+        // T19-003: in C/C++, the values that are not scalar constants and the types.
+        if (unit || !directStringValues.empty())
+            declareCMacroValuesAndTypes(unit.get(), probeObjectLike, directStringValues, constants, pendingOut);
+        const auto isDeclared = [&](std::string_view name) {
+            return macroDeclaredValueOrType(name) || (pendingOut != nullptr && pendingOut->contains(name));
+        };
         for (const auto& name : objectLike)
-            macroConstants_->names.push_back({name, false, constants.contains(name) ||
-                macroDeclaredValueOrType(name)});
+            macroConstants_->names.push_back({name, false, constants.contains(name) || isDeclared(name)});
         for (const auto& [name, elements] : braceCandidates)
         {
             CppMacroName macro{name, false, false};
             for (const auto& [spelled, element] : elements)
-                if (constants.contains(element) || macroDeclaredValueOrType(element))
+                if (constants.contains(element) || isDeclared(element))
                     macro.braceInitializerTypes.push_back(spelled);
             macro.constant = !macro.braceInitializerTypes.empty();
             macroConstants_->names.push_back(std::move(macro));
@@ -9279,7 +9652,7 @@ private:
             for (std::size_t index = 0; index < elements.size(); ++index)
             {
                 const std::string element = name + "__nsc_arg" + std::to_string(index);
-                imported = imported && (constants.contains(element) || macroDeclaredValueOrType(element));
+                imported = imported && (constants.contains(element) || isDeclared(element));
             }
             CppMacroName macro{name, false, imported};
             macro.argumentListCount = elements.size();
@@ -9310,9 +9683,28 @@ private:
     //     carrier, the unit gets inline helpers whose bodies are that built-in operation. They are published as
     //     the global `operator+`, `-`, `*`, `/` (and `&`, `|`, `^` for integer lanes), which NativeSharp imports as
     //     extension operators on the carrier. Clang compiles the bodies, so the result is the one C++ computes.
-    void declareCppVectorOperators()
+    bool adoptSyntheticDeclarations(const std::string& snippet, bool unlimitedErrors)
     {
-        if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return;
+        if (snippet.empty()) return true;
+        const std::string code = source_ + "\n" + snippet;
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
+        macroWrapperDiagnostics_.clear();
+        auto arguments = detail::buildClangInvocationArguments(options_);
+        if (unlimitedErrors) arguments.push_back("-ferror-limit=0");
+        auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
+            &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
+        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return false;
+        unit->getDiagnostics().setClient(&consumer_, false);
+        ast_ = std::move(unit);
+        source_ = code;
+        invalidateAstCachesLocked(true);
+        return true;
+    }
+
+    std::string collectCppVectorOperatorCode() const
+    {
+        if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return {};
         auto& context = ast_->getASTContext();
         std::set<const clang::Type*> seen;
         std::string code;
@@ -9357,28 +9749,16 @@ private:
             }
         };
         visit(*context.getTranslationUnitDecl());
-        if (code.empty()) return;
-        code = source_ + "\n" + code;
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return;
-        macroWrapperDiagnostics_.clear();
-        auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
-            utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
-        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return;
-        unit->getDiagnostics().setClient(&consumer_, false);
-        ast_ = std::move(unit);
-        source_ = code;
-        invalidateAstCachesLocked(true);
-        synthesizeComplexCarriers(ast_->getASTContext());
+        return code;
     }
 
-    void declareCComplexOperators()
+    std::string collectCComplexOperatorCode() const
     {
         // EN: Also in the macro session of a precompiled project, which reports these functions as it reports
         //     macro wrappers (cMacroWrapper).
         // ES: Tambien en la sesion de macros de un proyecto precompilado, que informa estas funciones como informa
         //     los envoltorios de macros (cMacroWrapper).
-        if (!ast_ || ast_->getASTContext().getLangOpts().CPlusPlus) return;
+        if (!ast_ || ast_->getASTContext().getLangOpts().CPlusPlus) return {};
         auto& context = ast_->getASTContext();
         std::string code;
         std::vector<std::pair<std::string, std::string>> carriers;
@@ -9455,19 +9835,7 @@ private:
                     code += "static inline struct " + target + " __nsc_complex_cv__" + target + "__" + source +
                         "(struct " + source + " v) { return __nsc_cx_out_" + target + "((" + targetReal +
                         " _Complex)__nsc_cx_in_" + source + "(v)); }\n";
-        if (code.empty()) return;
-        code = source_ + "\n" + code;
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return;
-        macroWrapperDiagnostics_.clear();
-        auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
-            utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
-        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return;
-        unit->getDiagnostics().setClient(&consumer_, false);
-        ast_ = std::move(unit);
-        source_ = code;
-        invalidateAstCachesLocked(true);
-        synthesizeComplexCarriers(ast_->getASTContext());
+        return code;
     }
 
     // EN: L-057. A C function the header declares without a definition that Clang knows as a builtin which is not a
@@ -9479,9 +9847,9 @@ private:
     // ES: L-057. Una funcion C que el encabezado declara sin definicion y que Clang conoce como builtin que no es
     //     funcion de biblioteca no tiene simbolo que enlazar. Cada una recibe un envoltorio C `static inline`
     //     `__nsc_builtin__<nombre>` que la llama; NativeSharp lo importa con el nombre del builtin.
-    void declareCBuiltinWrappers()
+    std::vector<std::pair<std::string, std::string>> collectCBuiltinWrapperCandidates() const
     {
-        if (!ast_ || ast_->getASTContext().getLangOpts().CPlusPlus) return;
+        if (!ast_ || ast_->getASTContext().getLangOpts().CPlusPlus) return {};
         auto& context = ast_->getASTContext();
         clang::PrintingPolicy policy(context.getLangOpts());
         policy.SuppressTagKeyword = false;
@@ -9557,15 +9925,17 @@ private:
                 continue;
             implicitWrappers.emplace_back(name, wrapper(name, *prototype));
         }
-        // EN: BI1. All the wrappers are tried together. Each one is one line after the unit's source, so a wrapper
-        //     Clang rejects (a builtin this target or mode does not offer, a builtin usable only inside `__except`, a
-        //     parameter type the unit does not declare) is found by the line of its error and dropped, and the rest
-        //     are tried again, a few times at most. A set that is still rejected keeps the session as it was.
         std::vector<std::pair<std::string, std::string>> wrappers = std::move(declaredWrappers);
         wrappers.insert(wrappers.end(), implicitWrappers.begin(), implicitWrappers.end());
+        return wrappers;
+    }
+
+    void adoptCBuiltinWrappersWithRejection(std::vector<std::pair<std::string, std::string>> wrappers)
+    {
+        if (!ast_ || wrappers.empty()) return;
+        const clang::SourceManager& sources = ast_->getSourceManager();
         const std::size_t firstWrapperLine =
             static_cast<std::size_t>(std::count(source_.begin(), source_.end(), '\n')) + 2U;
-        // The name Clang gives the unit's main buffer, where the wrappers are. / El nombre del buffer principal.
         std::filesystem::path mainFile = std::filesystem::path(inputPath_).filename();
         if (const auto entry = sources.getFileEntryRefForID(sources.getMainFileID()))
             mainFile = std::filesystem::path(entry->getName().str()).filename();
@@ -9578,7 +9948,11 @@ private:
                 code += line;
                 names.insert(name);
             }
-            if (adoptBuiltinWrappers(code, std::move(names))) return;
+            if (adoptSyntheticDeclarations(code, true))
+            {
+                builtinWrapped_ = std::move(names);
+                return;
+            }
             std::set<std::size_t> rejected;
             for (const auto& diagnostic : macroWrapperDiagnostics_)
             {
@@ -9596,30 +9970,6 @@ private:
                 if (!rejected.contains(index)) kept.push_back(wrappers[index]);
             wrappers = std::move(kept);
         }
-    }
-
-    // EN: L-057, BI1. Reparses the unit with these builtin wrappers appended; when Clang accepts it, the session adopts
-    //     the new unit and imports the wrappers under the builtins' names. The diagnostics of a rejected attempt stay
-    //     in macroWrapperDiagnostics_.
-    bool adoptBuiltinWrappers(const std::string& wrappers, std::set<std::string> names)
-    {
-        const std::string code = source_ + "\n" + wrappers;
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
-        macroWrapperDiagnostics_.clear();
-        // Every error is reported, so that each rejected wrapper is found in one attempt. / Se informa todo error.
-        auto arguments = detail::buildClangInvocationArguments(options_);
-        arguments.push_back("-ferror-limit=0");
-        auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
-            &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
-        if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return false;
-        unit->getDiagnostics().setClient(&consumer_, false);
-        ast_ = std::move(unit);
-        source_ = code;
-        invalidateAstCachesLocked(true);
-        synthesizeComplexCarriers(ast_->getASTContext());
-        builtinWrapped_ = std::move(names);
-        return true;
     }
 
     // L-057: the builtins that have a wrapper. / Los builtins que tienen envoltorio.
@@ -9647,32 +9997,40 @@ private:
     //     un typedef. Clang comprueba cada una en un analisis aparte; las aceptadas se anaden a la fuente y la
     //     unidad analizada otra vez reemplaza la de la sesion. Se importan con el nombre de la macro (cMacroStorage,
     //     y el nombre del alias). Cualquier otra macro sigue sin importarse, con su motivo.
-    void declareCMacroValuesAndTypes(clang::ASTUnit& probe, const std::vector<std::string>& objectLike,
-                                     const std::set<std::string>& constants) const
+    void declareCMacroValuesAndTypes(clang::ASTUnit* probe, const std::vector<std::string>& objectLike,
+                                     const std::vector<std::string>& directStringValues,
+                                     const std::set<std::string>& constants,
+                                     PendingMacroDeclarations* pendingOut = nullptr) const
     {
-        std::vector<std::string> values;
-        auto& probeContext = probe.getASTContext();
-        for (const auto* declaration : probeContext.getTranslationUnitDecl()->decls())
+        const bool cpp = ast_->getASTContext().getLangOpts().CPlusPlus;
+        std::vector<std::string> values = directStringValues;
+        if (probe)
         {
-            const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
-            if (!variable || !variable->getIdentifier() || !variable->getName().starts_with("__nsc_macro_")) continue;
-            const std::string name = variable->getName().drop_front(12).str();
-            const auto* initializer = variable->getInit();
-            const auto type = variable->getType();
-            if (constants.contains(name) || variable->isInvalidDecl() || !initializer ||
-                initializer->containsErrors() || type->isArrayType() || type->isFunctionType() ||
-                !(type->isPointerType() || type->isRecordType() || type->isAnyComplexType()) ||
-                !initializer->isConstantInitializer(probeContext, false)) continue;
-            values.push_back(name);
+            auto& probeContext = probe->getASTContext();
+            for (const auto* declaration : probeContext.getTranslationUnitDecl()->decls())
+            {
+                const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+                if (!variable || !variable->getIdentifier() || !variable->getName().starts_with("__nsc_macro_")) continue;
+                const std::string name = variable->getName().drop_front(12).str();
+                const auto* initializer = variable->getInit();
+                const auto type = variable->getType();
+                if (constants.contains(name) || variable->isInvalidDecl() || !initializer ||
+                    initializer->containsErrors() || type->isArrayType() || type->isFunctionType() ||
+                    !(type->isPointerType() || type->isRecordType() || type->isAnyComplexType()) ||
+                    !initializer->isConstantInitializer(probeContext, false)) continue;
+                values.push_back(name);
+            }
         }
+        std::unordered_set<std::string_view> valueSet(values.begin(), values.end());
         std::vector<std::string> types;
         {
-            std::string code = source_ + "\n";
+            std::string typedefSnippet;
             for (const auto& name : objectLike)
-                if (!constants.contains(name) && std::find(values.begin(), values.end(), name) == values.end())
-                    code += "typedef " + name + " __nsc_macro_type_" + name + ";\n";
-            if (!code.empty())
+                if (!constants.contains(name) && !valueSet.contains(name))
+                    typedefSnippet += "typedef " + name + " __nsc_macro_type_" + name + ";\n";
+            if (!typedefSnippet.empty())
             {
+                const std::string code = source_ + "\n" + typedefSnippet;
                 llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
                     llvm::vfs::createPhysicalFileSystem().release());
                 std::vector<CppSessionDiagnostic> typeDiagnostics;
@@ -9725,12 +10083,12 @@ private:
         //     expansion, como en C. Cada forma se comprueba en un analisis aparte; un designador de funcion sigue
         //     sin importarse.
         std::vector<std::pair<std::string, bool>> accessors;
-        if (!probeContext.getLangOpts().CPlusPlus)
+        if (!cpp)
         {
+            std::unordered_set<std::string_view> typeSet(types.begin(), types.end());
             std::vector<std::string> pending;
             for (const auto& name : objectLike)
-                if (!constants.contains(name) && std::find(values.begin(), values.end(), name) == values.end() &&
-                    std::find(types.begin(), types.end(), name) == types.end())
+                if (!constants.contains(name) && !valueSet.contains(name) && !typeSet.contains(name))
                     pending.push_back(name);
             for (const bool lvalue : {true, false})
             {
@@ -9748,21 +10106,29 @@ private:
         if (values.empty() && types.empty() && accessors.empty()) return;
         // EN: T19-003. In C++ the value is an inline variable of the global namespace, defined wherever it is used.
         // ES: T19-003. En C++ el valor es una variable inline del namespace global, definida donde se usa.
-        const bool cpp = probeContext.getLangOpts().CPlusPlus;
-        std::string code = source_ + "\n";
+        std::string snippet;
         for (const auto& name : values)
         {
             if (const auto brace = braceElements_.find(name); brace != braceElements_.end())
             {
-                code += std::string(cpp ? "inline const " : "static const ") + brace->second.first +
+                snippet += std::string(cpp ? "inline const " : "static const ") + brace->second.first +
                     " __nsc_macro_value_" + name + " = " + brace->second.second + ";\n";
                 continue;
             }
-            code += std::string(cpp ? "inline const auto" : "static const __auto_type") + " __nsc_macro_value_" +
+            snippet += std::string(cpp ? "inline const auto" : "static const __auto_type") + " __nsc_macro_value_" +
                 name + " = (" + name + ");\n";
         }
-        for (const auto& name : types) code += "typedef " + name + " __nsc_macro_type_" + name + ";\n";
-        for (const auto& [name, lvalue] : accessors) code += macroAccessorSource(name, lvalue);
+        for (const auto& name : types) snippet += "typedef " + name + " __nsc_macro_type_" + name + ";\n";
+        for (const auto& [name, lvalue] : accessors) snippet += macroAccessorSource(name, lvalue);
+        if (pendingOut != nullptr)
+        {
+            pendingOut->code = std::move(snippet);
+            pendingOut->values = std::move(values);
+            pendingOut->types = std::move(types);
+            pendingOut->accessors = std::move(accessors);
+            return;
+        }
+        const std::string code = source_ + "\n" + snippet;
         llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return;
         macroWrapperDiagnostics_.clear();
@@ -9773,10 +10139,6 @@ private:
         ast_ = std::move(unit);
         source_ = code;
         invalidateAstCachesLocked(true);
-        // EN: T19-003. In C++ the new translation unit instantiates again the specializations the header names;
-        //     this runs while the session opens, before NativeSharp requests any template.
-        // ES: T19-003. En C++ la nueva unidad instancia otra vez las especializaciones que nombra el encabezado;
-        //     esto ocurre al abrir la sesion, antes de que NativeSharp pida una plantilla.
         if (cpp) instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         synthesizeComplexCarriers(ast_->getASTContext());
         for (const auto& name : values) macroOfStorage_.emplace("__nsc_macro_value_" + name, name);

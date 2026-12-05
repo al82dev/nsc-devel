@@ -1,4 +1,6 @@
 #include "nativesharp/Interop/CppProjectSessions.h"
+#include "nativesharp/Interop/CppSessionOptions.h"
+#include "nativesharp/Driver/CompilationWorkerPool.h"
 #include "nativesharp/Interop/CppVariadicAbiReconciliation.h"
 #include "nativesharp/Interop/CppCRecordAbiReplay.h"
 #include "nativesharp/Interop/CppVariadicAbiCodec.h"
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <unordered_map>
 #include <utility>
 
 namespace nativesharp::interop
@@ -99,11 +102,11 @@ bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>
     return buffer.virtualPath == wanted.virtualPath && buffer.contents == wanted.contents;
 }
 
-CppProjectSessionsResult openCppProjectSessions(
+namespace
+{
+std::optional<CppProjectSessionFailure> validateCppLibraryReferences(
     std::span<const compilation::CppLibraryReference> references,
-    const CppProjectSessionEnvironment& environment,
-    CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation)
+    const CppCancellationToken& cancellation)
 {
     if (!references.empty() && cancellation.cancelled())
         return CppProjectSessionFailure{0, {"cancel", "C/C++ session opening was cancelled", {}}};
@@ -131,36 +134,101 @@ CppProjectSessionsResult openCppProjectSessions(
             if (macro.text.empty() || (macro.action != CppMacroAction::Define && macro.action != CppMacroAction::Undefine))
                 return CppProjectSessionFailure{index, {"options", "invalid C/C++ macro option", {}}};
     }
+    return std::nullopt;
+}
+
+CppSessionOptions buildCppSessionOptions(
+    const compilation::CppLibraryReference& reference,
+    const CppProjectSessionEnvironment& environment)
+{
+    CppSessionOptions options;
+    options.language = reference.language;
+    options.languageStandard = reference.languageStandard;
+    options.volatileMode = reference.volatileMode;
+    options.rtti = reference.rtti;
+    options.exceptions = reference.exceptions;
+    options.targetTriple = environment.targetTriple;
+    options.targetCpu = environment.targetCpu;
+    options.driverReferencePath = environment.driverReferencePath;
+    options.resourceDirectory = environment.resourceDirectory;
+    options.workingDirectory = environment.workingDirectory;
+    options.includePaths = reference.includePaths;
+    for (const auto& path : environment.systemIncludePaths)
+        options.includePaths.push_back({path, CppIncludeKind::System});
+    options.macros = reference.macros;
+    options.capturePreprocessingFingerprint = environment.capturePreprocessingFingerprint;
+    options.input = cppLibraryReferenceInput(reference); // H1
+    return options;
+}
+
+std::vector<CppSessionOpenResult> openUniqueSessions(
+    std::vector<CppSessionOptions>& uniqueOptions,
+    CppInteropSessionFactory& factory,
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool)
+{
+    std::vector<CppSessionOpenResult> results(uniqueOptions.size());
+    if (uniqueOptions.empty()) return results;
+    if (workerPool != nullptr && workerPool->workerCount() > 1U && uniqueOptions.size() > 1U)
+    {
+        for (std::size_t u = 0; u < uniqueOptions.size(); ++u)
+        {
+            workerPool->submit([&, u](std::size_t) {
+                results[u] = factory.open(std::move(uniqueOptions[u]), cancellation);
+            });
+        }
+        workerPool->wait();
+    }
+    else
+    {
+        for (std::size_t u = 0; u < uniqueOptions.size(); ++u)
+        {
+            results[u] = factory.open(std::move(uniqueOptions[u]), cancellation);
+            if (std::holds_alternative<CppSessionOpenFailure>(results[u])) break;
+        }
+    }
+    return results;
+}
+}
+
+CppProjectSessionsResult openCppProjectSessions(
+    std::span<const compilation::CppLibraryReference> references,
+    const CppProjectSessionEnvironment& environment,
+    CppInteropSessionFactory& factory,
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool)
+{
+    if (auto failure = validateCppLibraryReferences(references, cancellation))
+        return std::move(*failure);
+    std::vector<CppSessionOptions> uniqueOptions;
+    std::unordered_map<std::string, std::size_t> identityToUnique;
+    std::vector<std::size_t> refToUnique;
+    refToUnique.reserve(references.size());
+    for (const auto& reference : references)
+    {
+        auto options = buildCppSessionOptions(reference, environment);
+        const std::string identity = cppSessionConfigurationIdentity(options);
+        const auto [it, inserted] = identityToUnique.emplace(identity, uniqueOptions.size());
+        if (inserted) uniqueOptions.push_back(std::move(options));
+        refToUnique.push_back(it->second);
+    }
+    auto opened = openUniqueSessions(uniqueOptions, factory, cancellation, workerPool);
+    std::vector<std::shared_ptr<CppInteropSession>> sharedSessions(uniqueOptions.size());
     CppProjectSessions result;
     result.sessions.reserve(references.size());
     for (std::size_t index = 0; index < references.size(); ++index)
     {
-        const auto& reference = references[index];
-        CppSessionOptions options;
-        options.language = reference.language;
-        options.languageStandard = reference.languageStandard;
-        options.volatileMode = reference.volatileMode;
-        options.rtti = reference.rtti;
-        options.exceptions = reference.exceptions;
-        options.targetTriple = environment.targetTriple;
-        options.targetCpu = environment.targetCpu;
-        options.driverReferencePath = environment.driverReferencePath;
-        options.resourceDirectory = environment.resourceDirectory;
-        options.workingDirectory = environment.workingDirectory;
-        options.includePaths = reference.includePaths;
-        for (const auto& path : environment.systemIncludePaths)
-            options.includePaths.push_back({path, CppIncludeKind::System});
-        options.macros = reference.macros;
-        options.capturePreprocessingFingerprint = environment.capturePreprocessingFingerprint;
-        options.input = cppLibraryReferenceInput(reference); // H1
-
-        auto opened = factory.open(std::move(options), cancellation);
-        if (auto* failure = std::get_if<CppSessionOpenFailure>(&opened))
-            return CppProjectSessionFailure{index, std::move(*failure)};
-        auto session = std::move(std::get<std::unique_ptr<CppInteropSession>>(opened));
-        if (!session || session->state() != CppSessionState::Ready)
-            return CppProjectSessionFailure{index, {"factory", "factory returned a session that is not ready", {}}};
-        result.sessions.push_back(std::move(session));
+        const std::size_t u = refToUnique[index];
+        if (!sharedSessions[u])
+        {
+            if (auto* failure = std::get_if<CppSessionOpenFailure>(&opened[u]))
+                return CppProjectSessionFailure{index, *failure};
+            auto session = std::move(std::get<std::unique_ptr<CppInteropSession>>(opened[u]));
+            if (!session || session->state() != CppSessionState::Ready)
+                return CppProjectSessionFailure{index, {"factory", "factory returned a session that is not ready", {}}};
+            sharedSessions[u] = std::shared_ptr<CppInteropSession>(std::move(session));
+        }
+        result.sessions.push_back(sharedSessions[u]);
     }
     return result;
 }
@@ -169,9 +237,10 @@ CppProjectSessionsResult openCppProjectSessions(
     const compilation::Project& project,
     const CppProjectSessionEnvironment& environment,
     CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation)
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool)
 {
-    auto result = openCppProjectSessions(project.cppLibraryReferences(), environment, factory, cancellation);
+    auto result = openCppProjectSessions(project.cppLibraryReferences(), environment, factory, cancellation, workerPool);
     if (auto* sessions = std::get_if<CppProjectSessions>(&result))
         sessions->projectFile = project.projectFile();
     return result;
@@ -181,16 +250,61 @@ CppGraphSessionsResult openCppGraphSessions(
     const compilation::ProjectGraph& graph,
     const CppProjectSessionEnvironment& environment,
     CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation)
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool)
 {
-    CppGraphSessions result;
+    struct ProjectPlan
+    {
+        std::filesystem::path projectFile;
+        std::vector<std::size_t> refToUnique;
+    };
+    std::vector<ProjectPlan> plans;
+    std::vector<CppSessionOptions> uniqueOptions;
+    std::unordered_map<std::string, std::size_t> identityToUnique;
     for (const auto& project : graph.projects())
     {
-        if (project.cppLibraryReferences().empty()) continue;
-        auto opened = openCppProjectSessions(project, environment, factory, cancellation);
-        if (auto* failure = std::get_if<CppProjectSessionFailure>(&opened))
+        const auto references = project.cppLibraryReferences();
+        if (references.empty()) continue;
+        if (auto failure = validateCppLibraryReferences(references, cancellation))
             return CppGraphSessionFailure{project.projectFile(), std::move(*failure)};
-        result.projects.push_back(std::move(std::get<CppProjectSessions>(opened)));
+        ProjectPlan plan;
+        plan.projectFile = project.projectFile();
+        plan.refToUnique.reserve(references.size());
+        for (const auto& reference : references)
+        {
+            auto options = buildCppSessionOptions(reference, environment);
+            const std::string identity = cppSessionConfigurationIdentity(options);
+            const auto [it, inserted] = identityToUnique.emplace(identity, uniqueOptions.size());
+            if (inserted) uniqueOptions.push_back(std::move(options));
+            plan.refToUnique.push_back(it->second);
+        }
+        plans.push_back(std::move(plan));
+    }
+    auto opened = openUniqueSessions(uniqueOptions, factory, cancellation, workerPool);
+    std::vector<std::shared_ptr<CppInteropSession>> sharedSessions(uniqueOptions.size());
+    CppGraphSessions result;
+    result.projects.reserve(plans.size());
+    for (auto& plan : plans)
+    {
+        CppProjectSessions group;
+        group.projectFile = std::move(plan.projectFile);
+        group.sessions.reserve(plan.refToUnique.size());
+        for (std::size_t index = 0; index < plan.refToUnique.size(); ++index)
+        {
+            const std::size_t u = plan.refToUnique[index];
+            if (!sharedSessions[u])
+            {
+                if (auto* failure = std::get_if<CppSessionOpenFailure>(&opened[u]))
+                    return CppGraphSessionFailure{group.projectFile, CppProjectSessionFailure{index, *failure}};
+                auto session = std::move(std::get<std::unique_ptr<CppInteropSession>>(opened[u]));
+                if (!session || session->state() != CppSessionState::Ready)
+                    return CppGraphSessionFailure{group.projectFile,
+                        CppProjectSessionFailure{index, {"factory", "factory returned a session that is not ready", {}}}};
+                sharedSessions[u] = std::shared_ptr<CppInteropSession>(std::move(session));
+            }
+            group.sessions.push_back(sharedSessions[u]);
+        }
+        result.projects.push_back(std::move(group));
     }
     return result;
 }

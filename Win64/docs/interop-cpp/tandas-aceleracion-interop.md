@@ -46,8 +46,8 @@
 | **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `En progreso` | Desbloqueada |
-| **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Pendiente` | Bloqueada por T09 |
+| **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `En progreso` | Desbloqueada |
 | **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Pendiente` | Bloqueada por T10 |
 | **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Pendiente` | Bloqueada por T11 |
 | **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Pendiente` | Bloqueada por T12 |
@@ -407,37 +407,37 @@
 **Objetivo:** Reducir los 4–12+ reparses de Clang por sesión en `initialize()`, eliminar el hashing token-por-token en `ClangSessionAction.cpp`, y compartir/paralelizar la apertura de sesiones en `openCppGraphSessions`.  
 **Depende de:** T08 cerrada.
 
-- [ ] **`T09-01`** · Estado: `Pendiente`
+- [x] **`T09-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:8662-8984` (`macroConstantsLocked`)
   - **Cambio:** Implementar evaluador directo sobre tokens de `clang::MacroInfo` para macros constantes triviales (literales enteros dec/hex/oct con sufijos `U`/`L`/`LL`, signo unario `+/-`, paréntesis simples, literales float/double, string literals y alias directos a otra constante ya evaluada), resolviéndolas en 0 ms sin reparse de Clang.
   - **Verificación estática:** Revisar manejo de overflow en enteros, sufijos `ULL`/`f`/`L`, y escape al camino Clang para expresiones compuestas (`A | B`, `sizeof(...)`, casts).
 
-- [ ] **`T09-02`** · Estado: `Pendiente`
+- [x] **`T09-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:8675-8720` (`macroConstantsLocked`)
   - **Cambio:** Omitir macros internos reservados (`__...` o `_` + mayúscula) definidos dentro de `SourceManager::isInSystemHeader`, manteniendo excepciones explícitas si alguna macro ABI de sistema es requerida por `nsc`.
   - **Verificación estática:** Revisar `docs/interop-cpp/system-header-macros.md` y el filtro actual (`:8684-8686`) para no romper ninguna macro pública de Win32/CRT (`NULL`, `MAX_PATH`, `STD_*`, `INVALID_HANDLE_VALUE`, etc.).
 
-- [ ] **`T09-03`** · Estado: `Pendiente`
+- [x] **`T09-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:8412-8419, 8871-9478` (`initialize`, `declareCMacroValuesAndTypes`, `declareCComplexOperators`, `declareCppVectorOperators`, `declareCBuiltinWrappers`)
   - **Cambio:** Consolidar las declaraciones sintéticas aceptadas de macros/operadores/wrappers en una sola adopción final de `ast_` en `initialize()` (y una única llamada a `instantiateNamedSpecializations` al final) en lugar de reemplazar `ast_` 4–12 veces secuencialmente.
   - **Verificación estática:** Comprobar dependencias de orden entre macros de tipo, operadores vector/complex y wrappers de builtins.
 
-- [ ] **`T09-04`** · Estado: `Pendiente`
+- [x] **`T09-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSessionAction.cpp:87-98` (`SessionFrontendAction::BeginSourceFileAction`)
   - **Cambio:** Eliminar `preprocessor.setTokenWatcher` (millones de `getSpelling()` + `SHA256::update`). Conservar `TraceCallbacks` (`clang::PPCallbacks`) para `#if`/`#elif`/`__has_include` y macros volátiles (`__DATE__`/`__TIME__`/`__TIMESTAMP__`), complementado con `sourceFileContentsSnapshot()` y `optionsSnapshot()`.
   - **Verificación estática:** Verificar que `preprocessingFingerprint()` sigue siendo no vacío, determinista y sensible a cambios de `#if`/`__has_include`/`__DATE__`.
 
-- [ ] **`T09-05`** · Estado: `Pendiente`
+- [x] **`T09-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppProjectSessions.h`, `src/Interop/Cpp/CppProjectSessions.cpp:102-196` y consumidores de `CppProjectSessions`
   - **Cambio:** Cambiar el almacenamiento de sesiones de `std::unique_ptr<CppInteropSession>` a `std::shared_ptr<CppInteropSession>` y deduplicar sesiones idénticas en todo el `ProjectGraph` por `cppSessionConfigurationIdentity(options)`.
   - **Verificación estática:** Auditar todos los usos de `group.sessions` (`ProjectCompilation.cpp`, `PrecompiledModuleConfiguration.cpp`, `DriverArtifactGeneration.cpp`, `CppSemantic*.cpp`) y validar thread-safety del `mutex_` interno de `ClangSession` al compartirse.
 
-- [ ] **`T09-06`** · Estado: `Pendiente`
+- [x] **`T09-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppProjectSessions.cpp:136-196` y `src/Driver/PrecompiledModuleConfiguration.cpp:495`
   - **Cambio:** Abrir las sesiones únicas deduplicadas en paralelo con `workerPool` (respetando `-j` y `cancellation`), reconstruyendo `result.projects` en el orden determinista original del `ProjectGraph`.
   - **Verificación estática:** Comprobar que `CppClangSessionFactory::open` no tiene estado mutable compartido no sincronizado entre hilos.
 
-- [ ] **`T09-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 09**
+- [x] **`T09-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 09**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T10.**
 
 ---

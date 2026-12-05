@@ -11,6 +11,7 @@
 #include <vector>
 
 namespace nativesharp::compilation { class Project; class ProjectGraph; }
+namespace nativesharp::driver { class CompilationWorkerPool; }
 
 namespace nativesharp::interop
 {
@@ -31,8 +32,8 @@ struct CppProjectSessions
 {
     // Populated by the project overload; the span overload has no project identity.
     std::filesystem::path projectFile;
-    // Same order as the supplied references; each entry exclusively owns its session.
-    std::vector<std::unique_ptr<CppInteropSession>> sessions;
+    // Same order as the supplied references; identical configurations may share one session.
+    std::vector<std::shared_ptr<CppInteropSession>> sessions;
 };
 
 struct CppProjectSessionFailure
@@ -60,13 +61,15 @@ CppProjectSessionsResult openCppProjectSessions(
     std::span<const compilation::CppLibraryReference> references,
     const CppProjectSessionEnvironment& environment,
     CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation);
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool = nullptr);
 
 CppProjectSessionsResult openCppProjectSessions(
     const compilation::Project& project,
     const CppProjectSessionEnvironment& environment,
     CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation);
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool = nullptr);
 
 struct CppGraphSessions
 {
@@ -86,5 +89,6 @@ CppGraphSessionsResult openCppGraphSessions(
     const compilation::ProjectGraph& graph,
     const CppProjectSessionEnvironment& environment,
     CppInteropSessionFactory& factory,
-    CppCancellationToken cancellation);
+    CppCancellationToken cancellation,
+    driver::CompilationWorkerPool* workerPool = nullptr);
 }

@@ -89,12 +89,10 @@ protected:
         if (!clang::SyntaxOnlyAction::BeginSourceFileAction(compiler)) return false;
         if (!trace_) return true;
         auto& preprocessor = compiler.getPreprocessor();
+        // T09-04: TraceCallbacks captures #if/#elif/#ifdef/#ifndef/__has_include/__has_embed and
+        // volatile builtins (__DATE__/__TIME__/__TIMESTAMP__) without token-by-token SHA256 hashing.
+        trace_->record("trace-format", "pp-callbacks-v2");
         preprocessor.addPPCallbacks(std::make_unique<TraceCallbacks>(trace_));
-        preprocessor.setTokenWatcher([trace = trace_, &preprocessor](const clang::Token& token) {
-            if (token.isAnnotation()) return;
-            trace->record("token-kind", std::to_string(static_cast<int>(token.getKind())));
-            trace->record("token-spelling", preprocessor.getSpelling(token));
-        });
         return true;
     }
 private:
