@@ -115,6 +115,9 @@ public:
     // PF2: the deferred candidates of one call syntax, in their original order.
     std::span<const interop::CppDeferredFunctionCandidate> cppDeferredFunctionsFor(
         const ast::AstNode* syntax) const noexcept;
+    // Deferred unprojected C++ operator candidates deduplicated per (consumerProject, operatorName).
+    std::span<const interop::CppDeferredFunctionCandidate> cppDeferredOperatorsFor(
+        std::size_t consumerProject, std::string_view operatorName) const noexcept;
     bool setCaptureCppFunctionDemands(bool enabled) noexcept;
     std::span<const CppFunctionDemand> cppFunctionDemands() const noexcept;
     // T13-005: the call sites of C++ function templates, and the deductions the body analysis requests.
@@ -447,6 +450,8 @@ private:
     std::vector<NamespaceFunctionSymbol> cppImportedFunctions_;
     std::vector<NamespaceStateSymbol> cppImportedStates_;
     std::vector<interop::CppDeferredFunctionCandidate> cppDeferredFunctions_;
+    std::map<std::pair<std::size_t, std::string>, std::vector<interop::CppDeferredFunctionCandidate>, std::less<>>
+        cppDeferredOperatorsByProjectAndName_;
     std::vector<CppFunctionDemand> cppFunctionDemands_;
     bool captureCppFunctionDemands_ = false;
     // T19-040: per-call macro wrappers. / Envoltorios de macro por llamada.

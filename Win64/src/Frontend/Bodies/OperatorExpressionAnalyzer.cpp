@@ -542,9 +542,17 @@ bool ProjectMethodBodyModel::analyzeOverloadedBinary(
         arguments, nullptr, {}, std::nullopt, false, false, diagnostics, true);
     // OP1: when no overload is viable, the C/C++ operators of the expression that could not be imported say why.
     if (!overloaded.valid)
-        for (auto& note : cppOperatorImportNotes(expression, left, right, false))
+    {
+        const ClassMemberSymbol* callerSym = methodSymbol(methodMemberOrdinal);
+        const std::optional<std::size_t> callerProject =
+            (callerSym != nullptr && nameLookup_ != nullptr &&
+             callerSym->declaringTypeOrdinal < nameLookup_->namedTypes().size())
+            ? std::optional<std::size_t>(nameLookup_->namedTypes()[callerSym->declaringTypeOrdinal].projectOrdinal)
+            : std::nullopt;
+        for (auto& note : cppOperatorImportNotes(expression, left, right, false, callerProject))
             diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Note,
                 expression->range(), std::move(note));
+    }
     if (overloaded.valid)
     {
         // EN: T19-007. An operator that returns a reference (a C++ `P& operator<<(P&, int)`) denotes the place it
@@ -1170,24 +1178,66 @@ std::vector<std::string> ProjectMethodBodyModel::cppOperatorImportNotes(
     const ast::AstNode* expression,
     const ExpressionResult& left,
     const ExpressionResult& right,
-    bool includeMissing) const
+    bool includeMissing,
+    std::optional<std::size_t> consumerProject) const
 {
     std::vector<std::string> notes;
     if (namespaceFunctionModel_ != nullptr)
-        for (const auto& deferred : namespaceFunctionModel_->cppDeferredFunctionsFor(expression))
+    {
+        auto appendDeferredNotes = [&](std::span<const interop::CppDeferredFunctionCandidate> candidates,
+                                       bool requireSyntaxMatch)
         {
-            const auto& name = deferred.declaration->name;
-            if (deferred.directCall || deferred.syntax != expression || deferred.reason.empty() ||
-                !name.starts_with("operator")) continue;
-            std::string signature;
-            for (const auto& parameter : deferred.declaration->parameters)
-                signature += (signature.empty() ? "" : ", ") + parameter.typeSpelling;
-            notes.push_back("C/C++ operator '" + deferred.declaration->qualifiedName + "(" + signature +
-                ")' cannot be imported: " + deferred.reason);
-            if (deferred.declaration->location)
-                notes.push_back("'" + deferred.declaration->qualifiedName + "' is declared at " +
-                    interop::describeCppSourcePoint(*deferred.declaration->location));
+            for (const auto& deferred : candidates)
+            {
+                const auto& name = deferred.declaration->name;
+                if (deferred.directCall || (requireSyntaxMatch && deferred.syntax != expression) ||
+                    deferred.reason.empty() || !name.starts_with("operator")) continue;
+                std::string signature;
+                for (const auto& parameter : deferred.declaration->parameters)
+                    signature += (signature.empty() ? "" : ", ") + parameter.typeSpelling;
+                notes.push_back("C/C++ operator '" + deferred.declaration->qualifiedName + "(" + signature +
+                    ")' cannot be imported: " + deferred.reason);
+                if (deferred.declaration->location)
+                    notes.push_back("'" + deferred.declaration->qualifiedName + "' is declared at " +
+                        interop::describeCppSourcePoint(*deferred.declaration->location));
+            }
+        };
+        appendDeferredNotes(namespaceFunctionModel_->cppDeferredFunctionsFor(expression), true);
+        if (notes.empty() && expression != nullptr && consumerProject.has_value())
+        {
+            std::string_view spelling;
+            switch (expression->tokenKind())
+            {
+            case lexer::TokenKind::Plus: spelling = "+"; break;
+            case lexer::TokenKind::Minus: spelling = "-"; break;
+            case lexer::TokenKind::Star: spelling = "*"; break;
+            case lexer::TokenKind::Slash: spelling = "/"; break;
+            case lexer::TokenKind::Percent: spelling = "%"; break;
+            case lexer::TokenKind::Amp: spelling = "&"; break;
+            case lexer::TokenKind::Pipe: spelling = "|"; break;
+            case lexer::TokenKind::Caret: spelling = "^"; break;
+            case lexer::TokenKind::Tilde: spelling = "~"; break;
+            case lexer::TokenKind::Bang: spelling = "!"; break;
+            case lexer::TokenKind::LessLess: spelling = "<<"; break;
+            case lexer::TokenKind::GreaterGreater: spelling = ">>"; break;
+            case lexer::TokenKind::EqualEqual: spelling = "=="; break;
+            case lexer::TokenKind::BangEqual: spelling = "!="; break;
+            case lexer::TokenKind::Less: spelling = "<"; break;
+            case lexer::TokenKind::LessEqual: spelling = "<="; break;
+            case lexer::TokenKind::Greater: spelling = ">"; break;
+            case lexer::TokenKind::GreaterEqual: spelling = ">="; break;
+            case lexer::TokenKind::PlusPlus: spelling = "++"; break;
+            case lexer::TokenKind::MinusMinus: spelling = "--"; break;
+            default: break;
+            }
+            if (!spelling.empty())
+            {
+                const std::string opName = "operator" + std::string(spelling);
+                appendDeferredNotes(
+                    namespaceFunctionModel_->cppDeferredOperatorsFor(*consumerProject, opName), false);
+            }
         }
+    }
     if (!notes.empty() || !includeMissing || nameLookup_ == nullptr) return notes;
     std::vector<std::string> cppOperands;
     for (const ExpressionResult* operand : {&left, &right})
@@ -1283,12 +1333,19 @@ bool ProjectMethodBodyModel::analyzeArithmeticBinary(
     if (!common.has_value())
     {
         // OP1: an operand of an imported C/C++ type says why no C/C++ operator applied.
+        const ClassMemberSymbol* callerSym = scopeOrdinal < scopes_.size()
+            ? methodSymbol(scopes_[scopeOrdinal].methodMemberOrdinal) : nullptr;
+        const std::optional<std::size_t> callerProject =
+            (callerSym != nullptr && nameLookup_ != nullptr &&
+             callerSym->declaringTypeOrdinal < nameLookup_->namedTypes().size())
+            ? std::optional<std::size_t>(nameLookup_->namedTypes()[callerSym->declaringTypeOrdinal].projectOrdinal)
+            : std::nullopt;
         diagnostics.reportStructured(
             diagnostics::DiagnosticId::InvalidOperand,
             diagnostics::DiagnosticSeverity::Error,
             expression->range(),
             "binary operator requires compatible numeric operands in Stage 34",
-            {}, cppOperatorImportNotes(expression, left, right));
+            {}, cppOperatorImportNotes(expression, left, right, true, callerProject));
         return true;
     }
     result.typeKey = *common;

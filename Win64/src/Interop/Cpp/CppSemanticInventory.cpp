@@ -1039,47 +1039,180 @@ static bool provideGlobalsWithLookup(
     std::vector<frontend::NamespaceStateSymbol>& states, std::string& error,
     const frontend::ProjectNameLookup* lookup)
 {
-    auto inventory = collectCppSemanticGlobals(graph, projects);
-    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&inventory))
-    {
-        error = "C/C++ global collection failed for project '" + failure->projectFile.generic_string() +
-            "', reference " + std::to_string(failure->referenceIndex) + ": " + failure->message;
-        return false;
-    }
-    auto& entries = std::get<std::vector<CppSemanticGlobalEntry>>(inventory);
-    // An invalid macro in the shared probe must not hide a requested scalar macro that Clang can evaluate alone.
-    // Una macro invalida en el sondeo conjunto no debe ocultar una macro escalar solicitada que Clang evalua sola.
-    std::set<std::tuple<std::size_t, std::size_t, std::string>> observedMacros;
-    for (const auto& entry : entries)
-        if (entry.declaration.macro && entry.declaration.constantValue)
-            observedMacros.emplace(entry.projectOrdinal, entry.referenceIndex, entry.declaration.qualifiedName);
-    // T08-04: precompute unique global-namespace lookup names demanded per project owner, then evaluate all
-    // un-observed candidate object-like macros per session in a single batch call.
+    // Pre-build demanded qualified names and global-namespace names per project owner
+    // before touching session snapshots so we only copy and project demanded globals once.
+    std::unordered_map<std::size_t, std::unordered_set<std::string>> demandedQualifiedByOwner;
     std::unordered_map<std::size_t, std::vector<std::string>> globalDemandsByOwner;
     {
-        std::unordered_map<std::size_t, std::unordered_set<std::string_view>> seenByOwner;
+        std::unordered_map<std::size_t, std::unordered_set<std::string_view>> seenGlobalByOwner;
         for (const auto& demand : demands)
         {
-            if (demand.lookupName.empty() ||
-                std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") ==
-                    demand.lookupNamespaces.end()) continue;
+            if (demand.lookupName.empty()) continue;
+            const bool hasGlobalNs =
+                std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") !=
+                demand.lookupNamespaces.end();
             for (const std::size_t ownerOrdinal : demand.visibleProjects)
-                if (seenByOwner[ownerOrdinal].insert(demand.lookupName).second)
+            {
+                if (ownerOrdinal >= graph.projects().size()) continue;
+                auto& qualifiedSet = demandedQualifiedByOwner[ownerOrdinal];
+                for (const auto& ns : demand.lookupNamespaces)
+                {
+                    std::string qualified;
+                    qualified.reserve(ns.size() + demand.lookupName.size() + 4);
+                    for (const char c : ns)
+                    {
+                        if (c == '.') qualified += "::";
+                        else qualified.push_back(c);
+                    }
+                    if (!qualified.empty()) qualified += "::";
+                    qualified += demand.lookupName;
+                    qualifiedSet.insert(std::move(qualified));
+                }
+                if (hasGlobalNs && seenGlobalByOwner[ownerOrdinal].insert(demand.lookupName).second)
                     globalDemandsByOwner[ownerOrdinal].push_back(demand.lookupName);
+            }
         }
     }
-    std::set<std::tuple<std::size_t, std::size_t, std::string>> attemptedMacros;
+
+    struct SessionGlobalsRef
+    {
+        std::size_t projectOrdinal = 0;
+        std::size_t referenceIndex = 0;
+        std::filesystem::path projectFile;
+        std::string targetTriple;
+        bool cLanguage = false;
+        std::optional<bool> microsoftVolatileSemantics;
+        std::shared_ptr<const std::vector<CppGlobalDeclaration>> declarations;
+    };
+    std::vector<SessionGlobalsRef> sessionRefs;
+    std::vector<std::size_t> ownerByProjectGroup;
+    ownerByProjectGroup.reserve(projects.size());
     for (const auto& group : projects)
     {
         std::optional<std::size_t> owner;
-        for (std::size_t ordinal = 0; ordinal < graph.projects().size(); ++ordinal)
+        for (std::size_t i = 0; i < graph.projects().size(); ++i)
         {
             std::error_code ec;
-            if (std::filesystem::equivalent(group.projectFile, graph.projects()[ordinal].projectFile(), ec) && !ec)
-            { owner = ordinal; break; }
+            if (!std::filesystem::equivalent(group.projectFile, graph.projects()[i].projectFile(), ec) || ec) continue;
+            if (owner)
+            {
+                error = "C/C++ global collection failed for project '" + group.projectFile.generic_string() +
+                    "', reference 0: ambiguous project owner";
+                return false;
+            }
+            owner = i;
         }
-        if (!owner) continue; // The inventory above already validates each project owner.
-        const auto demandedIt = globalDemandsByOwner.find(*owner);
+        if (!owner)
+        {
+            error = "C/C++ global collection failed for project '" + group.projectFile.generic_string() +
+                "', reference 0: project owner not found in graph";
+            return false;
+        }
+        ownerByProjectGroup.push_back(*owner);
+        for (std::size_t index = 0; index < group.sessions.size(); ++index)
+        {
+            const auto& session = group.sessions[index];
+            if (!session)
+            {
+                error = "C/C++ global collection failed for project '" + group.projectFile.generic_string() +
+                    "', reference " + std::to_string(index) + ": null C/C++ session";
+                return false;
+            }
+            auto declarations = session->globalsSnapshotShared();
+            if (!declarations)
+            {
+                error = "C/C++ global collection failed for project '" + group.projectFile.generic_string() +
+                    "', reference " + std::to_string(index) + ": C/C++ session is not available";
+                return false;
+            }
+            const auto options = session->optionsSnapshot();
+            sessionRefs.push_back({*owner, index, group.projectFile, options.targetTriple,
+                                   options.language == CppLanguageMode::C,
+                                   session->microsoftVolatileSemantics(), std::move(declarations)});
+        }
+    }
+
+    // Pass 1: select declarations matching demanded qualified names and collect their external symbols / USRs.
+    std::vector<std::vector<std::uint8_t>> selectedBySession(sessionRefs.size());
+    std::unordered_map<std::size_t, std::unordered_set<std::string_view>> matchedSymbolsByOwner;
+    std::unordered_map<std::size_t, std::unordered_set<std::string_view>> matchedUsrsByOwner;
+    for (std::size_t si = 0; si < sessionRefs.size(); ++si)
+    {
+        const auto& ref = sessionRefs[si];
+        const auto& decls = *ref.declarations;
+        selectedBySession[si].assign(decls.size(), 0);
+        const auto demandedIt = demandedQualifiedByOwner.find(ref.projectOrdinal);
+        if (demandedIt == demandedQualifiedByOwner.end() || demandedIt->second.empty()) continue;
+        const auto& demandedSet = demandedIt->second;
+        for (std::size_t di = 0; di < decls.size(); ++di)
+        {
+            const auto& decl = decls[di];
+            if (!demandedSet.contains(decl.qualifiedName)) continue;
+            selectedBySession[si][di] = 1;
+            if (decl.externalLinkage)
+            {
+                if (decl.externalSymbol && !decl.externalSymbol->empty())
+                    matchedSymbolsByOwner[ref.projectOrdinal].insert(*decl.externalSymbol);
+                if (decl.clangUsr && !decl.clangUsr->empty())
+                    matchedUsrsByOwner[ref.projectOrdinal].insert(*decl.clangUsr);
+            }
+        }
+    }
+    // Pass 2: include same-project external aliases sharing externalSymbol or clangUsr.
+    if (!matchedSymbolsByOwner.empty() || !matchedUsrsByOwner.empty())
+    {
+        for (std::size_t si = 0; si < sessionRefs.size(); ++si)
+        {
+            const auto& ref = sessionRefs[si];
+            const auto symIt = matchedSymbolsByOwner.find(ref.projectOrdinal);
+            const auto usrIt = matchedUsrsByOwner.find(ref.projectOrdinal);
+            if (symIt == matchedSymbolsByOwner.end() && usrIt == matchedUsrsByOwner.end()) continue;
+            const auto& decls = *ref.declarations;
+            for (std::size_t di = 0; di < decls.size(); ++di)
+            {
+                if (selectedBySession[si][di]) continue;
+                const auto& decl = decls[di];
+                if (!decl.externalLinkage) continue;
+                if ((symIt != matchedSymbolsByOwner.end() && decl.externalSymbol && !decl.externalSymbol->empty() &&
+                     symIt->second.contains(*decl.externalSymbol)) ||
+                    (usrIt != matchedUsrsByOwner.end() && decl.clangUsr && !decl.clangUsr->empty() &&
+                     usrIt->second.contains(*decl.clangUsr)))
+                {
+                    selectedBySession[si][di] = 1;
+                }
+            }
+        }
+    }
+
+    // Pass 3: copy and project ONLY selected globals (once, with `lookup` directly).
+    std::vector<CppSemanticGlobalEntry> entries;
+    std::set<std::tuple<std::size_t, std::size_t, std::string>> observedMacros;
+    for (std::size_t si = 0; si < sessionRefs.size(); ++si)
+    {
+        const auto& ref = sessionRefs[si];
+        const auto& decls = *ref.declarations;
+        const auto moduleName = graph.projects()[ref.projectOrdinal].moduleName();
+        for (std::size_t di = 0; di < decls.size(); ++di)
+        {
+            if (!selectedBySession[si][di]) continue;
+            auto declaration = decls[di];
+            if (declaration.macro && declaration.constantValue)
+                observedMacros.emplace(ref.projectOrdinal, ref.referenceIndex, declaration.qualifiedName);
+            auto projection = projectGlobalWithLookup(declaration, ref.projectOrdinal, moduleName, lookup, ref.cLanguage);
+            entries.push_back({ref.projectFile, ref.referenceIndex, ref.projectOrdinal, ref.targetTriple,
+                               std::move(declaration), std::move(projection),
+                               ref.cLanguage, ref.microsoftVolatileSemantics});
+        }
+    }
+
+    // An invalid macro in the shared probe must not hide a requested scalar macro that Clang can evaluate alone.
+    // Una macro invalida en el sondeo conjunto no debe ocultar una macro escalar solicitada que Clang evalua sola.
+    std::set<std::tuple<std::size_t, std::size_t, std::string>> attemptedMacros;
+    for (std::size_t gi = 0; gi < projects.size(); ++gi)
+    {
+        const auto& group = projects[gi];
+        const std::size_t owner = ownerByProjectGroup[gi];
+        const auto demandedIt = globalDemandsByOwner.find(owner);
         if (demandedIt == globalDemandsByOwner.end() || demandedIt->second.empty()) continue;
         const auto& ownerDemands = demandedIt->second;
         for (std::size_t index = 0; index < group.sessions.size(); ++index)
@@ -1098,7 +1231,7 @@ static bool provideGlobalsWithLookup(
             for (const auto& name : ownerDemands)
             {
                 if (!macros.empty() && !knownObjectMacros.contains(name)) continue;
-                const auto key = std::make_tuple(*owner, index, name);
+                const auto key = std::make_tuple(owner, index, name);
                 if (observedMacros.contains(key) || !attemptedMacros.insert(key).second) continue;
                 batchNames.push_back(name);
             }
@@ -1110,18 +1243,14 @@ static bool provideGlobalsWithLookup(
             for (auto& declaration : evaluated)
             {
                 if (!declaration) continue;
-                auto projection = projectGlobalWithLookup(*declaration, *owner,
-                    graph.projects()[*owner].moduleName(), lookup, cLanguage);
-                entries.push_back({group.projectFile, index, *owner, options.targetTriple,
+                auto projection = projectGlobalWithLookup(*declaration, owner,
+                    graph.projects()[owner].moduleName(), lookup, cLanguage);
+                entries.push_back({group.projectFile, index, owner, options.targetTriple,
                                    std::move(*declaration), std::move(projection), cLanguage,
                                    microsoftVolatileSemantics});
             }
         }
     }
-    if (lookup)
-        for (auto& entry : entries)
-            entry.projection = projectGlobalWithLookup(entry.declaration, entry.projectOrdinal,
-                graph.projects()[entry.projectOrdinal].moduleName(), lookup, entry.cLanguage);
     // T13-022: a constant C++ variable with internal linkage is a value. / Una constante C++ interna es un valor.
     const auto supportedInternalC = [](const CppSemanticGlobalEntry& entry) {
         return entry.cLanguage || entry.declaration.constantValue.has_value();
@@ -1838,15 +1967,71 @@ bool provideCppSemanticEnumConstants(
     std::span<const frontend::CppFunctionDemand> demands,
     std::vector<frontend::NamespaceStateSymbol>& states, std::string& error)
 {
-    auto inventory = collectCppSemanticEnums(graph, projects);
-    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&inventory))
+    // Pre-build demanded enumerator names per project owner so we iterate enumsSnapshotShared()
+    // zero-copy and only copy/index enums that actually contain a demanded enumerator.
+    std::unordered_map<std::size_t, std::unordered_set<std::string_view>> demandedNamesByOwner;
+    for (const auto& demand : demands)
     {
-        error = "C enum collection failed for project '" + failure->projectFile.generic_string() +
-            "', reference " + std::to_string(failure->referenceIndex) + ": " + failure->message;
-        return false;
+        if (demand.lookupName.empty()) continue;
+        for (const auto owner : demand.visibleProjects)
+            if (owner < graph.projects().size())
+                demandedNamesByOwner[owner].insert(demand.lookupName);
     }
-    const auto& entries = std::get<std::vector<CppSemanticEnumEntry>>(inventory);
-    // T08-03: index all namespace-visible enumerators in a single pass preserving inventory order,
+    std::vector<CppSemanticEnumEntry> entries;
+    for (const auto& group : projects)
+    {
+        std::optional<std::size_t> owner;
+        for (std::size_t i = 0; i < graph.projects().size(); ++i)
+        {
+            std::error_code ec;
+            if (!std::filesystem::equivalent(group.projectFile, graph.projects()[i].projectFile(), ec) || ec) continue;
+            if (owner)
+            {
+                error = "C enum collection failed for project '" + group.projectFile.generic_string() +
+                    "', reference 0: ambiguous project owner";
+                return false;
+            }
+            owner = i;
+        }
+        if (!owner)
+        {
+            error = "C enum collection failed for project '" + group.projectFile.generic_string() +
+                "', reference 0: project owner not found in graph";
+            return false;
+        }
+        const auto demandedIt = demandedNamesByOwner.find(*owner);
+        for (std::size_t index = 0; index < group.sessions.size(); ++index)
+        {
+            const auto& session = group.sessions[index];
+            if (!session)
+            {
+                error = "C enum collection failed for project '" + group.projectFile.generic_string() +
+                    "', reference " + std::to_string(index) + ": null C/C++ session";
+                return false;
+            }
+            const auto declarations = session->enumsSnapshotShared();
+            if (!declarations)
+            {
+                error = "C enum collection failed for project '" + group.projectFile.generic_string() +
+                    "', reference " + std::to_string(index) + ": C/C++ session is not available";
+                return false;
+            }
+            if (demandedIt == demandedNamesByOwner.end() || demandedIt->second.empty()) continue;
+            const auto& demandedSet = demandedIt->second;
+            const auto options = session->optionsSnapshot();
+            for (const auto& declaration : *declarations)
+            {
+                bool anyMatched = false;
+                for (const auto& enumerator : declaration.enumerators)
+                {
+                    if (demandedSet.contains(enumerator.name)) { anyMatched = true; break; }
+                }
+                if (!anyMatched) continue;
+                entries.push_back({group.projectFile, index, *owner, options.targetTriple, declaration});
+            }
+        }
+    }
+    // T08-03: index all namespace-visible demanded enumerators in a single pass preserving inventory order,
     // replacing the 5-level nested scan with O(1) lookup per demand.
     struct IndexedEnumConstant
     {
@@ -1901,8 +2086,12 @@ bool provideCppSemanticEnumConstants(
                 }
             }
         }
+        const auto demandedIt = demandedNamesByOwner.find(entry.projectOrdinal);
+        if (demandedIt == demandedNamesByOwner.end()) continue;
+        const auto& demandedSet = demandedIt->second;
         for (std::size_t i = 0; i < entry.declaration.enumerators.size(); ++i)
         {
+            if (!demandedSet.contains(entry.declaration.enumerators[i].name)) continue;
             enumConstantsByKey[makeEnumConstantKey(
                 entry.projectOrdinal, enumNamespace, entry.declaration.enumerators[i].name)]
                 .push_back({entryIndex, i, isUnnamedScope});
@@ -2601,6 +2790,239 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
                             references[index].contracts[contractIndex].function +
                             "', which is not an imported C/C++ function of this reference"};
         }
+    }
+    return result;
+}
+
+CppSemanticInventoryResult collectDemandedCppSemanticFunctions(
+    const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects,
+    std::span<const frontend::CppFunctionDemand> demands)
+{
+    const auto isOperatorName = [](std::string_view name) {
+        return name.size() > 8 && name.starts_with("operator") &&
+            !std::isalnum(static_cast<unsigned char>(name[8])) && name[8] != '_';
+    };
+    std::unordered_map<std::size_t, std::unordered_set<std::string>> demandedQualifiedByOwner;
+    std::unordered_map<std::size_t, std::unordered_set<std::string_view>> demandedOperatorsByOwner;
+    for (const auto& demand : demands)
+    {
+        if (demand.lookupName.empty()) continue;
+        const bool isOp = isOperatorName(demand.lookupName);
+        for (const auto owner : demand.visibleProjects)
+        {
+            if (owner >= graph.projects().size()) continue;
+            if (isOp) demandedOperatorsByOwner[owner].insert(demand.lookupName);
+            auto& qualifiedSet = demandedQualifiedByOwner[owner];
+            for (const auto& ns : demand.lookupNamespaces)
+            {
+                std::string qualified;
+                qualified.reserve(ns.size() + demand.lookupName.size() + 4);
+                for (const char c : ns)
+                {
+                    if (c == '.') qualified += "::";
+                    else qualified.push_back(c);
+                }
+                if (!qualified.empty()) qualified += "::";
+                qualified += demand.lookupName;
+                qualifiedSet.insert(std::move(qualified));
+            }
+        }
+    }
+
+    struct SessionFunctionsRef
+    {
+        std::size_t groupIndex = 0;
+        std::size_t projectOrdinal = 0;
+        std::size_t referenceIndex = 0;
+        std::filesystem::path projectFile;
+        const CppInteropSession* session = nullptr;
+        CppSessionOptions options;
+        std::optional<bool> microsoftVolatileSemantics;
+        std::shared_ptr<const std::vector<CppFunctionDeclaration>> declarations;
+    };
+    std::vector<SessionFunctionsRef> sessionRefs;
+    for (std::size_t gi = 0; gi < projects.size(); ++gi)
+    {
+        const auto& group = projects[gi];
+        std::optional<std::size_t> owner;
+        for (std::size_t i = 0; i < graph.projects().size(); ++i)
+        {
+            std::error_code ec;
+            const bool same = std::filesystem::equivalent(group.projectFile, graph.projects()[i].projectFile(), ec);
+            if (ec || !same) continue;
+            if (owner)
+                return CppSemanticInventoryFailure{group.projectFile, 0, "ambiguous project owner"};
+            owner = i;
+        }
+        if (!owner)
+            return CppSemanticInventoryFailure{group.projectFile, 0, "project owner not found in graph"};
+        for (std::size_t index = 0; index < group.sessions.size(); ++index)
+        {
+            const auto& session = group.sessions[index];
+            if (!session)
+                return CppSemanticInventoryFailure{group.projectFile, index, "null C/C++ session"};
+            const auto declarations = session->freeFunctionsSnapshotShared();
+            if (!declarations)
+                return CppSemanticInventoryFailure{group.projectFile, index, "C/C++ session is not available"};
+            sessionRefs.push_back({gi, *owner, index, group.projectFile, session.get(),
+                                   session->optionsSnapshot(), session->microsoftVolatileSemantics(),
+                                   declarations});
+        }
+    }
+
+    // Pass 1: select declarations matching demands or R1 reference contracts, gathering external symbols & USRs.
+    std::vector<std::vector<std::uint8_t>> selectedBySession(sessionRefs.size());
+    std::unordered_map<std::size_t, std::unordered_set<std::string_view>> matchedSymbolsByOwner;
+    std::unordered_map<std::size_t, std::unordered_set<std::string_view>> matchedUsrsByOwner;
+    for (std::size_t si = 0; si < sessionRefs.size(); ++si)
+    {
+        const auto& ref = sessionRefs[si];
+        const auto& decls = *ref.declarations;
+        selectedBySession[si].assign(decls.size(), 0);
+        const auto qualIt = demandedQualifiedByOwner.find(ref.projectOrdinal);
+        const auto opIt = demandedOperatorsByOwner.find(ref.projectOrdinal);
+        const auto& references = graph.projects()[ref.projectOrdinal].cppLibraryReferences();
+        const bool hasContracts = ref.referenceIndex < references.size() &&
+            !references[ref.referenceIndex].contracts.empty();
+        std::unordered_set<std::string_view> contractNames;
+        if (hasContracts)
+            for (const auto& contract : references[ref.referenceIndex].contracts)
+                contractNames.insert(contract.function);
+        for (std::size_t di = 0; di < decls.size(); ++di)
+        {
+            const auto& decl = decls[di];
+            bool matched = false;
+            if (opIt != demandedOperatorsByOwner.end() && isOperatorName(decl.name) &&
+                opIt->second.contains(decl.name))
+            {
+                matched = true;
+            }
+            if (!matched && qualIt != demandedQualifiedByOwner.end())
+            {
+                if (qualIt->second.contains(decl.qualifiedName))
+                    matched = true;
+                else
+                {
+                    for (const auto& alt : decl.alternateQualifiedNames)
+                        if (qualIt->second.contains(alt)) { matched = true; break; }
+                }
+            }
+            if (!matched && hasContracts &&
+                (contractNames.contains(decl.qualifiedName) || contractNames.contains(decl.name)))
+            {
+                matched = true;
+            }
+            if (!matched) continue;
+            selectedBySession[si][di] = 1;
+            if (decl.externalSymbol && !decl.externalSymbol->empty())
+                matchedSymbolsByOwner[ref.projectOrdinal].insert(*decl.externalSymbol);
+            if (decl.clangUsr && !decl.clangUsr->empty())
+                matchedUsrsByOwner[ref.projectOrdinal].insert(*decl.clangUsr);
+        }
+    }
+    // Pass 2: include same-project aliases sharing externalSymbol or clangUsr with any matched declaration.
+    if (!matchedSymbolsByOwner.empty() || !matchedUsrsByOwner.empty())
+    {
+        for (std::size_t si = 0; si < sessionRefs.size(); ++si)
+        {
+            const auto& ref = sessionRefs[si];
+            const auto symIt = matchedSymbolsByOwner.find(ref.projectOrdinal);
+            const auto usrIt = matchedUsrsByOwner.find(ref.projectOrdinal);
+            if (symIt == matchedSymbolsByOwner.end() && usrIt == matchedUsrsByOwner.end()) continue;
+            const auto& decls = *ref.declarations;
+            for (std::size_t di = 0; di < decls.size(); ++di)
+            {
+                if (selectedBySession[si][di]) continue;
+                const auto& decl = decls[di];
+                if ((symIt != matchedSymbolsByOwner.end() && decl.externalSymbol && !decl.externalSymbol->empty() &&
+                     symIt->second.contains(*decl.externalSymbol)) ||
+                    (usrIt != matchedUsrsByOwner.end() && decl.clangUsr && !decl.clangUsr->empty() &&
+                     usrIt->second.contains(*decl.clangUsr)))
+                {
+                    selectedBySession[si][di] = 1;
+                }
+            }
+        }
+    }
+
+    // Pass 3: copy and project ONLY selected declarations, preserving R1 contract validation.
+    std::vector<CppSemanticInventoryEntry> result;
+    for (std::size_t si = 0; si < sessionRefs.size(); ++si)
+    {
+        const auto& ref = sessionRefs[si];
+        const auto& decls = *ref.declarations;
+        const auto moduleName = graph.projects()[ref.projectOrdinal].moduleName();
+        const auto& references = graph.projects()[ref.projectOrdinal].cppLibraryReferences();
+        std::set<std::pair<std::size_t, std::size_t>> matchedContracts;
+        for (std::size_t di = 0; di < decls.size(); ++di)
+        {
+            if (!selectedBySession[si][di]) continue;
+            auto declaration = decls[di];
+            const bool hasRecordValue = declaration.returnType.kind == CppTypeKind::Record ||
+                std::any_of(declaration.parameters.begin(), declaration.parameters.end(),
+                    [](const CppFunctionParameter& parameter) { return parameter.type.kind == CppTypeKind::Record; });
+            const bool staticInline = declaration.isCStaticInlineDefinition && !declaration.externalLinkage;
+            if (ref.options.language == CppLanguageMode::C && (declaration.externalLinkage || staticInline) &&
+                (declaration.callingConvention == "sysv_abi" || declaration.callingConvention == "regcall") && hasRecordValue)
+            {
+                auto plan = ref.session->cFunctionAbiPlan(declaration.name, declaration.canonicalFunctionType);
+                if (plan && staticInline)
+                {
+                    if (plan->symbol != declaration.name) plan.reset();
+                    else plan->symbol = cppCInlineLinkSymbol(ref.projectFile, ref.referenceIndex,
+                        declaration.cMacroWrapper.empty() ? declaration.name : declaration.cMacroWrapper);
+                }
+                if (plan) declaration.abiPlan = std::make_shared<const abi_plan::Plan>(std::move(*plan));
+            }
+            if (ref.options.language == CppLanguageMode::C)
+            {
+                attachCPreserveNonePlan(*ref.session, declaration);
+                attachCPlannedScalarConventionPlan(*ref.session, declaration);
+                attachCVectorPlan(*ref.session, declaration);
+            }
+            if (declaration.isCStaticInlineDefinition && !declaration.externalLinkage)
+                declaration.externalSymbol = cppCInlineLinkSymbol(ref.projectFile, ref.referenceIndex,
+                    declaration.cMacroWrapper.empty() ? declaration.name : declaration.cMacroWrapper);
+            auto projection = projectCppSemanticFunction(declaration, ref.projectOrdinal, moduleName);
+            if (auto* symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&projection))
+                symbol->cppMicrosoftVolatileSemantics = ref.microsoftVolatileSemantics;
+            if (ref.referenceIndex < references.size())
+                for (std::size_t contractIndex = 0; contractIndex < references[ref.referenceIndex].contracts.size();
+                     ++contractIndex)
+                {
+                    const auto& contract = references[ref.referenceIndex].contracts[contractIndex];
+                    if (contract.function != declaration.qualifiedName && contract.function != declaration.name)
+                        continue;
+                    auto* symbol = std::get_if<frontend::NamespaceFunctionSymbol>(&projection);
+                    if (!symbol) continue;
+                    if (contract.parameter && *contract.parameter >= symbol->parameters.size())
+                        return CppSemanticInventoryFailure{ref.projectFile, ref.referenceIndex, "contract of '" +
+                            contract.function + "' names parameter " + std::to_string(*contract.parameter) +
+                            ", which the function does not have"};
+                    matchedContracts.insert({ref.referenceIndex, contractIndex});
+                    if (!contract.parameter)
+                    {
+                        symbol->cppOwnedRelease = contract.release;
+                        continue;
+                    }
+                    auto& parameter = symbol->parameters[*contract.parameter];
+                    using K = CppContractKind;
+                    if (contract.kind == K::NonNull || (contract.kind == K::Out && !contract.optional))
+                        parameter.pointerNullable = false;
+                    else if (contract.kind == K::Nullable || (contract.kind == K::Out && contract.optional))
+                        parameter.pointerNullable = true;
+                    else if (contract.kind == K::Retained) parameter.cppRetainedUntil = contract.until;
+                    else if (contract.kind == K::Transfer) parameter.cppTransfer = true;
+                }
+            result.push_back({ref.projectFile, ref.referenceIndex, ref.projectOrdinal, ref.options.targetTriple,
+                              std::move(declaration), std::move(projection)});
+        }
+        if (ref.referenceIndex < references.size())
+            for (std::size_t contractIndex = 0; contractIndex < references[ref.referenceIndex].contracts.size(); ++contractIndex)
+                if (!matchedContracts.contains({ref.referenceIndex, contractIndex}))
+                    return CppSemanticInventoryFailure{ref.projectFile, ref.referenceIndex, "contract names '" +
+                        references[ref.referenceIndex].contracts[contractIndex].function +
+                        "', which is not an imported C/C++ function of this reference"};
     }
     return result;
 }

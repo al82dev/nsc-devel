@@ -8344,12 +8344,12 @@ public:
         std::scoped_lock lock(mutex_, rhs->mutex_);
         return compare();
     }
-    std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override
+    std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const override
     {
         std::lock_guard lock(mutex_);
-        if (state_ == CppSessionState::Closed) return std::nullopt;
-        if (cache_.globals) return *cache_.globals;
-        if (!ast_) return std::nullopt;
+        if (state_ == CppSessionState::Closed) return nullptr;
+        if (cache_.globals) return cache_.globals;
+        if (!ast_) return nullptr;
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppGlobalDeclaration> result;
@@ -8409,8 +8409,14 @@ public:
         if (options_.macroExpansionOnly)
             std::erase_if(result, [](const CppGlobalDeclaration& value)
                 { return !value.macro || !value.cMacroStorage.empty() || !value.cMacroAccessor.empty(); });
-        cache_.globals = result;
-        return result;
+        cache_.globals = std::make_shared<const std::vector<CppGlobalDeclaration>>(std::move(result));
+        return cache_.globals;
+    }
+    std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override
+    {
+        const auto shared = globalsSnapshotShared();
+        if (!shared) return std::nullopt;
+        return *shared;
     }
     std::optional<CppGlobalDeclaration> evaluateObjectMacroConstant(std::string_view name) const override
     {
@@ -8487,6 +8493,12 @@ public:
         for (std::size_t idx = 0; idx < names.size(); ++idx)
         {
             const std::string_view name = names[idx];
+            if (const auto cached = cache_.evaluatedObjectMacroCache.find(name);
+                cached != cache_.evaluatedObjectMacroCache.end())
+            {
+                results[idx] = cached->second;
+                continue;
+            }
             if (name.empty() || name.starts_with("__nsc_") ||
                 !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_') ||
                 !std::all_of(name.begin(), name.end(), [](char c) {
@@ -8563,6 +8575,8 @@ public:
             value.macro = true;
             results[valid[slot].first] = std::move(value);
         }
+        for (const auto& [origIdx, macroName] : valid)
+            cache_.evaluatedObjectMacroCache.insert_or_assign(macroName, results[origIdx]);
         return results;
     }
     std::optional<std::pair<std::uint64_t, bool>> evaluateIntegerConstantExpression(
@@ -11521,7 +11535,9 @@ private:
         std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> typeAliases;
         std::shared_ptr<const std::vector<CppEnumDeclaration>> enums;
         std::optional<std::vector<CppTemplateName>> templates;
-        std::optional<std::vector<CppGlobalDeclaration>> globals;
+        std::shared_ptr<const std::vector<CppGlobalDeclaration>> globals;
+        std::unordered_map<std::string, std::optional<CppGlobalDeclaration>,
+                           basic::TransparentStringHash, std::equal_to<>> evaluatedObjectMacroCache;
         std::optional<std::vector<CppNamespaceDeclaration>> namespaces;
     };
 

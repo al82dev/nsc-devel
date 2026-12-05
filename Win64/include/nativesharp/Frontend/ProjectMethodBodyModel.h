@@ -4431,7 +4431,8 @@ private:
         const ast::AstNode* expression,
         const ExpressionResult& left,
         const ExpressionResult& right,
-        bool includeMissing = true) const;
+        bool includeMissing = true,
+        std::optional<std::size_t> consumerProject = std::nullopt) const;
     ExpressionResult analyzeAssignment(
         const ast::AstNode* expression,
         std::size_t methodMemberOrdinal,
