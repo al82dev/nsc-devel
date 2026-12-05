@@ -59,6 +59,7 @@ void ProjectMemberModel::validateExportedGenericMember(
 
 void ProjectMemberModel::validateGenericMethodDispatchMember(
     const ast::AstNode* directMember,
+    const NamedTypeDeclaration& type,
     const NamedTypeDeclarationPart& part,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
@@ -93,7 +94,9 @@ void ProjectMemberModel::validateGenericMethodDispatchMember(
     const bool isVirtual = directMember->hasModifier(lexer::TokenKind::KwVirtual);
     const bool isAbstract = directMember->hasModifier(lexer::TokenKind::KwAbstract);
     const bool isOverride = directMember->hasModifier(lexer::TokenKind::KwOverride);
-    if (isVirtual || isAbstract || isOverride)
+    const bool legacyPrecompiledVirtual =
+        type.isPrecompiled && isVirtual && !isAbstract && !isOverride;
+    if ((isVirtual || isAbstract || isOverride) && !legacyPrecompiledVirtual)
     {
         const char* modifier = isAbstract ? "abstract" : (isOverride ? "override" : "virtual");
         diagnostics.report(
