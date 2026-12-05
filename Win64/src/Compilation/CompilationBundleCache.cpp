@@ -702,8 +702,23 @@ bool CompilationBundleCache::loadCppDeps(
                 mtimeText.data(), mtimeText.data() + mtimeText.size(), file.mtimeTicks);
             if (mtimeParsed.ec != std::errc{} || mtimeParsed.ptr != mtimeText.data() + mtimeText.size())
                 return false;
-            file.sha256Hex = std::string(body.substr(t3 + 1));
-            if (file.sha256Hex.size() != 64) return false;
+            const std::size_t t4 = body.find('\t', t3 + 1);
+            if (t4 == std::string_view::npos)
+            {
+                file.sha256Hex = std::string(body.substr(t3 + 1));
+                if (file.sha256Hex.size() != 64) return false;
+            }
+            else
+            {
+                const std::size_t t5 = body.find('\t', t4 + 1);
+                if (t5 == std::string_view::npos) return false;
+                file.sha256Hex = std::string(body.substr(t3 + 1, t4 - t3 - 1));
+                if (file.sha256Hex.size() != 64 ||
+                    !parseSize(body.substr(t4 + 1, t5 - t4 - 1), file.diskSize))
+                    return false;
+                file.diskSha256Hex = std::string(body.substr(t5 + 1));
+                if (file.diskSha256Hex.size() != 64) return false;
+            }
             parsed.back().sources.push_back(std::move(file));
             continue;
         }
@@ -743,7 +758,10 @@ bool CompilationBundleCache::storeCppDeps(
             payload << "source=" << encodeHex(source.utf8Path) << '\t'
                     << source.size << '\t'
                     << source.mtimeTicks << '\t'
-                    << source.sha256Hex << '\n';
+                    << source.sha256Hex;
+            if (!source.diskSha256Hex.empty())
+                payload << '\t' << source.diskSize << '\t' << source.diskSha256Hex;
+            payload << '\n';
         }
     }
     const std::filesystem::path destination = root_ / (std::string(optionsKey) + ".cppdeps");
