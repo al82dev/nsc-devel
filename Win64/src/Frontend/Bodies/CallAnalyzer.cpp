@@ -1333,7 +1333,9 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
             evaluated.memberOrdinal < namespaceFunctionModel_->functions().size()
         ? &namespaceFunctionModel_->functions()[evaluated.memberOrdinal] : nullptr;
     const bool importedFunction = cFunction != nullptr && cFunction->cppReturnType.has_value();
-    const bool cLinkage = candidate.isImportedC || (importedFunction && !cFunction->mangledName.starts_with('?'));
+    const bool cLinkage = candidate.isImportedC ||
+        (importedFunction && !cFunction->mangledName.starts_with('?') &&
+         !cFunction->mangledName.starts_with("__nsc_cpp_"));
     if (!conversion.exists() && !packElement && (candidate.isImportedC || candidate.isCppExternal || importedFunction))
         conversion = classifyCFrontierConversion(arguments[argumentOrdinal], parameter, conversionTarget, cLinkage);
     // EN: T2. D3 keeps C's conversions to C linkage; a C++ function converts an arithmetic argument with C++'s own
@@ -7435,8 +7437,9 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
         if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
     }
     // Items 3.2 and 3.3: the C conversions at a C/C++ boundary. / Las conversiones C en una frontera C/C++.
-    const bool cLinkage =
-        candidate.isImportedC || (candidate.isCppExternal && !candidate.cppExternalSymbol.starts_with('?'));
+    const bool cLinkage = candidate.isImportedC ||
+        (candidate.isCppExternal && !candidate.cppExternalSymbol.starts_with('?') &&
+         !candidate.cppExternalSymbol.starts_with("__nsc_cpp_"));
     if (!conversion.exists() && !packElement && (candidate.isImportedC || candidate.isCppExternal))
         conversion = classifyCFrontierConversion(argument, parameter, conversionTarget, cLinkage);
     // EN: T2. As for a C++ namespace function, a C++ method converts an arithmetic argument with C++'s standard
@@ -7904,18 +7907,21 @@ bool ProjectMethodBodyModel::reportCallPassKindDiagnostic(
          index < arguments.size() && index < only.parameters.size(); ++index)
     {
         const std::size_t parameterOrdinal = parameterOrdinals.empty() ? index : parameterOrdinals[index];
-        if (parameterOrdinal < only.parameters.size() &&
-            only.parameters[parameterOrdinal].passKind != arguments[index].argumentPassKind)
-        {
-            mismatch = true;
-            break;
-        }
+        if (parameterOrdinal >= only.parameters.size()) continue;
+        const auto& param = only.parameters[parameterOrdinal];
+        if (param.passKind == arguments[index].argumentPassKind) continue;
+        if (inTemporaryArgumentAllowed(arguments[index], only, param)) continue;
+        if (arguments[index].argumentPassKind == ParameterPassKind::Value &&
+            (param.cppRvalueReference || param.cppConstReference)) continue;
+        mismatch = true;
+        break;
     }
     if (!mismatch) return false;
     const std::vector<ExpressionResult> argumentValues(arguments.begin(), arguments.end());
+    const std::size_t errorsBefore = diagnostics.errorCount();
     checkArgumentPassKinds(
         expression, call.methodName, soleCandidate->memberOrdinal, argumentValues, diagnostics, parameterOrdinals);
-    return true;
+    return diagnostics.errorCount() > errorsBefore;
 }
 
 bool ProjectMethodBodyModel::selectCallCandidate(
