@@ -1372,11 +1372,11 @@ CppSemanticRecordsResult collectCppSemanticRecords(
         {
             const auto& session = group.sessions[index];
             if (!session) return CppSemanticRecordFailure{group.projectFile, index, "null C/C++ session"};
-            auto declarations = session->recordsSnapshot();
+            const auto declarations = session->recordsSnapshotShared();
             if (!declarations) return CppSemanticRecordFailure{group.projectFile, index, "C/C++ session is not available"};
             const auto target = session->optionsSnapshot().targetTriple;
             const auto microsoftVolatileSemantics = session->microsoftVolatileSemantics();
-            for (auto& declaration : *declarations)
+            for (const auto& declaration : *declarations)
             {
                 // T19-004: also a C++ record, whose unnamed records are then trivial. / Tambien un record C++,
                 //     cuyos records sin nombre son entonces triviales.
@@ -1396,7 +1396,7 @@ CppSemanticRecordsResult collectCppSemanticRecords(
                 {
                     auto identity = projectCppRecordIdentity(declaration, graph.projects()[*owner].moduleName());
                     result.push_back({group.projectFile, index, *owner, target,
-                                      std::move(declaration), std::move(identity), microsoftVolatileSemantics});
+                                      declaration, std::move(identity), microsoftVolatileSemantics});
                 }
             }
         }
@@ -2861,7 +2861,7 @@ bool provideCppCRecordMetadataCatalog(const frontend::ProjectCompilation& compil
                 //     fuente da a las plantillas publicadas los operadores y conversiones C de los portadores.
                 bool complex = false;
                 if (options.language == CppLanguageMode::C)
-                    if (const auto records = session->recordsSnapshot())
+                    if (const auto records = session->recordsSnapshotShared())
                         complex = std::any_of(records->begin(), records->end(), [](const auto& record) {
                             return record.name.starts_with("__complex_");
                         });
@@ -3534,7 +3534,7 @@ bool provideCppCRecordMetadataCatalog(const frontend::ProjectCompilation& compil
                     std::error_code ec;
                     if (!std::filesystem::equivalent(group.projectFile, graph->projects()[project].projectFile(), ec) ||
                         ec || reference >= group.sessions.size() || !group.sessions[reference]) continue;
-                    if (const auto declared = group.sessions[reference]->enumsSnapshot())
+                    if (const auto declared = group.sessions[reference]->enumsSnapshotShared())
                         for (const auto& value : *declared)
                             if (value.clangUsr) usrs.insert(*value.clangUsr);
                 }

@@ -1987,7 +1987,7 @@ bool provideExperimentalCppLifetimeMethods(
         for (const auto& session : group.sessions)
         {
             if (!session) continue;
-            const auto declarations = session->freeFunctionsSnapshot();
+            const auto declarations = session->freeFunctionsSnapshotShared();
             if (!declarations) continue;
             for (const auto& declaration : *declarations)
             {

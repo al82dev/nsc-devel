@@ -41,8 +41,8 @@
 | **T01** | Telemetría fina (`--time`) en frontend, interop y codegen | — | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `En progreso` | Desbloqueada |
-| **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Pendiente` | Bloqueada por T04 |
+| **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `En progreso` | Desbloqueada |
 | **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Pendiente` | Bloqueada por T05 |
 | **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Pendiente` | Bloqueada por T06 |
 | **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Pendiente` | Bloqueada por T07 |
@@ -187,47 +187,47 @@
 **Objetivo:** Eliminar los recorridos repetidos completos de `TranslationUnitDecl`, el re-hashing SHA-256 repetido de buffers fuente y la recreación innecesaria de `LLVMContext`/`CodeGenerator` dentro de `ClangSession`.  
 **Depende de:** T03 cerrada.
 
-- [ ] **`T04-01`** · Estado: `Pendiente`
+- [x] **`T04-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppInteropSession.h` y `src/Interop/Cpp/ClangSession.cpp` (`ClangSession`)
   - **Cambio:** Agregar `virtual std::uint64_t astGeneration() const { return 0; }` en `CppInteropSession`, sobrescribirla en `ClangSession`, agregar `std::uint64_t astGeneration_ = 0;`, `CachedSnapshots cache_;` e `invalidateAstCachesLocked()` (incrementa `++astGeneration_` y limpia `cache_`).
   - **Verificación estática:** Verificar que dar implementación por defecto en `CppInteropSession` no rompe ninguna subclase/mock existente en `tests/`.
 
-- [ ] **`T04-02`** · Estado: `Pendiente`
+- [x] **`T04-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp` (todos los mutadores de `ast_` y `Sema`)
   - **Cambio:** Auditar cada punto donde `ast_` se reemplaza o `Sema` agrega/instancia declaraciones (`initialize`, `instantiateNamedSpecializations`, `instantiateClassTemplate`, `deduceFunctionTemplateCallWithExplicitLocked`, `adoptBuiltinWrappers`, `expandCFunctionMacroCall`, `declareVariableTemplateAccessor`, `declareCComplexOperators`, `declareCppVectorOperators`) y llamar `invalidateAstCachesLocked()` bajo `mutex_`.
   - **Verificación estática:** Buscar todas las ocurrencias de `ast_ =` y llamadas mutadoras de `Sema` en `ClangSession.cpp` para confirmar 100% de cobertura.
 
-- [ ] **`T04-03`** · Estado: `Pendiente`
+- [x] **`T04-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp` (`ClangSession::ensureAstIndexesLocked`)
   - **Cambio:** Implementar un único recorrido recursivo de `TranslationUnitDecl` que puebla simultáneamente `cache_.recordsByQualifiedName`, `cache_.tagsByUsr` y `cache_.templatesByQualifiedName` preservando el orden exacto de descubrimiento.
   - **Verificación estática:** Verificar manejo de `LinkageSpecDecl`, `NamespaceDecl`, `ClassTemplateDecl`, `ClassTemplateSpecializationDecl`, `TypeAliasTemplateDecl`, `FunctionTemplateDecl` y `CXXRecordDecl` anidados comparando línea por línea contra `findTagByUsr`, `findComparableRecords` y `visitNamespaceTemplates`.
 
-- [ ] **`T04-04`** · Estado: `Pendiente`
+- [x] **`T04-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:276-307, 4088-4126, 7010, 10457-10475` (`findTagByUsr`, `findComparableRecords`, `visitNamespaceTemplates`)
   - **Cambio:** Redirigir `findComparableRecords` (`structurallyEquivalentRecord`, `recordValueOperations`, `implicitLifetimeDeclarations`), `findTagByUsr` y `visitNamespaceTemplates` a los mapas $O(1)$ de `ensureAstIndexesLocked()`.
   - **Verificación estática:** Revisar todos los call-sites verificando que `mutex_` ya esté tomado antes de llamar `ensureAstIndexesLocked()`.
 
-- [ ] **`T04-05`** · Estado: `Pendiente`
+- [x] **`T04-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:1503-1508, 3401-3409, 8282-8303` (`collectEnums`, `collectRecords`, `sourceFileContentsSnapshot`)
   - **Cambio:** Centralizar el cálculo de SHA-256 de buffers fuente en `fileBufferHashLocked(clang::FileID)` respaldado por `cache_.fileBufferHashes`.
   - **Verificación estática:** Verificar manejo de `FileID::isInvalid()` y buffers vacíos/virtuales.
 
-- [ ] **`T04-06`** · Estado: `Pendiente`
+- [x] **`T04-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:4741-4793, 4193-4275` (`recordsSnapshot`, `freeFunctionsSnapshot`)
   - **Cambio:** Cachear resultados en `cache_.records` y `cache_.freeFunctions` bajo `mutex_`. En `freeFunctionsSnapshot`, evitar descartar y repetir el primer recorrido completo cuando existe `vectorcall`/SIMD construyendo el `CodeGenerator` de forma lazy al encontrar el primer candidato o resolviendo el flag ABI en una pasada ligera sobre los candidatos que lo necesitan.
   - **Verificación estática:** Revisar que `collectMemberOperators` se ejecuta exactamente una vez y se incluye en el resultado cacheado.
 
-- [ ] **`T04-07`** · Estado: `Pendiente`
+- [x] **`T04-07`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:4909-4957, 6322-6334, 8031-8095, 8254-8265` (`typeAliasesSnapshot`, `enumsSnapshot`, `templatesSnapshot`, `globalsSnapshot`, `namespacesSnapshot`)
   - **Cambio:** Cachear los 5 snapshots restantes en `cache_` por `astGeneration_`.
   - **Verificación estática:** Comprobar que todos limpian con `invalidateAstCachesLocked()` y respetan `mutex_`.
 
-- [ ] **`T04-08`** · Estado: `Pendiente`
+- [x] **`T04-08`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppInteropSession.h`, `src/Interop/Cpp/ClangSession.cpp` y consumidores (`CppSemanticRecord.cpp`, `CppSemanticFunction.cpp`, `CppSemanticInventory.cpp`, `ProjectCompilation.cpp:5840`)
   - **Cambio:** Agregar `recordsSnapshotShared()`, `freeFunctionsSnapshotShared()`, `typeAliasesSnapshotShared()`, `enumsSnapshotShared()` devolviendo `std::shared_ptr<const std::vector<T>>` (con implementación por defecto envolviendo `*Snapshot()` en `CppInteropSession`) y usarlos en los consumidores calientes para evitar copias de vectores completos.
   - **Verificación estática:** Verificar lifetimes de `shared_ptr` (seguros incluso si `cache_` se invalida después en otro paso).
 
-- [ ] **`T04-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 04**
+- [x] **`T04-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 04**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T05.**
 
 ---

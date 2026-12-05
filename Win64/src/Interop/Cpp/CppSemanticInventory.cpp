@@ -1843,12 +1843,12 @@ CppSemanticEnumInventoryResult collectCppSemanticEnums(
         {
             const auto& session = group.sessions[index];
             if (!session) return CppSemanticInventoryFailure{group.projectFile, index, "null C/C++ session"};
-            auto declarations = session->enumsSnapshot();
+            const auto declarations = session->enumsSnapshotShared();
             if (!declarations)
                 return CppSemanticInventoryFailure{group.projectFile, index, "C/C++ enum snapshot is not available"};
             const auto target = session->optionsSnapshot().targetTriple;
-            for (auto& declaration : *declarations)
-                result.push_back({group.projectFile, index, *owner, target, std::move(declaration)});
+            for (const auto& declaration : *declarations)
+                result.push_back({group.projectFile, index, *owner, target, declaration});
         }
     }
     return result;
@@ -2056,12 +2056,13 @@ CppSemanticTypeAliasInventoryResult collectCppSemanticTypeAliases(
         {
             const auto& session = group.sessions[index];
             if (!session) return CppSemanticInventoryFailure{group.projectFile, index, "null C/C++ session"};
-            auto declarations = session->typeAliasesSnapshot();
+            const auto declarations = session->typeAliasesSnapshotShared();
             if (!declarations)
                 return CppSemanticInventoryFailure{group.projectFile, index, "C/C++ alias snapshot is not available"};
             const auto target = session->optionsSnapshot().targetTriple;
-            for (auto& declaration : *declarations)
+            for (const auto& original : *declarations)
             {
+                auto declaration = original;
                 const auto& pointer = declaration.underlyingType;
                 if (session->optionsSnapshot().language == CppLanguageMode::C)
                     attachCPreserveNonePointerPlan(*session, declaration);
@@ -2359,13 +2360,14 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
             const auto& session = group.sessions[index];
             if (!session)
                 return CppSemanticInventoryFailure{group.projectFile, index, "null C/C++ session"};
-            auto declarations = session->freeFunctionsSnapshot();
+            const auto declarations = session->freeFunctionsSnapshotShared();
             if (!declarations)
                 return CppSemanticInventoryFailure{group.projectFile, index, "C/C++ session is not available"};
             const auto options = session->optionsSnapshot();
             const auto microsoftVolatileSemantics = session->microsoftVolatileSemantics();
-            for (auto& declaration : *declarations)
+            for (const auto& original : *declarations)
             {
+                auto declaration = original;
                 const bool hasRecordValue = declaration.returnType.kind == CppTypeKind::Record ||
                     std::any_of(declaration.parameters.begin(), declaration.parameters.end(),
                         [](const CppFunctionParameter& parameter) { return parameter.type.kind == CppTypeKind::Record; });
