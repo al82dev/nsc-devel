@@ -3440,12 +3440,16 @@ bool ProjectCompilation::materializePrecompiledUnit(
     precompiledSyntaxCacheKeysByUnit_.resize(units_.size());
     precompiledSyntaxCacheHitsByUnit_.resize(units_.size());
     std::string& syntaxCacheKey = precompiledSyntaxCacheKeysByUnit_.back();
-    if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_)
+    // T10-05: pure NativeSharp precompiled modules (e.g. NativeSharp.Core) have no C/C++ catalog of
+    // their own and always emit C++ range candidates, so their published syntax & syntax cache remain
+    // safe to restore even when live C/C++ providers are active on consuming projects.
+    const bool pureNativeModule = module.cppCTypeCatalog.empty() && experimentalCppImportedTypes_.empty();
+    if (pureNativeModule || (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ &&
+        !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ &&
+        !experimentalCppStaticFieldProvider_))
         syntaxCacheKey = precompiledSyntaxCacheKey(module.productCacheKey, sourceOrdinal, experimentalCppImportedTypes_);
-    const bool hasPublishedSyntax = !experimentalCppLifetimeMethodProvider_ &&
-        !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ &&
-        !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_ &&
-        experimentalCppImportedTypes_.empty() && !module.productSidecarPath.empty() && !publishedSyntaxProduct.empty();
+    const bool hasPublishedSyntax = pureNativeModule &&
+        !module.productSidecarPath.empty() && !publishedSyntaxProduct.empty();
     if (hasPublishedSyntax && !restorePublishedPrecompiledSyntaxUnit(
             *units_.back(), publishedSyntaxProduct, productName, loadError))
     {

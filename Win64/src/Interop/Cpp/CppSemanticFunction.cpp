@@ -1807,7 +1807,9 @@ frontend::CppImportedLifetimeMethod toCppImportedLifetimeMethod(const CppSemanti
 
 namespace
 {
-CppRecordGroups visibleMethodRecords(const CppRecordGroups& groups, const frontend::ProjectNameLookup& lookup);
+CppRecordGroups visibleMethodRecords(const CppRecordInventoryCache& cache, const frontend::ProjectNameLookup& lookup);
+std::vector<std::size_t> importedRecordGroupIndices(
+    const CppRecordInventoryCache& cache, const frontend::ProjectNameLookup& lookup);
 }
 
 bool collectCppSemanticLifetimeFamilies(
@@ -1815,21 +1817,21 @@ bool collectCppSemanticLifetimeFamilies(
     const frontend::ProjectNameLookup& lookup,
     std::vector<CppSemanticLifetimeFamily>& output, std::string& error)
 {
-    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects, nullptr, true);
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    const auto selectedGroups = importedRecordGroupIndices(cache, lookup);
+    if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
     std::vector<CppSemanticLifetimeFamily> result;
-    const auto visibleRecords = visibleMethodRecords(groups, lookup);
-    for (const auto& group : groups.groups)
+    const auto visibleRecords = visibleMethodRecords(cache, lookup);
+    for (const std::size_t groupIndex : selectedGroups)
     {
+        const auto& group = groups.groups[groupIndex];
         const auto selected = selectCppRecordMemberDefinition(entries, group);
         if (!selected || group.projectOrdinal >= graph.projects().size()) continue;
-        const auto ordinal = lookup.typeOrdinalForIdentity(group.identity.key());
-        const auto* owner = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-        if (!owner || owner->projectOrdinal != group.projectOrdinal) continue;
         const auto& entry = entries[*selected];
         CppSemanticLifetimeFamily family{group.projectOrdinal, group.identity.key(), {}, {}, false,
                                          entry.declaration.implicitLifetimeMembers, std::nullopt};
@@ -1962,9 +1964,9 @@ bool provideExperimentalCppLifetimeMethods(
     //     grupos de records visibles, para que una fabrica que toma un record por `const T&` se mapee.
     std::optional<CppRecordGroups> factoryRecords;
     {
-        auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+        auto cached = getOrBuildCppRecordInventoryCache(graph, projects, nullptr, true);
         if (const auto* cache = std::get_if<std::shared_ptr<const CppRecordInventoryCache>>(&cached))
-            factoryRecords = visibleMethodRecords((*cache)->groups, lookup);
+            factoryRecords = visibleMethodRecords(**cache, lookup);
     }
     // EN: X2-05. Each factory function (a non-trivial record returned by value) is also a constructor of that record,
     //     so a local is constructed in place by its adapter and destroyed by the record's destructor.
@@ -1979,6 +1981,7 @@ bool provideExperimentalCppLifetimeMethods(
             if (std::filesystem::equivalent(group.projectFile, graph.projects()[i].projectFile(), ec) && !ec) owner = i;
         }
         if (!owner) continue;
+        const auto ownerModule = graph.projects()[*owner].moduleName();
         for (const auto& session : group.sessions)
         {
             if (!session) continue;
@@ -1987,12 +1990,18 @@ bool provideExperimentalCppLifetimeMethods(
             for (const auto& declaration : *declarations)
             {
                 if (!declaration.cppFactoryResult || !declaration.externalSymbol) continue;
+                // T10-04: skip factory functions whose return record was not selected into lookup.
+                if (declaration.returnType.kind == CppTypeKind::Record)
+                {
+                    const auto retId = projectCppRecordTypeIdentity(declaration.returnType, ownerModule);
+                    if (!retId || !lookup.typeOrdinalForIdentity(retId->key()).has_value()) continue;
+                }
                 // X2-05: with the name lookup, a C++ record by `const T&` maps too (a factory operator such as
                 //     `T operator+(const T&, const T&)`). / Con la busqueda de nombres tambien se mapea un `const T&`.
                 auto projected = factoryRecords
-                    ? projectCppSemanticFunctionWithRecords(declaration, *owner, graph.projects()[*owner].moduleName(),
+                    ? projectCppSemanticFunctionWithRecords(declaration, *owner, ownerModule,
                                                             *factoryRecords, &lookup)
-                    : projectCppSemanticFunction(declaration, *owner, graph.projects()[*owner].moduleName());
+                    : projectCppSemanticFunction(declaration, *owner, ownerModule);
                 const auto* function = std::get_if<frontend::NamespaceFunctionSymbol>(&projected);
                 if (!function || !function->declaredTypeKey.starts_with("type:")) continue;
                 frontend::CppImportedLifetimeMethod method{*owner, function->declaredTypeKey.substr(5),
@@ -2047,15 +2056,32 @@ bool provideExperimentalCppLifetimeMethods(
 
 namespace
 {
-CppRecordGroups visibleMethodRecords(const CppRecordGroups& groups, const frontend::ProjectNameLookup& lookup)
+std::vector<std::size_t> importedRecordGroupIndices(
+    const CppRecordInventoryCache& cache, const frontend::ProjectNameLookup& lookup)
+{
+    std::vector<std::size_t> result;
+    const auto importedTypes = lookup.cppImportedTypes();
+    result.reserve(importedTypes.size());
+    for (const auto& imported : importedTypes)
+    {
+        if (imported.kind == frontend::NamedTypeDeclarationKind::Enum) continue;
+        const auto found = cache.groupIndexByIdentityKey.find(imported.identity.key());
+        if (found == cache.groupIndexByIdentityKey.end()) continue;
+        const std::size_t groupIndex = found->second;
+        if (groupIndex < cache.groups.groups.size() &&
+            cache.groups.groups[groupIndex].projectOrdinal == imported.projectOrdinal)
+            result.push_back(groupIndex);
+    }
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
+CppRecordGroups visibleMethodRecords(const CppRecordInventoryCache& cache, const frontend::ProjectNameLookup& lookup)
 {
     CppRecordGroups result;
-    for (const auto& group : groups.groups)
-    {
-        const auto ordinal = lookup.typeOrdinalForIdentity(group.identity.key());
-        const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-        if (imported && imported->projectOrdinal == group.projectOrdinal) result.groups.push_back(group);
-    }
+    for (const std::size_t groupIndex : importedRecordGroupIndices(cache, lookup))
+        result.groups.push_back(cache.groups.groups[groupIndex]);
     return result;
 }
 }
@@ -2315,23 +2341,23 @@ bool provideExperimentalCppStaticMethods(
     const frontend::ProjectNameLookup& lookup,
     std::vector<frontend::CppImportedStaticMethod>& output, std::string& error)
 {
-    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects, nullptr, true);
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    const auto selectedGroups = importedRecordGroupIndices(cache, lookup);
+    if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
-    const auto visibleRecords = visibleMethodRecords(groups, lookup);
+    const auto visibleRecords = visibleMethodRecords(cache, lookup);
     using Family = std::pair<std::string, std::string>;
     std::map<Family, std::vector<frontend::CppImportedStaticMethod>> families;
     std::set<Family> blocked;
-    for (const auto& group : groups.groups)
+    for (const std::size_t groupIndex : selectedGroups)
     {
+        const auto& group = groups.groups[groupIndex];
         const auto selected = selectCppRecordMemberDefinition(entries, group);
         if (!selected || group.projectOrdinal >= graph.projects().size()) continue;
-        const auto ordinal = lookup.typeOrdinalForIdentity(group.identity.key());
-        const auto* owner = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-        if (!owner || owner->projectOrdinal != group.projectOrdinal) continue;
         for (const auto index : {*selected})
         {
             const auto& entry = entries[index];
@@ -2790,26 +2816,26 @@ bool provideExperimentalCppInstanceMethods(
     const frontend::ProjectNameLookup& lookup,
     std::vector<frontend::CppImportedInstanceMethod>& output, std::string& error)
 {
-    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects, nullptr, true);
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    const auto selectedGroups = importedRecordGroupIndices(cache, lookup);
+    if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
-    const auto visibleRecords = visibleMethodRecords(groups, lookup);
+    const auto visibleRecords = visibleMethodRecords(cache, lookup);
     using Family = std::pair<std::string, std::string>;
     std::map<Family, std::vector<frontend::CppImportedInstanceMethod>> families;
     std::set<Family> blocked;
     std::map<Family, std::set<std::size_t>> unprojectedArities;
     std::map<Family, std::set<std::string>> blockingSiblings; // X2
     std::map<Family, std::set<std::string>> projectedUsrs; // X2
-    for (const auto& group : groups.groups)
+    for (const std::size_t groupIndex : selectedGroups)
     {
+        const auto& group = groups.groups[groupIndex];
         const auto selected = selectCppRecordMemberDefinition(entries, group);
         if (!selected || group.projectOrdinal >= graph.projects().size()) continue;
-        const auto ordinal = lookup.typeOrdinalForIdentity(group.identity.key());
-        const auto* owner = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-        if (!owner || owner->projectOrdinal != group.projectOrdinal) continue;
         for (const auto index : {*selected})
         {
             const auto& entry = entries[index];
