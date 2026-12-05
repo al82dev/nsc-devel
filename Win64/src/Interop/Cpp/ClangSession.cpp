@@ -4,6 +4,7 @@
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
 #include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Basic/TransparentStringHash.h"
 
 #include <clang/AST/DeclFriend.h>
 #include <llvm/IR/Constants.h>
@@ -65,6 +66,8 @@
 #include <span>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace nativesharp::interop
@@ -269,41 +272,6 @@ void instantiateNamedSpecializations(clang::ASTContext& context, clang::Sema& se
         }
     }
     diagnostics.setSuppressAllDiagnostics(suppressed);
-}
-
-// EN: T13-006. A record or enum named by its Clang identity, also among the specializations of class templates.
-// ES: T13-006. Un record o enum nombrado por su identidad de Clang, tambien entre las especializaciones.
-const clang::TagDecl* findTagByUsr(const clang::DeclContext& scope, std::string_view usr, unsigned depth = 0)
-{
-    if (depth > 64) return nullptr;
-    for (const auto* declaration : scope.decls())
-    {
-        if (llvm::isa<clang::NamespaceDecl>(declaration) || llvm::isa<clang::LinkageSpecDecl>(declaration) ||
-            llvm::isa<clang::ExportDecl>(declaration))
-        {
-            if (const auto* found = findTagByUsr(*llvm::cast<clang::DeclContext>(declaration), usr, depth + 1))
-                return found;
-            continue;
-        }
-        if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
-        {
-            for (const auto* specialization : classTemplate->specializations())
-            {
-                if (specialization->isInvalidDecl()) continue;
-                if (declarationUsr(specialization) == usr) return specialization;
-                if (specialization->isCompleteDefinition())
-                    if (const auto* found = findTagByUsr(*specialization, usr, depth + 1)) return found;
-            }
-            continue;
-        }
-        const auto* tag = llvm::dyn_cast<clang::TagDecl>(declaration);
-        if (!tag || tag->isDependentContext() || tag->isInvalidDecl()) continue;
-        if (declarationUsr(tag) == usr) return tag->getDefinition() ? tag->getDefinition() : tag;
-        if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(tag);
-            record && record->isThisDeclarationADefinition())
-            if (const auto* found = findTagByUsr(*record, usr, depth + 1)) return found;
-    }
-    return nullptr;
 }
 
 // T13-006: the C++ builtin types a NativeSharp keyword names. / Los tipos basicos C++ que nombra una palabra clave.
@@ -1418,9 +1386,26 @@ void synthesizeComplexCarriers(clang::ASTContext& context)
     }
 }
 
+std::optional<std::string> cachedFileBufferHash(
+    const clang::SourceManager& source, clang::FileID file,
+    std::unordered_map<unsigned, std::string>& bufferHashes)
+{
+    if (file.isInvalid()) return std::nullopt;
+    const auto key = file.getHashValue();
+    if (const auto existing = bufferHashes.find(key); existing != bufferHashes.end())
+        return existing->second;
+    bool invalid = false;
+    const auto contents = source.getBufferData(file, &invalid);
+    if (invalid) return std::nullopt;
+    const auto* data = reinterpret_cast<const std::uint8_t*>(contents.data());
+    auto hex = basic::sha256Hex(basic::sha256(std::span(data, contents.size())));
+    auto [position, inserted] = bufferHashes.emplace(key, std::move(hex));
+    return position->second;
+}
+
 void collectEnums(const clang::DeclContext& context, clang::ASTContext& astContext,
                   std::set<const clang::EnumDecl*>& seen, std::vector<CppEnumDeclaration>& result,
-                  std::map<unsigned, std::string>& bufferHashes)
+                  std::unordered_map<unsigned, std::string>& bufferHashes)
 {
     for (const clang::Decl* declaration : context.decls())
     {
@@ -1496,19 +1481,10 @@ void collectEnums(const clang::DeclContext& context, clang::ASTContext& astConte
             const auto& source = astContext.getSourceManager();
             const auto filename = source.getFilename(physical);
             const auto file = source.getFileID(physical);
-            bool invalid = false;
-            const auto contents = source.getBufferData(file, &invalid);
-            if (!invalid && !filename.empty() && filename.front() != '<')
-            {
-                auto [position, inserted] = bufferHashes.try_emplace(file.getHashValue());
-                if (inserted)
-                {
-                    const auto* data = reinterpret_cast<const std::uint8_t*>(contents.data());
-                    position->second = basic::sha256Hex(basic::sha256(std::span(data, contents.size())));
-                }
-                value.sourceProvenance = CppEnumDeclaration::SourceProvenance{
-                    pathFromUtf8(filename.str().c_str()), position->second, source.getFileOffset(physical)};
-            }
+            if (!filename.empty() && filename.front() != '<')
+                if (auto hash = cachedFileBufferHash(source, file, bufferHashes))
+                    value.sourceProvenance = CppEnumDeclaration::SourceProvenance{
+                        pathFromUtf8(filename.str().c_str()), std::move(*hash), source.getFileOffset(physical)};
         }
         if (value.complete)
             for (const auto* enumerator : enumeration->enumerators())
@@ -2133,7 +2109,7 @@ using CppFunctionSpecializationNames = std::map<const clang::FunctionDecl*, std:
 
 void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& astContext,
                           clang::MangleContext& mangler,
-                          clang::CodeGenerator* generator,
+                          const std::function<clang::CodeGenerator*()>& ensureGenerator,
                           std::set<const clang::FunctionDecl*>& seen,
                           std::vector<CppFunctionDeclaration>& result,
                           const CppFunctionSpecializationNames* specializationNames = nullptr)
@@ -2267,8 +2243,10 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
         }
         if (value.externalLinkage)
         {
-            if (value.callingConvention == "regcall" && generator)
-                value.externalSymbol = generator->GetMangledName(clang::GlobalDecl(function)).str();
+            clang::CodeGenerator* regcallGenerator =
+                value.callingConvention == "regcall" && ensureGenerator ? ensureGenerator() : nullptr;
+            if (value.callingConvention == "regcall" && regcallGenerator)
+                value.externalSymbol = regcallGenerator->GetMangledName(clang::GlobalDecl(function)).str();
             else if (mangler.shouldMangleDeclName(function))
             {
                 llvm::SmallString<128> symbol;
@@ -2298,7 +2276,7 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                 std::any_of(function->param_begin(), function->param_end(), [&](const auto* parameter) {
                     return planned(parameter->getType());
                 });
-            if (astContext.getLangOpts().CPlusPlus && generator &&
+            if (astContext.getLangOpts().CPlusPlus && ensureGenerator &&
                 (value.callingConvention == "regcall" || value.callingConvention == "sysv_abi" ||
                  value.callingConvention == "vectorcall" || value.callingConvention == "preserve_none" ||
                  plannedScalarConvention ||
@@ -2316,30 +2294,33 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
                      return parameter->getType()->isRecordType() || parameter->getType()->isAnyComplexType();
                  })))
             {
-                std::string error;
-                auto plan = abi_plan::copyPlan(*generator, *function, error);
-                CppFunctionType signature;
-                signature.returnType = value.returnType;
-                for (const auto& parameter : value.parameters) signature.parameterTypes.push_back(parameter.type);
-                signature.callingConvention = value.callingConvention;
-                signature.hasPrototype = value.hasPrototype;
-                signature.variadic = value.variadic;
-                // EN: T09-003. swiftcall and swiftasynccall keep only a checked scalar plan.
-                // ES: T09-003. swiftcall y swiftasynccall solo conservan un plan escalar comprobado.
-                if (plan && plan->symbol == *value.externalSymbol && plannedScalarConvention)
+                if (clang::CodeGenerator* generator = ensureGenerator())
                 {
-                    // T19-028: or intel_ocl_bicc records in the Win64 form. / O records intel_ocl_bicc Win64.
-                    if (abi_plan::isCppPlannedScalarConventionPlan(*plan, signature, *value.externalSymbol) ||
-                        abi_plan::isIntelOclWin64RecordPlan(*plan, signature, *value.externalSymbol) ||
-                        abi_plan::isSwiftRecordPlan(*plan, signature, *value.externalSymbol))
+                    std::string error;
+                    auto plan = abi_plan::copyPlan(*generator, *function, error);
+                    CppFunctionType signature;
+                    signature.returnType = value.returnType;
+                    for (const auto& parameter : value.parameters) signature.parameterTypes.push_back(parameter.type);
+                    signature.callingConvention = value.callingConvention;
+                    signature.hasPrototype = value.hasPrototype;
+                    signature.variadic = value.variadic;
+                    // EN: T09-003. swiftcall and swiftasynccall keep only a checked scalar plan.
+                    // ES: T09-003. swiftcall y swiftasynccall solo conservan un plan escalar comprobado.
+                    if (plan && plan->symbol == *value.externalSymbol && plannedScalarConvention)
+                    {
+                        // T19-028: or intel_ocl_bicc records in the Win64 form. / O records intel_ocl_bicc Win64.
+                        if (abi_plan::isCppPlannedScalarConventionPlan(*plan, signature, *value.externalSymbol) ||
+                            abi_plan::isIntelOclWin64RecordPlan(*plan, signature, *value.externalSymbol) ||
+                            abi_plan::isSwiftRecordPlan(*plan, signature, *value.externalSymbol))
+                            value.abiPlan = std::make_shared<const abi_plan::Plan>(std::move(*plan));
+                    }
+                    else if (plan && plan->symbol == *value.externalSymbol &&
+                        (value.callingConvention != "preserve_none" ||
+                         abi_plan::isPreserveNoneCppRecordRoundTrip(*plan, signature, *value.externalSymbol) ||
+                         abi_plan::isPreserveNoneCppScalarPlan(*plan, signature, *value.externalSymbol) ||
+                         abi_plan::isPreserveNoneCppScalarWithRecord(*plan, signature, *value.externalSymbol)))
                         value.abiPlan = std::make_shared<const abi_plan::Plan>(std::move(*plan));
                 }
-                else if (plan && plan->symbol == *value.externalSymbol &&
-                    (value.callingConvention != "preserve_none" ||
-                     abi_plan::isPreserveNoneCppRecordRoundTrip(*plan, signature, *value.externalSymbol) ||
-                     abi_plan::isPreserveNoneCppScalarPlan(*plan, signature, *value.externalSymbol) ||
-                     abi_plan::isPreserveNoneCppScalarWithRecord(*plan, signature, *value.externalSymbol)))
-                    value.abiPlan = std::make_shared<const abi_plan::Plan>(std::move(*plan));
             }
         }
         const auto location = astContext.getSourceManager().getPresumedLoc(function->getLocation());
@@ -2466,12 +2447,12 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
     {
         if (const auto* nested = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
         {
-            collectFreeFunctions(*nested, astContext, mangler, generator, seen, result, specializationNames);
+            collectFreeFunctions(*nested, astContext, mangler, ensureGenerator, seen, result, specializationNames);
             continue;
         }
         if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
         {
-            collectFreeFunctions(*linkage, astContext, mangler, generator, seen, result, specializationNames);
+            collectFreeFunctions(*linkage, astContext, mangler, ensureGenerator, seen, result, specializationNames);
             continue;
         }
         if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
@@ -3228,9 +3209,10 @@ std::vector<const clang::CXXMethodDecl*> defaultedMemberSpecializations(const cl
 //     stay in the session.
 // ES: X2. Un tipo record que toma o devuelve por valor un metodo publico de un record importado puede ser una
 //     especializacion solo declarada; se completa aqui para que se importe y el metodo se mapee.
-void completeMemberSignatureRecords(clang::ASTContext& astContext, clang::Sema& sema)
+bool completeMemberSignatureRecords(clang::ASTContext& astContext, clang::Sema& sema)
 {
     auto& engine = sema.getDiagnostics();
+    bool completedAny = false;
     for (int round = 0; round < 2; ++round)
     {
         std::vector<clang::QualType> pending;
@@ -3274,7 +3256,8 @@ void completeMemberSignatureRecords(clang::ASTContext& astContext, clang::Sema& 
             }
         };
         walk(*astContext.getTranslationUnitDecl(), 0);
-        if (pending.empty()) return;
+        if (pending.empty()) return completedAny;
+        completedAny = true;
         for (const auto& type : pending)
         {
             const auto errorsBefore = engine.getNumErrors();
@@ -3282,11 +3265,12 @@ void completeMemberSignatureRecords(clang::ASTContext& astContext, clang::Sema& 
             if (engine.getNumErrors() > errorsBefore && errorsBefore == 0) engine.Reset(/*soft=*/true);
         }
     }
+    return completedAny;
 }
 
 void collectRecords(const clang::DeclContext& context, clang::ASTContext& astContext,
                     clang::MangleContext& mangler, std::set<const clang::TagDecl*>& seen,
-                    std::vector<CppRecordDeclaration>& result, std::map<unsigned, std::string>& bufferHashes,
+                    std::vector<CppRecordDeclaration>& result, std::unordered_map<unsigned, std::string>& bufferHashes,
                     clang::Sema* sema = nullptr, std::vector<const clang::RecordDecl*>* observed = nullptr,
                     const std::set<std::string>* deducedConstructors = nullptr)
 {
@@ -3394,20 +3378,10 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
             const auto& source = astContext.getSourceManager();
             const auto filename = source.getFilename(physical);
             const auto file = source.getFileID(physical);
-            bool invalid = false;
-            const auto contents = source.getBufferData(file, &invalid);
-            if (!invalid && !filename.empty() && filename.front() != '<')
-            {
-                const auto key = file.getHashValue();
-                auto [position, inserted] = bufferHashes.try_emplace(key);
-                if (inserted)
-                {
-                    const auto* data = reinterpret_cast<const std::uint8_t*>(contents.data());
-                    position->second = basic::sha256Hex(basic::sha256(std::span(data, contents.size())));
-                }
-                value.sourceProvenance = CppRecordDeclaration::SourceProvenance{
-                    pathFromUtf8(filename.str().c_str()), position->second, source.getFileOffset(physical)};
-            }
+            if (!filename.empty() && filename.front() != '<')
+                if (auto hash = cachedFileBufferHash(source, file, bufferHashes))
+                    value.sourceProvenance = CppRecordDeclaration::SourceProvenance{
+                        pathFromUtf8(filename.str().c_str()), std::move(*hash), source.getFileOffset(physical)};
         }
         if (value.complete)
         {
@@ -4085,46 +4059,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
     }
 }
 
-void findComparableRecords(const clang::DeclContext& context, std::string_view name,
-                           std::set<const clang::TagDecl*>& seen,
-                           std::vector<const clang::RecordDecl*>& matches)
-{
-    for (const auto* declaration : context.decls())
-    {
-        if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
-        {
-            if (!ns->isAnonymousNamespace()) findComparableRecords(*ns, name, seen, matches);
-            continue;
-        }
-        if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
-        {
-            findComparableRecords(*linkage, name, seen, matches);
-            continue;
-        }
-        // T13-004: a specialization is found by the qualified name Clang gives its members.
-        // T13-004: una especializacion se encuentra por el nombre calificado que Clang da a sus miembros.
-        if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
-            for (const auto* specialization : classTemplate->specializations())
-            {
-                if (!specialization->isCompleteDefinition() || specialization->isInvalidDecl() ||
-                    !cppSpecializationName(*specialization)) continue;
-                if (cppSpecializationQualifiedName(*specialization) == name &&
-                    seen.insert(specialization->getCanonicalDecl()).second)
-                    matches.push_back(specialization->getDefinition());
-                // T19-036: the records nested in a named specialization. / Los records anidados en ella.
-                findComparableRecords(*specialization, name, seen, matches);
-            }
-        const auto* record = llvm::dyn_cast<clang::RecordDecl>(declaration);
-        if (!record || record->isImplicit() || record->isDependentContext() ||
-            llvm::isa<clang::ClassTemplateSpecializationDecl>(record) ||
-            !seen.insert(record->getCanonicalDecl()).second) continue;
-        if (const auto* definition = record->getDefinition()) record = definition;
-        if (record->isCompleteDefinition() && record->getQualifiedNameAsString() == name)
-            matches.push_back(record);
-        if (record->isCompleteDefinition()) findComparableRecords(*record, name, seen, matches);
-    }
-}
-
 bool hasReplayBuiltinOrArray(clang::QualType type, unsigned depth = 0)
 {
     if (depth > 16 || type.isNull()) return false;
@@ -4167,6 +4101,11 @@ public:
         std::lock_guard lock(mutex_);
         return state_;
     }
+    std::uint64_t astGeneration() const override
+    {
+        std::lock_guard lock(mutex_);
+        return astGeneration_;
+    }
     CppSessionOptions optionsSnapshot() const override
     {
         std::lock_guard lock(mutex_);
@@ -4192,50 +4131,38 @@ public:
     }
     std::optional<std::vector<CppFunctionDeclaration>> freeFunctionsSnapshot() const override
     {
+        auto shared = freeFunctionsSnapshotShared();
+        if (!shared) return std::nullopt;
+        return *shared;
+    }
+    std::shared_ptr<const std::vector<CppFunctionDeclaration>> freeFunctionsSnapshotShared() const override
+    {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (!ast_) return nullptr;
+        if (cache_.freeFunctions) return cache_.freeFunctions;
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppFunctionDeclaration> result;
         std::set<const clang::FunctionDecl*> seen;
-        collectFreeFunctions(*context.getTranslationUnitDecl(), context, *mangler, nullptr, seen, result,
+        llvm::LLVMContext llvmContext;
+        std::unique_ptr<clang::CodeGenerator> ownedGenerator;
+        bool generatorAttempted = false;
+        bool generatorFailed = false;
+        const std::function<clang::CodeGenerator*()> ensureGenerator = [&]() -> clang::CodeGenerator* {
+            if (!generatorAttempted)
+            {
+                generatorAttempted = true;
+                ownedGenerator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.regcall.symbol",
+                    ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
+                    ast_->getCodeGenOpts(), llvmContext);
+                if (ownedGenerator) ownedGenerator->Initialize(context);
+                else generatorFailed = true;
+            }
+            return ownedGenerator.get();
+        };
+        collectFreeFunctions(*context.getTranslationUnitDecl(), context, *mangler, ensureGenerator, seen, result,
                              &functionSpecializationNames_);
-        // EN: T19-036. A C++ function with a vector by value needs Clang's plan too, whatever its convention.
-        // ES: T19-036. Una funcion C++ con un vector por valor tambien necesita el plan de Clang, sea cual sea su
-        //     convencion.
-        // T19-004: and one with a 128-bit integer. / Y una con un entero de 128 bits.
-        const auto plannedType = [](const CppType& type) {
-            return type.kind == CppTypeKind::FixedVector ||
-                ((type.kind == CppTypeKind::SignedInteger || type.kind == CppTypeKind::UnsignedInteger ||
-              // C3-03: an enum over a 128-bit integer travels as that integer. / Un enum de 128 bits viaja como su entero.
-              type.kind == CppTypeKind::Enumeration) &&
-                 type.sizeBits == 128);
-        };
-        const auto vectorValue = [&](const auto& value) {
-            return plannedType(value.returnType) ||
-                std::any_of(value.parameters.begin(), value.parameters.end(), [&](const auto& parameter) {
-                    return plannedType(parameter.type);
-                });
-        };
-        if (std::any_of(result.begin(), result.end(), [&](const auto& value) {
-                return value.callingConvention == "regcall" ||
-                    (context.getLangOpts().CPlusPlus &&
-                     (value.callingConvention == "sysv_abi" || value.callingConvention == "preserve_none" ||
-                      value.callingConvention == "vectorcall" ||
-                      abi_plan::cppPlannedScalarConventionId(value.callingConvention) != 0 || vectorValue(value)));
-            }))
-        {
-            llvm::LLVMContext llvmContext;
-            auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.regcall.symbol",
-                ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
-                ast_->getCodeGenOpts(), llvmContext);
-            if (!generator) return std::nullopt;
-            generator->Initialize(context);
-            seen.clear();
-            result.clear();
-            collectFreeFunctions(*context.getTranslationUnitDecl(), context, *mangler, generator.get(), seen, result,
-                                 &functionSpecializationNames_);
-        }
+        if (generatorFailed) return nullptr;
         if (context.getLangOpts().CPlusPlus)
             collectMemberOperators(*context.getTranslationUnitDecl(), context, result,
                                    ast_->hasSema() ? &postParseSema() : nullptr);
@@ -4395,7 +4322,8 @@ public:
         // T19-003: a macro expansion session reports only its wrappers. / Solo sus envoltorios.
         if (options_.macroExpansionOnly)
             std::erase_if(result, [](const CppFunctionDeclaration& value) { return value.cMacroWrapper.empty(); });
-        return result;
+        cache_.freeFunctions = std::make_shared<const std::vector<CppFunctionDeclaration>>(std::move(result));
+        return cache_.freeFunctions;
     }
     std::optional<abi_plan::Plan> cFunctionAbiPlan(
         std::string_view name, std::string_view canonicalType) const override
@@ -4653,9 +4581,7 @@ public:
                     qualified += segment + "::";
                 }
                 qualified += input.recordIdentity->name;
-                std::set<const clang::TagDecl*> seen;
-                std::vector<const clang::RecordDecl*> candidates;
-                findComparableRecords(*context.getTranslationUnitDecl(), qualified, seen, candidates);
+                const auto& candidates = findComparableRecordsLocked(qualified);
                 if (candidates.size() != 1 || declarationUsr(candidates[0]) != input.recordIdentity->clangUsr)
                     return std::nullopt;
                 if (const auto* cpp = llvm::dyn_cast<clang::CXXRecordDecl>(candidates[0]))
@@ -4740,18 +4666,29 @@ public:
     }
     std::optional<std::vector<CppRecordDeclaration>> recordsSnapshot() const override
     {
+        auto shared = recordsSnapshotShared();
+        if (!shared) return std::nullopt;
+        return *shared;
+    }
+    std::shared_ptr<const std::vector<CppRecordDeclaration>> recordsSnapshotShared() const override
+    {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (!ast_) return nullptr;
+        if (cache_.records) return cache_.records;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
-        if (options_.macroExpansionOnly) return std::vector<CppRecordDeclaration>{};
+        if (options_.macroExpansionOnly)
+        {
+            cache_.records = std::make_shared<const std::vector<CppRecordDeclaration>>();
+            return cache_.records;
+        }
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppRecordDeclaration> result;
         std::set<const clang::TagDecl*> seen;
-        std::map<unsigned, std::string> bufferHashes;
         std::vector<const clang::RecordDecl*> observed;
-        if (ast_->hasSema()) completeMemberSignatureRecords(context, postParseSema()); // X2
-        collectRecords(*context.getTranslationUnitDecl(), context, *mangler, seen, result, bufferHashes,
+        if (ast_->hasSema() && completeMemberSignatureRecords(context, postParseSema())) // X2
+            invalidateAstCachesLocked(false);
+        collectRecords(*context.getTranslationUnitDecl(), context, *mangler, seen, result, cache_.fileBufferHashes,
                        ast_->hasSema() ? &postParseSema() : nullptr, &observed, &deducedConstructorUsrs_);
         // EN: T12-001. A trivially copyable C++ record that the C rules may not describe (a base, a declared
         //     constructor, a non-public field, not an aggregate) is returned by value as Clang's code generator
@@ -4789,16 +4726,14 @@ public:
                 value.indirectReturn = arranged.getReturnInfo().isIndirect();
             }
         }
-        return result;
+        cache_.records = std::make_shared<const std::vector<CppRecordDeclaration>>(std::move(result));
+        return cache_.records;
     }
     std::optional<bool> cRecordHasPlainReplaySyntax(std::string_view name) const override
     {
         std::lock_guard lock(mutex_);
         if (!ast_ || name.empty() || ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
-        auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        const auto& records = findComparableRecordsLocked(name);
         if (records.size() != 1) return std::nullopt;
         const auto* record = records.front();
         // EN: T09-003. Alignment attributes (_Alignas, alignas, aligned, __declspec(align)) only raise the
@@ -4856,10 +4791,7 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_ || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
-        auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        const auto& records = findComparableRecordsLocked(name);
         if (records.size() != 1) return std::nullopt;
         const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(records.front());
         if (!record || !record->isCompleteDefinition() || !record->isStruct() || record->hasAttrs() ||
@@ -4886,10 +4818,7 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_ || name.empty() || ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
-        auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        const auto& records = findComparableRecordsLocked(name);
         if (records.size() != 1) return std::nullopt;
         const auto* record = records.front();
         if (!record->hasAttr<clang::PackedAttr>() || record->field_empty()) return false;
@@ -4908,10 +4837,21 @@ public:
     }
     std::optional<std::vector<CppTypeAliasDeclaration>> typeAliasesSnapshot() const override
     {
+        auto shared = typeAliasesSnapshotShared();
+        if (!shared) return std::nullopt;
+        return *shared;
+    }
+    std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> typeAliasesSnapshotShared() const override
+    {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (!ast_) return nullptr;
+        if (cache_.typeAliases) return cache_.typeAliases;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
-        if (options_.macroExpansionOnly) return std::vector<CppTypeAliasDeclaration>{};
+        if (options_.macroExpansionOnly)
+        {
+            cache_.typeAliases = std::make_shared<const std::vector<CppTypeAliasDeclaration>>();
+            return cache_.typeAliases;
+        }
         auto& context = ast_->getASTContext();
         std::vector<CppTypeAliasDeclaration> result;
         std::set<const clang::TypedefNameDecl*> seen;
@@ -4930,19 +4870,30 @@ public:
                 value.name = found->second;
                 value.qualifiedName = found->second;
             }
-        return result;
+        cache_.typeAliases = std::make_shared<const std::vector<CppTypeAliasDeclaration>>(std::move(result));
+        return cache_.typeAliases;
     }
     std::optional<std::vector<CppEnumDeclaration>> enumsSnapshot() const override
     {
+        auto shared = enumsSnapshotShared();
+        if (!shared) return std::nullopt;
+        return *shared;
+    }
+    std::shared_ptr<const std::vector<CppEnumDeclaration>> enumsSnapshotShared() const override
+    {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (!ast_) return nullptr;
+        if (cache_.enums) return cache_.enums;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
-        if (options_.macroExpansionOnly) return std::vector<CppEnumDeclaration>{};
+        if (options_.macroExpansionOnly)
+        {
+            cache_.enums = std::make_shared<const std::vector<CppEnumDeclaration>>();
+            return cache_.enums;
+        }
         auto& context = ast_->getASTContext();
         std::vector<CppEnumDeclaration> result;
         std::set<const clang::EnumDecl*> seen;
-        std::map<unsigned, std::string> bufferHashes;
-        collectEnums(*context.getTranslationUnitDecl(), context, seen, result, bufferHashes);
+        collectEnums(*context.getTranslationUnitDecl(), context, seen, result, cache_.fileBufferHashes);
         if (const auto* input = std::get_if<CppBufferInput>(&options_.input))
         {
             auto path = input->virtualPath;
@@ -4953,7 +4904,8 @@ public:
                 if (item.sourceProvenance && item.sourceProvenance->sourcePath.lexically_normal() == path)
                     item.transientSourceBuffer = contents;
         }
-        return result;
+        cache_.enums = std::make_shared<const std::vector<CppEnumDeclaration>>(std::move(result));
+        return cache_.enums;
     }
     std::optional<std::vector<CppImplicitLifetimeDeclaration>> implicitLifetimeDeclarations(
         std::string_view name) const override
@@ -4962,9 +4914,7 @@ public:
         if (!ast_ || !ast_->hasSema() || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus)
             return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        const auto& records = findComparableRecordsLocked(name);
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
@@ -5032,10 +4982,7 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_ || !ast_->hasSema() || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus)
             return std::nullopt;
-        auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        const auto& records = findComparableRecordsLocked(name);
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
@@ -5071,9 +5018,7 @@ public:
             (requested != CppImplicitLifetimeKind::DefaultConstructor &&
              requested != CppImplicitLifetimeKind::Destructor)) return std::nullopt;
         auto& context = ast_->getASTContext();
-        std::set<const clang::TagDecl*> seen;
-        std::vector<const clang::RecordDecl*> records;
-        findComparableRecords(*context.getTranslationUnitDecl(), name, seen, records);
+        const auto& records = findComparableRecordsLocked(name);
         if (records.size() != 1) return std::nullopt;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext() ||
@@ -6247,16 +6192,17 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return false;
-        bool found = false;
-        visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
-            if (found || !isFunction) return;
-            const auto names = allTemplateNames(declaration);
-            if (std::find(names.begin(), names.end(), qualifiedName) == names.end()) return;
-            const auto* parameters = declaration.getTemplateParameters();
+        ensureTemplatesByNameLocked();
+        const auto found = cache_.templatesByQualifiedName.find(qualifiedName);
+        if (found == cache_.templatesByQualifiedName.end()) return false;
+        for (const auto& [declaration, isFunction] : found->second)
+        {
+            if (!isFunction) continue;
+            const auto* parameters = declaration->getTemplateParameters();
             for (unsigned index = 0; parameters && index < parameters->size(); ++index)
-                if (parameters->getParam(index)->isParameterPack() && index >= explicitCount) found = true;
-        });
-        return found;
+                if (parameters->getParam(index)->isParameterPack() && index >= explicitCount) return true;
+        }
+        return false;
     }
     bool hasVariableTemplates() const override
     {
@@ -6281,7 +6227,7 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return false;
-        const auto* tag = findTagByUsr(*ast_->getASTContext().getTranslationUnitDecl(), usr);
+        const auto* tag = findTagByUsrLocked(usr);
         const auto* record = tag ? llvm::dyn_cast<clang::CXXRecordDecl>(tag) : nullptr;
         std::vector<const clang::CXXRecordDecl*> pending;
         if (record && record->getDefinition()) pending.push_back(record->getDefinition());
@@ -6322,14 +6268,16 @@ public:
     std::vector<CppTemplateName> templatesSnapshot() const override
     {
         std::lock_guard lock(mutex_);
-        std::vector<CppTemplateName> result;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
-        if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return result;
+        if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly) return {};
+        if (cache_.templates) return *cache_.templates;
+        std::vector<CppTemplateName> result;
         std::set<std::pair<std::string, bool>> seen;
         visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool function) {
             for (auto& name : allTemplateNames(declaration))
                 if (seen.emplace(name, function).second) result.push_back({std::move(name), function});
         });
+        cache_.templates = result;
         return result;
     }
 
@@ -6362,7 +6310,7 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly)
             return std::nullopt;
-        const auto* tag = findTagByUsr(*ast_->getASTContext().getTranslationUnitDecl(), usr);
+        const auto* tag = findTagByUsrLocked(usr);
         const auto* specialization = llvm::dyn_cast_or_null<clang::ClassTemplateSpecializationDecl>(tag);
         if (!specialization) return std::nullopt;
         return describeSpecializationLocked(*specialization, 0);
@@ -6450,8 +6398,7 @@ public:
     const clang::TagDecl* tagForTemplateArgument(const CppTemplateArgument& argument) const
     {
         if (!argument.recordUsr) return nullptr;
-        auto& context = ast_->getASTContext();
-        if (const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr)) return tag;
+        if (const auto* tag = findTagByUsrLocked(*argument.recordUsr)) return tag;
         if (!argument.recordSpecialization) return nullptr;
         return formSpecializationLocked(*argument.recordSpecialization, *argument.recordUsr, 0);
     }
@@ -6463,12 +6410,17 @@ public:
         auto& context = ast_->getASTContext();
         auto& sema = postParseSema();
         clang::ClassTemplateDecl* classTemplate = nullptr;
-        visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
-            if (isFunction || classTemplate) return;
-            const auto names = allTemplateNames(declaration);
-            if (std::find(names.begin(), names.end(), description.templateName) != names.end())
-                classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(const_cast<clang::TemplateDecl*>(&declaration));
-        });
+        ensureTemplatesByNameLocked();
+        if (const auto found = cache_.templatesByQualifiedName.find(description.templateName);
+            found != cache_.templatesByQualifiedName.end())
+        {
+            for (const auto& [declaration, isFunction] : found->second)
+            {
+                if (isFunction) continue;
+                classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(const_cast<clang::TemplateDecl*>(declaration));
+                if (classTemplate) break;
+            }
+        }
         if (!classTemplate) return nullptr;
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
@@ -6480,7 +6432,7 @@ public:
                 clang::QualType type;
                 if (argument.recordUsr)
                 {
-                    const clang::TagDecl* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
+                    const clang::TagDecl* tag = findTagByUsrLocked(*argument.recordUsr);
                     if (!tag && argument.recordSpecialization)
                         tag = formSpecializationLocked(*argument.recordSpecialization, *argument.recordUsr, depth + 1);
                     // NA3: a pointer to a record of another session. / Un puntero a un record de otra sesion.
@@ -6502,7 +6454,7 @@ public:
             if (argument.kind == CppTemplateArgument::Kind::Boolean) type = context.BoolTy;
             else if (argument.recordUsr)
             {
-                const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
+                const auto* tag = findTagByUsrLocked(*argument.recordUsr);
                 if (!tag || !llvm::isa<clang::EnumDecl>(tag)) return nullptr;
                 type = context.getCanonicalTagType(tag);
             }
@@ -6533,6 +6485,7 @@ public:
         if (sema.RequireCompleteType(location, type, clang::diag::err_incomplete_type)) return nullptr;
         // The types the specialization names, as for one the header names.
         instantiateNamedSpecializations(context, sema, type.getCanonicalType(), location);
+        invalidateAstCachesLocked(false);
         return specialization;
     }
 
@@ -6546,13 +6499,21 @@ public:
         auto& context = ast_->getASTContext();
         auto& sema = postParseSema();
         clang::ClassTemplateDecl* classTemplate = nullptr;
-        visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
-            if (isFunction || classTemplate) return;
-            const auto names = allTemplateNames(declaration);
-            if (std::find(names.begin(), names.end(), qualifiedName) != names.end())
-                if (auto* found = llvm::dyn_cast<clang::ClassTemplateDecl>(const_cast<clang::TemplateDecl*>(&declaration)))
-                    classTemplate = found;
-        });
+        ensureTemplatesByNameLocked();
+        if (const auto found = cache_.templatesByQualifiedName.find(qualifiedName);
+            found != cache_.templatesByQualifiedName.end())
+        {
+            for (const auto& [declaration, isFunction] : found->second)
+            {
+                if (isFunction) continue;
+                if (auto* candidate = llvm::dyn_cast<clang::ClassTemplateDecl>(
+                        const_cast<clang::TemplateDecl*>(declaration)))
+                {
+                    classTemplate = candidate;
+                    break;
+                }
+            }
+        }
         if (!classTemplate) return std::nullopt;
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
@@ -6563,7 +6524,7 @@ public:
             clang::QualType type;
             if (argument.recordUsr)
             {
-                const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
+                const auto* tag = findTagByUsrLocked(*argument.recordUsr);
                 if (!tag) return std::nullopt;
                 type = context.getCanonicalTagType(tag);
             }
@@ -6634,13 +6595,14 @@ public:
         auto& sema = postParseSema();
         std::vector<clang::TemplateDecl*> templates;
         std::set<const clang::Decl*> seenTemplates;
-        visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
-            if (isFunction != function) return;
-            const auto names = allTemplateNames(declaration);
-            if (std::find(names.begin(), names.end(), qualifiedName) != names.end() &&
-                seenTemplates.insert(declaration.getCanonicalDecl()).second)
-                templates.push_back(const_cast<clang::TemplateDecl*>(&declaration));
-        });
+        ensureTemplatesByNameLocked();
+        if (const auto found = cache_.templatesByQualifiedName.find(qualifiedName);
+            found != cache_.templatesByQualifiedName.end())
+        {
+            for (const auto& [declaration, isFunction] : found->second)
+                if (isFunction == function && seenTemplates.insert(declaration->getCanonicalDecl()).second)
+                    templates.push_back(const_cast<clang::TemplateDecl*>(declaration));
+        }
         if (templates.empty()) return std::nullopt;
 
         CppTemplateInstantiation result;
@@ -6684,12 +6646,17 @@ public:
             {
                 // T19-005: also an alias template. / Tambien una plantilla alias.
                 clang::TemplateDecl* argumentTemplate = nullptr;
-                visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
-                    const auto names = allTemplateNames(declaration);
-                    if (!isFunction && !argumentTemplate &&
-                        std::find(names.begin(), names.end(), argument.templateName) != names.end())
-                        argumentTemplate = const_cast<clang::TemplateDecl*>(&declaration);
-                });
+                ensureTemplatesByNameLocked();
+                if (const auto found = cache_.templatesByQualifiedName.find(argument.templateName);
+                    found != cache_.templatesByQualifiedName.end())
+                {
+                    for (const auto& [declaration, isFunction] : found->second)
+                        if (!isFunction)
+                        {
+                            argumentTemplate = const_cast<clang::TemplateDecl*>(declaration);
+                            break;
+                        }
+                }
                 if (!argumentTemplate) return std::nullopt;
                 key += "template " + argumentTemplate->getQualifiedNameAsString();
                 explicitArguments.addArgument(sema.getTrivialTemplateArgumentLoc(
@@ -6716,7 +6683,7 @@ public:
                 clang::QualType type;
                 if (argument.recordUsr)
                 {
-                    const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
+                    const auto* tag = findTagByUsrLocked(*argument.recordUsr);
                     // NA3: a pointer to it only needs it declared here. / Un puntero solo necesita declararlo aqui.
                     if (!tag && argument.pointerDepth > 0) tag = declareForeignRecord(argument.recordQualifiedName);
                     // Another session of the project declares that type. / Otra sesion del proyecto lo declara.
@@ -6795,6 +6762,7 @@ public:
             // The types that the specialization names, as for one the header names.
             // Los tipos que nombra la especializacion, como para una que nombra el encabezado.
             instantiateNamedSpecializations(context, sema, type.getCanonicalType(), location);
+            invalidateAstCachesLocked(false);
             result.instantiated = true;
             result.name = *name;
             result.clangUsr = declarationUsr(specialization);
@@ -6875,6 +6843,7 @@ public:
             result.aliasTarget = std::move(target);
         }
         for (auto* specialization : found) functionSpecializationNames_.emplace(specialization->getCanonicalDecl(), result.name);
+        invalidateAstCachesLocked(false);
         return result;
     }
 
@@ -6941,8 +6910,7 @@ public:
         {
             const auto separator = qualifiedName.rfind("::");
             if (separator == std::string_view::npos || separator < 10) return std::nullopt;
-            const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(),
-                                           std::string(qualifiedName.substr(10, separator - 10)));
+            const auto* tag = findTagByUsrLocked(qualifiedName.substr(10, separator - 10));
             const auto operatorName = qualifiedName.substr(separator + 2);
             const auto* enclosing = tag ? tag->getDeclContext()->getEnclosingNamespaceContext() : nullptr;
             const auto* ns = enclosing ? llvm::dyn_cast<clang::NamespaceDecl>(enclosing) : nullptr;
@@ -6969,9 +6937,9 @@ public:
         {
             const auto separator = qualifiedName.rfind("::");
             if (separator == std::string_view::npos || separator < 8) return std::nullopt;
-            const auto recordUsr = std::string(qualifiedName.substr(8, separator - 8));
+            const auto recordUsr = qualifiedName.substr(8, separator - 8);
             const auto memberName = qualifiedName.substr(separator + 2);
-            const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), recordUsr);
+            const auto* tag = findTagByUsrLocked(recordUsr);
             const auto* record = tag ? llvm::dyn_cast<clang::CXXRecordDecl>(tag) : nullptr;
             std::vector<const clang::CXXRecordDecl*> pending;
             if (record && record->getDefinition()) pending.push_back(record->getDefinition());
@@ -6995,8 +6963,7 @@ public:
         //     inherited, so the bases are not searched.
         else if (qualifiedName.starts_with("@constructor:"))
         {
-            const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(),
-                                           std::string(qualifiedName.substr(std::string_view("@constructor:").size())));
+            const auto* tag = findTagByUsrLocked(qualifiedName.substr(std::string_view("@constructor:").size()));
             const auto* record = tag ? llvm::dyn_cast<clang::CXXRecordDecl>(tag) : nullptr;
             if (record && record->getDefinition())
                 for (auto* member : record->getDefinition()->decls())
@@ -7007,14 +6974,17 @@ public:
                         templates.push_back(constructorTemplate);
         }
         else
-        visitNamespaceTemplates([&](const clang::TemplateDecl& declaration, bool isFunction) {
-            if (!isFunction) return;
-            const auto names = allTemplateNames(declaration);
-            if (std::find(names.begin(), names.end(), qualifiedName) != names.end() &&
-                seenTemplates.insert(declaration.getCanonicalDecl()).second)
-                templates.push_back(const_cast<clang::FunctionTemplateDecl*>(
-                    llvm::cast<clang::FunctionTemplateDecl>(&declaration)));
-        });
+        {
+            ensureTemplatesByNameLocked();
+            if (const auto found = cache_.templatesByQualifiedName.find(qualifiedName);
+                found != cache_.templatesByQualifiedName.end())
+            {
+                for (const auto& [declaration, isFunction] : found->second)
+                    if (isFunction && seenTemplates.insert(declaration->getCanonicalDecl()).second)
+                        templates.push_back(const_cast<clang::FunctionTemplateDecl*>(
+                            llvm::cast<clang::FunctionTemplateDecl>(declaration)));
+            }
+        }
         if (templates.empty()) return std::nullopt;
         CppTemplateInstantiation result;
         // X2: the namespaces of the record of a member function template. / Los namespaces de su record.
@@ -7254,6 +7224,7 @@ public:
             functionSpecializationNames_.emplace(specialization->getCanonicalDecl(),
                 specialization->getPrimaryTemplate() ? specialization->getPrimaryTemplate()->getNameAsString()
                                                      : result.name);
+        invalidateAstCachesLocked(false);
         return result;
     }
 
@@ -8009,10 +7980,8 @@ public:
                 options_.languageStandard != rhs->options_.languageStandard) return std::nullopt;
             auto& left = ast_->getASTContext();
             auto& right = rhs->ast_->getASTContext();
-            std::set<const clang::TagDecl*> leftSeen, rightSeen;
-            std::vector<const clang::RecordDecl*> leftRecords, rightRecords;
-            findComparableRecords(*left.getTranslationUnitDecl(), name, leftSeen, leftRecords);
-            findComparableRecords(*right.getTranslationUnitDecl(), name, rightSeen, rightRecords);
+            const auto& leftRecords = findComparableRecordsLocked(name);
+            const auto& rightRecords = rhs->findComparableRecordsLocked(name);
             if (leftRecords.size() != 1 || rightRecords.size() != 1) return std::nullopt;
             const auto& a = left.getASTRecordLayout(leftRecords[0]);
             const auto& b = right.getASTRecordLayout(rightRecords[0]);
@@ -8032,6 +8001,7 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_) return std::nullopt;
+        if (cache_.globals) return *cache_.globals;
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppGlobalDeclaration> result;
@@ -8091,6 +8061,7 @@ public:
         if (options_.macroExpansionOnly)
             std::erase_if(result, [](const CppGlobalDeclaration& value)
                 { return !value.macro || !value.cMacroStorage.empty() || !value.cMacroAccessor.empty(); });
+        cache_.globals = result;
         return result;
     }
     std::optional<CppGlobalDeclaration> evaluateObjectMacroConstant(std::string_view name) const override
@@ -8213,6 +8184,7 @@ public:
         unit->getDiagnostics().setClient(&consumer_, false);
         ast_ = std::move(unit);
         source_ = code;
+        invalidateAstCachesLocked(true);
         synthesizeComplexCarriers(ast_->getASTContext());
         // As after a macro wrapper (T19-003): the new unit instantiates again what Sema did in the old one. / Como
         //     tras un envoltorio de macro: la nueva unidad instancia otra vez lo que Sema hizo en la anterior.
@@ -8229,6 +8201,7 @@ public:
         for (const auto& deduction : deductions)
             deduceFunctionTemplateCallWithExplicitLocked(deduction.name, deduction.arguments, deduction.explicitArguments);
         macroOfAccessor_.emplace(accessor, std::make_pair(name, true));
+        invalidateAstCachesLocked(false);
         return name;
     }
     std::vector<CppMacroName> macrosSnapshot() const override
@@ -8255,12 +8228,18 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_) return std::nullopt;
+        if (cache_.namespaces) return *cache_.namespaces;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
-        if (options_.macroExpansionOnly) return std::vector<CppNamespaceDeclaration>{};
+        if (options_.macroExpansionOnly)
+        {
+            cache_.namespaces.emplace();
+            return *cache_.namespaces;
+        }
         clang::ASTContext& context = ast_->getASTContext();
         std::vector<CppNamespaceDeclaration> result;
         std::set<const clang::NamespaceDecl*> seen;
         collectNamespaces(*context.getTranslationUnitDecl(), context, false, seen, result);
+        cache_.namespaces = result;
         return result;
     }
     std::optional<std::vector<std::filesystem::path>> sourceFilesSnapshot() const override
@@ -8283,6 +8262,7 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (!ast_) return std::nullopt;
+        if (cache_.sourceFileContents) return *cache_.sourceFileContents;
         const auto& sources = ast_->getSourceManager();
         std::vector<CppSourceFileContent> result;
         for (auto it = sources.fileinfo_begin(); it != sources.fileinfo_end(); ++it)
@@ -8292,13 +8272,19 @@ public:
             if (!contents) return std::nullopt;
             auto path = pathFromUtf8(it->first.getName().str().c_str());
             if (path.is_relative()) path = options_.workingDirectory / path;
-            const auto* bytes = reinterpret_cast<const std::uint8_t*>(contents->data());
-            result.push_back({path.lexically_normal(), contents->size(),
-                              basic::sha256(std::span<const std::uint8_t>(bytes, contents->size()))});
+            const void* cacheKey = static_cast<const void*>(it->second);
+            auto [digestIt, inserted] = cache_.fileBufferDigests.try_emplace(cacheKey);
+            if (inserted)
+            {
+                const auto* bytes = reinterpret_cast<const std::uint8_t*>(contents->data());
+                digestIt->second = basic::sha256(std::span<const std::uint8_t>(bytes, contents->size()));
+            }
+            result.push_back({path.lexically_normal(), contents->size(), digestIt->second});
         }
         std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
         for (std::size_t i = 1; i < result.size(); ++i)
             if (result[i - 1].path == result[i].path) return std::nullopt;
+        cache_.sourceFileContents = result;
         return result;
     }
     std::optional<basic::Sha256Digest> preprocessingFingerprint() const override
@@ -8322,6 +8308,7 @@ public:
         if (state_ == CppSessionState::Closed) return {};
         state_ = CppSessionState::Closing;
         ast_.reset();
+        invalidateAstCachesLocked(true);
         state_ = CppSessionState::Closed;
         return {};
     }
@@ -8416,6 +8403,7 @@ public:
         declareCppVectorOperators();
         // L-057: the Clang builtins the header declares without a definition. / Los builtins de Clang sin definicion.
         declareCBuiltinWrappers();
+        invalidateAstCachesLocked(true);
         state_ = CppSessionState::Ready;
         return {};
     }
@@ -8509,6 +8497,7 @@ private:
         result.name = target.builtin.empty() ? target.path.back() : target.builtin;
         result.aliasTarget = std::move(target);
         result.nativeLayouts = nativeStructLayouts_;
+        invalidateAstCachesLocked(false);
         return result;
     }
 
@@ -9063,6 +9052,7 @@ private:
         unit->getDiagnostics().setClient(&consumer_, false);
         ast_ = std::move(unit);
         source_ = code;
+        invalidateAstCachesLocked(true);
         synthesizeComplexCarriers(ast_->getASTContext());
     }
 
@@ -9160,6 +9150,7 @@ private:
         unit->getDiagnostics().setClient(&consumer_, false);
         ast_ = std::move(unit);
         source_ = code;
+        invalidateAstCachesLocked(true);
         synthesizeComplexCarriers(ast_->getASTContext());
     }
 
@@ -9309,6 +9300,7 @@ private:
         unit->getDiagnostics().setClient(&consumer_, false);
         ast_ = std::move(unit);
         source_ = code;
+        invalidateAstCachesLocked(true);
         synthesizeComplexCarriers(ast_->getASTContext());
         builtinWrapped_ = std::move(names);
         return true;
@@ -9464,6 +9456,7 @@ private:
         unit->getDiagnostics().setClient(&consumer_, false);
         ast_ = std::move(unit);
         source_ = code;
+        invalidateAstCachesLocked(true);
         // EN: T19-003. In C++ the new translation unit instantiates again the specializations the header names;
         //     this runs while the session opens, before NativeSharp requests any template.
         // ES: T19-003. En C++ la nueva unidad instancia otra vez las especializaciones que nombra el encabezado;
@@ -9475,6 +9468,7 @@ private:
         for (const auto& [name, lvalue] : accessors)
             macroOfAccessor_.emplace((lvalue ? "__nsc_macro_ref_" : "__nsc_macro_get_") + name,
                                      std::make_pair(name, lvalue));
+        invalidateAstCachesLocked(false);
     }
 
     // EN: T19-041. The C accessor of a macro that is not a constant, on one line.
@@ -9719,7 +9713,7 @@ private:
             std::string spelling;
             if (argument.kind == CppTemplateArgument::Kind::Type && argument.recordUsr)
             {
-                const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *argument.recordUsr);
+                const auto* tag = findTagByUsrLocked(*argument.recordUsr);
                 // T19-003: in C++ the qualified name. / En C++ el nombre calificado.
                 if (tag && cpp && !tag->getName().empty())
                 {
@@ -10073,6 +10067,7 @@ private:
             unit->getDiagnostics().setClient(&consumer_, false);
             ast_ = std::move(unit);
             source_ = code;
+            invalidateAstCachesLocked(true);
             synthesizeComplexCarriers(ast_->getASTContext());
             // EN: T19-003. In C++ the new translation unit starts without what Sema instantiated in the old one:
             //     the named specializations of the header and the template uses NativeSharp requested.
@@ -10098,6 +10093,7 @@ private:
             // T19-040: only the parameters of the wrapper, without the token arguments. / Solo los parametros
             //     del envoltorio, sin los argumentos de tokens.
             macroWrapperReferences_.emplace(wrapper, std::move(references));
+            invalidateAstCachesLocked(false);
             result.instantiated = true;
             result.name = std::string(name);
             if (callSpecific) result.cMacroWrapper = wrapper;
@@ -10206,6 +10202,7 @@ private:
         auto* record = clang::CXXRecordDecl::Create(context, clang::TagTypeKind::Class, scope, location, location,
                                                     identifier);
         scope->addDecl(record);
+        invalidateAstCachesLocked(false);
         return record;
     }
 
@@ -10297,7 +10294,7 @@ private:
             if (field.structure) type = nativeStructMirror(*field.structure, depth + 1);
             else if (field.recordUsr) // NA1: an imported C++ record. / Un record C++ importado.
             {
-                if (const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *field.recordUsr))
+                if (const auto* tag = findTagByUsrLocked(*field.recordUsr))
                     type = context.getCanonicalTagType(tag);
             }
             else type = builtinTemplateArgumentType(context, field.builtin);
@@ -10375,7 +10372,7 @@ private:
                         ? context.getCanonicalTagType(record) : nativeStructMirror(*parameter.structure, depth + 1);
                 else if (parameter.recordUsr)
                 {
-                    if (const auto* tag = findTagByUsr(*context.getTranslationUnitDecl(), *parameter.recordUsr))
+                    if (const auto* tag = findTagByUsrLocked(*parameter.recordUsr))
                         type = context.getCanonicalTagType(tag);
                 }
                 else type = builtinTemplateArgumentType(context, parameter.builtin);
@@ -10450,33 +10447,223 @@ private:
             }
         }
         nativeStructLayouts_.push_back(std::move(mirrored));
+        invalidateAstCachesLocked(false);
         return context.getCanonicalTagType(record);
+    }
+
+    struct CachedSnapshots
+    {
+        bool indexesBuilt = false;
+        std::unordered_map<std::string, std::vector<const clang::RecordDecl*>,
+                           basic::TransparentStringHash, std::equal_to<>> recordsByQualifiedName;
+        std::unordered_map<std::string, const clang::TagDecl*,
+                           basic::TransparentStringHash, std::equal_to<>> tagsByUsr;
+        std::vector<std::pair<const clang::TemplateDecl*, bool>> namespaceTemplates;
+        bool templatesByNameBuilt = false;
+        std::unordered_map<std::string, std::vector<std::pair<const clang::TemplateDecl*, bool>>,
+                           basic::TransparentStringHash, std::equal_to<>> templatesByQualifiedName;
+        std::unordered_map<unsigned, std::string> fileBufferHashes;
+        std::unordered_map<const void*, basic::Sha256Digest> fileBufferDigests;
+        std::optional<std::vector<CppSourceFileContent>> sourceFileContents;
+        std::shared_ptr<const std::vector<CppRecordDeclaration>> records;
+        std::shared_ptr<const std::vector<CppFunctionDeclaration>> freeFunctions;
+        std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> typeAliases;
+        std::shared_ptr<const std::vector<CppEnumDeclaration>> enums;
+        std::optional<std::vector<CppTemplateName>> templates;
+        std::optional<std::vector<CppGlobalDeclaration>> globals;
+        std::optional<std::vector<CppNamespaceDeclaration>> namespaces;
+    };
+
+    void invalidateAstCachesLocked(bool astReplaced = false) const
+    {
+        ++astGeneration_;
+        cache_.indexesBuilt = false;
+        cache_.recordsByQualifiedName.clear();
+        cache_.tagsByUsr.clear();
+        cache_.namespaceTemplates.clear();
+        cache_.templatesByNameBuilt = false;
+        cache_.templatesByQualifiedName.clear();
+        cache_.records.reset();
+        cache_.freeFunctions.reset();
+        cache_.typeAliases.reset();
+        cache_.enums.reset();
+        cache_.templates.reset();
+        cache_.globals.reset();
+        cache_.namespaces.reset();
+        if (astReplaced)
+        {
+            cache_.fileBufferHashes.clear();
+            cache_.fileBufferDigests.clear();
+            cache_.sourceFileContents.reset();
+            templateAlternates_.reset();
+        }
+    }
+
+    std::optional<std::string> fileBufferHashLocked(clang::FileID file) const
+    {
+        if (!ast_) return std::nullopt;
+        return cachedFileBufferHash(ast_->getSourceManager(), file, cache_.fileBufferHashes);
+    }
+
+    void ensureAstIndexesLocked() const
+    {
+        if (cache_.indexesBuilt || !ast_) return;
+        cache_.recordsByQualifiedName.clear();
+        cache_.tagsByUsr.clear();
+        cache_.namespaceTemplates.clear();
+        std::unordered_set<const clang::TagDecl*> seenComparable;
+
+        std::function<void(const clang::DeclContext&, unsigned, bool, bool, bool)> walk =
+            [&](const clang::DeclContext& scope, unsigned depth, bool collectTags, bool collectComparable,
+                bool collectTemplates) {
+                for (const auto* declaration : scope.decls())
+                {
+                    if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+                    {
+                        const bool anon = ns->isAnonymousNamespace();
+                        const bool nextTags = collectTags && depth < 64;
+                        const bool nextComparable = collectComparable && !anon;
+                        const bool nextTemplates = collectTemplates && !anon;
+                        if (nextTags || nextComparable || nextTemplates)
+                            walk(*ns, depth + 1, nextTags, nextComparable, nextTemplates);
+                        continue;
+                    }
+                    if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
+                    {
+                        const bool nextTags = collectTags && depth < 64;
+                        if (nextTags || collectComparable || collectTemplates)
+                            walk(*linkage, depth + 1, nextTags, collectComparable, collectTemplates);
+                        continue;
+                    }
+                    if (llvm::isa<clang::ExportDecl>(declaration))
+                    {
+                        const bool nextTags = collectTags && depth < 64;
+                        if (nextTags || collectTemplates)
+                            walk(*llvm::cast<clang::DeclContext>(declaration), depth + 1, nextTags, false,
+                                 collectTemplates);
+                        continue;
+                    }
+                    if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
+                    {
+                        if (collectTemplates && !classTemplate->isInvalidDecl() && classTemplate->getTemplatedDecl())
+                            cache_.namespaceTemplates.emplace_back(classTemplate, false);
+                        if (collectTags || collectComparable)
+                        {
+                            for (const auto* specialization : classTemplate->specializations())
+                            {
+                                if (specialization->isInvalidDecl()) continue;
+                                if (collectTags)
+                                {
+                                    if (auto usr = declarationUsr(specialization))
+                                        cache_.tagsByUsr.try_emplace(std::move(*usr), specialization);
+                                }
+                                const bool complete = specialization->isCompleteDefinition();
+                                const bool nextTags = collectTags && complete && depth < 64;
+                                const bool nextComparable = collectComparable && complete &&
+                                    cppSpecializationName(*specialization).has_value();
+                                if (nextComparable && seenComparable.insert(specialization->getCanonicalDecl()).second)
+                                    cache_.recordsByQualifiedName[cppSpecializationQualifiedName(*specialization)]
+                                        .push_back(specialization->getDefinition());
+                                if (nextTags || nextComparable)
+                                    walk(*specialization, depth + 1, nextTags, nextComparable, false);
+                            }
+                        }
+                        continue;
+                    }
+                    if (collectTemplates)
+                    {
+                        if (const auto* aliasTemplate = llvm::dyn_cast<clang::TypeAliasTemplateDecl>(declaration);
+                            aliasTemplate && !aliasTemplate->isInvalidDecl() && aliasTemplate->getTemplatedDecl())
+                        {
+                            cache_.namespaceTemplates.emplace_back(aliasTemplate, false);
+                            continue;
+                        }
+                        if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration);
+                            functionTemplate && !functionTemplate->isInvalidDecl() &&
+                            !llvm::isa<clang::CXXMethodDecl>(functionTemplate->getTemplatedDecl()))
+                        {
+                            cache_.namespaceTemplates.emplace_back(functionTemplate, true);
+                            continue;
+                        }
+                    }
+                    const auto* tag = llvm::dyn_cast<clang::TagDecl>(declaration);
+                    if (!tag) continue;
+                    bool recurseTags = false;
+                    if (collectTags && !tag->isDependentContext() && !tag->isInvalidDecl())
+                    {
+                        if (auto usr = declarationUsr(tag))
+                            cache_.tagsByUsr.try_emplace(std::move(*usr),
+                                                         tag->getDefinition() ? tag->getDefinition() : tag);
+                        if (const auto* cxxRecord = llvm::dyn_cast<clang::CXXRecordDecl>(tag);
+                            cxxRecord && cxxRecord->isThisDeclarationADefinition() && depth < 64)
+                            recurseTags = true;
+                    }
+                    const clang::RecordDecl* comparableTarget = nullptr;
+                    if (collectComparable)
+                    {
+                        if (const auto* record = llvm::dyn_cast<clang::RecordDecl>(tag);
+                            record && !record->isImplicit() && !record->isDependentContext() &&
+                            !llvm::isa<clang::ClassTemplateSpecializationDecl>(record) &&
+                            seenComparable.insert(record->getCanonicalDecl()).second)
+                        {
+                            if (const auto* definition = record->getDefinition()) record = definition;
+                            if (record->isCompleteDefinition())
+                            {
+                                cache_.recordsByQualifiedName[record->getQualifiedNameAsString()].push_back(record);
+                                comparableTarget = record;
+                            }
+                        }
+                    }
+                    if (recurseTags && comparableTarget == tag)
+                        walk(*llvm::cast<clang::DeclContext>(tag), depth + 1, true, true, false);
+                    else
+                    {
+                        if (recurseTags)
+                            walk(*llvm::cast<clang::DeclContext>(tag), depth + 1, true, false, false);
+                        if (comparableTarget)
+                            walk(*comparableTarget, depth + 1, false, true, false);
+                    }
+                }
+            };
+
+        walk(*ast_->getASTContext().getTranslationUnitDecl(), 0, true, true, true);
+        cache_.indexesBuilt = true;
+    }
+
+    const std::vector<const clang::RecordDecl*>& findComparableRecordsLocked(std::string_view name) const
+    {
+        static const std::vector<const clang::RecordDecl*> empty;
+        ensureAstIndexesLocked();
+        const auto found = cache_.recordsByQualifiedName.find(name);
+        return found == cache_.recordsByQualifiedName.end() ? empty : found->second;
+    }
+
+    const clang::TagDecl* findTagByUsrLocked(std::string_view usr) const
+    {
+        ensureAstIndexesLocked();
+        const auto found = cache_.tagsByUsr.find(usr);
+        return found == cache_.tagsByUsr.end() ? nullptr : found->second;
+    }
+
+    void ensureTemplatesByNameLocked() const
+    {
+        ensureAstIndexesLocked();
+        if (cache_.templatesByNameBuilt) return;
+        cache_.templatesByQualifiedName.clear();
+        for (const auto& [declaration, isFunction] : cache_.namespaceTemplates)
+        {
+            for (const auto& name : allTemplateNames(*declaration))
+                cache_.templatesByQualifiedName[name].emplace_back(declaration, isFunction);
+        }
+        cache_.templatesByNameBuilt = true;
     }
 
     template <class Visitor>
     void visitNamespaceTemplates(Visitor&& visitor) const
     {
-        std::function<void(const clang::DeclContext&)> visit = [&](const clang::DeclContext& scope) {
-            for (const auto* declaration : scope.decls())
-            {
-                if (const auto* nested = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
-                { if (!nested->isAnonymousNamespace()) visit(*nested); continue; }
-                if (llvm::isa<clang::LinkageSpecDecl>(declaration) || llvm::isa<clang::ExportDecl>(declaration))
-                { visit(*llvm::cast<clang::DeclContext>(declaration)); continue; }
-                if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration);
-                    classTemplate && !classTemplate->isInvalidDecl() && classTemplate->getTemplatedDecl())
-                    visitor(*classTemplate, false);
-                // T19-005: an alias template is named as a class template. / Se nombra como una de clase.
-                else if (const auto* aliasTemplate = llvm::dyn_cast<clang::TypeAliasTemplateDecl>(declaration);
-                         aliasTemplate && !aliasTemplate->isInvalidDecl() && aliasTemplate->getTemplatedDecl())
-                    visitor(*aliasTemplate, false);
-                else if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration);
-                         functionTemplate && !functionTemplate->isInvalidDecl() &&
-                         !llvm::isa<clang::CXXMethodDecl>(functionTemplate->getTemplatedDecl()))
-                    visitor(*functionTemplate, true);
-            }
-        };
-        visit(*ast_->getASTContext().getTranslationUnitDecl());
+        ensureAstIndexesLocked();
+        for (const auto& [declaration, isFunction] : cache_.namespaceTemplates)
+            visitor(*declaration, isFunction);
     }
 
     mutable std::mutex mutex_;
@@ -10596,6 +10783,7 @@ private:
         if (std::find(recordAliasInstantiations_.begin(), recordAliasInstantiations_.end(), qualifiedAliasName) ==
             recordAliasInstantiations_.end())
             recordAliasInstantiations_.emplace_back(qualifiedAliasName);
+        invalidateAstCachesLocked(false);
         return true;
     }
     bool instantiateRecordAliasTarget(std::string_view qualifiedAliasName) const override
@@ -10634,6 +10822,8 @@ private:
     // T19-005: the names using-declarations, directives and namespace aliases give to templates.
     // T19-005: los nombres que dan a las plantillas las declaraciones y directivas using y los alias de namespace.
     mutable std::optional<std::multimap<const clang::Decl*, std::string>> templateAlternates_;
+    mutable std::uint64_t astGeneration_ = 0;
+    mutable CachedSnapshots cache_;
     CppSessionState state_ = CppSessionState::Closed;
 };
 }

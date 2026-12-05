@@ -385,6 +385,7 @@ class CppInteropSession
 public:
     virtual ~CppInteropSession() = default;
     virtual CppSessionState state() const noexcept = 0;
+    virtual std::uint64_t astGeneration() const { return 0; }
     virtual CppSessionOptions optionsSnapshot() const = 0;
     virtual std::vector<CppSessionDiagnostic> diagnosticsSnapshot() const = 0;
     // Effective Clang language option, not an inference from the target triple.
@@ -395,6 +396,11 @@ public:
     // Initial projection: concrete free functions in namespaces and linkage specifications.
     // nullopt means closed; returned values own their data independently of the session.
     virtual std::optional<std::vector<CppFunctionDeclaration>> freeFunctionsSnapshot() const = 0;
+    virtual std::shared_ptr<const std::vector<CppFunctionDeclaration>> freeFunctionsSnapshotShared() const
+    {
+        auto snapshot = freeFunctionsSnapshot();
+        return snapshot ? std::make_shared<std::vector<CppFunctionDeclaration>>(std::move(*snapshot)) : nullptr;
+    }
     // Experimental C-only query: the name and canonical type select one declaration in this session.
     // The returned value owns its data; nullopt also covers unsupported ABI plans and closed sessions.
     virtual std::optional<abi_plan::Plan> cFunctionAbiPlan(std::string_view, std::string_view) const
@@ -421,6 +427,11 @@ public:
     { return std::nullopt; }
     // Initial projection of named, non-dependent records; nullopt means closed.
     virtual std::optional<std::vector<CppRecordDeclaration>> recordsSnapshot() const = 0;
+    virtual std::shared_ptr<const std::vector<CppRecordDeclaration>> recordsSnapshotShared() const
+    {
+        auto snapshot = recordsSnapshot();
+        return snapshot ? std::make_shared<std::vector<CppRecordDeclaration>>(std::move(*snapshot)) : nullptr;
+    }
     // Live C AST observation only: true means a unique, complete, plain record
     // with unqualified builtin or named-record fields, fixed arrays or
     // attribute-free typedefs or named bitfields, and no declaration attributes. This observation
@@ -432,8 +443,18 @@ public:
     virtual std::optional<bool> cRecordHasPackedReplaySyntax(std::string_view) const { return std::nullopt; }
     // A missing value means this session cannot provide an alias snapshot.
     virtual std::optional<std::vector<CppTypeAliasDeclaration>> typeAliasesSnapshot() const { return std::nullopt; }
+    virtual std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> typeAliasesSnapshotShared() const
+    {
+        auto snapshot = typeAliasesSnapshot();
+        return snapshot ? std::make_shared<std::vector<CppTypeAliasDeclaration>>(std::move(*snapshot)) : nullptr;
+    }
     // Includes anonymous enums; this snapshot does not imply semantic import.
     virtual std::optional<std::vector<CppEnumDeclaration>> enumsSnapshot() const { return std::nullopt; }
+    virtual std::shared_ptr<const std::vector<CppEnumDeclaration>> enumsSnapshotShared() const
+    {
+        auto snapshot = enumsSnapshot();
+        return snapshot ? std::make_shared<std::vector<CppEnumDeclaration>>(std::move(*snapshot)) : nullptr;
+    }
     // Requests declaration from Clang Sema; no body or linkable symbol is implied.
     // nullopt also covers unavailable Sema, ambiguous names and unsupported records.
     virtual std::optional<std::vector<CppImplicitLifetimeDeclaration>> implicitLifetimeDeclarations(

@@ -5445,7 +5445,7 @@ std::optional<std::pair<std::string, std::string>> ProjectCompilation::cppMirror
             !std::filesystem::equivalent(group.projectFile, projectGraph_->projects()[project].projectFile(), ec) || ec)
             continue;
         for (const auto& session : group.sessions)
-            if (const auto records = session ? session->recordsSnapshot() : std::nullopt)
+            if (const auto records = session ? session->recordsSnapshotShared() : nullptr)
                 for (const auto& record : *records)
                 {
                     if (!record.clangUsr) continue;
@@ -5864,7 +5864,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
             // NSMeta X4-06: before parsing, a precompiled project's source session names its records too (the
             //     imported types do not exist yet). / Antes del analisis, la sesion de fuente nombra sus records.
             for (auto* session : project->second.sessions)
-                if (const auto records = session->recordsSnapshot())
+                if (const auto records = session->recordsSnapshotShared())
                     for (const auto& record : *records)
                     {
                         if (!record.clangUsr) continue;

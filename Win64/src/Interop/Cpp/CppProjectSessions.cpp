@@ -313,7 +313,7 @@ bool variadicRecordOriginMatches(const CppInteropSession& target, const CppInter
     for (const auto& segment : type.recordIdentity->namespaceSegments)
     { if (segment.empty()) return false; qualifiedName += segment + "::"; }
     qualifiedName += type.recordIdentity->name;
-    auto records = origin->recordsSnapshot();
+    auto records = origin->recordsSnapshotShared();
     if (!records) return false;
     unsigned matches = 0;
     for (const auto& record : *records)
@@ -341,7 +341,7 @@ std::optional<abi_plan::Plan> reconcileCppFunctionPointerAbiPlan(
         expectedPointer.isConst || expectedPointer.isVolatile || expectedPointer.isRestrict ||
         !expectedPointer.element || expectedPointer.element->kind != CppTypeKind::Function ||
         !expectedPointer.element->function) return std::nullopt;
-    const auto aliases = aliasSession.typeAliasesSnapshot();
+    const auto aliases = aliasSession.typeAliasesSnapshotShared();
     if (!aliases) return std::nullopt;
     const CppType* observed = nullptr;
     for (const auto& alias : *aliases)
@@ -422,7 +422,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
             {
                 const auto& result = signature.returnType;
                 {
-                    const auto records = cppSession->recordsSnapshot();
+                    const auto records = cppSession->recordsSnapshotShared();
                     const auto pointerRecordMatches = [&](const CppType& type) {
                         const auto* pointed = type.kind == CppTypeKind::Record ? &type : abi_plan::sysVCppPointedRecord(type);
                         if (!pointed) return true;
@@ -454,7 +454,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
                 const auto id = projectCppRecordTypeIdentity(result, graph.projects()[alias.projectOrdinal].moduleName());
                 const auto ordinal = id ? lookup.typeOrdinalForIdentity(id->key()) : std::nullopt;
                 const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-                const auto records = cppSession->recordsSnapshot();
+                const auto records = cppSession->recordsSnapshotShared();
                 if (!ordinal || !lookup.cppTrivialValueEligible(*ordinal) || !imported ||
                     imported->fromPrecompiledCatalog || imported->projectOrdinal != alias.projectOrdinal ||
                     imported->origin != frontend::CppImportedTypeOrigin::CppRecord || imported->isIncomplete ||
@@ -475,7 +475,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
             if (signature.callingConvention == "sysv_abi")
             {
                 const auto& result = signature.returnType;
-                const auto records = cppSession->recordsSnapshot();
+                const auto records = cppSession->recordsSnapshotShared();
                 if (!records) return {};
                 const auto pointerRecordMatches = [&](const CppType& type) {
                     const auto* pointed = abi_plan::sysVCppPointedRecord(type);
@@ -691,7 +691,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
                 (!voidReturn && (!signature.returnType.sizeBits || *signature.returnType.sizeBits % 8 ||
                 !signature.returnType.alignmentBits || *signature.returnType.alignmentBits % 8 ||
                 (!recordReturn && signature.returnType.alignmentBits != ((narrowReturn || boolReturn) ? *signature.returnType.sizeBits : (doubleReturn || int64Return || pointerReturn) ? 64 : 32))))) return {};
-            const auto records = cppSession->recordsSnapshot();
+            const auto records = cppSession->recordsSnapshotShared();
             if (!records) return {};
             if (recordReturn)
             {
@@ -781,7 +781,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
     if (!aliasSession || aliasSession->state() != CppSessionState::Ready ||
         aliasSession->optionsSnapshot().language != CppLanguageMode::C ||
         aliasSession->optionsSnapshot().targetTriple != alias.targetTriple) return {};
-    const auto aliases = aliasSession->typeAliasesSnapshot();
+    const auto aliases = aliasSession->typeAliasesSnapshotShared();
     if (!aliases) return {};
     unsigned aliasMatches = 0;
     for (const auto& observed : *aliases)
@@ -823,7 +823,7 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
             {
                 if (!candidate || candidate->state() != CppSessionState::Ready) return std::nullopt;
                 if (candidate->optionsSnapshot().language != CppLanguageMode::C) continue;
-                const auto records = candidate->recordsSnapshot();
+                const auto records = candidate->recordsSnapshotShared();
                 if (!records) return std::nullopt;
                 for (const auto& item : *records)
                 {
@@ -1759,8 +1759,8 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
     auto* holder = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
     if (!holder || !*holder) return {};
     auto& session = **holder;
-    const auto records = session.recordsSnapshot();
-    const auto aliases = session.typeAliasesSnapshot();
+    const auto records = session.recordsSnapshotShared();
+    const auto aliases = session.typeAliasesSnapshotShared();
     if (!records || !aliases) return {};
     for (std::size_t index = 0; index < selectedRecords.size(); ++index)
     {
@@ -2177,10 +2177,10 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
     auto* holder = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
     if (!holder || !*holder) return {};
     auto& session = **holder;
-    const auto records = session.recordsSnapshot();
-    const auto enums = session.enumsSnapshot();
-    const auto functions = session.freeFunctionsSnapshot();
-    const auto aliases = session.typeAliasesSnapshot();
+    const auto records = session.recordsSnapshotShared();
+    const auto enums = session.enumsSnapshotShared();
+    const auto functions = session.freeFunctionsSnapshotShared();
+    const auto aliases = session.typeAliasesSnapshotShared();
     if (!records || !enums || !functions || !aliases) return {};
     std::vector<CppType> replayEnums;
     for (std::size_t index = 0; index < selectedEnums.size(); ++index)
@@ -2270,7 +2270,7 @@ std::optional<abi_plan::VariadicCallPlan> reconcileCppVariadicCallAbiPlan(
     }
     auto plan = functionSession.cVariadicCallAbiPlan(name, canonicalType, types);
     if (!plan) return std::nullopt;
-    const auto functions = functionSession.freeFunctionsSnapshot();
+    const auto functions = functionSession.freeFunctionsSnapshotShared();
     if (!functions) return std::nullopt;
     const CppFunctionDeclaration* match = nullptr;
     for (const auto& function : *functions)
@@ -2295,7 +2295,7 @@ std::optional<abi_plan::VariadicCallPlan> reconcileCppVariadicFunctionPointerCal
         expectedPointer.isConst || expectedPointer.isVolatile || expectedPointer.isRestrict ||
         !expectedPointer.element || expectedPointer.element->kind != CppTypeKind::Function ||
         !expectedPointer.element->function || arguments.size() > 1024) return std::nullopt;
-    const auto aliases = aliasSession.typeAliasesSnapshot();
+    const auto aliases = aliasSession.typeAliasesSnapshotShared();
     if (!aliases) return std::nullopt;
     const CppType* observed = nullptr;
     for (const auto& alias : *aliases)
@@ -2376,7 +2376,7 @@ std::optional<std::vector<CppVariadicArgumentOrigin>> resolveVariadicArgumentOri
                     {
                         if (!candidate || candidate->state() != CppSessionState::Ready ||
                             candidate->optionsSnapshot().language != CppLanguageMode::Cpp) continue;
-                        const auto enums = candidate->enumsSnapshot();
+                        const auto enums = candidate->enumsSnapshotShared();
                         if (!enums) return {};
                         for (const auto& enumeration : *enums)
                         {
@@ -2422,7 +2422,7 @@ std::optional<std::vector<CppVariadicArgumentOrigin>> resolveVariadicArgumentOri
                     if (!candidate || candidate->state() != CppSessionState::Ready) return {};
                     if (candidate->optionsSnapshot().language !=
                         (imported->origin == frontend::CppImportedTypeOrigin::CppRecord ? CppLanguageMode::Cpp : CppLanguageMode::C)) continue;
-                    const auto records = candidate->recordsSnapshot();
+                    const auto records = candidate->recordsSnapshotShared();
                     if (!records) return {};
                     for (const auto& record : *records)
                     {
@@ -2497,7 +2497,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planCppVariadicCall(
         for (const auto& candidate : group.sessions)
         {
             if (!candidate || candidate->state() != CppSessionState::Ready) continue;
-            const auto declarations = candidate->freeFunctionsSnapshot();
+            const auto declarations = candidate->freeFunctionsSnapshotShared();
             if (!declarations) continue;
             for (const auto& declaration : *declarations)
             {
@@ -2552,7 +2552,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planCppVariadicFunctionPointer
     }
     if (!aliasSession || aliasSession->state() != CppSessionState::Ready ||
         aliasSession->optionsSnapshot().targetTriple != alias.targetTriple) return {};
-    const auto aliases = aliasSession->typeAliasesSnapshot();
+    const auto aliases = aliasSession->typeAliasesSnapshotShared();
     if (!aliases) return {};
     unsigned aliasMatches = 0;
     for (const auto& observed : *aliases)
@@ -2829,9 +2829,9 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
     auto* holder = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
     if (!holder || !*holder) return {};
     auto& session = **holder;
-    const auto observedRecords = session.recordsSnapshot();
-    const auto observedEnums = session.enumsSnapshot();
-    const auto observedFunctions = session.freeFunctionsSnapshot();
+    const auto observedRecords = session.recordsSnapshotShared();
+    const auto observedEnums = session.enumsSnapshotShared();
+    const auto observedFunctions = session.freeFunctionsSnapshotShared();
     if (!observedRecords || !observedEnums || !observedFunctions) return {};
     for (const auto& fixed : fixedRecords)
     {
@@ -3218,8 +3218,8 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
     auto* holder = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
     if (!holder || !*holder) return {};
     auto& session = **holder;
-    const auto observedRecords = session.recordsSnapshot();
-    const auto observedFunctions = session.freeFunctionsSnapshot();
+    const auto observedRecords = session.recordsSnapshotShared();
+    const auto observedFunctions = session.freeFunctionsSnapshotShared();
     if (!observedRecords || !observedFunctions) return {};
     for (const auto* fixed : fixedOrder)
     {
