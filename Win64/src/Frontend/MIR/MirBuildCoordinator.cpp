@@ -598,6 +598,11 @@ bool ProjectOopMirModel::lowerFieldInitializers(
             // otherwise reports nothing at all about which field it was.
             error += "\n  while lowering the field initializer of member #" +
                 std::to_string(source.memberOrdinal);
+            if (memberModel_ != nullptr && source.memberOrdinal < memberModel_->members().size())
+            {
+                const ClassMemberSymbol& field = memberModel_->members()[source.memberOrdinal];
+                error += " ('" + field.name + "' of type '" + field.declaredTypeKey + "')";
+            }
             return false;
         }
         fieldInitializers_.push_back(ProjectOopMirFieldInitializer{
