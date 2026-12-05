@@ -269,12 +269,19 @@ bool ProjectCompilation::loadPrecompiledSnapshot(
     return true;
 }
 
+std::shared_ptr<void>*& ProjectCompilation::activeCppRecordInventoryCacheSlotRef() noexcept
+{
+    thread_local std::shared_ptr<void>* slot = nullptr;
+    return slot;
+}
+
 // EN: Builds the member model with the accepted snapshots (plan 3.3) and, in the reference
 //     compilation of a producer, with the FileId of the captured API unit.
 // ES: Construye el modelo de miembros con los snapshots aceptados (plan 3.3) y, en la compilación
 //     de referencia de un productor, con el FileId de la unidad de API capturada.
 bool ProjectCompilation::buildMemberModel(std::string& error)
 {
+    const ScopedCppRecordInventoryCacheSlot recordCacheScope(*this);
     memberModel_ = std::make_unique<ProjectMemberModel>(lifetime_->indexes());
     {
         const basic::ScopedSubPhaseTimer providersTimer(phaseTimingSink_, "members.cpp-providers");
@@ -331,6 +338,7 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
 //     compilación de referencia de un productor, con el FileId de la unidad de API capturada.
 bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
 {
+    const ScopedCppRecordInventoryCacheSlot recordCacheScope(*this);
     namespaceFunctionModel_ = std::make_unique<ProjectNamespaceFunctionModel>();
     cppTemplateDemands_.clear();
     namespaceDiagnosticsBegin_ = diagnostics_.diagnostics().size();

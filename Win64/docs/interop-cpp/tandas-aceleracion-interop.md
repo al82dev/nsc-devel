@@ -42,8 +42,8 @@
 | **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `En progreso` | Desbloqueada |
-| **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Pendiente` | Bloqueada por T05 |
+| **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `En progreso` | Desbloqueada |
 | **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Pendiente` | Bloqueada por T06 |
 | **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Pendiente` | Bloqueada por T07 |
 | **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Pendiente` | Bloqueada por T08 |
@@ -236,37 +236,37 @@
 **Objetivo:** Calcular `collectCppSemanticRecords` + `groupCppSemanticRecords` + `refineCppRecordGroupsForPointerTransport` **1 sola vez** por generación de sesiones en lugar de 8, eliminar syscalls `std::filesystem::equivalent` en loops y quitar scans $O(R^2)$ en `CppSemanticRecord.cpp`.  
 **Depende de:** T04 cerrada.
 
-- [ ] **`T05-01`** · Estado: `Pendiente`
+- [x] **`T05-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:1414,1530,4272,4313,4342,4385`
   - **Cambio:** Introducir `CanonicalPathCache` (`unordered_map<string, string>` normalizando con `weakly_canonical` una sola vez por path) y reemplazar todas las llamadas a `std::filesystem::equivalent(...)` dentro de loops por comparación de claves canónicas.
   - **Verificación estática:** Verificar normalización de separadores/case en Windows y fallback seguro con `std::error_code` cuando un path es virtual (`__nsc_header_group.h`).
 
-- [ ] **`T05-02`** · Estado: `Pendiente`
+- [x] **`T05-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:1491-1554` (`compareCppRecordDefinitions`)
   - **Cambio:** Agregar fast-path $O(1)$ antes de invocar `structurallyEquivalentRecord`: si ambas definiciones tienen igual `clangUsr`, igual `odrHash` (no vacío), igual `sizeBits`, igual `alignmentBits`, igual `isCxx`/`complete` y mismo archivo fuente con igual `sourceFileHash`, considerar equivalentes sin construir `clang::StructuralEquivalenceContext`.
   - **Verificación estática:** Confirmar que los campos `odrHash`, `sourceFileHash`, `clangUsr`, `sizeBits`, `alignmentBits` existen en `CppRecordDeclaration` y que el caso de `odrHash` vacío cae al camino original.
 
-- [ ] **`T05-03`** · Estado: `Pendiente`
+- [x] **`T05-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppSemanticRecord.h` y `include/nativesharp/Frontend/ProjectCompilation.h`
   - **Cambio:** Definir `struct CppRecordInventoryCache` (`sessionGenerations`, `inventory`, `groups` ya refinados, índices `groupIndexByIdentityKey` y `groupIndexByQualifiedName`) almacenado en `ProjectCompilation` (mediante `std::shared_ptr<void>` o tipo forward-declared para no acoplar headers de `Frontend` con `Interop`) y helper `getOrBuildCppRecordInventoryCache(compilation)`.
   - **Verificación estática:** Comprobar que no se introduce ninguna dependencia circular de CMake entre `nsc_frontend` y `nsc_cpp_interop`.
 
-- [ ] **`T05-04`** · Estado: `Pendiente`
+- [x] **`T05-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:5055-5061, 1115-1155` (`observeCppRecords`, `provideExperimentalCppStaticFields`, `provideExperimentalCppInstanceFields`)
   - **Cambio:** Migrar estos 3 consumidores a leer del `CppRecordInventoryCache` compartido.
   - **Verificación estática:** Comprobar que ninguno muta los vectores cacheados (`const` refs).
 
-- [ ] **`T05-05`** · Estado: `Pendiente`
+- [x] **`T05-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticFunction.cpp:1818-1822, 1966-1969, 2323-2327, 2800-2804` y `src/Interop/Cpp/CppSemanticFunctionGroups.cpp:724-733`
   - **Cambio:** Migrar los 5 consumidores restantes (`collectCppSemanticLifetimeFamilies`, `provideExperimentalCppLifetimeMethods`, `provideExperimentalCppStaticMethods`, `provideExperimentalCppInstanceMethods`, `provideCppSemanticFunctionsImpl`) al mismo `CppRecordInventoryCache`.
   - **Verificación estática:** Confirmar que el cálculo pesado `collectCppSemanticRecords` + `groupCppSemanticRecords` + `refineCppRecordGroupsForPointerTransport` queda centralizado en un único punto.
 
-- [ ] **`T05-06`** · Estado: `Pendiente`
+- [x] **`T05-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:5170, 5289, 5372, 5440, 5476, 5483, 5591, 5606-5835`
   - **Cambio:** Reemplazar todos los `std::find_if` / `std::any_of` lineales sobre `filteredTypes`, `groups`, `reconciliations`, `unnamedEntries`, `signatureEnums`, `enumCandidates`, `output` y `candidates.types` por mapas hash construidos en $O(N)$.
   - **Verificación estática:** Comprobar que se preserva el orden de inserción en vectores de salida y la deduplicación exacta.
 
-- [ ] **`T05-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 05**
+- [x] **`T05-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 05**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T06.**
 
 ---
