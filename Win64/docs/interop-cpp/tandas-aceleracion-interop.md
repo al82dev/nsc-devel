@@ -45,8 +45,8 @@
 | **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `En progreso` | Desbloqueada |
-| **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Pendiente` | Bloqueada por T08 |
+| **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `En progreso` | Desbloqueada |
 | **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Pendiente` | Bloqueada por T09 |
 | **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Pendiente` | Bloqueada por T10 |
 | **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Pendiente` | Bloqueada por T11 |
@@ -363,42 +363,42 @@
 **Objetivo:** Eliminar los scans $O(N^2)$ en selección de funciones/operadores, constantes enum, globales/macros, referencias de extensión y vinculación de especializaciones.  
 **Depende de:** T07 cerrada.
 
-- [ ] **`T08-01`** · Estado: `Pendiente`
+- [x] **`T08-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticFunctionGroups.cpp:353-385, 500-504` (`cppDemandNamespaces`, `selectCppSemanticDemands`)
   - **Cambio:** Precomputar una sola vez en `selectCppSemanticDemands` los mapas `operatorNamespacesByOpName` y `entriesByLookupName`, eliminando el scan completo de `entries` por cada demanda de operador.
   - **Verificación estática:** Confirmar que los namespaces devueltos preservan orden y deduplicación exactos.
 
-- [ ] **`T08-02`** · Estado: `Pendiente`
+- [x] **`T08-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticFunctionGroups.cpp:776-782` (`provideCppSemanticFunctionsImpl`)
   - **Cambio:** Filtrar por `demands` (sobre nombres/operadores de `CppFunctionDeclaration` crudos) **antes** de invocar `projectCppSemanticFunctionWithRecords`, proyectando únicamente las funciones candidatas.
   - **Verificación estática:** Verificar que ninguna función demandada por nombre calificado, no calificado u operador queda excluida antes de la proyección.
 
-- [ ] **`T08-03`** · Estado: `Pendiente`
+- [x] **`T08-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticInventory.cpp:1709-1815` (`provideCppSemanticEnumConstants`)
   - **Cambio:** Indexar en un solo pase `enumConstantsByLookupName` respetando el orden del inventario; reemplazar el bucle anidado de 5 niveles por lookup $O(1)$ por demanda + filtro de visibilidad/namespace.
   - **Verificación estática:** Verificar manejo de enums con y sin scope y visibilidad entre proyectos.
 
-- [ ] **`T08-04`** · Estado: `Pendiente`
+- [x] **`T08-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppInteropSession.h`, `src/Interop/Cpp/ClangSession.cpp:8096-8157` y `src/Interop/Cpp/CppSemanticInventory.cpp:724-790, 970-994` (`selectCppSemanticGlobal`, `provideGlobalsWithLookup`)
   - **Cambio:** Indexar `globalsByName` en `selectCppSemanticGlobal`. Agregar `evaluateObjectMacroConstantsBatch(std::span<const std::string>)` en `ClangSession` y agrupar en `provideGlobalsWithLookup` todos los `demand.lookupName` presentes en `session->macrosSnapshot()` en una sola llamada batch por sesión.
   - **Verificación estática:** Comprobar fallback por defecto en `CppInteropSession` y manejo de macros inválidas en batch con `-ferror-limit=0`.
 
-- [ ] **`T08-05`** · Estado: `Pendiente`
+- [x] **`T08-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/ProjectNamespaceFunctionModel.h` y `src/Frontend/ProjectNamespaceFunctionModel.cpp:1937-1939` (`bindExtensionReference`)
   - **Cambio:** Construir `cppExtensionFunctionsByName_` (`unordered_map<string, vector<size_t>, TransparentStringHash, equal_to<>>`) al registrar funciones importadas y reemplazar el scan lineal de `functions_` en `bindExtensionReference` por lookup $O(1)$ (con salida temprana si está vacío).
   - **Verificación estática:** Verificar actualización/limpieza de `cppExtensionFunctionsByName_` en cada `build(...)` y `setCppImportedFunctions(...)`.
 
-- [ ] **`T08-06`** · Estado: `Pendiente`
+- [x] **`T08-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/ProjectMemberModel.h` y `src/Frontend/MemberModel/OwnershipQueries.cpp:274-358` (`typeContainsThreadLocalSharedPointer`)
   - **Cambio:** Memoizar resultado por `typeOrdinal` en `ProjectMemberModel` (estado tri-valuado para ciclos), eliminando la asignación de `std::vector<unsigned char>(namedTypes().size())` por campo estático.
   - **Verificación estática:** Verificar invalidación del caché al iniciar `ProjectMemberModel::build`.
 
-- [ ] **`T08-07`** · Estado: `Pendiente`
+- [x] **`T08-07`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:1662-1722` (`compileProjectMembers`)
   - **Cambio:** Indexar `genericModel_->specializations()` en un `unordered_map` por clave de plantilla antes de los bucles de vinculación de nombres físicos precompilados (`:1662-1722`).
   - **Verificación estática:** Verificar que la comparación de argumentos genéricos sigue cubriendo todos los casos de `argumentMatches`.
 
-- [ ] **`T08-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 08**
+- [x] **`T08-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 08**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T09.**
 
 ---

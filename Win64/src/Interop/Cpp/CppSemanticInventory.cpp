@@ -29,6 +29,7 @@
 #include <system_error>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -721,52 +722,139 @@ CppSemanticGlobalInventoryResult collectCppSemanticGlobals(
     return result;
 }
 
-CppSemanticGlobalSelection selectCppSemanticGlobal(
-    std::span<const CppSemanticGlobalEntry> entries, std::size_t projectOrdinal,
+namespace
+{
+struct CppSemanticGlobalIndex
+{
+    using Key = std::pair<std::size_t, std::string_view>;
+    std::map<Key, std::vector<std::size_t>> byName;
+    std::map<Key, std::vector<std::size_t>> bySymbol;
+    std::map<Key, std::vector<std::size_t>> byUsr;
+
+    explicit CppSemanticGlobalIndex(std::span<const CppSemanticGlobalEntry> entries)
+    {
+        for (std::size_t i = 0; i < entries.size(); ++i)
+        {
+            const auto& entry = entries[i];
+            byName[{entry.projectOrdinal, entry.declaration.qualifiedName}].push_back(i);
+            if (!entry.declaration.externalLinkage) continue;
+            if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
+                bySymbol[{entry.projectOrdinal, *entry.declaration.externalSymbol}].push_back(i);
+            if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
+                byUsr[{entry.projectOrdinal, *entry.declaration.clangUsr}].push_back(i);
+        }
+    }
+};
+
+CppSemanticGlobalSelection selectCppSemanticGlobalFromIndices(
+    std::span<const CppSemanticGlobalEntry> entries,
+    const CppSemanticGlobalIndex* index,
+    std::size_t projectOrdinal,
     std::string_view qualifiedName)
 {
     CppSemanticGlobalSelection result;
     std::vector<std::string_view> symbols;
     std::vector<std::string_view> usrs;
-    for (std::size_t i = 0; i < entries.size(); ++i)
+    if (index)
     {
-        const auto& entry = entries[i];
-        if (entry.projectOrdinal != projectOrdinal || entry.declaration.qualifiedName != qualifiedName) continue;
-        if (!entry.declaration.externalLinkage)
+        const auto found = index->byName.find({projectOrdinal, qualifiedName});
+        if (found != index->byName.end())
         {
-            result.internalIndices.push_back(i);
-            continue;
+            for (const std::size_t i : found->second)
+            {
+                const auto& entry = entries[i];
+                if (!entry.declaration.externalLinkage)
+                {
+                    result.internalIndices.push_back(i);
+                    continue;
+                }
+                result.declarationIndices.push_back(i);
+                if (std::holds_alternative<CppSemanticGlobalFailure>(entry.projection))
+                    result.unsupportedIndices.push_back(i);
+                if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
+                    symbols.push_back(*entry.declaration.externalSymbol);
+                if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
+                    usrs.push_back(*entry.declaration.clangUsr);
+            }
         }
-        result.declarationIndices.push_back(i);
-        if (std::holds_alternative<CppSemanticGlobalFailure>(entry.projection))
-            result.unsupportedIndices.push_back(i);
-        if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
-            symbols.push_back(*entry.declaration.externalSymbol);
-        if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
-            usrs.push_back(*entry.declaration.clangUsr);
+        if (!symbols.empty() || !usrs.empty())
+        {
+            std::unordered_set<std::size_t> included;
+            std::unordered_set<std::string_view> queuedSymbols(symbols.begin(), symbols.end());
+            std::unordered_set<std::string_view> queuedUsrs(usrs.begin(), usrs.end());
+            std::size_t symbolCursor = 0;
+            std::size_t usrCursor = 0;
+            const auto addAlias = [&](std::size_t i) {
+                const auto& entry = entries[i];
+                if (entry.declaration.qualifiedName == qualifiedName || !included.insert(i).second) return;
+                result.aliasIndices.push_back(i);
+                if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty() &&
+                    queuedSymbols.insert(*entry.declaration.externalSymbol).second)
+                    symbols.push_back(*entry.declaration.externalSymbol);
+                if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty() &&
+                    queuedUsrs.insert(*entry.declaration.clangUsr).second)
+                    usrs.push_back(*entry.declaration.clangUsr);
+            };
+            while (symbolCursor < symbols.size() || usrCursor < usrs.size())
+            {
+                while (symbolCursor < symbols.size())
+                {
+                    const auto sym = symbols[symbolCursor++];
+                    if (const auto it = index->bySymbol.find({projectOrdinal, sym}); it != index->bySymbol.end())
+                        for (const std::size_t i : it->second) addAlias(i);
+                }
+                while (usrCursor < usrs.size())
+                {
+                    const auto usr = usrs[usrCursor++];
+                    if (const auto it = index->byUsr.find({projectOrdinal, usr}); it != index->byUsr.end())
+                        for (const std::size_t i : it->second) addAlias(i);
+                }
+            }
+            std::sort(result.aliasIndices.begin(), result.aliasIndices.end());
+        }
     }
-    std::vector<bool> included(entries.size(), false);
-    bool expanded = true;
-    while (expanded)
+    else
     {
-        expanded = false;
         for (std::size_t i = 0; i < entries.size(); ++i)
         {
             const auto& entry = entries[i];
-            if (included[i] || entry.projectOrdinal != projectOrdinal || !entry.declaration.externalLinkage ||
-                entry.declaration.qualifiedName == qualifiedName) continue;
-            const bool sameSymbol = entry.declaration.externalSymbol &&
-                std::find(symbols.begin(), symbols.end(), *entry.declaration.externalSymbol) != symbols.end();
-            const bool sameUsr = entry.declaration.clangUsr && !entry.declaration.clangUsr->empty() &&
-                std::find(usrs.begin(), usrs.end(), *entry.declaration.clangUsr) != usrs.end();
-            if (!sameSymbol && !sameUsr) continue;
-            included[i] = true;
-            result.aliasIndices.push_back(i);
+            if (entry.projectOrdinal != projectOrdinal || entry.declaration.qualifiedName != qualifiedName) continue;
+            if (!entry.declaration.externalLinkage)
+            {
+                result.internalIndices.push_back(i);
+                continue;
+            }
+            result.declarationIndices.push_back(i);
+            if (std::holds_alternative<CppSemanticGlobalFailure>(entry.projection))
+                result.unsupportedIndices.push_back(i);
             if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
                 symbols.push_back(*entry.declaration.externalSymbol);
             if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
                 usrs.push_back(*entry.declaration.clangUsr);
-            expanded = true;
+        }
+        std::vector<bool> included(entries.size(), false);
+        bool expanded = true;
+        while (expanded)
+        {
+            expanded = false;
+            for (std::size_t i = 0; i < entries.size(); ++i)
+            {
+                const auto& entry = entries[i];
+                if (included[i] || entry.projectOrdinal != projectOrdinal || !entry.declaration.externalLinkage ||
+                    entry.declaration.qualifiedName == qualifiedName) continue;
+                const bool sameSymbol = entry.declaration.externalSymbol &&
+                    std::find(symbols.begin(), symbols.end(), *entry.declaration.externalSymbol) != symbols.end();
+                const bool sameUsr = entry.declaration.clangUsr && !entry.declaration.clangUsr->empty() &&
+                    std::find(usrs.begin(), usrs.end(), *entry.declaration.clangUsr) != usrs.end();
+                if (!sameSymbol && !sameUsr) continue;
+                included[i] = true;
+                result.aliasIndices.push_back(i);
+                if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
+                    symbols.push_back(*entry.declaration.externalSymbol);
+                if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
+                    usrs.push_back(*entry.declaration.clangUsr);
+                expanded = true;
+            }
         }
     }
     if (result.declarationIndices.empty()) return result;
@@ -827,11 +915,20 @@ CppSemanticGlobalSelection selectCppSemanticGlobal(
         }
     return result;
 }
+}
+
+CppSemanticGlobalSelection selectCppSemanticGlobal(
+    std::span<const CppSemanticGlobalEntry> entries, std::size_t projectOrdinal,
+    std::string_view qualifiedName)
+{
+    return selectCppSemanticGlobalFromIndices(entries, nullptr, projectOrdinal, qualifiedName);
+}
 
 std::vector<CppPublishedTemplateGlobalCandidates> selectCppPublishedTemplateGlobals(
     const frontend::ProjectCompilation& compilation, const LibraryMetadata& metadata,
     std::span<const CppSemanticGlobalEntry> inventory)
 {
+    const CppSemanticGlobalIndex globalIndex(inventory);
     std::set<std::string> published;
     for (const auto& item : metadata.genericTemplates) published.insert(item.canonicalKey);
     std::vector<CppPublishedTemplateGlobalCandidates> result;
@@ -847,7 +944,7 @@ std::vector<CppPublishedTemplateGlobalCandidates> selectCppPublishedTemplateGlob
                 for (const char c : ns) qualified += c == '.' ? "::" : std::string(1, c);
                 if (!qualified.empty()) qualified += "::";
                 qualified += item.demand.lookupName;
-                auto selection = selectCppSemanticGlobal(inventory, project, qualified);
+                auto selection = selectCppSemanticGlobalFromIndices(inventory, &globalIndex, project, qualified);
                 if (selection.declarationIndices.empty() && selection.internalIndices.empty()) continue;
                 result.push_back({item.templateKey, index, project, ns, std::move(selection)});
             }
@@ -956,6 +1053,21 @@ static bool provideGlobalsWithLookup(
     for (const auto& entry : entries)
         if (entry.declaration.macro && entry.declaration.constantValue)
             observedMacros.emplace(entry.projectOrdinal, entry.referenceIndex, entry.declaration.qualifiedName);
+    // T08-04: precompute unique global-namespace lookup names demanded per project owner, then evaluate all
+    // un-observed candidate object-like macros per session in a single batch call.
+    std::unordered_map<std::size_t, std::vector<std::string>> globalDemandsByOwner;
+    {
+        std::unordered_map<std::size_t, std::unordered_set<std::string_view>> seenByOwner;
+        for (const auto& demand : demands)
+        {
+            if (demand.lookupName.empty() ||
+                std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") ==
+                    demand.lookupNamespaces.end()) continue;
+            for (const std::size_t ownerOrdinal : demand.visibleProjects)
+                if (seenByOwner[ownerOrdinal].insert(demand.lookupName).second)
+                    globalDemandsByOwner[ownerOrdinal].push_back(demand.lookupName);
+        }
+    }
     std::set<std::tuple<std::size_t, std::size_t, std::string>> attemptedMacros;
     for (const auto& group : projects)
     {
@@ -967,28 +1079,42 @@ static bool provideGlobalsWithLookup(
             { owner = ordinal; break; }
         }
         if (!owner) continue; // The inventory above already validates each project owner.
+        const auto demandedIt = globalDemandsByOwner.find(*owner);
+        if (demandedIt == globalDemandsByOwner.end() || demandedIt->second.empty()) continue;
+        const auto& ownerDemands = demandedIt->second;
         for (std::size_t index = 0; index < group.sessions.size(); ++index)
         {
             const auto& session = group.sessions[index];
             if (!session) continue;
-            for (const auto& demand : demands)
+            const auto macros = session->macrosSnapshot();
+            std::unordered_set<std::string_view> knownObjectMacros;
+            if (!macros.empty())
             {
-                if (demand.lookupName.empty() ||
-                    std::find(demand.visibleProjects.begin(), demand.visibleProjects.end(), *owner) ==
-                        demand.visibleProjects.end() ||
-                    std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") ==
-                        demand.lookupNamespaces.end()) continue;
-                const auto key = std::make_tuple(*owner, index, demand.lookupName);
+                knownObjectMacros.reserve(macros.size());
+                for (const auto& macro : macros)
+                    if (!macro.functionLike) knownObjectMacros.insert(macro.name);
+            }
+            std::vector<std::string> batchNames;
+            for (const auto& name : ownerDemands)
+            {
+                if (!macros.empty() && !knownObjectMacros.contains(name)) continue;
+                const auto key = std::make_tuple(*owner, index, name);
                 if (observedMacros.contains(key) || !attemptedMacros.insert(key).second) continue;
-                auto declaration = session->evaluateObjectMacroConstant(demand.lookupName);
+                batchNames.push_back(name);
+            }
+            if (batchNames.empty()) continue;
+            auto evaluated = session->evaluateObjectMacroConstantsBatch(batchNames);
+            const auto options = session->optionsSnapshot();
+            const bool cLanguage = options.language == CppLanguageMode::C;
+            const auto microsoftVolatileSemantics = session->microsoftVolatileSemantics();
+            for (auto& declaration : evaluated)
+            {
                 if (!declaration) continue;
-                const auto options = session->optionsSnapshot();
-                const bool cLanguage = options.language == CppLanguageMode::C;
                 auto projection = projectGlobalWithLookup(*declaration, *owner,
                     graph.projects()[*owner].moduleName(), lookup, cLanguage);
                 entries.push_back({group.projectFile, index, *owner, options.targetTriple,
                                    std::move(*declaration), std::move(projection), cLanguage,
-                                   session->microsoftVolatileSemantics()});
+                                   microsoftVolatileSemantics});
             }
         }
     }
@@ -1000,6 +1126,7 @@ static bool provideGlobalsWithLookup(
     const auto supportedInternalC = [](const CppSemanticGlobalEntry& entry) {
         return entry.cLanguage || entry.declaration.constantValue.has_value();
     };
+    const CppSemanticGlobalIndex globalIndex(entries);
     std::set<std::pair<std::size_t, std::string_view>> availableNames;
     for (const auto& entry : entries)
         if (entry.declaration.externalLinkage || supportedInternalC(entry))
@@ -1017,7 +1144,7 @@ static bool provideGlobalsWithLookup(
                 if (!qualified.empty()) qualified += "::";
                 qualified += demand.lookupName;
                 if (!availableNames.contains({owner, qualified})) continue;
-                auto selected = selectCppSemanticGlobal(entries, owner, qualified);
+                auto selected = selectCppSemanticGlobalFromIndices(entries, &globalIndex, owner, qualified);
                 std::vector<std::size_t> internalC;
                 for (const auto index : selected.internalIndices)
                 {
@@ -1719,6 +1846,68 @@ bool provideCppSemanticEnumConstants(
         return false;
     }
     const auto& entries = std::get<std::vector<CppSemanticEnumEntry>>(inventory);
+    // T08-03: index all namespace-visible enumerators in a single pass preserving inventory order,
+    // replacing the 5-level nested scan with O(1) lookup per demand.
+    struct IndexedEnumConstant
+    {
+        std::size_t entryIndex = 0;
+        std::size_t enumeratorIndex = 0;
+        bool unnamedScope = false;
+    };
+    std::unordered_map<std::string, std::vector<IndexedEnumConstant>> enumConstantsByKey;
+    const auto makeEnumConstantKey = [](std::size_t owner, std::string_view ns, std::string_view name) {
+        std::string key;
+        key.reserve(20U + ns.size() + name.size());
+        key += std::to_string(owner);
+        key.push_back('\x1f');
+        key.append(ns);
+        key.push_back('\x1f');
+        key.append(name);
+        return key;
+    };
+    for (std::size_t entryIndex = 0; entryIndex < entries.size(); ++entryIndex)
+    {
+        const auto& entry = entries[entryIndex];
+        if (entry.projectOrdinal >= graph.projects().size()) continue;
+        // C3-03: the enumerators of a C enum over a 128-bit integer come as macro values (`#define E E`).
+        if (!entry.declaration.isCxx && entry.declaration.sizeBits && *entry.declaration.sizeBits > 64U) continue;
+        std::string enumNamespace;
+        bool isUnnamedScope = false;
+        if (entry.declaration.isCxx)
+        {
+            // EN: T19-005. An unnamed C++ enum of a namespace gives its enumerators to that namespace.
+            // ES: T19-005. Un enum C++ sin nombre de un namespace da sus enumeradores a ese namespace.
+            const auto unnamedScope = entry.declaration.containingRecords.empty()
+                ? cppUnnamedEnumScope(entry.declaration) : std::nullopt;
+            if (unnamedScope)
+            {
+                isUnnamedScope = true;
+                enumNamespace = *unnamedScope;
+                for (std::size_t at = 0; (at = enumNamespace.find("::", at)) != std::string::npos;)
+                    enumNamespace.replace(at, 2, ".");
+            }
+            else
+            {
+                // T10-005: an enumerator of an enum nested in a record is not a namespace constant.
+                if (entry.declaration.scoped || entry.declaration.name.empty() ||
+                    !entry.declaration.containingRecords.empty()) continue;
+                const auto identity = projectCppEnumDeclarationIdentity(
+                    entry.declaration, graph.projects()[entry.projectOrdinal].moduleName());
+                if (!identity) continue;
+                for (const auto& segment : identity->namespaceSegments())
+                {
+                    if (!enumNamespace.empty()) enumNamespace += '.';
+                    enumNamespace += segment;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < entry.declaration.enumerators.size(); ++i)
+        {
+            enumConstantsByKey[makeEnumConstantKey(
+                entry.projectOrdinal, enumNamespace, entry.declaration.enumerators[i].name)]
+                .push_back({entryIndex, i, isUnnamedScope});
+        }
+    }
     std::set<std::tuple<std::size_t, std::string, std::string>> seen;
     std::vector<frontend::NamespaceStateSymbol> result;
     for (const auto& demand : demands)
@@ -1727,70 +1916,35 @@ bool provideCppSemanticEnumConstants(
         {
             if (owner >= graph.projects().size() || demand.lookupName.empty() ||
                 !seen.emplace(owner, ns, demand.lookupName).second) continue;
+            const auto foundIt = enumConstantsByKey.find(makeEnumConstantKey(owner, ns, demand.lookupName));
+            if (foundIt == enumConstantsByKey.end()) continue;
             std::optional<CppSemanticEnumConstant> selected;
             std::optional<std::string> knownUsr;
             std::optional<std::string> targetTriple;
             std::string failure;
-            bool found = false;
-            for (const auto& entry : entries)
+            for (const auto& item : foundIt->second)
             {
-                if (entry.projectOrdinal != owner) continue;
-                if (!entry.declaration.isCxx && !ns.empty()) continue;
-                // EN: T19-005. An unnamed C++ enum of a namespace gives its enumerators to that namespace.
-                // ES: T19-005. Un enum C++ sin nombre de un namespace da sus enumeradores a ese namespace.
-                const auto unnamedScope = entry.declaration.containingRecords.empty()
-                    ? cppUnnamedEnumScope(entry.declaration) : std::nullopt;
-                if (unnamedScope)
+                const auto& entry = entries[item.entryIndex];
+                if (targetTriple && *targetTriple != entry.targetTriple)
+                    failure = "conflicting C enumerator target triples";
+                else targetTriple = entry.targetTriple;
+                auto projected = item.unnamedScope ? projectCppUnnamedEnumConstant(entry, item.enumeratorIndex) :
+                    entry.declaration.isCxx ?
+                    projectCppCxxEnumConstant(entry, item.enumeratorIndex, graph.projects()[owner].moduleName()) :
+                    projectCppEnumConstant(entry, item.enumeratorIndex);
+                if (const auto* reason = std::get_if<CppSemanticEnumConstantFailure>(&projected))
+                { failure = reason->message; continue; }
+                auto value = std::get<CppSemanticEnumConstant>(std::move(projected));
+                if (value.clangUsr && !value.clangUsr->empty())
                 {
-                    std::string enumNamespace = *unnamedScope;
-                    for (std::size_t at = 0; (at = enumNamespace.find("::", at)) != std::string::npos;)
-                        enumNamespace.replace(at, 2, ".");
-                    if (enumNamespace != ns) continue;
+                    if (knownUsr && *knownUsr != *value.clangUsr)
+                        failure = "conflicting C enumerator identities";
+                    else knownUsr = value.clangUsr;
                 }
-                else if (entry.declaration.isCxx)
-                {
-                    // T10-005: an enumerator of an enum nested in a record is not a namespace constant.
-                    if (entry.declaration.scoped || entry.declaration.name.empty() ||
-                        !entry.declaration.containingRecords.empty()) continue;
-                    const auto identity = projectCppEnumDeclarationIdentity(entry.declaration, graph.projects()[owner].moduleName());
-                    if (!identity) continue;
-                    std::string enumNamespace;
-                    for (const auto& segment : identity->namespaceSegments())
-                    {
-                        if (!enumNamespace.empty()) enumNamespace += '.';
-                        enumNamespace += segment;
-                    }
-                    if (enumNamespace != ns) continue;
-                }
-                // C3-03: the enumerators of a C enum over a 128-bit integer come as macro values (`#define E E`).
-                //     / Los enumeradores de un enum C de 128 bits llegan como valores de macro.
-                if (!entry.declaration.isCxx && entry.declaration.sizeBits && *entry.declaration.sizeBits > 64U) continue;
-                for (std::size_t i = 0; i < entry.declaration.enumerators.size(); ++i)
-                {
-                    if (entry.declaration.enumerators[i].name != demand.lookupName) continue;
-                    found = true;
-                    if (targetTriple && *targetTriple != entry.targetTriple)
-                        failure = "conflicting C enumerator target triples";
-                    else targetTriple = entry.targetTriple;
-                    auto projected = unnamedScope ? projectCppUnnamedEnumConstant(entry, i) :
-                        entry.declaration.isCxx ?
-                        projectCppCxxEnumConstant(entry, i, graph.projects()[owner].moduleName()) :
-                        projectCppEnumConstant(entry, i);
-                    if (const auto* reason = std::get_if<CppSemanticEnumConstantFailure>(&projected))
-                    { failure = reason->message; continue; }
-                    auto value = std::get<CppSemanticEnumConstant>(std::move(projected));
-                    if (value.clangUsr && !value.clangUsr->empty())
-                    {
-                        if (knownUsr && *knownUsr != *value.clangUsr)
-                            failure = "conflicting C enumerator identities";
-                        else knownUsr = value.clangUsr;
-                    }
-                    if (selected && (selected->typeKey != value.typeKey || selected->bits != value.bits))
-                        failure = "conflicting C enumerator declarations";
-                    else selected = std::move(value);
-                }
+                if (selected && (selected->typeKey != value.typeKey || selected->bits != value.bits))
+                    failure = "conflicting C enumerator declarations";
+                else selected = std::move(value);
             }
-            if (!found) continue;
             frontend::NamespaceStateSymbol state;
             state.projectOrdinal = owner;
             state.moduleName = graph.projects()[owner].moduleName();

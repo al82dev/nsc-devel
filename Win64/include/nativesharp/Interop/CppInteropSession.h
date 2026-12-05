@@ -559,6 +559,15 @@ public:
     {
         return std::nullopt;
     }
+    virtual std::vector<std::optional<CppGlobalDeclaration>> evaluateObjectMacroConstantsBatch(
+        std::span<const std::string> names) const
+    {
+        std::vector<std::optional<CppGlobalDeclaration>> results;
+        results.reserve(names.size());
+        for (const auto& name : names)
+            results.push_back(evaluateObjectMacroConstant(name));
+        return results;
+    }
     // EN: C2-04. Evaluates a C/C++ expression written with the header's macros (`LZ4_COMPRESSBOUND(64)`) as an integer
     //     constant expression of the session's language, with the session's options; null when Clang does not accept
     //     it as one. The value is the two's complement bits with the expression's signedness.

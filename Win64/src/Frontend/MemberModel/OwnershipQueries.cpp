@@ -273,49 +273,33 @@ bool ProjectMemberModel::typeIsPlainData(std::string_view typeKey) const
 
 bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view typeKey) const
 {
-    struct PendingType { std::string key; bool includeDerived; };
-    std::vector<PendingType> pending{{std::string(typeKey), true}};
-    std::vector<unsigned char> visited(nameLookup_ != nullptr ? nameLookup_->namedTypes().size() : 0, 0);
-    while (!pending.empty())
+    if (nameLookup_ == nullptr) return false;
+    const std::size_t namedTypeCount = nameLookup_->namedTypes().size();
+    if (threadLocalSharedPointerCache_.size() < namedTypeCount * 2U)
+        threadLocalSharedPointerCache_.assign(namedTypeCount * 2U, 0);
+
+    struct QueryResult
     {
-        PendingType item = std::move(pending.back());
-        pending.pop_back();
-        std::string& candidate = item.key;
-        if (candidate.starts_with("ref:") || candidate.starts_with("refmut:"))
-        {
-            pending.push_back({candidate.substr(candidate.find(':') + 1), item.includeDerived});
-            continue;
-        }
-        if (candidate.ends_with('*'))
-        {
-            pending.push_back({candidate.substr(0, candidate.size() - 1), item.includeDerived});
-            continue;
-        }
-        if (const auto element = ProjectTypeConversion::nativeArrayElementType(candidate))
-        {
-            pending.push_back({*element, item.includeDerived});
-            continue;
-        }
-        if (const auto element = fixedArrayElementTypeKey(candidate))
-        {
-            pending.push_back({*element, item.includeDerived});
-            continue;
-        }
-        if (const auto elements = ProjectTypeConversion::tupleElementTypeKeys(candidate))
-        {
-            for (const auto& element : *elements) pending.push_back({element, item.includeDerived});
-            continue;
-        }
-        const auto ordinal = typeOrdinalForKey(candidate);
-        if (!ordinal.has_value() || nameLookup_ == nullptr ||
-            *ordinal >= nameLookup_->namedTypes().size()) continue;
-        const unsigned char bit = item.includeDerived ? 2 : 1;
-        if ((visited[*ordinal] & bit) != 0) continue;
-        visited[*ordinal] |= bit;
-        const auto& declaration = nameLookup_->namedTypes()[*ordinal];
+        bool found = false;
+        bool dependedOnCycle = false;
+    };
+    std::vector<std::size_t> unsettledStates;
+
+    const auto checkOrdinal = [&](auto&& self, std::size_t ordinal, bool includeDerived) -> QueryResult
+    {
+        if (ordinal >= namedTypeCount) return {};
+        const std::size_t stateIndex = ordinal * 2U + (includeDerived ? 1U : 0U);
+        const std::uint8_t cached = threadLocalSharedPointerCache_[stateIndex];
+        if (cached == 3U) return {true, false};
+        if (cached == 2U) return {false, false};
+        if (cached == 1U) return {false, true};
+
+        threadLocalSharedPointerCache_[stateIndex] = 1U;
+        const auto& declaration = nameLookup_->namedTypes()[ordinal];
         if (genericModel_ != nullptr)
         {
-            const auto* specialization = genericModel_->specializationForTypeKey(candidate);
+            const std::string candidateKey = "type:" + declaration.identity.key();
+            const auto* specialization = genericModel_->specializationForTypeKey(candidateKey);
             if (specialization != nullptr && specialization->templateOrdinal < genericModel_->templates().size())
             {
                 const auto& original = genericModel_->templates()[specialization->templateOrdinal];
@@ -325,13 +309,61 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
                     (original.name == "Rc" || original.name == "WeakRc") &&
                     specialization->specializedName == declaration.identity.name() &&
                     declaration.identity.key() == expected && specialization->templateKey == original.canonicalKey)
-                    return true;
+                {
+                    threadLocalSharedPointerCache_[stateIndex] = 3U;
+                    return {true, false};
+                }
             }
         }
-        if (item.includeDerived && *ordinal < sharedStaticDerivedByType_.size())
-            for (const std::size_t derived : sharedStaticDerivedByType_[*ordinal])
-                if (derived < nameLookup_->namedTypes().size())
-                    pending.push_back({"type:" + nameLookup_->namedTypes()[derived].identity.key(), true});
+
+        bool dependedOnCycle = false;
+        const auto checkKey = [&](auto&& selfKey, std::string_view candidate, bool childIncludeDerived) -> QueryResult
+        {
+            if (candidate.starts_with("ref:") || candidate.starts_with("refmut:"))
+            {
+                return selfKey(selfKey, candidate.substr(candidate.find(':') + 1), childIncludeDerived);
+            }
+            if (candidate.ends_with('*'))
+            {
+                return selfKey(selfKey, candidate.substr(0, candidate.size() - 1), childIncludeDerived);
+            }
+            if (const auto element = ProjectTypeConversion::nativeArrayElementType(candidate))
+            {
+                return selfKey(selfKey, *element, childIncludeDerived);
+            }
+            if (const auto element = fixedArrayElementTypeKey(candidate))
+            {
+                return selfKey(selfKey, *element, childIncludeDerived);
+            }
+            if (const auto elements = ProjectTypeConversion::tupleElementTypeKeys(candidate))
+            {
+                bool tupleCycle = false;
+                for (const auto& element : *elements)
+                {
+                    const QueryResult sub = selfKey(selfKey, element, childIncludeDerived);
+                    if (sub.found) return {true, false};
+                    tupleCycle = tupleCycle || sub.dependedOnCycle;
+                }
+                return {false, tupleCycle};
+            }
+            const auto childOrdinal = typeOrdinalForKey(candidate);
+            if (!childOrdinal.has_value()) return {};
+            return self(self, *childOrdinal, childIncludeDerived);
+        };
+
+        if (includeDerived && ordinal < sharedStaticDerivedByType_.size())
+        {
+            for (const std::size_t derived : sharedStaticDerivedByType_[ordinal])
+            {
+                const QueryResult sub = self(self, derived, true);
+                if (sub.found)
+                {
+                    threadLocalSharedPointerCache_[stateIndex] = 3U;
+                    return {true, false};
+                }
+                dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
+            }
+        }
         if (declaration.kind == NamedTypeDeclarationKind::Class)
         {
             for (const auto& part : declaration.parts)
@@ -340,21 +372,87 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
                 if (!part.syntax->typeSyntaxes().empty())
                 {
                     for (const ast::TypeSyntax* base : part.syntax->typeSyntaxes())
-                        pending.push_back({canonicalTypeKey(base, *nameLookup_), false});
+                    {
+                        const QueryResult sub = checkKey(checkKey, canonicalTypeKey(base, *nameLookup_), false);
+                        if (sub.found)
+                        {
+                            threadLocalSharedPointerCache_[stateIndex] = 3U;
+                            return {true, false};
+                        }
+                        dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
+                    }
                 }
                 else if (part.syntax->typeSyntax() != nullptr)
-                    pending.push_back({canonicalTypeKey(part.syntax->typeSyntax(), *nameLookup_), false});
+                {
+                    const QueryResult sub = checkKey(
+                        checkKey, canonicalTypeKey(part.syntax->typeSyntax(), *nameLookup_), false);
+                    if (sub.found)
+                    {
+                        threadLocalSharedPointerCache_[stateIndex] = 3U;
+                        return {true, false};
+                    }
+                    dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
+                }
             }
         }
-        for (const std::size_t memberOrdinal : membersByType_[*ordinal])
+        if (ordinal < membersByType_.size())
         {
-            if (memberOrdinal >= members_.size()) continue;
-            const auto& field = members_[memberOrdinal];
-            if (field.kind == ClassMemberKind::Field && !field.isStatic)
-                pending.push_back({field.declaredTypeKey, true});
+            for (const std::size_t memberOrdinal : membersByType_[ordinal])
+            {
+                if (memberOrdinal >= members_.size()) continue;
+                const auto& field = members_[memberOrdinal];
+                if (field.kind != ClassMemberKind::Field || field.isStatic) continue;
+                const QueryResult sub = checkKey(checkKey, field.declaredTypeKey, true);
+                if (sub.found)
+                {
+                    threadLocalSharedPointerCache_[stateIndex] = 3U;
+                    return {true, false};
+                }
+                dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
+            }
         }
+
+        if (!dependedOnCycle)
+        {
+            threadLocalSharedPointerCache_[stateIndex] = 2U;
+        }
+        else
+        {
+            threadLocalSharedPointerCache_[stateIndex] = 0U;
+            unsettledStates.push_back(stateIndex);
+        }
+        return {false, dependedOnCycle};
+    };
+
+    const auto checkRootKey = [&](auto&& selfKey, std::string_view candidate) -> bool
+    {
+        if (candidate.starts_with("ref:") || candidate.starts_with("refmut:"))
+            return selfKey(selfKey, candidate.substr(candidate.find(':') + 1));
+        if (candidate.ends_with('*'))
+            return selfKey(selfKey, candidate.substr(0, candidate.size() - 1));
+        if (const auto element = ProjectTypeConversion::nativeArrayElementType(candidate))
+            return selfKey(selfKey, *element);
+        if (const auto element = fixedArrayElementTypeKey(candidate))
+            return selfKey(selfKey, *element);
+        if (const auto elements = ProjectTypeConversion::tupleElementTypeKeys(candidate))
+        {
+            for (const auto& element : *elements)
+                if (selfKey(selfKey, element)) return true;
+            return false;
+        }
+        const auto ordinal = typeOrdinalForKey(candidate);
+        if (!ordinal.has_value()) return false;
+        return checkOrdinal(checkOrdinal, *ordinal, true).found;
+    };
+
+    const bool found = checkRootKey(checkRootKey, typeKey);
+    if (!found)
+    {
+        for (const std::size_t stateIndex : unsettledStates)
+            if (threadLocalSharedPointerCache_[stateIndex] == 0U)
+                threadLocalSharedPointerCache_[stateIndex] = 2U;
     }
-    return false;
+    return found;
 }
 
 bool ProjectMemberModel::isCppRangeType(std::string_view typeKey) const

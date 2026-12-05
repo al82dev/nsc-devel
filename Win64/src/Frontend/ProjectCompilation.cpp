@@ -14,6 +14,7 @@
 #include "nativesharp/Frontend/TemplateParseCache.h"
 
 #include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Basic/TransparentStringHash.h"
 #include "nativesharp/Basic/Version.h"
 #include "nativesharp/Compilation/ProjectGraphLoader.h"
 #include "nativesharp/Driver/CompilationWorkerPool.h"
@@ -1616,10 +1617,16 @@ bool ProjectCompilation::compileProjectMembers(
     std::vector<std::pair<std::string, std::string>> specializationTypeAliases;
     std::unordered_map<std::string_view, const GenericSpecializationRecord*>
         localSpecializationsByKey;
+    std::unordered_map<std::string_view, std::vector<const GenericSpecializationRecord*>>
+        localSpecializationsByTemplateKey;
     localSpecializationsByKey.reserve(genericModel_->specializations().size());
     for (const GenericSpecializationRecord& specialization : genericModel_->specializations())
+    {
         localSpecializationsByKey.emplace(
             specialization.specializationKey, &specialization);
+        if (specialization.kind != GenericTemplateKind::Method)
+            localSpecializationsByTemplateKey[specialization.templateKey].push_back(&specialization);
+    }
     const auto typeKey = [](std::string_view templateKey, std::string_view specializedName) {
         const std::size_t moduleSeparator = templateKey.find("::");
         if (moduleSeparator == std::string_view::npos) return std::string{};
@@ -1643,6 +1650,25 @@ bool ProjectCompilation::compileProjectMembers(
         }
         return key.substr(0, hash);
     };
+    struct LocalStemEntry
+    {
+        std::string localTypeKey;
+        bool ambiguous = false;
+    };
+    std::unordered_map<std::string, LocalStemEntry, basic::TransparentStringHash, std::equal_to<>>
+        localTypeKeyByStem;
+    for (const GenericSpecializationRecord& local : genericModel_->specializations())
+    {
+        if (local.kind == GenericTemplateKind::Method) continue;
+        std::string candidate = typeKey(local.templateKey, local.specializedName);
+        const std::string_view stem = specializationStem(candidate);
+        if (stem.empty()) continue;
+        auto [it, inserted] = localTypeKeyByStem.try_emplace(std::string(stem));
+        if (inserted)
+            it->second.localTypeKey = std::move(candidate);
+        else if (it->second.localTypeKey != candidate)
+            it->second.ambiguous = true;
+    }
     for (const PrecompiledSyntaxModule& module : precompiledModules_)
     {
         precompiledMembers.insert(precompiledMembers.end(), module.members.begin(), module.members.end());
@@ -1675,10 +1701,13 @@ bool ProjectCompilation::compileProjectMembers(
                 return false;
             }
             const std::string_view localIdentity = localArgument.substr(5U);
-            return std::ranges::any_of(nameLookup_->namedTypes(), [&](const NamedTypeDeclaration& type) {
-                return type.isPrecompiled && type.projectOrdinal == *moduleProjectOrdinal &&
-                    type.identity.keyView() == localIdentity;
-            });
+            if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(localIdentity))
+            {
+                const auto& type = nameLookup_->namedTypes()[*ordinal];
+                if (type.isPrecompiled && type.projectOrdinal == *moduleProjectOrdinal)
+                    return true;
+            }
+            return false;
         };
         for (const PrecompiledGenericSpecialization& imported : module.genericSpecializations)
         {
@@ -1692,10 +1721,13 @@ bool ProjectCompilation::compileProjectMembers(
             };
             const auto exact = localSpecializationsByKey.find(imported.specializationKey);
             if (exact != localSpecializationsByKey.end()) appendAlias(*exact->second);
-            for (const GenericSpecializationRecord& local : genericModel_->specializations())
+            const auto byTemplate = localSpecializationsByTemplateKey.find(imported.templateKey);
+            if (byTemplate == localSpecializationsByTemplateKey.end()) continue;
+            for (const GenericSpecializationRecord* localPtr : byTemplate->second)
             {
+                const GenericSpecializationRecord& local = *localPtr;
                 if ((exact != localSpecializationsByKey.end() && exact->second == &local) ||
-                    local.kind != imported.kind || local.templateKey != imported.templateKey ||
+                    local.kind != imported.kind ||
                     local.typeArguments.size() != imported.typeArguments.size())
                 {
                     continue;
@@ -1719,22 +1751,12 @@ bool ProjectCompilation::compileProjectMembers(
         {
             const std::string_view externalStem = specializationStem(externalTypeKey);
             if (externalStem.empty()) continue;
-            std::string localTypeKey;
-            bool ambiguous = false;
-            for (const GenericSpecializationRecord& local : genericModel_->specializations())
+            const auto found = localTypeKeyByStem.find(externalStem);
+            if (found != localTypeKeyByStem.end() && !found->second.ambiguous &&
+                !found->second.localTypeKey.empty())
             {
-                if (local.kind == GenericTemplateKind::Method) continue;
-                const std::string candidate = typeKey(local.templateKey, local.specializedName);
-                if (specializationStem(candidate) != externalStem) continue;
-                if (!localTypeKey.empty() && localTypeKey != candidate)
-                {
-                    ambiguous = true;
-                    break;
-                }
-                localTypeKey = candidate;
+                specializationTypeAliases.emplace_back(found->second.localTypeKey, externalTypeKey);
             }
-            if (!ambiguous && !localTypeKey.empty())
-                specializationTypeAliases.emplace_back(std::move(localTypeKey), externalTypeKey);
         }
     }
     const auto reconciledTypeKeys = nameLookup_->reconciledCppTypeKeys();
