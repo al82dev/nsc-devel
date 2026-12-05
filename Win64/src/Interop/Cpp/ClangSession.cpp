@@ -4152,8 +4152,9 @@ public:
     std::shared_ptr<const std::vector<CppFunctionDeclaration>> freeFunctionsSnapshotShared() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return nullptr;
+        if (state_ == CppSessionState::Closed) return nullptr;
         if (cache_.freeFunctions) return cache_.freeFunctions;
+        if (!ast_) return nullptr;
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppFunctionDeclaration> result;
@@ -4697,8 +4698,9 @@ public:
     std::shared_ptr<const std::vector<CppRecordDeclaration>> recordsSnapshotShared() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return nullptr;
+        if (state_ == CppSessionState::Closed) return nullptr;
         if (cache_.records) return cache_.records;
+        if (!ast_) return nullptr;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
         if (options_.macroExpansionOnly)
         {
@@ -4868,8 +4870,9 @@ public:
     std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> typeAliasesSnapshotShared() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return nullptr;
+        if (state_ == CppSessionState::Closed) return nullptr;
         if (cache_.typeAliases) return cache_.typeAliases;
+        if (!ast_) return nullptr;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
         if (options_.macroExpansionOnly)
         {
@@ -4906,8 +4909,9 @@ public:
     std::shared_ptr<const std::vector<CppEnumDeclaration>> enumsSnapshotShared() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return nullptr;
+        if (state_ == CppSessionState::Closed) return nullptr;
         if (cache_.enums) return cache_.enums;
+        if (!ast_) return nullptr;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
         if (options_.macroExpansionOnly)
         {
@@ -8225,8 +8229,9 @@ public:
     std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (state_ == CppSessionState::Closed) return std::nullopt;
         if (cache_.globals) return *cache_.globals;
+        if (!ast_) return std::nullopt;
         clang::ASTContext& context = ast_->getASTContext();
         std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
         std::vector<CppGlobalDeclaration> result;
@@ -8543,8 +8548,9 @@ public:
     std::optional<std::vector<CppNamespaceDeclaration>> namespacesSnapshot() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (state_ == CppSessionState::Closed) return std::nullopt;
         if (cache_.namespaces) return *cache_.namespaces;
+        if (!ast_) return std::nullopt;
         // T19-003: a macro expansion session reports only its macros. / Solo sus macros.
         if (options_.macroExpansionOnly)
         {
@@ -8577,8 +8583,9 @@ public:
     std::optional<std::vector<CppSourceFileContent>> sourceFileContentsSnapshot() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (state_ == CppSessionState::Closed) return std::nullopt;
         if (cache_.sourceFileContents) return *cache_.sourceFileContents;
+        if (!ast_) return std::nullopt;
         const auto& sources = ast_->getSourceManager();
         std::vector<CppSourceFileContent> result;
         for (auto it = sources.fileinfo_begin(); it != sources.fileinfo_end(); ++it)
@@ -8606,17 +8613,33 @@ public:
     std::optional<basic::Sha256Digest> preprocessingFingerprint() const override
     {
         std::lock_guard lock(mutex_);
-        return ast_ ? preprocessingFingerprint_ : std::nullopt;
+        return state_ != CppSessionState::Closed ? preprocessingFingerprint_ : std::nullopt;
     }
     // T19-003: `-E -dD` of the analyzed source. / `-E -dD` de la fuente analizada.
     std::optional<std::string> preprocessedSourceWithMacros() const override
     {
         std::lock_guard lock(mutex_);
-        if (!ast_) return std::nullopt;
+        if (state_ == CppSessionState::Closed) return std::nullopt;
         llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         return detail::preprocessClangSessionSource(originalSource_, detail::buildClangInvocationArguments(options_),
             inputPath_, utf8(options_.driverReferencePath), std::move(filesystem));
+    }
+    void releaseAst() override
+    {
+        std::lock_guard lock(mutex_);
+        ast_.reset();
+        translationUnitScope_.reset();
+        translationUnitScopeOwner_ = nullptr;
+        nativeStructMirrors_.clear();
+        nativeStructMirrorOrder_.clear();
+        templateAlternates_.reset();
+        cache_.indexesBuilt = false;
+        cache_.recordsByQualifiedName.clear();
+        cache_.tagsByUsr.clear();
+        cache_.namespaceTemplates.clear();
+        cache_.templatesByNameBuilt = false;
+        cache_.templatesByQualifiedName.clear();
     }
     CppSessionCloseResult close() override
     {

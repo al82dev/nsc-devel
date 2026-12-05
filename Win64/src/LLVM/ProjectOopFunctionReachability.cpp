@@ -55,8 +55,17 @@ void scanFunctionReferences(
 }
 
 std::vector<std::uint8_t> projectOopReachableDefinitionMask(
-    const frontend::ProjectOopMirModel& mirModel)
+    const frontend::ProjectOopMirModel& mirModel,
+    bool pruneFromEntryRoots,
+    std::string_view entryPointMangledName)
 {
+    if (pruneFromEntryRoots)
+    {
+        const ProjectOopFunctionReachabilityAnalysis analysis(
+            mirModel, true, entryPointMangledName);
+        const std::span<const std::uint8_t> mask = analysis.reachableDefinitions();
+        return std::vector<std::uint8_t>(mask.begin(), mask.end());
+    }
     const std::span<const frontend::ProjectOopMirFunction> functions = mirModel.functions();
     std::vector<std::uint8_t> reachable(functions.size(), 0U);
     std::unordered_map<std::string_view, std::vector<std::size_t>> functionsByName;
@@ -194,8 +203,16 @@ std::vector<std::uint8_t> projectOopStaticFieldDeclarationMask(
 }
 
 std::vector<std::size_t> projectOopCoordinatorFunctionDeclarations(
-    const frontend::ProjectOopMirModel& mirModel)
+    const frontend::ProjectOopMirModel& mirModel,
+    bool pruneFromEntryRoots,
+    std::string_view entryPointMangledName)
 {
+    if (pruneFromEntryRoots)
+    {
+        const ProjectOopFunctionReachabilityAnalysis analysis(
+            mirModel, true, entryPointMangledName);
+        return analysis.coordinatorFunctionDeclarations();
+    }
     const std::span<const frontend::ProjectOopMirFunction> functions = mirModel.functions();
     const std::vector<std::uint8_t> reachableDefinitions =
         projectOopReachableDefinitionMask(mirModel);
