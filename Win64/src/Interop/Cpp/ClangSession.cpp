@@ -8348,6 +8348,97 @@ public:
         }
         return std::nullopt;
     }
+    std::vector<std::optional<CppGlobalDeclaration>> evaluateObjectMacroConstantsBatch(
+        std::span<const std::string> names) const override
+    {
+        std::lock_guard lock(mutex_);
+        std::vector<std::optional<CppGlobalDeclaration>> results(names.size());
+        if (!ast_ || names.empty()) return results;
+        auto& preprocessor = ast_->getPreprocessor();
+        const auto& sources = ast_->getSourceManager();
+        std::vector<std::pair<std::size_t, std::string>> valid;
+        valid.reserve(names.size());
+        for (std::size_t idx = 0; idx < names.size(); ++idx)
+        {
+            const std::string_view name = names[idx];
+            if (name.empty() || name.starts_with("__nsc_") ||
+                !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_') ||
+                !std::all_of(name.begin(), name.end(), [](char c) {
+                    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                })) continue;
+            auto* identifier = preprocessor.getIdentifierInfo(name);
+            const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+            if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() == 0)
+                continue;
+            const auto location = info->getDefinitionLoc();
+            if (location.isInvalid() || sources.isWrittenInBuiltinFile(location) ||
+                sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location))
+                continue;
+            const auto sensitivity = macroLocationSensitivity(*info, preprocessor);
+            if (sensitivity.site || sensitivity.function) continue;
+            int depth = 0;
+            bool rejected = false;
+            for (const auto& token : info->tokens())
+            {
+                if (token.isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace)) ++depth;
+                else if (token.isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace)) --depth;
+                else if (token.is(clang::tok::comma) && depth == 0) { rejected = true; break; }
+                if (const auto* tokenName = token.getIdentifierInfo())
+                    if (const auto spelled = tokenName->getName(); spelled == "__FILE__" || spelled == "__LINE__" ||
+                        spelled == "__func__" || spelled == "__FUNCTION__" || spelled == "__builtin_FILE" ||
+                        spelled == "__builtin_LINE" || spelled == "__builtin_FUNCTION")
+                    { rejected = true; break; }
+            }
+            if (rejected || depth != 0) continue;
+            valid.emplace_back(idx, std::string(name));
+        }
+        if (valid.empty()) return results;
+        const bool cpp = ast_->getASTContext().getLangOpts().CPlusPlus;
+        std::string code = source_ + "\n#line 1 \"__nsc_macro_batch\"\n";
+        for (std::size_t slot = 0; slot < valid.size(); ++slot)
+        {
+            code += (cpp ? "constexpr auto __nsc_macro_b_" : "static const __auto_type __nsc_macro_b_") +
+                std::to_string(slot) + " = (" + valid[slot].second + ");\n";
+        }
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return results;
+        std::vector<CppSessionDiagnostic> diagnostics;
+        detail::DiagnosticCollector collector(diagnostics);
+        auto arguments = detail::buildClangInvocationArguments(options_);
+        arguments.push_back("-ferror-limit=0");
+        auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
+                                                  &collector, std::move(filesystem), CppCancellationToken{});
+        if (!unit) return results;
+        auto& context = unit->getASTContext();
+        constexpr std::string_view prefix = "__nsc_macro_b_";
+        for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+        {
+            const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+            if (!variable || !variable->getIdentifier() || variable->isInvalidDecl()) continue;
+            const auto varName = variable->getName();
+            if (!varName.starts_with(prefix)) continue;
+            const auto suffix = varName.drop_front(prefix.size());
+            if (suffix.empty()) continue;
+            std::size_t slot = 0;
+            bool parsedOk = true;
+            for (const char ch : suffix)
+            {
+                if (ch < '0' || ch > '9') { parsedOk = false; break; }
+                slot = slot * 10U + static_cast<std::size_t>(ch - '0');
+            }
+            if (!parsedOk || slot >= valid.size()) continue;
+            const auto constant = evaluateScalarConstant(*variable, context);
+            if (!constant) continue;
+            CppGlobalDeclaration value;
+            value.name = valid[slot].second;
+            value.qualifiedName = value.name;
+            value.type = describeType(variable->getType(), context);
+            value.constantValue = constant;
+            value.macro = true;
+            results[valid[slot].first] = std::move(value);
+        }
+        return results;
+    }
     std::optional<std::pair<std::uint64_t, bool>> evaluateIntegerConstantExpression(
         std::string_view expression) const override
     {

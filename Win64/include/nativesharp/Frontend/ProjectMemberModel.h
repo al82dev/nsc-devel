@@ -687,6 +687,7 @@ private:
         TransparentStringHash,
         std::equal_to<>> cppFactoryConstructorByExternalSymbol_;
     std::vector<std::uint8_t> transitiveOwnershipCache_;
+    mutable std::vector<std::uint8_t> threadLocalSharedPointerCache_;
     // EI1: 0 not collected, 1 being collected (a cycle of initializers), 2 collected. / Estado por enum.
     std::vector<std::uint8_t> enumCollectionState_;
     std::unordered_map<const ast::AstNode*, std::size_t> memberBySyntax_;

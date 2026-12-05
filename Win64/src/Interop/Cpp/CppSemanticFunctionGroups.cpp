@@ -10,10 +10,13 @@
 #include <map>
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <span>
 #include <string_view>
 #include <set>
 #include <tuple>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace nativesharp::interop
@@ -350,69 +353,39 @@ static bool isCppOperatorDemandName(std::string_view name)
         !std::isalnum(static_cast<unsigned char>(name[8])) && name[8] != '_';
 }
 
-static std::vector<std::string> cppDemandNamespaces(std::span<const CppSemanticInventoryEntry> entries,
-                                                    const frontend::CppFunctionDemand& source)
+static bool cppOperatorNamespaceAssociatedWithOperand(
+    const CppFunctionDeclaration& declaration, std::string_view dotted)
 {
-    auto demand = source;
-    const auto& name = demand.lookupName;
-    if (!isCppOperatorDemandName(name)) return demand.lookupNamespaces;
-    for (const auto& entry : entries)
-    {
-        if (entry.declaration.name != name ||
-            std::find(demand.visibleProjects.begin(), demand.visibleProjects.end(), entry.projectOrdinal) ==
-                demand.visibleProjects.end()) continue;
-        // EN: IN1. A record keeps its inline namespaces in its identity (N.I), while the qualified name of a free
-        //     operator drops the redundant ones (N::operator+) and keeps the full path among its alternate names.
-        //     Each name of the operator is compared, so an operand declared in an inline namespace still
-        //     associates the operator, as in C++ argument-dependent lookup.
-        std::vector<std::string> names{entry.declaration.qualifiedName};
-        names.insert(names.end(), entry.declaration.alternateQualifiedNames.begin(),
-                     entry.declaration.alternateQualifiedNames.end());
-        for (const auto& qualified : names)
-        {
-            const auto separator = qualified.rfind("::");
-            std::string dotted;
-            for (std::size_t i = 0; separator != std::string::npos && i < separator; ++i)
+    return std::any_of(
+        declaration.parameters.begin(), declaration.parameters.end(),
+        [&](const CppFunctionParameter& parameter) {
+            const CppType* type = &parameter.type;
+            // T19-007: a `T&&` operand names its type too. / Un operando `T&&` tambien nombra su tipo.
+            if ((type->kind == CppTypeKind::LValueReference || type->kind == CppTypeKind::RValueReference) &&
+                type->element) type = type->element.get();
+            std::string owner;
+            if (type->kind == CppTypeKind::Record && type->recordIdentity)
             {
-                if (qualified[i] == ':' && i + 1 < separator && qualified[i + 1] == ':') { dotted.push_back('.'); ++i; }
-                else dotted.push_back(qualified[i]);
+                for (const auto& segment : type->recordIdentity->namespaceSegments)
+                    owner += (owner.empty() ? "" : ".") + segment;
+                return !type->recordIdentity->anonymousContext && owner == dotted;
             }
-            // Only a namespace associated with an operand type, as in C++ argument-dependent lookup.
-            const auto associated = std::any_of(
-                entry.declaration.parameters.begin(), entry.declaration.parameters.end(),
-                [&](const CppFunctionParameter& parameter) {
-                    const CppType* type = &parameter.type;
-                    // T19-007: a `T&&` operand names its type too. / Un operando `T&&` tambien nombra su tipo.
-                    if ((type->kind == CppTypeKind::LValueReference || type->kind == CppTypeKind::RValueReference) &&
-                        type->element) type = type->element.get();
-                    std::string owner;
-                    if (type->kind == CppTypeKind::Record && type->recordIdentity)
-                    {
-                        for (const auto& segment : type->recordIdentity->namespaceSegments)
-                            owner += (owner.empty() ? "" : ".") + segment;
-                        return !type->recordIdentity->anonymousContext && owner == dotted;
-                    }
-                    if (type->kind != CppTypeKind::Enumeration || !type->enumIdentity) return false;
-                    const auto& enumQualified = type->enumIdentity->qualifiedName;
-                    std::vector<std::string> segments;
-                    for (std::size_t begin = 0; begin <= enumQualified.size();)
-                    {
-                        const auto end = enumQualified.find("::", begin);
-                        segments.push_back(enumQualified.substr(
-                            begin, end == std::string::npos ? std::string::npos : end - begin));
-                        if (end == std::string::npos) break;
-                        begin = end + 2;
-                    }
-                    if (segments.size() < 1 + type->enumIdentity->containingRecords.size()) return false;
-                    segments.resize(segments.size() - 1 - type->enumIdentity->containingRecords.size());
-                    for (const auto& segment : segments) owner += (owner.empty() ? "" : ".") + segment;
-                    return !type->enumIdentity->anonymousContext && owner == dotted;
-                });
-            if (associated && std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), dotted) ==
-                demand.lookupNamespaces.end()) demand.lookupNamespaces.push_back(std::move(dotted));
-        }
-    }
-    return demand.lookupNamespaces;
+            if (type->kind != CppTypeKind::Enumeration || !type->enumIdentity) return false;
+            const auto& enumQualified = type->enumIdentity->qualifiedName;
+            std::vector<std::string> segments;
+            for (std::size_t begin = 0; begin <= enumQualified.size();)
+            {
+                const auto end = enumQualified.find("::", begin);
+                segments.push_back(enumQualified.substr(
+                    begin, end == std::string::npos ? std::string::npos : end - begin));
+                if (end == std::string::npos) break;
+                begin = end + 2;
+            }
+            if (segments.size() < 1 + type->enumIdentity->containingRecords.size()) return false;
+            segments.resize(segments.size() - 1 - type->enumIdentity->containingRecords.size());
+            for (const auto& segment : segments) owner += (owner.empty() ? "" : ".") + segment;
+            return !type->enumIdentity->anonymousContext && owner == dotted;
+        });
 }
 
 CppSemanticDemandSelection selectCppSemanticDemands(
@@ -423,6 +396,7 @@ CppSemanticDemandSelection selectCppSemanticDemands(
     std::map<Key, std::vector<std::size_t>> byName;
     std::map<Key, std::vector<std::size_t>> bySymbol;
     std::map<Key, std::vector<std::size_t>> byUsr;
+    std::unordered_map<std::string_view, std::vector<std::pair<std::size_t, std::string>>> operatorNamespacesByOpName;
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
         const auto& entry = entries[i];
@@ -435,6 +409,30 @@ CppSemanticDemandSelection selectCppSemanticDemands(
             bySymbol[{entry.projectOrdinal, *entry.declaration.externalSymbol}].push_back(i);
         if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
             byUsr[{entry.projectOrdinal, *entry.declaration.clangUsr}].push_back(i);
+        if (isCppOperatorDemandName(entry.declaration.name))
+        {
+            auto& opNamespaces = operatorNamespacesByOpName[entry.declaration.name];
+            const auto addAssociated = [&](std::string_view qualified) {
+                const auto separator = qualified.rfind("::");
+                std::string dotted;
+                for (std::size_t k = 0; separator != std::string_view::npos && k < separator; ++k)
+                {
+                    if (qualified[k] == ':' && k + 1 < separator && qualified[k + 1] == ':')
+                    {
+                        dotted.push_back('.');
+                        ++k;
+                    }
+                    else dotted.push_back(qualified[k]);
+                }
+                if (!cppOperatorNamespaceAssociatedWithOperand(entry.declaration, dotted)) return;
+                const std::pair<std::size_t, std::string> item{entry.projectOrdinal, dotted};
+                if (std::find(opNamespaces.begin(), opNamespaces.end(), item) == opNamespaces.end())
+                    opNamespaces.push_back(std::move(item));
+            };
+            addAssociated(entry.declaration.qualifiedName);
+            for (const auto& alternate : entry.declaration.alternateQualifiedNames)
+                addAssociated(alternate);
+        }
     }
     const auto lookup = [&](std::size_t project, const std::string& qualified)
         -> CppSemanticFunctionGroupsResult {
@@ -497,11 +495,29 @@ CppSemanticDemandSelection selectCppSemanticDemands(
     std::map<std::pair<std::size_t, std::string>, SharedLookup> lookups;
     const auto noCandidates = std::make_shared<const CppSemanticFunctionGroups>();
     std::vector<CppSemanticDemandCandidates> result;
+    std::vector<std::string> operatorNamespacesScratch;
     for (std::size_t index = 0; index < demands.size(); ++index)
     {
         const auto& demand = demands[index];
         if (demand.lookupName.empty()) continue;
-        const auto namespaces = cppDemandNamespaces(entries, demand);
+        std::span<const std::string> namespaces = demand.lookupNamespaces;
+        if (isCppOperatorDemandName(demand.lookupName))
+        {
+            if (const auto opIt = operatorNamespacesByOpName.find(demand.lookupName);
+                opIt != operatorNamespacesByOpName.end())
+            {
+                operatorNamespacesScratch = demand.lookupNamespaces;
+                for (const auto& [entryProject, dotted] : opIt->second)
+                {
+                    if (std::find(demand.visibleProjects.begin(), demand.visibleProjects.end(), entryProject) ==
+                        demand.visibleProjects.end()) continue;
+                    if (std::find(operatorNamespacesScratch.begin(), operatorNamespacesScratch.end(), dotted) ==
+                        operatorNamespacesScratch.end())
+                        operatorNamespacesScratch.push_back(dotted);
+                }
+                namespaces = operatorNamespacesScratch;
+            }
+        }
         for (const auto project : demand.visibleProjects)
         {
             for (const auto& ns : namespaces)
@@ -721,61 +737,178 @@ static bool provideCppSemanticFunctionsImpl(
     if (lookup)
     {
         if (!lookup->isBuilt()) { error = "C/C++ record function projection requires completed name lookup"; return false; }
-        auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
-        if (const auto* failure = std::get_if<std::string>(&cached))
+        // T08-02: pre-filter raw declarations against demands (plus same-project externalSymbol/clangUsr
+        // aliases that selectCppSemanticDemands merges) before running projectCppSemanticFunctionWithRecords.
+        std::vector<std::uint8_t> candidateEntry(entries.size(), 0);
+        bool anyCandidateNeedsRecordProjection = false;
+        if (!demands.empty() && !entries.empty())
         {
-            error = "C/C++ record collection failed: " + *failure;
-            return false;
-        }
-        const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
-        CppRecordGroups groups;
-        groups.unprojectedIndices = cache.groups.unprojectedIndices;
-        for (const auto& group : cache.groups.groups)
-        {
-            const auto ordinal = lookup->typeOrdinalForIdentity(group.identity.key());
-            const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
-            const bool reconciled = lookup->isReconciledCppTypeIdentity(group.identity.key());
-            if (imported && (reconciled || (imported->projectOrdinal == group.projectOrdinal &&
-                imported->identity.key() == group.identity.key())))
-                groups.groups.push_back(group);
-        }
-        // EN: T19-003. A macro expansion session of a precompiled project declares no records: the records of its
-        //     wrappers are the project's C records imported from its catalogue, by Clang identity.
-        // ES: T19-003. Una sesion de expansion de macros de un proyecto precompilado no declara records: los records
-        //     de sus envoltorios son los records C del proyecto importados de su catalogo, por identidad de Clang.
-        std::set<std::size_t> macroProjects;
-        for (const auto& group : projects)
-            if (std::any_of(group.sessions.begin(), group.sessions.end(), [](const auto& session) {
-                    return session && session->optionsSnapshot().macroExpansionOnly; }))
-                for (std::size_t ordinal = 0; ordinal < graph.projects().size(); ++ordinal)
-                {
-                    std::error_code ec;
-                    if (std::filesystem::equivalent(group.projectFile, graph.projects()[ordinal].projectFile(), ec) &&
-                        !ec) { macroProjects.insert(ordinal); break; }
-                }
-        if (!macroProjects.empty())
-            for (std::size_t ordinal = 0; ordinal < lookup->namedTypes().size(); ++ordinal)
+            std::unordered_map<std::size_t, std::unordered_set<std::string>> demandedQualifiedByProject;
+            std::unordered_map<std::size_t, std::unordered_set<std::string_view>> demandedOperatorsByProject;
+            for (const auto& demand : demands)
             {
-                const auto* imported = lookup->cppImportedType(ordinal);
-                if (!imported || !imported->clangUsr || !macroProjects.contains(imported->projectOrdinal) ||
-                    (imported->origin != frontend::CppImportedTypeOrigin::CStruct &&
-                     imported->origin != frontend::CppImportedTypeOrigin::CUnion &&
-                     imported->origin != frontend::CppImportedTypeOrigin::CppRecord)) continue;
-                const bool present = std::any_of(groups.groups.begin(), groups.groups.end(), [&](const auto& group) {
-                    return group.projectOrdinal == imported->projectOrdinal &&
-                        group.identity.key() == imported->identity.key();
-                });
-                if (!present)
-                    groups.groups.push_back({imported->projectOrdinal, imported->identity, {},
-                        imported->isIncomplete ? CppRecordGroupStatus::ForwardOnly
-                                               : CppRecordGroupStatus::OneDefinition,
-                        imported->clangUsr});
+                if (demand.lookupName.empty()) continue;
+                const bool isOperator = isCppOperatorDemandName(demand.lookupName);
+                for (const auto project : demand.visibleProjects)
+                {
+                    if (isOperator)
+                        demandedOperatorsByProject[project].insert(demand.lookupName);
+                    auto& qualifiedSet = demandedQualifiedByProject[project];
+                    for (const auto& ns : demand.lookupNamespaces)
+                    {
+                        std::string qualified;
+                        qualified.reserve(ns.size() + demand.lookupName.size() + 4);
+                        for (const char c : ns)
+                        {
+                            if (c == '.') qualified += "::";
+                            else qualified.push_back(c);
+                        }
+                        if (!qualified.empty()) qualified += "::";
+                        qualified += demand.lookupName;
+                        qualifiedSet.insert(std::move(qualified));
+                    }
+                }
             }
-        for (auto& entry : entries)
-            if (std::holds_alternative<CppSemanticFunctionFailure>(entry.projection) &&
-                entry.projectOrdinal < graph.projects().size())
-                entry.projection = projectCppSemanticFunctionWithRecords(
-                    entry.declaration, entry.projectOrdinal, graph.projects()[entry.projectOrdinal].moduleName(), groups, lookup);
+            std::unordered_map<std::size_t, std::unordered_set<std::string_view>> candidateSymbolsByProject;
+            std::unordered_map<std::size_t, std::unordered_set<std::string_view>> candidateUsrsByProject;
+            for (std::size_t i = 0; i < entries.size(); ++i)
+            {
+                const auto& entry = entries[i];
+                bool matched = false;
+                if (isCppOperatorDemandName(entry.declaration.name))
+                {
+                    if (const auto opIt = demandedOperatorsByProject.find(entry.projectOrdinal);
+                        opIt != demandedOperatorsByProject.end() &&
+                        opIt->second.contains(entry.declaration.name))
+                    {
+                        matched = true;
+                    }
+                }
+                if (!matched)
+                {
+                    if (const auto qualIt = demandedQualifiedByProject.find(entry.projectOrdinal);
+                        qualIt != demandedQualifiedByProject.end())
+                    {
+                        if (qualIt->second.contains(entry.declaration.qualifiedName))
+                            matched = true;
+                        else
+                        {
+                            for (const auto& alternate : entry.declaration.alternateQualifiedNames)
+                            {
+                                if (qualIt->second.contains(alternate))
+                                {
+                                    matched = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!matched) continue;
+                candidateEntry[i] = 1;
+                if (std::holds_alternative<CppSemanticFunctionFailure>(entry.projection))
+                    anyCandidateNeedsRecordProjection = true;
+                if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
+                    candidateSymbolsByProject[entry.projectOrdinal].insert(*entry.declaration.externalSymbol);
+                if (entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
+                    candidateUsrsByProject[entry.projectOrdinal].insert(*entry.declaration.clangUsr);
+            }
+            if (!candidateSymbolsByProject.empty() || !candidateUsrsByProject.empty())
+            {
+                for (std::size_t i = 0; i < entries.size(); ++i)
+                {
+                    if (candidateEntry[i]) continue;
+                    const auto& entry = entries[i];
+                    bool aliasMatched = false;
+                    if (entry.declaration.externalSymbol && !entry.declaration.externalSymbol->empty())
+                    {
+                        if (const auto it = candidateSymbolsByProject.find(entry.projectOrdinal);
+                            it != candidateSymbolsByProject.end() &&
+                            it->second.contains(*entry.declaration.externalSymbol))
+                        {
+                            aliasMatched = true;
+                        }
+                    }
+                    if (!aliasMatched && entry.declaration.clangUsr && !entry.declaration.clangUsr->empty())
+                    {
+                        if (const auto it = candidateUsrsByProject.find(entry.projectOrdinal);
+                            it != candidateUsrsByProject.end() &&
+                            it->second.contains(*entry.declaration.clangUsr))
+                        {
+                            aliasMatched = true;
+                        }
+                    }
+                    if (aliasMatched)
+                    {
+                        candidateEntry[i] = 1;
+                        if (std::holds_alternative<CppSemanticFunctionFailure>(entry.projection))
+                            anyCandidateNeedsRecordProjection = true;
+                    }
+                }
+            }
+        }
+        if (anyCandidateNeedsRecordProjection)
+        {
+            auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+            if (const auto* failure = std::get_if<std::string>(&cached))
+            {
+                error = "C/C++ record collection failed: " + *failure;
+                return false;
+            }
+            const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+            CppRecordGroups groups;
+            groups.unprojectedIndices = cache.groups.unprojectedIndices;
+            for (const auto& group : cache.groups.groups)
+            {
+                const auto ordinal = lookup->typeOrdinalForIdentity(group.identity.key());
+                const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
+                const bool reconciled = lookup->isReconciledCppTypeIdentity(group.identity.key());
+                if (imported && (reconciled || (imported->projectOrdinal == group.projectOrdinal &&
+                    imported->identity.key() == group.identity.key())))
+                    groups.groups.push_back(group);
+            }
+            // EN: T19-003. A macro expansion session of a precompiled project declares no records: the records of its
+            //     wrappers are the project's C records imported from its catalogue, by Clang identity.
+            // ES: T19-003. Una sesion de expansion de macros de un proyecto precompilado no declara records: los records
+            //     de sus envoltorios son los records C del proyecto importados de su catalogo, por identidad de Clang.
+            std::set<std::size_t> macroProjects;
+            for (const auto& group : projects)
+                if (std::any_of(group.sessions.begin(), group.sessions.end(), [](const auto& session) {
+                        return session && session->optionsSnapshot().macroExpansionOnly; }))
+                    for (std::size_t ordinal = 0; ordinal < graph.projects().size(); ++ordinal)
+                    {
+                        std::error_code ec;
+                        if (std::filesystem::equivalent(group.projectFile, graph.projects()[ordinal].projectFile(), ec) &&
+                            !ec) { macroProjects.insert(ordinal); break; }
+                    }
+            if (!macroProjects.empty())
+                for (std::size_t ordinal = 0; ordinal < lookup->namedTypes().size(); ++ordinal)
+                {
+                    const auto* imported = lookup->cppImportedType(ordinal);
+                    if (!imported || !imported->clangUsr || !macroProjects.contains(imported->projectOrdinal) ||
+                        (imported->origin != frontend::CppImportedTypeOrigin::CStruct &&
+                         imported->origin != frontend::CppImportedTypeOrigin::CUnion &&
+                         imported->origin != frontend::CppImportedTypeOrigin::CppRecord)) continue;
+                    const bool present = std::any_of(groups.groups.begin(), groups.groups.end(), [&](const auto& group) {
+                        return group.projectOrdinal == imported->projectOrdinal &&
+                            group.identity.key() == imported->identity.key();
+                    });
+                    if (!present)
+                        groups.groups.push_back({imported->projectOrdinal, imported->identity, {},
+                            imported->isIncomplete ? CppRecordGroupStatus::ForwardOnly
+                                                   : CppRecordGroupStatus::OneDefinition,
+                            imported->clangUsr});
+                }
+            for (std::size_t i = 0; i < entries.size(); ++i)
+            {
+                if (!candidateEntry[i]) continue;
+                auto& entry = entries[i];
+                if (std::holds_alternative<CppSemanticFunctionFailure>(entry.projection) &&
+                    entry.projectOrdinal < graph.projects().size())
+                    entry.projection = projectCppSemanticFunctionWithRecords(
+                        entry.declaration, entry.projectOrdinal, graph.projects()[entry.projectOrdinal].moduleName(), groups, lookup);
+            }
+        }
     }
     auto selection = selectCppSemanticDemands(entries, demands, true);
     if (const auto* failure = std::get_if<CppSemanticDemandFailure>(&selection))

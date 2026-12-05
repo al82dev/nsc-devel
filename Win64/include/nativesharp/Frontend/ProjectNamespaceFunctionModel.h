@@ -479,6 +479,7 @@ private:
     std::unordered_map<std::string, std::vector<std::size_t>> cppFunctionsByNamespacePrefix_;
     OrdinalsByNamespaceName statesByNamespaceName_;
     std::map<std::string, std::vector<std::size_t>, std::less<>> extensionFunctionsByName_;
+    OrdinalsByName cppExtensionFunctionsByName_;
     bool extensionFunctionIndexBuilt_ = false;
     std::vector<NamespaceFunctionReferenceBinding> referenceBindings_;
     std::unordered_map<const ast::AstNode*, std::size_t> referenceBindingBySyntax_;
