@@ -5086,7 +5086,7 @@ using MacroDimensionCache =
 //     calls a function-like macro does. `declaredNames` keeps NativeSharp's own names out.
 void evaluateMacroArrayDimensions(ast::TypeSyntax* type, ast::AstArena& arena,
     const std::set<std::string, std::less<>>& functionMacros, const std::set<std::string, std::less<>>& declaredNames,
-    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions, MacroDimensionCache& cache)
+    const std::vector<std::shared_ptr<interop::CppInteropSession>>& sessions, MacroDimensionCache& cache)
 {
     if (!type) return;
     for (std::size_t index = 0; index < type->modifiers().size(); ++index)
@@ -5172,7 +5172,7 @@ std::optional<std::string> variableTemplateSpelling(const ProjectSyntaxUnit& uni
 }
 
 void evaluateVariableTemplatesInTree(ast::AstNode& node, ast::AstArena& arena, const ProjectSyntaxUnit& unit,
-    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions, std::set<const ast::AstNode*>& visited)
+    const std::vector<std::shared_ptr<interop::CppInteropSession>>& sessions, std::set<const ast::AstNode*>& visited)
 {
     if (!visited.insert(&node).second) return;
     const auto evaluated = [&](ast::AstNode* child) -> ast::AstNode* {
@@ -5462,7 +5462,7 @@ void synthesizeDefaultArgumentOverloads(ast::AstNode& container, ast::AstArena& 
 
 void evaluateMacroArrayDimensionsInTree(ast::AstNode& node, ast::AstArena& arena,
     const std::set<std::string, std::less<>>& functionMacros, const std::set<std::string, std::less<>>& declaredNames,
-    const std::vector<std::unique_ptr<interop::CppInteropSession>>& sessions, MacroDimensionCache& cache,
+    const std::vector<std::shared_ptr<interop::CppInteropSession>>& sessions, MacroDimensionCache& cache,
     std::set<const ast::AstNode*>& visited)
 {
     if (!visited.insert(&node).second) return;

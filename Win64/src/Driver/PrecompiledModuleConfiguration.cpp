@@ -497,7 +497,8 @@ bool configurePrecompiledModules(
             : std::chrono::steady_clock::time_point{};
         auto opened = interop::openCppGraphSessions(
             manifest.projectGraph(), environment,
-            *activeExecutionScope->cppSessionFactory, cancellation);
+            *activeExecutionScope->cppSessionFactory, cancellation,
+            &activeExecutionScope->compilationLifetime.workerPool());
         if (activeExecutionScope->reportTiming)
         {
             activeExecutionScope->recordPhase(
