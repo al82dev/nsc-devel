@@ -5374,6 +5374,7 @@ struct ProjectKeyHash
 struct LazyDemandClosureResult
 {
     std::vector<std::size_t> demandedGroups;
+    std::vector<std::size_t> strictlyReferencedGroups;
     std::vector<std::size_t> referencedCollidingGroups;
     std::vector<std::size_t> expressionCollidingGroups;
     std::vector<frontend::CppImportedTypeDeclaration> demandedEnums;
@@ -5446,10 +5447,49 @@ bool selectDemandedCppRecordTypes(
     {
         const auto& group = groups[gi];
         groupByProjectAndKey.try_emplace({group.projectOrdinal, group.identity.key()}, gi);
-        groupsByProjectAndName[{group.projectOrdinal, group.identity.name()}].push_back(gi);
         const auto& simpleName = group.identity.name();
-        if (const auto sep = simpleName.find("__"); sep != std::string::npos && sep > 0)
-            groupsByProjectAndName[{group.projectOrdinal, simpleName.substr(0, sep)}].push_back(gi);
+        if (group.identity.containingTypes().empty())
+        {
+            groupsByProjectAndName[{group.projectOrdinal, simpleName}].push_back(gi);
+            if (const auto sep = simpleName.find("__"); sep != std::string::npos && sep > 0)
+                groupsByProjectAndName[{group.projectOrdinal, simpleName.substr(0, sep)}].push_back(gi);
+        }
+        else
+        {
+            // Nested C++ records (e.g. b3AlignedObjectArray<T>::less) are only directly addressable
+            // through their enclosing record path, never by bare unqualified name.
+            std::string dottedPath;
+            std::string dottedBasePath;
+            for (const auto& owner : group.identity.containingTypes())
+            {
+                if (!dottedPath.empty()) dottedPath.push_back('.');
+                dottedPath.append(owner.name);
+                if (!dottedBasePath.empty()) dottedBasePath.push_back('.');
+                if (const auto sep = owner.name.find("__"); sep != std::string::npos && sep > 0)
+                    dottedBasePath.append(owner.name.substr(0, sep));
+                else
+                    dottedBasePath.append(owner.name);
+            }
+            dottedPath.push_back('.');
+            dottedPath.append(simpleName);
+            dottedBasePath.push_back('.');
+            dottedBasePath.append(simpleName);
+            groupsByProjectAndName[{group.projectOrdinal, dottedPath}].push_back(gi);
+            if (dottedBasePath != dottedPath)
+                groupsByProjectAndName[{group.projectOrdinal, dottedBasePath}].push_back(gi);
+            if (!group.identity.namespaceSegments().empty())
+            {
+                std::string nsPrefix;
+                for (const auto& ns : group.identity.namespaceSegments())
+                {
+                    nsPrefix.append(ns);
+                    nsPrefix.push_back('.');
+                }
+                groupsByProjectAndName[{group.projectOrdinal, nsPrefix + dottedPath}].push_back(gi);
+                if (dottedBasePath != dottedPath)
+                    groupsByProjectAndName[{group.projectOrdinal, nsPrefix + dottedBasePath}].push_back(gi);
+            }
+        }
         if (group.clangUsr && !group.clangUsr->empty())
             groupsByProjectAndUsr[{group.projectOrdinal, *group.clangUsr}].push_back(gi);
         for (const std::size_t invIdx : group.inventoryIndices)
@@ -5492,6 +5532,7 @@ bool selectDemandedCppRecordTypes(
 
     // Selection state and BFS worklist.
     std::vector<std::uint8_t> selectedGroup(groups.size(), 0);
+    std::vector<std::uint8_t> strictlyReferencedGroup(groups.size(), 0);
     std::deque<std::size_t> worklist;
     std::vector<std::uint8_t> selectedEnum(liveEnums.size(), 0);
 
@@ -5571,16 +5612,38 @@ bool selectDemandedCppRecordTypes(
         }
     };
 
-    // Index C++ type aliases by (project, name).
+    // Index C++ type aliases by (project, name) and (project, dotted qualified name).
     const auto allAliases = compilation.cppImportedTypeAliases();
     std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
         aliasesByProjectAndName;
-    aliasesByProjectAndName.reserve(allAliases.size());
+    aliasesByProjectAndName.reserve(allAliases.size() * 2);
     for (std::size_t ai = 0; ai < allAliases.size(); ++ai)
     {
         const auto& alias = allAliases[ai];
         if (!alias.declaration.name.empty())
             aliasesByProjectAndName[{alias.projectOrdinal, alias.declaration.name}].push_back(ai);
+        if (!alias.declaration.qualifiedName.empty() &&
+            alias.declaration.qualifiedName != alias.declaration.name)
+        {
+            std::string dottedQualified;
+            dottedQualified.reserve(alias.declaration.qualifiedName.size());
+            const auto& qn = alias.declaration.qualifiedName;
+            for (std::size_t pos = 0; pos < qn.size(); )
+            {
+                if (pos + 1 < qn.size() && qn[pos] == ':' && qn[pos + 1] == ':')
+                {
+                    dottedQualified.push_back('.');
+                    pos += 2;
+                }
+                else
+                {
+                    dottedQualified.push_back(qn[pos]);
+                    ++pos;
+                }
+            }
+            if (dottedQualified != alias.declaration.name)
+                aliasesByProjectAndName[{alias.projectOrdinal, std::move(dottedQualified)}].push_back(ai);
+        }
     }
 
     // Index free functions and globals by (project, name) for signature seeding.
@@ -5630,6 +5693,7 @@ bool selectDemandedCppRecordTypes(
                     else
                     {
                         enqueueGroup(gi);
+                        if (isTypePos) strictlyReferencedGroup[gi] = 1;
                     }
                 }
             }
@@ -5770,7 +5834,10 @@ bool selectDemandedCppRecordTypes(
     }
 
     for (std::size_t gi = 0; gi < groups.size(); ++gi)
+    {
         if (selectedGroup[gi]) out.demandedGroups.push_back(gi);
+        if (strictlyReferencedGroup[gi]) out.strictlyReferencedGroups.push_back(gi);
+    }
     for (std::size_t ei = 0; ei < liveEnums.size(); ++ei)
         if (selectedEnum[ei]) out.demandedEnums.push_back(liveEnums[ei]);
 
@@ -5861,7 +5928,8 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
                 result.groups.groups[gi].status = cache.groups.groups[gi].status;
     }
 
-    result.selection.referencedGroups = std::move(closure.demandedGroups);
+    result.selection.referencedGroups = std::move(closure.strictlyReferencedGroups);
+    result.retainedGroups = std::move(closure.demandedGroups);
     result.referencedCollidingGroups = std::move(closure.referencedCollidingGroups);
     result.expressionCollidingGroups = std::move(closure.expressionCollidingGroups);
     result.referencedEnumTypes = std::move(closure.demandedEnums);
@@ -5891,7 +5959,9 @@ bool selectExperimentalCppRecordTypesForCompilation(
     // and all downstream frontend phases operate only on used C++ records instead of entire headers.
     std::unordered_set<std::size_t> demandedGroupSet;
     demandedGroupSet.reserve(
-        observation.selection.referencedGroups.size() + observation.selection.expressionCandidateGroups.size());
+        observation.retainedGroups.size() + observation.selection.referencedGroups.size() +
+        observation.selection.expressionCandidateGroups.size());
+    for (const std::size_t gi : observation.retainedGroups) demandedGroupSet.insert(gi);
     for (const std::size_t gi : observation.selection.referencedGroups) demandedGroupSet.insert(gi);
     for (const std::size_t gi : observation.selection.expressionCandidateGroups) demandedGroupSet.insert(gi);
     output.clear();

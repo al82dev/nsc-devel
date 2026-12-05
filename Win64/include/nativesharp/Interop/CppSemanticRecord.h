@@ -381,6 +381,7 @@ struct CppRecordObservation
     CppRecordGroups groups;
     std::vector<Reconciliation> reconciliations;
     CppRecordBindingSelection selection;
+    std::vector<std::size_t> retainedGroups;
     std::vector<frontend::CppImportedTypeDeclaration> referencedEnumTypes;
     std::vector<std::string> collidingEnumIdentities;
     std::vector<std::size_t> deferredGroups;
