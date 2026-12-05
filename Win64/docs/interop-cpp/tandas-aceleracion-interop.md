@@ -50,8 +50,8 @@
 | **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `En progreso` | Desbloqueada |
-| **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Pendiente` | Bloqueada por T13 |
+| **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `En progreso` | Desbloqueada |
 | **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Pendiente` | Bloqueada por T14 |
 | **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `Pendiente` | Bloqueada por T15 |
 | **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `Pendiente` | Bloqueada por T16 |
@@ -576,22 +576,22 @@
 **Objetivo:** Evitar abrir cualquier `ClangSession` cuando el build entero es un cache hit de `compilation-bundle-cache`.  
 **Depende de:** T12 cerrada.
 
-- [ ] **`T13-01`** · Estado: `Pendiente`
+- [x] **`T13-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Compilation/CompilationBundleCache.h` y `src/Compilation/CompilationBundleCache.cpp`
   - **Cambio:** Persistir junto al bundle (`compilation-bundles/<optionsKey>.cppdeps`) la lista determinista de `CppSessionOptions` identities + `(path, fileSize, mtime, sha256)` de todos los headers transitivos capturados al generar ese bundle, con escritura atómica (`.tmp` + rename).
   - **Verificación estática:** Verificar serialización/deserialización segura ante rutas con espacios/Unicode y archivos `.cppdeps` inexistentes o corruptos.
 
-- [ ] **`T13-02`** · Estado: `Pendiente`
+- [x] **`T13-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/PrecompiledModuleConfiguration.cpp` (nuevo helper `tryResolveCachedCppInputs`)
   - **Cambio:** Implementar verificación rápida contra `input-digests/`: leer `.cppdeps`, validar coincidencia de `CppSessionOptions` y que ningún header transitivo cambió de `(size, mtime)` / `sha256` en disco, e inyectar esas identidades directamente en `manifest` sin abrir Clang.
   - **Verificación estática:** Confirmar que si falta cualquier header en disco o difiere el hash, devuelve `false` y cae limpiamente a apertura normal.
 
-- [ ] **`T13-03`** · Estado: `Pendiente`
+- [x] **`T13-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/PrecompiledModuleConfiguration.cpp:478-688` (`configurePrecompiledModules`)
   - **Cambio:** Reordenar el flujo: (1) intentar `tryResolveCachedCppInputs` + `lookupCompilationBundle`; (2) en `compilation-bundle-cache: hit`, retornar con 0 sesiones Clang abiertas; (3) solo en cache miss invocar `openCppGraphSessions` y publicar `.cppdeps` al guardar el nuevo bundle.
   - **Verificación estática:** Comprobar que en cache miss todos los providers C++ se registran exactamente igual que antes.
 
-- [ ] **`T13-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 13**
+- [x] **`T13-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 13**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T14.**
 
 ---

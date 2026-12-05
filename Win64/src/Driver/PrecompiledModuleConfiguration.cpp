@@ -1,6 +1,7 @@
 #include "Internal/CompilationInputManifestFactory.h"
 #include "Internal/DriverInternal.h"
 
+#include "nativesharp/Compilation/FileDigestCache.h"
 #include "nativesharp/Compilation/PrecompiledProjectPreparation.h"
 #include "nativesharp/Compilation/PrecompiledProductSidecarPath.h"
 #include "nativesharp/LLVM/ThinLtoLibrarySidecarCodec.h"
@@ -21,6 +22,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -439,6 +441,159 @@ bool lookupCompilationBundle(
     manifest.setBundleLookup(std::move(lookup));
     return true;
 }
+
+#if defined(NSC_ENABLE_CPP_INTEROP)
+struct ExpectedCppSessionEntry final
+{
+    std::string ownerKey;
+    std::size_t referenceIndex = 0;
+    std::string optionsIdentity;
+};
+
+std::string computeCppDepsOptionsKey(
+    const compilation::ProjectGraph& graph,
+    const interop::CppProjectSessionEnvironment& environment,
+    std::vector<ExpectedCppSessionEntry>& expected)
+{
+    expected.clear();
+    std::string material = "nsc-cppdeps-v1\n";
+    for (const auto& project : graph.projects())
+    {
+        const auto& references = project.cppLibraryReferences();
+        if (references.empty()) continue;
+        const std::string owner = foldedPathKey(project.projectFile());
+        for (std::size_t index = 0; index < references.size(); ++index)
+        {
+            const interop::CppSessionOptions options =
+                interop::buildCppLibraryReferenceOptions(references[index], environment);
+            const std::string identity = interop::cppSessionConfigurationIdentity(options);
+            material += owner;
+            material.push_back('\t');
+            material += std::to_string(index);
+            material.push_back('\t');
+            material += identity;
+            material.push_back('\n');
+            expected.push_back({owner, index, identity});
+        }
+    }
+    if (expected.empty()) return {};
+    const auto bytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(material.data()), material.size());
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+
+bool tryResolveCachedCppInputs(
+    compilation::CompilationInputManifest& manifest,
+    const llvm_backend::CompilationArtifactCache& artifactCache,
+    const interop::CppProjectSessionEnvironment& environment,
+    driver::CompilationWorkerPool* workerPool,
+    std::vector<std::pair<std::string, std::size_t>>& cppSessionOwners)
+{
+    std::vector<ExpectedCppSessionEntry> expected;
+    const std::string optionsKey = computeCppDepsOptionsKey(manifest.projectGraph(), environment, expected);
+    if (optionsKey.empty() || expected.empty()) return false;
+
+    compilation::CompilationBundleCache bundleCache;
+    bundleCache.setRoot(artifactCache.root() / "compilation-bundles");
+    std::vector<compilation::CppSessionDependencyRecord> records;
+    if (!bundleCache.loadCppDeps(optionsKey, records) || records.size() != expected.size())
+        return false;
+    for (std::size_t i = 0; i < records.size(); ++i)
+    {
+        if (records[i].ownerKey != expected[i].ownerKey ||
+            records[i].referenceIndex != expected[i].referenceIndex ||
+            records[i].optionsIdentity != expected[i].optionsIdentity ||
+            records[i].sources.empty())
+            return false;
+    }
+
+    struct UniqueSourceCheck
+    {
+        std::filesystem::path path;
+        std::uintmax_t expectedSize = 0;
+        std::string expectedSha256;
+    };
+    std::vector<UniqueSourceCheck> uniqueSources;
+    std::unordered_map<std::string, std::size_t> seenPaths;
+    for (const auto& record : records)
+    {
+        for (const auto& source : record.sources)
+        {
+            const auto [it, inserted] = seenPaths.emplace(source.utf8Path, uniqueSources.size());
+            if (inserted)
+            {
+                uniqueSources.push_back({pathFromUtf8(source.utf8Path), source.size, source.sha256Hex});
+            }
+            else if (uniqueSources[it->second].expectedSize != source.size ||
+                     uniqueSources[it->second].expectedSha256 != source.sha256Hex)
+            {
+                return false;
+            }
+        }
+    }
+
+    compilation::FileDigestCache digestCache;
+    digestCache.setRoot(artifactCache.root() / "input-digests");
+    std::atomic_bool allFresh = true;
+    const auto verifyOne = [&](std::size_t index)
+    {
+        if (!allFresh.load(std::memory_order_acquire)) return;
+        const auto& check = uniqueSources[index];
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(check.path, ec) || ec)
+        {
+            allFresh.store(false, std::memory_order_release);
+            return;
+        }
+        basic::Sha256Digest digest{};
+        std::uintmax_t actualSize = 0;
+        std::string hashError;
+        if (!digestCache.digest(check.path, digest, actualSize, hashError) ||
+            actualSize != check.expectedSize ||
+            basic::sha256Hex(digest) != check.expectedSha256)
+        {
+            allFresh.store(false, std::memory_order_release);
+        }
+    };
+    if (workerPool != nullptr && workerPool->workerCount() > 1U && uniqueSources.size() > 1U)
+    {
+        for (std::size_t i = 0; i < uniqueSources.size(); ++i)
+            workerPool->submit([&verifyOne, i](std::size_t) { verifyOne(i); });
+        workerPool->wait();
+    }
+    else
+    {
+        for (std::size_t i = 0; i < uniqueSources.size(); ++i)
+            verifyOne(i);
+    }
+    if (!allFresh.load(std::memory_order_acquire)) return false;
+
+    cppSessionOwners.clear();
+    std::unordered_map<std::string, std::size_t> ownerCounts;
+    std::vector<std::string> ownerOrder;
+    for (const auto& record : records)
+    {
+        const auto [it, inserted] = ownerCounts.emplace(record.ownerKey, 0);
+        if (inserted) ownerOrder.push_back(record.ownerKey);
+        ++it->second;
+        const std::string key = "clang-session:" + record.ownerKey + ":" + std::to_string(record.referenceIndex);
+        manifest.addIdentityField(key + ":options", record.optionsIdentity);
+        manifest.addIdentityField(key + ":preprocessing", record.preprocessingHex);
+        for (const auto& source : record.sources)
+        {
+            manifest.addIdentityField(
+                key + ":source:" + source.utf8Path,
+                std::to_string(source.size) + ":" + source.sha256Hex);
+        }
+        if (!record.driverReferencePathUtf8.empty())
+            manifest.addInputFile(pathFromUtf8(record.driverReferencePathUtf8));
+    }
+    for (const std::string& owner : ownerOrder)
+        cppSessionOwners.emplace_back(owner, ownerCounts[owner]);
+    manifest.setCppDependencySnapshot(optionsKey, std::move(records));
+    return true;
+}
+#endif
 }
 
 /// EN: Prepares the precompiled project of `manifest` in `compilation` and looks up its bundle.
@@ -478,14 +633,19 @@ bool configurePrecompiledModules(
     const auto* artifactCache = llvm_backend::activeCompilationArtifactCache();
     // EN: Read only by the C/C++ interoperability path. / ES: Solo lo lee la ruta de interoperabilidad C/C++.
     [[maybe_unused]] const bool captureCppInputs = artifactCache != nullptr && artifactCache->enabled();
+    const bool deferrable = !manifest.requiredBundleOutputNames().empty();
     bool cppInputsComplete = true;
     std::vector<std::pair<std::string, std::size_t>> cppSessionOwners;
+    [[maybe_unused]] bool cppSessionsOpened = false;
 #if defined(NSC_ENABLE_CPP_INTEROP)
-    if (activeExecutionScope != nullptr && activeExecutionScope->cppSessionEnvironment.has_value())
+    const auto openAndRegisterCppSessions =
+        [&](const compilation::ProjectGraph& graph, bool recordManifestInputs, std::string& openError) -> bool
     {
+        if (activeExecutionScope == nullptr || !activeExecutionScope->cppSessionEnvironment.has_value())
+            return true;
         if (activeExecutionScope->cppSessionFactory == nullptr)
         {
-            error = "C/C++ session environment requires a session factory";
+            openError = "C/C++ session environment requires a session factory";
             return false;
         }
         interop::CppCancellationToken cancellation;
@@ -496,7 +656,7 @@ bool configurePrecompiledModules(
             ? std::chrono::steady_clock::now()
             : std::chrono::steady_clock::time_point{};
         auto opened = interop::openCppGraphSessions(
-            manifest.projectGraph(), environment,
+            graph, environment,
             *activeExecutionScope->cppSessionFactory, cancellation,
             &activeExecutionScope->compilationLifetime.workerPool());
         if (activeExecutionScope->reportTiming)
@@ -507,7 +667,7 @@ bool configurePrecompiledModules(
         }
         if (auto* failure = std::get_if<interop::CppGraphSessionFailure>(&opened))
         {
-            error = "C/C++ session failed for project '" + pathToUtf8(failure->projectFile) +
+            openError = "C/C++ session failed for project '" + pathToUtf8(failure->projectFile) +
                     "', reference " + std::to_string(failure->projectFailure.referenceIndex) +
                     ": " + failure->projectFailure.failure.message;
             frontend::appendCppDiagnostics(
@@ -531,14 +691,17 @@ bool configurePrecompiledModules(
         const bool hasSessions = !std::get<interop::CppGraphSessions>(opened).projects.empty();
         if (captureCppInputs)
         {
+            std::vector<compilation::CppSessionDependencyRecord> depsRecords;
+            bool depsComplete = true;
             for (const auto& group : std::get<interop::CppGraphSessions>(opened).projects)
             {
                 const auto owner = foldedPathKey(group.projectFile);
-                cppSessionOwners.emplace_back(owner, group.sessions.size());
+                if (recordManifestInputs)
+                    cppSessionOwners.emplace_back(owner, group.sessions.size());
                 for (std::size_t index = 0; index < group.sessions.size(); ++index)
                 {
                     const auto& session = group.sessions[index];
-                    if (!session) { cppInputsComplete = false; continue; }
+                    if (!session) { if (recordManifestInputs) cppInputsComplete = false; depsComplete = false; continue; }
                     const auto options = session->optionsSnapshot();
                     const auto fingerprint = session->preprocessingFingerprint();
                     const auto sources = session->sourceFileContentsSnapshot();
@@ -548,19 +711,48 @@ bool configurePrecompiledModules(
                     //     una interfaz de modulo (T14-009, T14-010), asi que los archivos que cargo Clang son
                     //     todas sus entradas.
                     if (!fingerprint || !sources || sources->empty())
-                    { cppInputsComplete = false; continue; }
+                    { if (recordManifestInputs) cppInputsComplete = false; depsComplete = false; continue; }
+                    const std::string optionsIdentity = interop::cppSessionConfigurationIdentity(options);
+                    const std::string preprocessingHex = basic::sha256Hex(*fingerprint);
                     const std::string key = "clang-session:" + owner + ":" + std::to_string(index);
-                    manifest.addIdentityField(key + ":options", interop::cppSessionConfigurationIdentity(options));
-                    manifest.addIdentityField(key + ":preprocessing", basic::sha256Hex(*fingerprint));
+                    if (recordManifestInputs)
+                    {
+                        manifest.addIdentityField(key + ":options", optionsIdentity);
+                        manifest.addIdentityField(key + ":preprocessing", preprocessingHex);
+                    }
+                    compilation::CppSessionDependencyRecord depRecord;
+                    depRecord.ownerKey = owner;
+                    depRecord.referenceIndex = index;
+                    depRecord.optionsIdentity = optionsIdentity;
+                    depRecord.preprocessingHex = preprocessingHex;
+                    depRecord.driverReferencePathUtf8 = pathToUtf8(options.driverReferencePath);
+                    depRecord.sources.reserve(sources->size());
                     for (const auto& source : *sources)
                     {
                         const auto encoded = source.path.generic_u8string();
                         const std::string path(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-                        manifest.addIdentityField(key + ":source:" + path,
-                            std::to_string(source.size) + ":" + basic::sha256Hex(source.digest));
+                        const std::string digestHex = basic::sha256Hex(source.digest);
+                        if (recordManifestInputs)
+                            manifest.addIdentityField(key + ":source:" + path,
+                                std::to_string(source.size) + ":" + digestHex);
+                        std::error_code mtimeEc;
+                        const auto writeTime = std::filesystem::last_write_time(source.path, mtimeEc);
+                        const std::int64_t mtimeTicks = mtimeEc
+                            ? 0
+                            : static_cast<std::int64_t>(writeTime.time_since_epoch().count());
+                        depRecord.sources.push_back({path, source.size, mtimeTicks, digestHex});
                     }
-                    manifest.addInputFile(options.driverReferencePath);
+                    if (recordManifestInputs)
+                        manifest.addInputFile(options.driverReferencePath);
+                    depsRecords.push_back(std::move(depRecord));
                 }
+            }
+            if (depsComplete && !depsRecords.empty())
+            {
+                std::vector<ExpectedCppSessionEntry> expectedEntries;
+                const std::string optionsKey = computeCppDepsOptionsKey(graph, environment, expectedEntries);
+                if (!optionsKey.empty())
+                    manifest.setCppDependencySnapshot(optionsKey, std::move(depsRecords));
             }
         }
         bool hasCppSessions = false;
@@ -569,51 +761,51 @@ bool configurePrecompiledModules(
                 if (session && session->optionsSnapshot().language == interop::CppLanguageMode::Cpp)
                     hasCppSessions = true;
         if (!compilation.setCppProjectSessions(
-                std::move(std::get<interop::CppGraphSessions>(opened).projects), error))
+                std::move(std::get<interop::CppGraphSessions>(opened).projects), openError))
             return false;
         auto replayMutex = std::make_shared<std::mutex>();
         auto* replayFactory = activeExecutionScope->cppSessionFactory;
         if (!compilation.setCppVariadicCallPlanProvider(
                 [&compilation, environment, replayMutex, replayFactory](const frontend::NamespaceFunctionSymbol& function,
                                std::span<const std::string> optionalTypes) {
-                    const auto* graph = compilation.projectGraph();
+                    const auto* currentGraph = compilation.projectGraph();
                     const auto* lookup = compilation.nameLookup();
-                    if (!graph || !lookup) return std::shared_ptr<const interop::abi_plan::VariadicCallPlan>{};
+                    if (!currentGraph || !lookup) return std::shared_ptr<const interop::abi_plan::VariadicCallPlan>{};
                     if (auto plan = interop::planCppVariadicCall(
-                            *graph, compilation.cppProjectSessions(), *lookup, function, optionalTypes)) return plan;
+                            *currentGraph, compilation.cppProjectSessions(), *lookup, function, optionalTypes)) return plan;
                     std::lock_guard lock(*replayMutex);
-                    return interop::planPrecompiledCppVariadicCall(*graph, compilation.precompiledModules(),
+                    return interop::planPrecompiledCppVariadicCall(*currentGraph, compilation.precompiledModules(),
                         *lookup, function, optionalTypes, environment, *replayFactory);
-                }, error)) return false;
+                }, openError)) return false;
         if (!compilation.setCppFunctionPointerPlanProvider(
                 [&compilation, environment, replayMutex, replayFactory](const frontend::CppImportedTypeAlias& alias, std::string_view typeKey) {
-                    const auto* graph = compilation.projectGraph();
+                    const auto* currentGraph = compilation.projectGraph();
                     const auto* lookup = compilation.nameLookup();
-                    if (!graph || !lookup) return std::shared_ptr<const interop::abi_plan::Plan>{};
+                    if (!currentGraph || !lookup) return std::shared_ptr<const interop::abi_plan::Plan>{};
                     if (auto plan = interop::planCppFunctionPointerForAlias(
-                            *graph, compilation.cppProjectSessions(), *lookup, alias, typeKey)) return plan;
+                            *currentGraph, compilation.cppProjectSessions(), *lookup, alias, typeKey)) return plan;
                     std::lock_guard lock(*replayMutex);
-                    return interop::planPrecompiledCppFunctionPointerForAlias(*graph, compilation.precompiledModules(),
+                    return interop::planPrecompiledCppFunctionPointerForAlias(*currentGraph, compilation.precompiledModules(),
                         *lookup, alias, typeKey, environment, *replayFactory);
-                }, error)) return false;
+                }, openError)) return false;
         if (!compilation.setCppVariadicFunctionPointerPlanProvider(
                 [&compilation, environment, replayMutex, replayFactory](const frontend::CppImportedTypeAlias& alias, std::string_view typeKey,
                                std::span<const std::string> optionalTypes) {
-                    const auto* graph = compilation.projectGraph();
+                    const auto* currentGraph = compilation.projectGraph();
                     const auto* lookup = compilation.nameLookup();
-                    if (!graph || !lookup) return std::shared_ptr<const interop::abi_plan::VariadicCallPlan>{};
+                    if (!currentGraph || !lookup) return std::shared_ptr<const interop::abi_plan::VariadicCallPlan>{};
                     if (auto plan = interop::planCppVariadicFunctionPointerForAlias(
-                            *graph, compilation.cppProjectSessions(), *lookup, alias, typeKey, optionalTypes)) return plan;
+                            *currentGraph, compilation.cppProjectSessions(), *lookup, alias, typeKey, optionalTypes)) return plan;
                     std::lock_guard lock(*replayMutex);
-                    return interop::planPrecompiledCppVariadicFunctionPointerForAlias(*graph,
+                    return interop::planPrecompiledCppVariadicFunctionPointerForAlias(*currentGraph,
                         compilation.precompiledModules(), *lookup, alias, typeKey, optionalTypes,
                         environment, *replayFactory);
-                }, error)) return false;
+                }, openError)) return false;
         if (hasSessions && !compilation.setCppMetadataCatalogProvider(
-                interop::provideCppCRecordMetadataCatalog, error)) return false;
+                interop::provideCppCRecordMetadataCatalog, openError)) return false;
         if (hasSessions && !compilation.setCppNamespaceProvider(
-                [](const auto& graph, auto projects, auto& output, auto& providerError) {
-                    auto inventory = interop::collectCppNamespaces(graph, projects);
+                [](const auto& currentGraph, auto projects, auto& output, auto& providerError) {
+                    auto inventory = interop::collectCppNamespaces(currentGraph, projects);
                     if (const auto* failure = std::get_if<interop::CppNamespaceInventoryFailure>(&inventory))
                     {
                         providerError = "C/C++ namespace collection failed for project '" +
@@ -633,46 +825,75 @@ bool configurePrecompiledModules(
                     auto& visible = std::get<std::vector<std::pair<std::size_t, std::string>>>(names);
                     output.insert(output.end(), visible.begin(), visible.end());
                     return true;
-                }, error))
+                }, openError))
             return false;
-        if (hasSessions && !compilation.setCppTypeAliasProvider(interop::provideCppTypeAliases, error))
+        if (hasSessions && !compilation.setCppTypeAliasProvider(interop::provideCppTypeAliases, openError))
             return false;
         if (hasSessions && !hasCppSessions &&
-            (!compilation.setExperimentalCppTypeProvider(interop::provideCppInteropTypes, error) ||
-             !compilation.setExperimentalCppTypeSelector(interop::selectExperimentalCppRecordTypesForCompilation, error) ||
-             !compilation.setExperimentalCppInstanceFieldProvider(interop::provideExperimentalCppInstanceFields, error) ||
-             !compilation.enableCppImportedFieldLowering(error))) return false;
+            (!compilation.setExperimentalCppTypeProvider(interop::provideCppInteropTypes, openError) ||
+             !compilation.setExperimentalCppTypeSelector(interop::selectExperimentalCppRecordTypesForCompilation, openError) ||
+             !compilation.setExperimentalCppInstanceFieldProvider(interop::provideExperimentalCppInstanceFields, openError) ||
+             !compilation.enableCppImportedFieldLowering(openError))) return false;
         if (hasCppSessions &&
-            (!compilation.setExperimentalCppTypeProvider(interop::provideCppInteropTypes, error) ||
-             !compilation.setExperimentalCppTypeSelector(interop::selectExperimentalCppRecordTypesForCompilation, error) ||
-             !compilation.setExperimentalCppInstanceMethodProvider(interop::provideExperimentalCppInstanceMethods, error) ||
-             !compilation.setExperimentalCppStaticMethodProvider(interop::provideExperimentalCppStaticMethods, error) ||
-             !compilation.setExperimentalCppInstanceFieldProvider(interop::provideExperimentalCppInstanceFields, error) ||
-             !compilation.setExperimentalCppStaticFieldProvider(interop::provideExperimentalCppStaticFields, error) ||
-             !compilation.setExperimentalCppLifetimeMethodProvider(interop::provideExperimentalCppLifetimeMethods, error) ||
-             !compilation.enableCppImportedMethodLowering(error) ||
-             !compilation.enableCppImportedFieldLowering(error) ||
-             !compilation.enableCppImportedNoexceptLocalLifetime(error) ||
-             !compilation.enableExperimentalCppDiscardedLifetimeLoweringForTests(error))) return false;
+            (!compilation.setExperimentalCppTypeProvider(interop::provideCppInteropTypes, openError) ||
+             !compilation.setExperimentalCppTypeSelector(interop::selectExperimentalCppRecordTypesForCompilation, openError) ||
+             !compilation.setExperimentalCppInstanceMethodProvider(interop::provideExperimentalCppInstanceMethods, openError) ||
+             !compilation.setExperimentalCppStaticMethodProvider(interop::provideExperimentalCppStaticMethods, openError) ||
+             !compilation.setExperimentalCppInstanceFieldProvider(interop::provideExperimentalCppInstanceFields, openError) ||
+             !compilation.setExperimentalCppStaticFieldProvider(interop::provideExperimentalCppStaticFields, openError) ||
+             !compilation.setExperimentalCppLifetimeMethodProvider(interop::provideExperimentalCppLifetimeMethods, openError) ||
+             !compilation.enableCppImportedMethodLowering(openError) ||
+             !compilation.enableCppImportedFieldLowering(openError) ||
+             !compilation.enableCppImportedNoexceptLocalLifetime(openError) ||
+             !compilation.enableExperimentalCppDiscardedLifetimeLoweringForTests(openError))) return false;
         if (hasSessions && !compilation.setCppFunctionProvider(
-                [&compilation](const auto& graph, auto projects, auto, auto demands, auto& projected,
+                [&compilation](const auto& currentGraph, auto projects, auto, auto demands, auto& projected,
                    auto& deferred, auto& providerError) {
                     const auto* lookup = compilation.nameLookup();
                     if (!lookup) { providerError = "C/C++ name lookup is unavailable"; return false; }
                     return interop::provideExperimentalCppFunctionsWithRecords(
-                        graph, projects, *lookup, demands, projected, deferred, providerError);
-                }, error))
+                        currentGraph, projects, *lookup, demands, projected, deferred, providerError);
+                }, openError))
             return false;
         if (hasSessions && !compilation.setCppGlobalProvider(
-                [&compilation](const auto& graph, auto projects, auto demands, auto& states, auto& providerError) {
+                [&compilation](const auto& currentGraph, auto projects, auto demands, auto& states, auto& providerError) {
                     const auto* lookup = compilation.nameLookup();
                     if (!lookup) { providerError = "C/C++ name lookup is unavailable"; return false; }
-                    return interop::provideCppSemanticValuesWithLookup(graph, projects, *lookup, demands, states, providerError);
-                }, error))
+                    return interop::provideCppSemanticValuesWithLookup(currentGraph, projects, *lookup, demands, states, providerError);
+                }, openError))
+            return false;
+        cppSessionsOpened = true;
+        return true;
+    };
+
+    // T13-02/T13-03: verify cached .cppdeps BEFORE opening Clang so a compilation-bundle-cache
+    // hit finishes with 0 ms of Clang and 0 opened sessions.
+    bool resolvedFromCppDeps = false;
+    if (hasCppReferences && captureCppInputs && deferrable &&
+        activeExecutionScope != nullptr && activeExecutionScope->cppSessionEnvironment.has_value())
+    {
+        auto envForKey = *activeExecutionScope->cppSessionEnvironment;
+        envForKey.capturePreprocessingFingerprint = true;
+        const auto verifyStart = activeExecutionScope->reportTiming
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
+        resolvedFromCppDeps = tryResolveCachedCppInputs(
+            manifest, *artifactCache, envForKey,
+            &activeExecutionScope->compilationLifetime.workerPool(), cppSessionOwners);
+        if (activeExecutionScope->reportTiming)
+        {
+            activeExecutionScope->recordPhase(
+                "precompiled-metadata.cppdeps-verify",
+                std::chrono::steady_clock::now() - verifyStart);
+        }
+    }
+    if (!resolvedFromCppDeps && activeExecutionScope != nullptr &&
+        activeExecutionScope->cppSessionEnvironment.has_value())
+    {
+        if (!openAndRegisterCppSessions(manifest.projectGraph(), captureCppInputs, error))
             return false;
     }
 #endif
-    const bool deferrable = !manifest.requiredBundleOutputNames().empty();
     const compilation::PrecompiledMaterializationGate gate =
         [&manifest, &compilation, deferrable, cppInputsComplete, cppSessionOwners](
             const compilation::ProjectGraph& closedGraph,
@@ -712,6 +933,24 @@ bool configurePrecompiledModules(
         error = "compilation input manifest requires a prepared project graph";
         return false;
     }
+    if (deferrable &&
+        manifest.bundleLookup().kind == compilation::CompilationBundleLookupKind::Verified)
+    {
+        compilation.setSourceBufferProvider(
+            [&manifest](const std::filesystem::path& path)
+            {
+                return manifest.sourceBuffer(path);
+            });
+        return true;
+    }
+#if defined(NSC_ENABLE_CPP_INTEROP)
+    if (!cppSessionsOpened && activeExecutionScope != nullptr &&
+        activeExecutionScope->cppSessionEnvironment.has_value())
+    {
+        if (!openAndRegisterCppSessions(*compilation.projectGraph(), false, error))
+            return false;
+    }
+#endif
     bool hasPrecompiledCCatalog = false;
     for (const auto& module : compilation.precompiledModules())
         hasPrecompiledCCatalog |= !module.cppCTypeCatalog.empty();
@@ -900,6 +1139,14 @@ void publishCompilationBundle(
                 storeError))
             std::cerr << "nsc: warning: compilation bundle cache entry was not published: " << storeError
                       << '\n';
+        else if (!manifest.cppDepsOptionsKey().empty() && !manifest.cppDepsRecords().empty())
+        {
+            std::string cppDepsError;
+            if (!bundleCache.storeCppDeps(
+                    manifest.cppDepsOptionsKey(), manifest.cppDepsRecords(), cppDepsError))
+                std::cerr << "nsc: warning: compilation bundle .cppdeps sidecar was not published: "
+                          << cppDepsError << '\n';
+        }
     }
     catch (...)
     {

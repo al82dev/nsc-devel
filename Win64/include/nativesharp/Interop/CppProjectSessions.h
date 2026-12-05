@@ -57,6 +57,10 @@ std::variant<CppFileInput, CppBufferInput> cppLibraryReferenceInput(const compil
 bool isCppLibraryReferenceInput(const std::variant<CppFileInput, CppBufferInput>& input,
                                 const compilation::CppLibraryReference& reference);
 
+CppSessionOptions buildCppLibraryReferenceOptions(
+    const compilation::CppLibraryReference& reference,
+    const CppProjectSessionEnvironment& environment);
+
 CppProjectSessionsResult openCppProjectSessions(
     std::span<const compilation::CppLibraryReference> references,
     const CppProjectSessionEnvironment& environment,

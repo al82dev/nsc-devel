@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +55,24 @@ struct CompilationBundleLookup final
     std::vector<CompilationBundleArtifact> artifacts;
 };
 
+struct CppSessionDependencyFile final
+{
+    std::string utf8Path;
+    std::uintmax_t size = 0;
+    std::int64_t mtimeTicks = 0;
+    std::string sha256Hex;
+};
+
+struct CppSessionDependencyRecord final
+{
+    std::string ownerKey;
+    std::size_t referenceIndex = 0;
+    std::string optionsIdentity;
+    std::string preprocessingHex;
+    std::string driverReferencePathUtf8;
+    std::vector<CppSessionDependencyFile> sources;
+};
+
 class CompilationBundleCache final
 {
 public:
@@ -77,6 +97,15 @@ public:
         const std::filesystem::path& outputDirectory,
         const std::vector<std::string>& outputNames,
         std::string_view resultOutput,
+        std::string& error) const;
+    // T13-01: persist/load transitive C/C++ header dependencies alongside compilation-bundles
+    // keyed by deterministic CppSessionOptions identity so bundle hits open 0 Clang sessions.
+    bool loadCppDeps(
+        std::string_view optionsKey,
+        std::vector<CppSessionDependencyRecord>& records) const;
+    bool storeCppDeps(
+        std::string_view optionsKey,
+        std::span<const CppSessionDependencyRecord> records,
         std::string& error) const;
 
 private:
