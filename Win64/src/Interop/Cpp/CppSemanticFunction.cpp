@@ -2017,6 +2017,7 @@ bool provideExperimentalCppLifetimeMethods(
                 }
                 method.cppSignatureSuffix = "#factory:" + *declaration.externalSymbol;
                 method.factory = true;
+                method.templateSpecialization = declaration.templateSpecialization;
                 result.push_back(std::move(method));
             }
         }

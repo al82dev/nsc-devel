@@ -2392,7 +2392,9 @@ bool ProjectCompilation::incorporateDeducedCppConstructors(std::string& loadErro
     std::vector<CppImportedLifetimeMethod> deduced;
     for (CppImportedLifetimeMethod& method : methods)
     {
-        if (method.templateSpecialization) deduced.push_back(std::move(method));
+        // T6 / X2-05: deduced constructor templates and deduced factory function templates
+        // (such as `std::operator+(const std::string&, ...)`) join their record as constructors.
+        if (method.templateSpecialization || method.factory) deduced.push_back(std::move(method));
     }
     memberModel_->appendCppLifetimeMethods(deduced, *nameLookup_);
     return true;
@@ -2498,8 +2500,8 @@ bool ProjectCompilation::compileProjectMethodBodies(
             }
             for (std::size_t index = 0; index < namespaceBegin; ++index) diagnostics_.append(previous[index]);
             loadError.clear();
-            // T6: the deduced constructors join their records before the bodies are analyzed again.
-            if (cppConstructorTemplatesDeduced_)
+            // T6 / X2-05: deduced constructor templates and deduced factory function templates
+            // join their records before the bodies are analyzed again.
             {
                 const basic::ScopedSubPhaseTimer ctorTimer(phaseTimingSink_, "method-bodies.incorporate-cpp-ctors");
                 if (!incorporateDeducedCppConstructors(loadError)) return false;
