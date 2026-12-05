@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "nativesharp/Basic/TransparentStringHash.h"
 #include "nativesharp/Compilation/TypeIdentity.h"
 #include "nativesharp/Interop/CppRecordDeclaration.h"
 #include "nativesharp/Interop/CppScalarTypeMapping.h"
@@ -9,9 +10,11 @@
 #include "nativesharp/Frontend/CppImportedInstanceField.h"
 #include "nativesharp/Frontend/CppImportedStaticField.h"
 
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 #include <variant>
 #include <utility>
 #include <vector>
@@ -172,6 +175,32 @@ using CppRecordRefinementResult = std::variant<CppRecordGroups, CppRecordStructu
 CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroups& groups,
     std::span<const CppProjectSessions> projects);
+
+struct CppRecordInventoryCache
+{
+    struct SessionKey
+    {
+        const CppInteropSession* session = nullptr;
+        std::uint64_t generation = 0;
+        CppSessionState state = CppSessionState::Closed;
+        bool operator==(const SessionKey&) const = default;
+    };
+    const compilation::ProjectGraph* graph = nullptr;
+    std::size_t projectGroupCount = 0;
+    std::vector<std::size_t> sessionCountsByGroup;
+    std::vector<SessionKey> sessionGenerations;
+    std::vector<CppSemanticRecordEntry> inventory;
+    CppRecordGroups groups;
+    std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>>
+        groupIndexByIdentityKey;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        groupIndicesByQualifiedName;
+};
+using CppRecordInventoryCacheResult = std::variant<std::shared_ptr<const CppRecordInventoryCache>, std::string>;
+CppRecordInventoryCacheResult getOrBuildCppRecordInventoryCache(
+    const compilation::ProjectGraph& graph,
+    std::span<const CppProjectSessions> projects,
+    const frontend::ProjectCompilation* compilation = nullptr);
 // Only chooses a repeated definition when its source and captured member contracts agree.
 std::optional<std::size_t> selectCppRecordMemberDefinition(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroup& group);

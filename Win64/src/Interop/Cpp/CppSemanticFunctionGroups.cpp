@@ -721,26 +721,24 @@ static bool provideCppSemanticFunctionsImpl(
     if (lookup)
     {
         if (!lookup->isBuilt()) { error = "C/C++ record function projection requires completed name lookup"; return false; }
-        auto records = collectCppSemanticRecords(graph, projects);
-        if (const auto* failure = std::get_if<CppSemanticRecordFailure>(&records))
+        auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+        if (const auto* failure = std::get_if<std::string>(&cached))
         {
-            error = "C/C++ record collection failed for project '" + failure->projectFile.generic_string() +
-                "', reference " + std::to_string(failure->referenceIndex) + ": " + failure->message;
+            error = "C/C++ record collection failed: " + *failure;
             return false;
         }
-        const auto& recordEntries = std::get<std::vector<CppSemanticRecordEntry>>(records);
-        auto groups = groupCppSemanticRecords(recordEntries);
-        auto refined = refineCppRecordGroupsForPointerTransport(recordEntries, groups, projects);
-        if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
-        { error = "C/C++ record comparison failed: " + failure->message; return false; }
-        groups = std::move(std::get<CppRecordGroups>(refined));
-        std::erase_if(groups.groups, [&](const auto& group) {
+        const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+        CppRecordGroups groups;
+        groups.unprojectedIndices = cache.groups.unprojectedIndices;
+        for (const auto& group : cache.groups.groups)
+        {
             const auto ordinal = lookup->typeOrdinalForIdentity(group.identity.key());
             const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
             const bool reconciled = lookup->isReconciledCppTypeIdentity(group.identity.key());
-            return !imported || (!reconciled && (imported->projectOrdinal != group.projectOrdinal ||
-                imported->identity.key() != group.identity.key()));
-        });
+            if (imported && (reconciled || (imported->projectOrdinal == group.projectOrdinal &&
+                imported->identity.key() == group.identity.key())))
+                groups.groups.push_back(group);
+        }
         // EN: T19-003. A macro expansion session of a precompiled project declares no records: the records of its
         //     wrappers are the project's C records imported from its catalogue, by Clang identity.
         // ES: T19-003. Una sesion de expansion de macros de un proyecto precompilado no declara records: los records

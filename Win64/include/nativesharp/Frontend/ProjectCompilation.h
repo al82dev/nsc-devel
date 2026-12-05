@@ -170,6 +170,36 @@ public:
     {
         return phaseTimingSink_;
     }
+    const std::shared_ptr<void>& cppRecordInventoryCache() const noexcept
+    {
+        return cppRecordInventoryCache_;
+    }
+    void setCppRecordInventoryCache(std::shared_ptr<void> cache) const noexcept
+    {
+        cppRecordInventoryCache_ = std::move(cache);
+    }
+    static std::shared_ptr<void>* activeCppRecordInventoryCacheSlot() noexcept
+    {
+        return activeCppRecordInventoryCacheSlotRef();
+    }
+    class ScopedCppRecordInventoryCacheSlot
+    {
+    public:
+        explicit ScopedCppRecordInventoryCacheSlot(const ProjectCompilation& compilation) noexcept
+            : previous_(activeCppRecordInventoryCacheSlotRef())
+        {
+            activeCppRecordInventoryCacheSlotRef() = &compilation.cppRecordInventoryCache_;
+        }
+        ~ScopedCppRecordInventoryCacheSlot() noexcept
+        {
+            activeCppRecordInventoryCacheSlotRef() = previous_;
+        }
+        ScopedCppRecordInventoryCacheSlot(const ScopedCppRecordInventoryCacheSlot&) = delete;
+        ScopedCppRecordInventoryCacheSlot& operator=(const ScopedCppRecordInventoryCacheSlot&) = delete;
+
+    private:
+        std::shared_ptr<void>* previous_;
+    };
     void setProgressSink(std::function<void(const basic::CompilationEvent&)> sink);
     // EN: Receives the report lines of --time that are not phase timings (for example the
     //     precompiled snapshot counts). Unset, nothing is reported.
@@ -543,6 +573,8 @@ private:
     // ES: Productos del parser serializados antes de que el pase genérico mute los árboles; mismo
     //     índice que units_.
     std::vector<std::string> pristineSyntaxProductsByUnit_;
+    static std::shared_ptr<void>*& activeCppRecordInventoryCacheSlotRef() noexcept;
+    mutable std::shared_ptr<void> cppRecordInventoryCache_;
     std::size_t compilationJobs_ = 1;
     CompilationStageTracker stageTracker_;
 };

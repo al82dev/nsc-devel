@@ -1815,16 +1815,15 @@ bool collectCppSemanticLifetimeFamilies(
     const frontend::ProjectNameLookup& lookup,
     std::vector<CppSemanticLifetimeFamily>& output, std::string& error)
 {
-    auto collected = collectCppSemanticRecords(graph, projects);
-    if (const auto* failure = std::get_if<CppSemanticRecordFailure>(&collected))
-    { error = failure->message; return false; }
-    const auto& entries = std::get<std::vector<CppSemanticRecordEntry>>(collected);
-    auto refined = refineCppRecordGroupsForPointerTransport(entries, groupCppSemanticRecords(entries), projects);
-    if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
-    { error = failure->message; return false; }
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    if (const auto* failure = std::get_if<std::string>(&cached))
+    { error = *failure; return false; }
+    const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    const auto& entries = cache.inventory;
+    const auto& groups = cache.groups;
     std::vector<CppSemanticLifetimeFamily> result;
-    const auto visibleRecords = visibleMethodRecords(std::get<CppRecordGroups>(refined), lookup);
-    for (const auto& group : std::get<CppRecordGroups>(refined).groups)
+    const auto visibleRecords = visibleMethodRecords(groups, lookup);
+    for (const auto& group : groups.groups)
     {
         const auto selected = selectCppRecordMemberDefinition(entries, group);
         if (!selected || group.projectOrdinal >= graph.projects().size()) continue;
@@ -1963,13 +1962,9 @@ bool provideExperimentalCppLifetimeMethods(
     //     grupos de records visibles, para que una fabrica que toma un record por `const T&` se mapee.
     std::optional<CppRecordGroups> factoryRecords;
     {
-        auto collected = collectCppSemanticRecords(graph, projects);
-        if (const auto* entries = std::get_if<std::vector<CppSemanticRecordEntry>>(&collected))
-        {
-            auto refined = refineCppRecordGroupsForPointerTransport(*entries, groupCppSemanticRecords(*entries), projects);
-            if (const auto* groups = std::get_if<CppRecordGroups>(&refined))
-                factoryRecords = visibleMethodRecords(*groups, lookup);
-        }
+        auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+        if (const auto* cache = std::get_if<std::shared_ptr<const CppRecordInventoryCache>>(&cached))
+            factoryRecords = visibleMethodRecords((*cache)->groups, lookup);
     }
     // EN: X2-05. Each factory function (a non-trivial record returned by value) is also a constructor of that record,
     //     so a local is constructed in place by its adapter and destroyed by the record's destructor.
@@ -2320,14 +2315,12 @@ bool provideExperimentalCppStaticMethods(
     const frontend::ProjectNameLookup& lookup,
     std::vector<frontend::CppImportedStaticMethod>& output, std::string& error)
 {
-    auto collected = collectCppSemanticRecords(graph, projects);
-    if (const auto* failure = std::get_if<CppSemanticRecordFailure>(&collected))
-    { error = failure->message; return false; }
-    const auto& entries = std::get<std::vector<CppSemanticRecordEntry>>(collected);
-    auto refined = refineCppRecordGroupsForPointerTransport(entries, groupCppSemanticRecords(entries), projects);
-    if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
-    { error = failure->message; return false; }
-    const auto& groups = std::get<CppRecordGroups>(refined);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    if (const auto* failure = std::get_if<std::string>(&cached))
+    { error = *failure; return false; }
+    const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    const auto& entries = cache.inventory;
+    const auto& groups = cache.groups;
     const auto visibleRecords = visibleMethodRecords(groups, lookup);
     using Family = std::pair<std::string, std::string>;
     std::map<Family, std::vector<frontend::CppImportedStaticMethod>> families;
@@ -2797,14 +2790,12 @@ bool provideExperimentalCppInstanceMethods(
     const frontend::ProjectNameLookup& lookup,
     std::vector<frontend::CppImportedInstanceMethod>& output, std::string& error)
 {
-    auto collected = collectCppSemanticRecords(graph, projects);
-    if (const auto* failure = std::get_if<CppSemanticRecordFailure>(&collected))
-    { error = failure->message; return false; }
-    const auto& entries = std::get<std::vector<CppSemanticRecordEntry>>(collected);
-    auto refined = refineCppRecordGroupsForPointerTransport(entries, groupCppSemanticRecords(entries), projects);
-    if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
-    { error = failure->message; return false; }
-    const auto& groups = std::get<CppRecordGroups>(refined);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    if (const auto* failure = std::get_if<std::string>(&cached))
+    { error = *failure; return false; }
+    const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    const auto& entries = cache.inventory;
+    const auto& groups = cache.groups;
     const auto visibleRecords = visibleMethodRecords(groups, lookup);
     using Family = std::pair<std::string, std::string>;
     std::map<Family, std::vector<frontend::CppImportedInstanceMethod>> families;
