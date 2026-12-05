@@ -34,7 +34,8 @@ inline std::optional<std::vector<CppParserProjectInventory>> cppParserProjectInv
     std::span<const std::unique_ptr<ProjectSyntaxUnit>> units,
     std::span<const CppImportedTypeDeclaration> types,
     std::span<const std::pair<std::size_t, std::string>> cppNamespaces,
-    std::span<const CppImportedTypeAlias> aliases = {})
+    std::span<const CppImportedTypeAlias> aliases = {},
+    std::vector<std::vector<parser::LexicalNamespaceScope>>* unitScopesOut = nullptr)
 {
     const auto projects = graph.projects();
     auto pathKey = [](const std::filesystem::path& path) {
@@ -67,11 +68,18 @@ inline std::optional<std::vector<CppParserProjectInventory>> cppParserProjectInv
         namespacesByProject[owner].insert(name);
         return true;
     };
-    for (const auto& unit : units)
+    if (unitScopesOut != nullptr)
     {
+        unitScopesOut->clear();
+        unitScopesOut->resize(units.size());
+    }
+    for (std::size_t unitIndex = 0; unitIndex < units.size(); ++unitIndex)
+    {
+        const auto& unit = units[unitIndex];
         if (!unit || unit->projectOrdinal() >= projects.size()) return std::nullopt;
         if (!unit->isLexicallyValid()) continue;
-        for (const auto& scope : parser::lexicalNamespaceScopes(unit->tokens()))
+        auto unitScopes = parser::lexicalNamespaceScopes(unit->tokens());
+        for (const auto& scope : unitScopes)
         {
             std::string name;
             for (const auto& segment : scope.namespaceSegments)
@@ -81,6 +89,7 @@ inline std::optional<std::vector<CppParserProjectInventory>> cppParserProjectInv
             }
             if (!name.empty() && !addNamespace(unit->projectOrdinal(), name)) return std::nullopt;
         }
+        if (unitScopesOut != nullptr) (*unitScopesOut)[unitIndex] = std::move(unitScopes);
     }
     for (const auto& [owner, name] : cppNamespaces)
         if (!addNamespace(owner, name)) return std::nullopt;

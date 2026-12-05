@@ -1217,16 +1217,31 @@ bool prepareCppScopedParserNames(
     output.clear();
     output.resize(units.size());
     if (types.empty() && aliases.empty()) return true;
-    const auto inventories = cppParserProjectInventories(graph, units, types, cppNamespaces, aliases);
+    std::vector<std::vector<parser::LexicalNamespaceScope>> unitScopes;
+    const auto inventories = cppParserProjectInventories(
+        graph, units, types, cppNamespaces, aliases, &unitScopes);
     if (!inventories) { error = "cannot prepare C/C++ parser project visibility"; return false; }
+    std::vector<std::optional<CppScopedNameIndex>> projectIndexes(inventories->size());
+    CppScopeOverlayCache overlayCache;
     for (std::size_t i = 0; i < units.size(); ++i)
     {
         const auto& unit = units[i];
         if (!unit || !unit->isLexicallyValid()) continue;
-        const auto& inventory = inventories->at(unit->projectOrdinal());
+        const std::size_t projectOrdinal = unit->projectOrdinal();
+        const auto& inventory = inventories->at(projectOrdinal);
         if (inventory.cppTypes.empty()) continue;
-        const auto scopes = parser::lexicalNamespaceScopes(unit->tokens());
-        auto names = cppScopedTypeNames(scopes, inventory.namespaces, inventory.cppTypes);
+        if (!projectIndexes[projectOrdinal].has_value())
+        {
+            projectIndexes[projectOrdinal] = buildCppScopedNameIndex(inventory.namespaces, inventory.cppTypes);
+            if (!projectIndexes[projectOrdinal].has_value())
+            {
+                error = "cannot build C/C++ parser type index for project " + std::to_string(projectOrdinal);
+                return false;
+            }
+        }
+        const auto& scopes = unitScopes[i];
+        auto names = cppScopedTypeNamesFromIndex(
+            projectOrdinal, scopes, inventory.namespaces, *projectIndexes[projectOrdinal], &overlayCache);
         if (!names)
         {
             // EN: L-009. The message names the using directives of the file and the usual cause: a `using` of a
@@ -6150,6 +6165,8 @@ bool ProjectCompilation::parseSyntaxUnits(
     {
         return false;
     }
+    scopedNames.clear();
+    scopedNames.shrink_to_fit();
     for (std::size_t index = 0; index < units_.size(); ++index)
     {
         syntaxOk = units_[index]->isSyntaxValid() && syntaxOk;
