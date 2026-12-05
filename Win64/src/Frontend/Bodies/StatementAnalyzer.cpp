@@ -427,6 +427,14 @@ void ProjectMethodBodyModel::processIfFrame(
         {
             frame.thenEntry.arrayReferences.noteTrace(ArrayReferenceTraceKind::Branch, frame.statement, true);
             frame.elseEntry.arrayReferences.noteTrace(ArrayReferenceTraceKind::Branch, frame.statement, false);
+            const ast::AstNode* const condNode = frame.statement->first();
+            if (condNode != nullptr && condNode->kind() == ast::AstNodeKind::BooleanLiteralExpression)
+            {
+                if (condNode->tokenKind() == lexer::TokenKind::KwFalse)
+                    frame.thenEntry.arrayReferences.stopped = true;
+                else if (condNode->tokenKind() == lexer::TokenKind::KwTrue)
+                    frame.elseEntry.arrayReferences.stopped = true;
+            }
         }
         const ast::AstNode* const thenSyntax = frame.statement->second();
         const std::size_t branchScope = frame.scopeOrdinal;
