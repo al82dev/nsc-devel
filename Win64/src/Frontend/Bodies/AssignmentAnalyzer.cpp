@@ -2575,6 +2575,11 @@ void ProjectMethodBodyModel::updatePlainAssignmentState(
     // For a pointer local, the slot is not the storage addressed by its value.
     // Follow the recorded value origin so saving an alias of an out parameter
     // cannot be published as a non-escaping implementation.
+    // Plain value assignments of address-free types (scalars, enums, plain
+    // value structs without pointers/references) copy bits and cannot retain a
+    // reference to parameter storage; ref-rebind assignments (`x = ref y`) still
+    // retain the storage address.
+    if (!expression->isReference() && valueTypeCarriesNoAddress(right.typeKey)) return;
     const MethodEscapeOrigin sourceEscape = right.typeKey.ends_with("*")
         ? pointerValueEscapeOriginOfExpression(expression->second(), scopeOrdinal)
         : referenceEscapeOriginOfExpression(expression->second(), scopeOrdinal);

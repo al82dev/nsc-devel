@@ -239,7 +239,7 @@ bool ProjectMethodBodyModel::valueTypeCarriesNoAddress(std::string_view typeKey)
             const ClassMemberSymbol& field = memberModel_->members()[member];
             if (field.declaringTypeOrdinal != *ordinal || field.kind != ClassMemberKind::Field || field.isStatic)
                 continue;
-            if (!check(field.declaredTypeKey))
+            if (field.isReferenceReturn || !check(field.declaredTypeKey))
             {
                 allOk = false;
                 break;
