@@ -1393,6 +1393,25 @@ void ProjectMethodBodyModel::recordArrayReferenceIndexerUse(const ast::AstNode* 
     const ast::AstNode* receiver, std::size_t scopeOrdinal, std::size_t callable)
 {
     if (arrayReferenceFlow_.stopped || arrayReferenceNeverEntered_.contains(expression)) return;
+    // EN: When the synthetic `get_Item` call was resolved to a non-virtual source getter whose
+    //     summary is closed (no UnknownAll), recordArrayReferenceFieldCall has already assessed
+    //     every tracked field the getter reads with exact field-type precision.
+    if (const MethodCallBinding* getterCall = callBinding(expression, callable);
+        getterCall != nullptr && getterCall->resolution == MethodCallResolutionKind::Resolved &&
+        getterCall->selectedMemberOrdinal.has_value() && !getterCall->interfaceCall)
+    {
+        const ClassMemberSymbol* getterTarget = methodSymbol(*getterCall->selectedMemberOrdinal);
+        if (getterTarget != nullptr && !getterTarget->isVirtual && !getterTarget->isOverride &&
+            !getterTarget->isAbstract && !getterTarget->isPrecompiled)
+        {
+            const auto& getterEffects =
+                arrayReferenceReplaySource_->arrayReferenceFieldEffects(*getterCall->selectedMemberOrdinal);
+            bool hasUnknownAll = false;
+            for (const ArrayReferenceFieldEffect& e : getterEffects)
+                if (e.kind == ArrayReferenceFieldEffect::Kind::UnknownAll) { hasUnknownAll = true; break; }
+            if (!hasUnknownAll) return;
+        }
+    }
     std::size_t object = kArrayReferenceUnknownReceiver;
     if (receiver != nullptr && receiver->kind() == ast::AstNodeKind::IdentifierExpression)
         if (const std::optional<ScopeName> name = lookupScopeName(scopeOrdinal, receiver->text());
