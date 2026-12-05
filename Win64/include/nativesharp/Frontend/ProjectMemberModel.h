@@ -336,6 +336,7 @@ private:
         diagnostics::DiagnosticEngine& diagnostics) const;
     void validateGenericMethodDispatchMember(
         const ast::AstNode* directMember,
+        const NamedTypeDeclaration& type,
         const NamedTypeDeclarationPart& part,
         diagnostics::DiagnosticEngine& diagnostics) const;
     void registerTypeMemberDeclaration(
