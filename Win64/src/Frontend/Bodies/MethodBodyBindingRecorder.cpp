@@ -158,7 +158,9 @@ MethodExpressionTypeBinding ProjectMethodBodyModel::makeExpressionTypeBinding(
 
 void ProjectMethodBodyModel::recordCallBinding(MethodCallBinding binding)
 {
-    if (arrayReferenceReplaySource_ != nullptr) recordArrayReferenceCall(binding);
+    if (arrayReferenceReplaySource_ != nullptr &&
+        binding.resolution == MethodCallResolutionKind::Resolved)
+        recordArrayReferenceCall(binding);
     const std::size_t bindingOrdinal = calls_.size();
     const ast::AstNode* syntax = binding.syntax;
     const std::size_t callableOrdinal = binding.callerMethodMemberOrdinal;

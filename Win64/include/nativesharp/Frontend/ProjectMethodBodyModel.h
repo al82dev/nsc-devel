@@ -5322,6 +5322,9 @@ private:
     std::size_t arrayReferenceFieldArray(std::size_t receiverObject, std::size_t field);
     std::optional<bool> arrayReferenceTrackedField(std::size_t fieldOrdinal, bool allowStatic = false) const;
     bool arrayReferenceObjectMatchesStorageType(std::size_t objectId, std::string_view storageTypeKey) const;
+    bool arrayReferenceReceiverMayHoldObject(std::size_t receiverTypeOrdinal, std::size_t objectId) const;
+    bool arrayReferenceCppExternalMethodNoEffects(
+        std::size_t receiverTypeOrdinal, const ClassMemberSymbol& target) const;
     ArrayReferenceUseLife assessUntrackedArrayReferenceRead();
     ArrayReferenceValueObjects arrayReferenceValueObjects(
         const ast::AstNode* value, std::size_t scopeOrdinal, std::size_t methodMemberOrdinal,
@@ -6122,6 +6125,8 @@ private:
     bool arrayReferenceFieldAllUnknown_ = false;
     mutable std::unordered_map<std::size_t, std::vector<ArrayReferenceFieldEffect>> arrayReferenceFieldEffects_;
     mutable std::unordered_set<std::size_t> arrayReferenceFieldEffectsInProgress_;
+    mutable std::unordered_map<std::uint64_t, bool> arrayReferenceReceiverMayHoldCache_;
+    mutable std::unordered_map<std::size_t, bool> arrayReferenceCppNoOverrideCache_;
     mutable std::map<std::tuple<std::size_t, std::size_t, int>, bool> classReceiverEscapeCache_;
     mutable std::set<std::tuple<std::size_t, std::size_t, int>> classReceiverEscapeInProgress_;
     mutable std::map<std::tuple<std::size_t, std::size_t, std::size_t, int>, bool> classParameterEscapeCache_;
