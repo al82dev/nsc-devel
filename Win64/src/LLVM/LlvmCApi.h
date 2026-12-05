@@ -154,6 +154,9 @@ LLVMContextRef LLVMContextCreate();
 void LLVMContextDispose(LLVMContextRef context);
 LLVMMemoryBufferRef LLVMCreateMemoryBufferWithMemoryRangeCopy(
     const char* inputData, std::size_t inputDataLength, const char* bufferName);
+void LLVMDisposeMemoryBuffer(LLVMMemoryBufferRef memoryBuffer);
+LLVMBool LLVMParseBitcodeInContext2(
+    LLVMContextRef context, LLVMMemoryBufferRef memoryBuffer, LLVMModuleRef* outModule);
 LLVMBool LLVMParseIRInContext(
     LLVMContextRef context, LLVMMemoryBufferRef buffer, LLVMModuleRef* module, char** message);
 LLVMModuleRef LLVMModuleCreateWithNameInContext(const char* moduleId, LLVMContextRef context);

@@ -3,6 +3,7 @@
 #include "Internal/PartitionCandidate.h"
 
 #include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "nativesharp/Frontend/ProjectOopMirModel.h"
 #include "nativesharp/LLVM/ProjectOopFunctionReachability.h"
 
@@ -287,12 +288,46 @@ void addPartitionMemberDependency(
     if (found != functionByMember.end()) dependencies.insert(found->second);
 }
 
+bool mirNodeTreeHasStaticLocal(const frontend::ProjectOopMirNode* root)
+{
+    std::vector<const frontend::ProjectOopMirNode*> work;
+    if (root != nullptr) work.push_back(root);
+    while (!work.empty())
+    {
+        const frontend::ProjectOopMirNode* node = work.back();
+        work.pop_back();
+        if (node == nullptr) continue;
+        if (node->staticLocal) return true;
+        for (const auto& child : node->children)
+            if (child != nullptr) work.push_back(child.get());
+    }
+    return false;
+}
+
+bool isTransportableRequiredInlineFunction(const frontend::ProjectOopMirFunction& function)
+{
+    if (function.inliningPolicy != frontend::InliningPolicy::Required) return false;
+    if (function.isImportedC || function.isImportedNative || function.isExportedC ||
+        !function.cppMirrorSymbols.empty() || function.isGeneratorConstructor ||
+        !function.asyncFrameLocals.empty() || !function.asyncFrameParameters.empty() ||
+        !function.asyncFrameObjects.empty() || !function.asyncYieldFacts.empty() ||
+        function.mangledName.ends_with("$poll") || function.mangledName.ends_with("$moveNext") ||
+        function.mangledName.ends_with("$drop"))
+        return false;
+    if (mirNodeTreeHasStaticLocal(function.body.get())) return false;
+    for (const frontend::ProjectOopMirCleanupRegion& cleanup : function.cleanupRegions)
+        if (mirNodeTreeHasStaticLocal(cleanup.action)) return false;
+    return true;
+}
+
 void collectPartitionNodeDependencies(
     const frontend::ProjectOopMirNode* root,
     const frontend::ProjectOopMirModel& mirModel,
+    const frontend::ProjectNameLookup* nameLookup,
     const std::unordered_map<std::string_view, std::vector<std::size_t>>& functionsByName,
     const std::unordered_map<std::size_t, std::size_t>& functionByMember,
-    const std::unordered_map<std::size_t, std::size_t>& destructorFunctionByType,
+    const std::unordered_map<std::size_t, std::size_t>& functionByNamespace,
+    const std::unordered_map<std::size_t, std::vector<std::size_t>>& destructorFunctionsByType,
     const std::unordered_map<std::string_view, const frontend::ProjectOopMirStructLayout*>& layouts,
     std::unordered_set<std::size_t>& dependencies)
 {
@@ -313,6 +348,7 @@ void collectPartitionNodeDependencies(
         };
         addCallee(node->calleeName);
         addCallee(node->secondaryCalleeName);
+        addCallee(node->allocatorDeallocateCalleeName);
         addCallee(node->resultSuccessTestCalleeName);
         addCallee(node->resultSuccessExtractorCalleeName);
         addCallee(node->resultErrorExtractorCalleeName);
@@ -320,10 +356,17 @@ void collectPartitionNodeDependencies(
         addCallee(node->resultErrorConversionCalleeName);
         // NS304-T05-F09: a PollAddress references the async poll function by name (stringValue),
         // so the unit that lowers it must also declare that poll for the cross-unit pointer store.
-        if (node->kind == frontend::ProjectOopMirNodeKind::PollAddress) addCallee(node->stringValue);
+        if (node->kind == frontend::ProjectOopMirNodeKind::PollAddress ||
+            node->kind == frontend::ProjectOopMirNodeKind::AwaitFuture)
+            addCallee(node->stringValue);
         if (node->kind == frontend::ProjectOopMirNodeKind::Panic)
             addCallee(mirModel.panicHandlerMangledName());
         addPartitionMemberDependency(node->memberOrdinal, functionByMember, dependencies);
+        if (node->namespaceFunctionOrdinal.has_value())
+        {
+            const auto found = functionByNamespace.find(*node->namespaceFunctionOrdinal);
+            if (found != functionByNamespace.end()) dependencies.insert(found->second);
+        }
         addPartitionMemberDependency(node->secondaryMemberOrdinal, functionByMember, dependencies);
         addPartitionMemberDependency(node->resultSuccessTestMemberOrdinal, functionByMember, dependencies);
         addPartitionMemberDependency(node->resultSuccessExtractorMemberOrdinal, functionByMember, dependencies);
@@ -336,30 +379,61 @@ void collectPartitionNodeDependencies(
         addPartitionMemberDependency(node->allocatorDeallocateMemberOrdinal, functionByMember, dependencies);
         if (node->automaticDestruction)
         {
-            // Imported C++ value layouts are not represented in structLayouts().
-            // Include their destructors in this unit's declaration set and cache
-            // identity until the partitioner has an imported-type layout index.
-            const auto functions = mirModel.functions();
-            for (std::size_t ordinal = 0; ordinal < functions.size(); ++ordinal)
-                if (functions[ordinal].isCppExternal && functions[ordinal].destructor)
-                    dependencies.insert(ordinal);
+            // T12-05: resolve only the destructors of the types actually destroyed by this node
+            // (including imported C++ value records and nested struct fields).
+            if (nameLookup == nullptr)
+            {
+                const auto functions = mirModel.functions();
+                for (std::size_t ordinal = 0; ordinal < functions.size(); ++ordinal)
+                    if (functions[ordinal].isCppExternal && functions[ordinal].destructor)
+                        dependencies.insert(ordinal);
+            }
             std::unordered_set<std::size_t> seen;
-            std::vector<std::string_view> typeWork{node->typeKey};
+            std::unordered_set<std::string_view> seenKeys;
+            std::vector<std::string_view> typeWork;
+            if (!node->typeKey.empty()) typeWork.push_back(node->typeKey);
+            if (!node->elementTypeKey.empty()) typeWork.push_back(node->elementTypeKey);
             while (!typeWork.empty())
             {
                 const std::string_view typeKey = typeWork.back();
                 typeWork.pop_back();
+                if (typeKey.empty() || !seenKeys.insert(typeKey).second) continue;
                 if (const std::string_view element = fixedArrayElementType(typeKey); !element.empty())
                 {
                     typeWork.push_back(element);
                     continue;
                 }
+                if (typeKey.starts_with("fixed-array:"))
+                {
+                    const std::size_t secondColon = typeKey.find(':', 12);
+                    if (secondColon != std::string_view::npos && secondColon + 1 < typeKey.size())
+                        typeWork.push_back(typeKey.substr(secondColon + 1));
+                    continue;
+                }
+                if (typeKey.ends_with("[]"))
+                {
+                    typeWork.push_back(typeKey.substr(0, typeKey.size() - 2));
+                    continue;
+                }
+                if (nameLookup != nullptr && typeKey.starts_with("type:"))
+                {
+                    if (const auto typeOrdinal = nameLookup->typeOrdinalForIdentity(typeKey.substr(5));
+                        typeOrdinal.has_value() && seen.insert(*typeOrdinal).second)
+                    {
+                        if (const auto dtors = destructorFunctionsByType.find(*typeOrdinal);
+                            dtors != destructorFunctionsByType.end())
+                            dependencies.insert(dtors->second.begin(), dtors->second.end());
+                    }
+                }
                 const auto layoutFound = layouts.find(typeKey);
                 if (layoutFound == layouts.end()) continue;
                 const frontend::ProjectOopMirStructLayout& layout = *layoutFound->second;
-                if (!seen.insert(layout.typeOrdinal).second) continue;
-                if (const auto destructor = destructorFunctionByType.find(layout.typeOrdinal);
-                    destructor != destructorFunctionByType.end()) dependencies.insert(destructor->second);
+                if (seen.insert(layout.typeOrdinal).second)
+                {
+                    if (const auto dtors = destructorFunctionsByType.find(layout.typeOrdinal);
+                        dtors != destructorFunctionsByType.end())
+                        dependencies.insert(dtors->second.begin(), dtors->second.end());
+                }
                 for (const frontend::ObjectFieldLayout& field : layout.fields)
                     typeWork.push_back(field.typeKey);
             }
@@ -371,39 +445,95 @@ void collectPartitionNodeDependencies(
 
 void populateUnitDeclarations(
     const frontend::ProjectOopMirModel& mirModel,
-    std::vector<ProjectOopCodeUnit>& units)
+    const frontend::ProjectNameLookup* nameLookup,
+    std::span<const std::uint8_t> reachableDefinitions,
+    std::vector<ProjectOopCodeUnit>& units,
+    bool& hasUntransportableRequiredInlining)
 {
     const std::span<const frontend::ProjectOopMirFunction> functions = mirModel.functions();
     std::unordered_map<std::string_view, std::vector<std::size_t>> functionsByName;
     std::unordered_map<std::size_t, std::size_t> functionByMember;
-    std::unordered_map<std::size_t, std::size_t> destructorFunctionByType;
+    std::unordered_map<std::size_t, std::size_t> functionByNamespace;
+    std::unordered_map<std::size_t, std::vector<std::size_t>> destructorFunctionsByType;
     std::unordered_map<std::string_view, const frontend::ProjectOopMirStructLayout*> layouts;
+    std::vector<std::uint8_t> transportableRequiredInline(functions.size(), 0U);
+    hasUntransportableRequiredInlining = false;
     for (std::size_t ordinal = 0; ordinal < functions.size(); ++ordinal)
     {
-        functionsByName[functions[ordinal].mangledName].push_back(ordinal);
-        if (!functions[ordinal].isLambda && !functions[ordinal].namespaceFunctionOrdinal.has_value())
-            functionByMember.emplace(functions[ordinal].memberOrdinal, ordinal);
-        if (functions[ordinal].destructor)
-            destructorFunctionByType.emplace(functions[ordinal].declaringTypeOrdinal, ordinal);
+        const frontend::ProjectOopMirFunction& fn = functions[ordinal];
+        functionsByName[fn.mangledName].push_back(ordinal);
+        if (!fn.isLambda && !fn.namespaceFunctionOrdinal.has_value())
+            functionByMember.emplace(fn.memberOrdinal, ordinal);
+        if (fn.namespaceFunctionOrdinal.has_value() && !fn.isLambda)
+            functionByNamespace.emplace(*fn.namespaceFunctionOrdinal, ordinal);
+        if (fn.destructor)
+            destructorFunctionsByType[fn.declaringTypeOrdinal].push_back(ordinal);
+        if (fn.inliningPolicy == frontend::InliningPolicy::Required &&
+            !fn.isImportedC && !fn.isImportedNative &&
+            ordinal < reachableDefinitions.size() && reachableDefinitions[ordinal] != 0U)
+        {
+            if (isTransportableRequiredInlineFunction(fn))
+                transportableRequiredInline[ordinal] = 1U;
+            else
+                hasUntransportableRequiredInlining = true;
+        }
     }
     for (const frontend::ProjectOopMirStructLayout& layout : mirModel.structLayouts())
         layouts.emplace(layout.typeKey, &layout);
     for (ProjectOopCodeUnit& unit : units)
     {
-        std::unordered_set<std::size_t> dependencies(
+        std::unordered_set<std::size_t> owned(
             unit.functionOrdinals.begin(), unit.functionOrdinals.end());
-        for (const std::size_t functionOrdinal : unit.functionOrdinals)
+        std::unordered_set<std::size_t> dependencies(owned.begin(), owned.end());
+        const auto scanFunction = [&](std::size_t functionOrdinal, std::unordered_set<std::size_t>& out)
         {
-            if (functionOrdinal >= functions.size()) continue;
+            if (functionOrdinal >= functions.size()) return;
             const frontend::ProjectOopMirFunction& function = functions[functionOrdinal];
             collectPartitionNodeDependencies(
-                function.body.get(), mirModel, functionsByName, functionByMember,
-                destructorFunctionByType, layouts, dependencies);
+                function.body.get(), mirModel, nameLookup, functionsByName, functionByMember,
+                functionByNamespace, destructorFunctionsByType, layouts, out);
             for (const frontend::ProjectOopMirCleanupRegion& cleanup : function.cleanupRegions)
                 collectPartitionNodeDependencies(
-                    cleanup.action, mirModel, functionsByName, functionByMember,
-                    destructorFunctionByType, layouts, dependencies);
+                    cleanup.action, mirModel, nameLookup, functionsByName, functionByMember,
+                    functionByNamespace, destructorFunctionsByType, layouts, out);
+            for (const frontend::ProjectOopMirNonlocalExit& exit : function.exceptionFlow.nonlocalExits)
+                collectPartitionNodeDependencies(
+                    exit.node, mirModel, nameLookup, functionsByName, functionByMember,
+                    functionByNamespace, destructorFunctionsByType, layouts, out);
+        };
+        for (const std::size_t functionOrdinal : unit.functionOrdinals)
+            scanFunction(functionOrdinal, dependencies);
+        // T12-06: transitively pull in referenced InliningPolicy::Required local functions as
+        // available_externally inline helpers so forceinline expands inside every consumer partition.
+        std::unordered_set<std::size_t> inlineHelpers;
+        if (!hasUntransportableRequiredInlining)
+        {
+            std::vector<std::size_t> helperWork;
+            for (const std::size_t dep : dependencies)
+            {
+                if (dep < transportableRequiredInline.size() &&
+                    transportableRequiredInline[dep] != 0U && !owned.contains(dep) &&
+                    inlineHelpers.insert(dep).second)
+                    helperWork.push_back(dep);
+            }
+            while (!helperWork.empty())
+            {
+                const std::size_t helperOrdinal = helperWork.back();
+                helperWork.pop_back();
+                std::unordered_set<std::size_t> helperDeps;
+                scanFunction(helperOrdinal, helperDeps);
+                for (const std::size_t dep : helperDeps)
+                {
+                    dependencies.insert(dep);
+                    if (dep < transportableRequiredInline.size() &&
+                        transportableRequiredInline[dep] != 0U && !owned.contains(dep) &&
+                        inlineHelpers.insert(dep).second)
+                        helperWork.push_back(dep);
+                }
+            }
         }
+        unit.inlineHelperOrdinals.assign(inlineHelpers.begin(), inlineHelpers.end());
+        std::sort(unit.inlineHelperOrdinals.begin(), unit.inlineHelperOrdinals.end());
         unit.declarationOrdinals.assign(dependencies.begin(), dependencies.end());
         std::sort(unit.declarationOrdinals.begin(), unit.declarationOrdinals.end());
     }
@@ -416,7 +546,8 @@ bool ProjectOopCodePartition::build(
     std::string& error,
     ProjectOopCodePartitionPolicy policy,
     std::string_view cachedPlan,
-    std::span<const std::uint8_t> sharedReachableDefinitions)
+    std::span<const std::uint8_t> sharedReachableDefinitions,
+    const frontend::ProjectNameLookup* nameLookup)
 {
     error.clear();
     if (built_)
@@ -451,7 +582,7 @@ bool ProjectOopCodePartition::build(
         std::max<std::size_t>(1, requestedUnitCount), candidates.size());
     units_.reserve(unitCount);
     for (std::size_t ordinal = 0; ordinal < unitCount; ++ordinal)
-        units_.push_back(ProjectOopCodeUnit{ordinal, codeUnitKey(ordinal), 0, 0, {}, {}});
+        units_.push_back(ProjectOopCodeUnit{ordinal, codeUnitKey(ordinal), 0, 0, {}, {}, {}});
 
     bool restoredCacheAwarePlan = false;
 
@@ -480,7 +611,8 @@ bool ProjectOopCodePartition::build(
 
     finalizePartitionUnits(units_, unitByFunction_, restoredCacheAwarePlan);
 
-    populateUnitDeclarations(mirModel, units_);
+    populateUnitDeclarations(
+        mirModel, nameLookup, sharedReachableDefinitions, units_, hasUntransportableRequiredInlining_);
     built_ = true;
     return true;
 }
@@ -597,5 +729,10 @@ std::string ProjectOopCodePartition::dump() const
 bool ProjectOopCodePartition::isBuilt() const noexcept
 {
     return built_;
+}
+
+bool ProjectOopCodePartition::hasUntransportableRequiredInlining() const noexcept
+{
+    return hasUntransportableRequiredInlining_;
 }
 }

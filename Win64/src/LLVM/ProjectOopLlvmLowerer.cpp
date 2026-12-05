@@ -122,6 +122,12 @@ void ProjectOopLlvmLoweringRequest::setSourceChecksums(
     sourceChecksums_ = sourceChecksums;
 }
 
+void ProjectOopLlvmLoweringRequest::setInlineHelperOrdinals(
+    std::span<const std::size_t> inlineHelperOrdinals) noexcept
+{
+    inlineHelperOrdinals_ = inlineHelperOrdinals;
+}
+
 std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(
     const ProjectOopLlvmLoweringRequest& request)
 {
@@ -158,6 +164,7 @@ std::unique_ptr<LlvmModule> ProjectOopLlvmLowerer::lower(
         request.staticFieldDeclarations_,
         request.moduleName_);
     implementation.setSourceChecksums(request.sourceChecksums_);
+    implementation.setInlineHelperOrdinals(request.inlineHelperOrdinals_);
     if (!implementation.lower(error_)) return nullptr;
     return std::unique_ptr<LlvmModule>(
         new LlvmModule(implementation.releaseContext(), implementation.releaseModule()));

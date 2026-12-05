@@ -66,6 +66,7 @@ public:
     // unused), computed once for all code units. A missing or empty entry makes the debug file
     // compute its checksum as before. The table must outlive the lowering.
     void setSourceChecksums(std::span<const std::string> sourceChecksums) noexcept;
+    void setInlineHelperOrdinals(std::span<const std::size_t> inlineHelperOrdinals) noexcept;
 
 private:
     friend class ProjectOopLlvmLowerer;
@@ -78,6 +79,7 @@ private:
     std::span<const DebugPrefixMap> debugPrefixMaps_;
     std::span<const std::string> sourceChecksums_;
     std::span<const std::size_t> functionOrdinals_;
+    std::span<const std::size_t> inlineHelperOrdinals_;
     std::span<const std::size_t> declarationOrdinals_;
     std::span<const std::uint8_t> reachableDefinitions_;
     std::span<const std::uint8_t> staticFieldDeclarations_;

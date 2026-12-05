@@ -390,11 +390,62 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
         if (!collectBundleUndefinedSymbols(bundle, referenced, error)) return false;
         std::erase_if(remaining, [&](const std::string& symbol) { return !referenced.contains(symbol); });
     }
-    std::vector<std::string> modules;
     const interop::CppDebugInformation cppDebugInformation =
         debugInformation == llvm_backend::DebugInformationKind::Full ? interop::CppDebugInformation::Full :
         debugInformation == llvm_backend::DebugInformationKind::LineTablesOnly ? interop::CppDebugInformation::LineTables :
         interop::CppDebugInformation::None;
+    // TR1: with NSC_TRACE_CPP_EMIT set, each Clang module is named before LLVM compiles it.
+#ifdef _WIN32
+    char* traceEnv = nullptr;
+    std::size_t traceLength = 0;
+    const bool traced = _dupenv_s(&traceEnv, &traceLength, "NSC_TRACE_CPP_EMIT") == 0 && traceEnv != nullptr &&
+        traceEnv[0] != '\0' && traceEnv[0] != '0';
+    std::free(traceEnv);
+#else
+    const char* traceEnv = std::getenv("NSC_TRACE_CPP_EMIT");
+    const bool traced = traceEnv != nullptr && traceEnv[0] != '\0' && traceEnv[0] != '0';
+#endif
+    const bool recordTiming = activeExecutionScope != nullptr && activeExecutionScope->reportTiming;
+    std::chrono::steady_clock::duration optDuration{};
+    std::size_t streamedObjectCount = 0;
+    const auto streamBitcodeObject = [&](std::span<const std::uint8_t> bitcode,
+                                         std::span<const std::string> preservedSymbols,
+                                         std::string& streamError) -> bool
+    {
+        const auto optStart = recordTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        const bool ok = bundle.appendGeneratedObject(
+            [&](const std::filesystem::path& path, std::string& emitError)
+            {
+                ++streamedObjectCount;
+                if (traced)
+                {
+                    std::fprintf(stderr, "-- NSC cpp-emit: streamed object %zu\n", streamedObjectCount);
+                    std::fflush(stderr);
+                }
+                return llvm_backend::emitCppInlineBitcodeObject(bitcode, preservedSymbols, level, path, emitError);
+            }, streamError);
+        if (recordTiming) optDuration += std::chrono::steady_clock::now() - optStart;
+        return ok;
+    };
+    const auto streamTextObject = [&](const std::string& ir,
+                                      std::span<const std::string> preservedSymbols,
+                                      std::string& streamError) -> bool
+    {
+        const auto optStart = recordTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        const bool ok = bundle.appendGeneratedObject(
+            [&](const std::filesystem::path& path, std::string& emitError)
+            {
+                ++streamedObjectCount;
+                if (traced)
+                {
+                    std::fprintf(stderr, "-- NSC cpp-emit: streamed object %zu\n", streamedObjectCount);
+                    std::fflush(stderr);
+                }
+                return llvm_backend::emitCppInlineObject(ir, preservedSymbols, level, path, emitError);
+            }, streamError);
+        if (recordTiming) optDuration += std::chrono::steady_clock::now() - optStart;
+        return ok;
+    };
     // EN: NSMeta X4-06. A precompiled project's source session (opened from its .nsmeta) generates only the member
     //     adapters a call of the program reaches: a consumer of a precompiled DLL does not link the producer's C++
     //     library, so an unused adapter that calls a non-inline C++ member would stay unresolved.
@@ -409,22 +460,36 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
         return reached;
     };
     {
-        const bool recordTiming = activeExecutionScope != nullptr && activeExecutionScope->reportTiming;
         const auto started = recordTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        const auto optBefore = optDuration;
         for (const auto& project : compilation.cppProjectSessions())
             for (const auto& session : project.sessions)
             {
                 if (remaining.empty() || !session) break;
                 std::vector<std::string> emitted;
-                auto ir = session->emitCppInlineIR(sourceSessionSymbols(project), emitted, cppDebugInformation);
-                if (!ir || emitted.empty()) continue;
-                modules.push_back(std::move(*ir));
-                const std::set<std::string> done(emitted.begin(), emitted.end());
+                if (session->supportsBitcodeEmission())
+                {
+                    if (!session->emitCppInlineBitcodeChunks(
+                            sourceSessionSymbols(project), emitted, cppDebugInformation,
+                            streamBitcodeObject, error))
+                        return false;
+                }
+                else
+                {
+                    auto ir = session->emitCppInlineIR(sourceSessionSymbols(project), emitted, cppDebugInformation);
+                    if (ir && !emitted.empty() && !streamTextObject(*ir, emitted, error))
+                        return false;
+                }
+                if (emitted.empty()) continue;
+                const std::unordered_set<std::string> done(emitted.begin(), emitted.end());
                 std::erase_if(remaining, [&](const std::string& symbol) { return done.contains(symbol); });
             }
         if (recordTiming)
         {
-            activeExecutionScope->recordPhase("codegen.cpp-inline-ir", std::chrono::steady_clock::now() - started);
+            const auto total = std::chrono::steady_clock::now() - started;
+            const auto optDelta = optDuration - optBefore;
+            activeExecutionScope->recordPhase(
+                "codegen.cpp-inline-ir", total > optDelta ? total - optDelta : std::chrono::steady_clock::duration{});
         }
     }
     // EN: T12-004. The member adapters still requested are generated by the session whose translation unit
@@ -432,23 +497,38 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     // ES: T12-004. Los adaptadores de miembro que siguen pedidos los genera la sesion cuya unidad de
     //     traduccion define el record derivado.
     {
-        const bool recordTiming = activeExecutionScope != nullptr && activeExecutionScope->reportTiming;
         const auto started = recordTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        const auto optBefore = optDuration;
         for (const auto& project : compilation.cppProjectSessions())
             for (const auto& session : project.sessions)
             {
                 if (!session || std::none_of(remaining.begin(), remaining.end(), [](const std::string& symbol) {
                         return std::string_view(symbol).starts_with(interop::cppMemberThunkPrefix); })) break;
                 std::vector<std::string> emitted;
-                // UM1: a library requests the adapter of every member.
-                auto irs = session->emitCppMemberThunkIR(sourceSessionSymbols(project), emitted, !referencedOnly);
-                for (auto& ir : irs) modules.push_back(std::move(ir));
-                const std::set<std::string> done(emitted.begin(), emitted.end());
+                if (session->supportsBitcodeEmission())
+                {
+                    // UM1: a library requests the adapter of every member.
+                    if (!session->emitCppMemberThunkBitcodeChunks(
+                            sourceSessionSymbols(project), emitted, !referencedOnly,
+                            streamBitcodeObject, error))
+                        return false;
+                }
+                else
+                {
+                    auto irs = session->emitCppMemberThunkIR(sourceSessionSymbols(project), emitted, !referencedOnly);
+                    for (const auto& ir : irs)
+                        if (!streamTextObject(ir, emitted, error)) return false;
+                }
+                if (emitted.empty()) continue;
+                const std::unordered_set<std::string> done(emitted.begin(), emitted.end());
                 std::erase_if(remaining, [&](const std::string& symbol) { return done.contains(symbol); });
             }
         if (recordTiming)
         {
-            activeExecutionScope->recordPhase("codegen.cpp-thunk-ir", std::chrono::steady_clock::now() - started);
+            const auto total = std::chrono::steady_clock::now() - started;
+            const auto optDelta = optDuration - optBefore;
+            activeExecutionScope->recordPhase(
+                "codegen.cpp-thunk-ir", total > optDelta ? total - optDelta : std::chrono::steady_clock::duration{});
         }
     }
     // SE1: a definition the program needs that Clang could not instantiate or generate is reported with the reason
@@ -541,47 +621,34 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             for (const auto& project : compilation.cppProjectSessions())
             {
                 for (const auto& session : project.sessions)
-                    if (session)
-                        if (auto ir = session->emitCppInterfaceAdapterIR(request, reason))
-                        { modules.push_back(std::move(*ir)); emitted = true; break; }
+                {
+                    if (!session) continue;
+                    if (session->supportsBitcodeEmission())
+                    {
+                        if (auto bitcode = session->emitCppInterfaceAdapterBitcode(request, reason))
+                        {
+                            if (!streamBitcodeObject(*bitcode, {}, error)) return false;
+                            emitted = true;
+                            break;
+                        }
+                    }
+                    else if (auto ir = session->emitCppInterfaceAdapterIR(request, reason))
+                    {
+                        if (!streamTextObject(*ir, {}, error)) return false;
+                        emitted = true;
+                        break;
+                    }
+                }
                 if (emitted) break;
             }
             if (!emitted)
             { error = "cannot generate the C++ adapter of '" + classKey + "': " + reason; return false; }
         }
-    if (modules.empty()) return true;
-    const bool recordOpt = activeExecutionScope != nullptr && activeExecutionScope->reportTiming;
-    const auto optStarted = recordOpt ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-    const bool ok = bundle.appendGeneratedObjects(modules.size(),
-        [&](std::span<const std::filesystem::path> paths, std::string& emitError)
-        {
-            // TR1: with NSC_TRACE_CPP_EMIT set, each Clang module is named before LLVM compiles it.
-#ifdef _WIN32
-            char* trace = nullptr;
-            std::size_t traceLength = 0;
-            const bool traced = _dupenv_s(&trace, &traceLength, "NSC_TRACE_CPP_EMIT") == 0 && trace != nullptr &&
-                trace[0] != '\0' && trace[0] != '0';
-            std::free(trace);
-#else
-            const char* trace = std::getenv("NSC_TRACE_CPP_EMIT");
-            const bool traced = trace != nullptr && trace[0] != '\0' && trace[0] != '0';
-#endif
-            for (std::size_t i = 0; i < modules.size(); ++i)
-            {
-                if (traced)
-                {
-                    std::fprintf(stderr, "-- NSC cpp-emit: object %zu of %zu\n", i + 1, modules.size());
-                    std::fflush(stderr);
-                }
-                if (!llvm_backend::emitCppInlineObject(modules[i], level, paths[i], emitError)) return false;
-            }
-            return true;
-        }, error);
-    if (recordOpt)
+    if (recordTiming && streamedObjectCount > 0)
     {
-        activeExecutionScope->recordPhase("codegen.cpp-inline-opt", std::chrono::steady_clock::now() - optStarted);
+        activeExecutionScope->recordPhase("codegen.cpp-inline-opt", optDuration);
     }
-    return ok;
+    return true;
 #else
     (void)compilation; (void)mir; (void)bundle; (void)level; (void)debugInformation; (void)referencedOnly;
     error.clear(); return true;

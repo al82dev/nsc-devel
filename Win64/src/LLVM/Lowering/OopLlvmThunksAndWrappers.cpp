@@ -1236,9 +1236,12 @@ bool OopLlvmImplementation::isVectorCallDelegateType(std::string_view typeKey) c
 //     despues de definir los cuerpos.
 bool OopLlvmImplementation::defineCppMirrorMethodAliases(std::string& error)
 {
-        for (const frontend::ProjectOopMirFunction& function : mirModel_.functions())
+        const auto mirFunctions = mirModel_.functions();
+        for (std::size_t ordinal = 0; ordinal < mirFunctions.size(); ++ordinal)
         {
+            const frontend::ProjectOopMirFunction& function = mirFunctions[ordinal];
             if (function.cppMirrorSymbols.empty()) continue;
+            if (ordinal < inlineHelperDefinitions_.size() && inlineHelperDefinitions_[ordinal]) continue;
             const auto internal = functions_.find(function.mangledName);
             // The alias goes with the code unit that defines the method. / El alias va con la unidad que lo define.
             if (internal == functions_.end() || internal->second.function == nullptr ||

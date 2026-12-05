@@ -133,12 +133,6 @@ std::vector<std::uint8_t> projectOopStaticFieldDeclarationMask(
 {
     const std::span<const frontend::ProjectOopMirStaticField> fields = mirModel.staticFields();
     std::vector<std::uint8_t> selected(fields.size(), 0U);
-    if (!partitioned)
-    {
-        std::fill(selected.begin(), selected.end(), 1U);
-        return selected;
-    }
-
     std::unordered_map<std::size_t, std::size_t> fieldByMember;
     fieldByMember.reserve(fields.size());
     for (std::size_t ordinal = 0; ordinal < fields.size(); ++ordinal)
@@ -173,6 +167,32 @@ std::vector<std::uint8_t> projectOopStaticFieldDeclarationMask(
                 if (child->get() != nullptr) work.push_back(child->get());
         }
     };
+
+    if (!partitioned)
+    {
+        const std::vector<std::uint8_t> reachable = projectOopReachableDefinitionMask(mirModel);
+        for (std::size_t ordinal = 0; ordinal < fields.size(); ++ordinal)
+            if (!fields[ordinal].isImported || fields[ordinal].isConst) selected[ordinal] = 1U;
+        for (const frontend::ProjectOopMirFieldInitializer& initializer : mirModel.fieldInitializers())
+        {
+            const auto target = fieldByMember.find(initializer.memberOrdinal);
+            if (target == fieldByMember.end() || fields[target->second].isImported) continue;
+            selected[target->second] = 1U;
+            scanNode(initializer.value.get());
+        }
+        const std::span<const frontend::ProjectOopMirFunction> functions = mirModel.functions();
+        for (std::size_t ordinal = 0; ordinal < functions.size(); ++ordinal)
+        {
+            if (ordinal >= reachable.size() || reachable[ordinal] == 0U) continue;
+            const frontend::ProjectOopMirFunction& function = functions[ordinal];
+            scanNode(function.body.get());
+            for (const frontend::ProjectOopMirCleanupRegion& cleanup : function.cleanupRegions)
+                scanNode(cleanup.action);
+            for (const frontend::ProjectOopMirNonlocalExit& exit : function.exceptionFlow.nonlocalExits)
+                scanNode(exit.node);
+        }
+        return selected;
+    }
 
     if (ownsModuleGlobals)
     {

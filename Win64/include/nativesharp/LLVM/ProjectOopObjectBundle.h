@@ -26,6 +26,10 @@ public:
     bool appendGeneratedObjects(std::size_t count,
         const std::function<bool(std::span<const std::filesystem::path>, std::string&)>& emit,
         std::string& error);
+    // T12-02: streaming single-object append with deterministic numbering.
+    bool appendGeneratedObject(
+        const std::function<bool(const std::filesystem::path&, std::string&)>& emit,
+        std::string& error);
     bool hasGeneratedNativeObjects() const noexcept;
     std::span<const std::filesystem::path> generatedNativeObjectFiles() const noexcept;
     const std::string& combinedLlvmText() const noexcept;
@@ -66,6 +70,8 @@ private:
     std::filesystem::path temporaryDirectory_;
     std::vector<std::filesystem::path> objectFiles_;
     std::size_t generatedObjectGroup_ = 0;
+    std::filesystem::path streamingObjectDirectory_;
+    std::size_t streamingObjectCount_ = 0;
     bool hasGeneratedNativeObjects_ = false;
     std::vector<std::filesystem::path> generatedNativeObjectFiles_;
     std::string combinedLlvmText_;

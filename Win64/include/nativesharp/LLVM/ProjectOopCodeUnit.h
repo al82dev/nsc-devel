@@ -17,5 +17,8 @@ struct ProjectOopCodeUnit final
     std::uint64_t estimatedCost = 0;
     std::vector<std::size_t> functionOrdinals;
     std::vector<std::size_t> declarationOrdinals;
+    // T12-06: local InliningPolicy::Required functions transported with available_externally
+    // linkage into this partition so alwaysinline expands without collapsing to 1 monolithic module.
+    std::vector<std::size_t> inlineHelperOrdinals;
 };
 }

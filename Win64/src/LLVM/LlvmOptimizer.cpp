@@ -16,7 +16,17 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
+
+#if !defined(NSC_THINLTO_UNAVAILABLE)
+#include "llvm/IR/Comdat.h"
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/Module.h"
+#include "llvm/IR/PassManager.h"
+#include "llvm/Transforms/IPO/GlobalDCE.h"
+#include "llvm/Transforms/IPO/StripDeadPrototypes.h"
+#endif
 
 #if !defined(_WIN32)
 #  include <fcntl.h>
@@ -361,6 +371,109 @@ bool LlvmOptimizer::optimize(
     std::string& error) const
 {
     return optimizeImpl(module, targetMachine, level, observation, true, true, error);
+}
+
+bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
+    LlvmModule& module,
+    std::span<const std::string> preservedSymbols,
+    std::string& error) const
+{
+    error.clear();
+    if (module.module_ == nullptr)
+    {
+        error = "LLVM module is null";
+        return false;
+    }
+#if !defined(NSC_THINLTO_UNAVAILABLE)
+    auto* llvmModule = reinterpret_cast<llvm::Module*>(module.module_);
+    if (!preservedSymbols.empty())
+    {
+        std::unordered_set<std::string_view> preserved;
+        preserved.reserve(preservedSymbols.size());
+        for (const std::string& symbol : preservedSymbols)
+            preserved.insert(symbol);
+
+        std::unordered_set<const llvm::GlobalValue*> pinned;
+        const auto collectReferencedGlobals = [&](const llvm::Constant* root)
+        {
+            std::vector<const llvm::Constant*> work;
+            std::unordered_set<const llvm::Constant*> visited;
+            if (root != nullptr) work.push_back(root);
+            while (!work.empty())
+            {
+                const llvm::Constant* current = work.back();
+                work.pop_back();
+                if (current == nullptr || !visited.insert(current).second) continue;
+                if (const auto* gv = llvm::dyn_cast<llvm::GlobalValue>(current))
+                    pinned.insert(gv);
+                for (const llvm::Use& operand : current->operands())
+                    if (const auto* child = llvm::dyn_cast<llvm::Constant>(operand.get()))
+                        work.push_back(child);
+            }
+        };
+        for (const char* specialName :
+             {"llvm.global_ctors", "llvm.global_dtors", "llvm.used", "llvm.compiler.used"})
+        {
+            if (const llvm::GlobalVariable* special = llvmModule->getNamedGlobal(specialName))
+            {
+                pinned.insert(special);
+                if (special->hasInitializer()) collectReferencedGlobals(special->getInitializer());
+            }
+        }
+
+        const auto shouldInternalize = [&](const llvm::GlobalValue& gv) -> bool
+        {
+            if (gv.isDeclaration() || gv.hasLocalLinkage() || gv.hasAppendingLinkage() ||
+                gv.hasAvailableExternallyLinkage() || gv.hasDLLImportStorageClass() ||
+                gv.hasDLLExportStorageClass())
+                return false;
+            const llvm::StringRef name = gv.getName();
+            if (name.starts_with("llvm.")) return false;
+            const std::string_view nameView(name.data(), name.size());
+            if (preserved.contains(nameView) || pinned.contains(&gv)) return false;
+            if (const auto* obj = llvm::dyn_cast<llvm::GlobalObject>(&gv))
+            {
+                if (const llvm::Comdat* comdat = obj->getComdat())
+                {
+                    const llvm::StringRef comdatName = comdat->getName();
+                    if (preserved.contains(std::string_view(comdatName.data(), comdatName.size())))
+                        return false;
+                }
+            }
+            return true;
+        };
+
+        for (llvm::Function& function : *llvmModule)
+        {
+            if (!shouldInternalize(function)) continue;
+            function.setComdat(nullptr);
+            function.setVisibility(llvm::GlobalValue::DefaultVisibility);
+            function.setLinkage(llvm::GlobalValue::InternalLinkage);
+        }
+        for (llvm::GlobalVariable& global : llvmModule->globals())
+        {
+            if (!shouldInternalize(global)) continue;
+            global.setComdat(nullptr);
+            global.setVisibility(llvm::GlobalValue::DefaultVisibility);
+            global.setLinkage(llvm::GlobalValue::InternalLinkage);
+        }
+        for (llvm::GlobalAlias& alias : llvmModule->aliases())
+        {
+            if (!shouldInternalize(alias)) continue;
+            alias.setVisibility(llvm::GlobalValue::DefaultVisibility);
+            alias.setLinkage(llvm::GlobalValue::InternalLinkage);
+        }
+    }
+
+    llvm::ModuleAnalysisManager mam;
+    llvm::ModulePassManager mpm;
+    mpm.addPass(llvm::GlobalDCEPass());
+    mpm.addPass(llvm::StripDeadPrototypesPass());
+    mpm.run(*llvmModule, mam);
+#else
+    (void)preservedSymbols;
+#endif
+    return true;
 }
 
 bool LlvmOptimizer::optimizePrepared(

@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <fstream>
 #include <mutex>
@@ -226,9 +227,25 @@ std::vector<std::uint8_t> prepareCodeUnitTelemetry(
         telemetry.definitionCount = unit.functionOrdinals.size();
         telemetry.declarationCount = unit.declarationOrdinals.size();
     }
-    const std::span<const std::size_t> definitions = !usePartitions || ordinal == 0
-        ? std::span<const std::size_t>{}
-        : std::span<const std::size_t>(partition.units()[ordinal - 1].functionOrdinals);
+    std::vector<std::size_t> combinedDefinitions;
+    std::span<const std::size_t> definitions;
+    if (usePartitions && ordinal > 0)
+    {
+        const ProjectOopCodeUnit& unit = partition.units()[ordinal - 1];
+        if (unit.inlineHelperOrdinals.empty())
+        {
+            definitions = unit.functionOrdinals;
+        }
+        else
+        {
+            combinedDefinitions.reserve(unit.functionOrdinals.size() + unit.inlineHelperOrdinals.size());
+            combinedDefinitions.insert(
+                combinedDefinitions.end(), unit.functionOrdinals.begin(), unit.functionOrdinals.end());
+            combinedDefinitions.insert(
+                combinedDefinitions.end(), unit.inlineHelperOrdinals.begin(), unit.inlineHelperOrdinals.end());
+            definitions = combinedDefinitions;
+        }
+    }
     const PhaseClock staticFieldMaskClock;
     std::vector<std::uint8_t> selectedStaticFields =
         functionAnalysis.staticFieldDeclarationMask(
@@ -362,6 +379,8 @@ std::unique_ptr<LlvmModule> lowerCodeUnit(
             optimizationLevel, unit.functionOrdinals, false,
             unitModuleName, debugPrefixMaps,
             unit.declarationOrdinals, reachableDefinitions, selectedStaticFields);
+        if (!unit.inlineHelperOrdinals.empty())
+            request.setInlineHelperOrdinals(unit.inlineHelperOrdinals);
     }
     request.setSourceChecksums(sourceChecksums);
     module = lowerer.lower(request);
@@ -485,11 +504,15 @@ std::string preOptimizationObjectKey(
     DebugInformationKind debugInformation,
     bool requiresWholeModuleRequiredInlining)
 {
-    std::string material = "NativeSharp.PreOptimizationIrObject.v1\n";
+    std::string irSha256;
+    std::uint64_t irByteCount = 0;
+    module.streamTextSha256(irSha256, irByteCount);
+    std::string material = "NativeSharp.PreOptimizationIrObject.v2\n";
     material += requiresWholeModuleRequiredInlining ? "required-inlining 1\n" : "required-inlining 0\n";
     material += "cpu " + targetMachine.cpuName() + "\n";
     material += "features " + targetMachine.featureString() + "\n";
-    material += module.text();
+    material += "ir-sha256 " + irSha256 + "\n";
+    material += "ir-bytes " + std::to_string(irByteCount) + "\n";
     return cache.objectKey(
         material, targetMachine.triple(), targetMachine.dataLayout(),
         codeGenerationPolicy, optimizationLevel, debugInformation);
@@ -841,6 +864,7 @@ void processObjectCodeUnit(
 ///     Devuelve false con `error` si la particion no se puede construir. No es seguro entre
 ///     hilos para una misma `partition`.
 bool buildObjectPartition(
+    const frontend::ProjectNameLookup& nameLookup,
     const frontend::ProjectOopMirModel& mirModel,
     std::size_t partitionCount,
     std::span<const std::uint8_t> reachableDefinitions,
@@ -851,7 +875,7 @@ bool buildObjectPartition(
     const PhaseClock partitionBuildClock;
     const bool built = partition.build(
         mirModel, partitionCount, error, ProjectOopCodePartitionPolicy::DeterministicIncremental,
-        std::string_view{}, reachableDefinitions);
+        std::string_view{}, reachableDefinitions, &nameLookup);
     telemetry.partitionBuildMicros = partitionBuildClock.elapsedMicros();
     return built;
 }
@@ -947,6 +971,7 @@ void composeModuleCacheKeys(
     const PhaseClock moduleKeyComposeClock;
     for (std::size_t ordinal = 0; ordinal < cacheKeys.size(); ++ordinal)
     {
+        std::vector<std::size_t> combinedDefinitions;
         std::span<const std::size_t> definitions;
         std::span<const std::size_t> declarations;
         if (!usePartitions)
@@ -961,7 +986,19 @@ void composeModuleCacheKeys(
         else
         {
             const ProjectOopCodeUnit& unit = partition.units()[ordinal - 1];
-            definitions = unit.functionOrdinals;
+            if (unit.inlineHelperOrdinals.empty())
+            {
+                definitions = unit.functionOrdinals;
+            }
+            else
+            {
+                combinedDefinitions.reserve(unit.functionOrdinals.size() + unit.inlineHelperOrdinals.size());
+                combinedDefinitions.insert(
+                    combinedDefinitions.end(), unit.functionOrdinals.begin(), unit.functionOrdinals.end());
+                combinedDefinitions.insert(
+                    combinedDefinitions.end(), unit.inlineHelperOrdinals.begin(), unit.inlineHelperOrdinals.end());
+                definitions = combinedDefinitions;
+            }
             declarations = unit.declarationOrdinals;
         }
         const PhaseClock fingerprint;
@@ -1010,9 +1047,10 @@ void composeModuleCacheKeys(
 }
 
 bool executeCodeUnits(
-    std::size_t,
+    std::size_t workerCount,
     std::size_t moduleCount,
     bool usePartitions,
+    LlvmOptimizationLevel optimizationLevel,
     const FloatingPointState& floatingPointState,
     const std::function<void(std::size_t)>& processModule,
     const std::vector<std::string>& moduleErrors,
@@ -1024,10 +1062,42 @@ bool executeCodeUnits(
         processModule(0);
         return true;
     }
+    // T12-08: bound simultaneous -O3 LLVM pipelines to min(workers, 6) to cap peak aggregate RAM.
+    const std::size_t concurrencyCap = optimizationLevel == LlvmOptimizationLevel::O3
+        ? std::min<std::size_t>(std::max<std::size_t>(1, workerCount), 6)
+        : 0;
+    std::mutex concurrencyMutex;
+    std::condition_variable concurrencyCv;
+    std::size_t activeO3Units = 0;
     std::atomic_bool moduleFailure = false;
     for (std::size_t ordinal = 0; ordinal < moduleCount; ++ordinal)
     {
         workerPool->submit([&, ordinal](std::size_t) {
+            if (moduleFailure.load(std::memory_order_acquire)) return;
+            struct ConcurrencySlot final
+            {
+                std::size_t cap;
+                std::mutex& mutex;
+                std::condition_variable& cv;
+                std::size_t& active;
+                ConcurrencySlot(std::size_t c, std::mutex& m, std::condition_variable& v, std::size_t& a)
+                    : cap(c), mutex(m), cv(v), active(a)
+                {
+                    if (cap == 0) return;
+                    std::unique_lock lock(mutex);
+                    cv.wait(lock, [&] { return active < cap; });
+                    ++active;
+                }
+                ~ConcurrencySlot()
+                {
+                    if (cap == 0) return;
+                    {
+                        std::lock_guard lock(mutex);
+                        --active;
+                    }
+                    cv.notify_one();
+                }
+            } slot(concurrencyCap, concurrencyMutex, concurrencyCv, activeO3Units);
             if (moduleFailure.load(std::memory_order_acquire)) return;
             FloatingPointModeScope floatingPointScope;
             floatingPointScope.setState(floatingPointState);
@@ -1274,6 +1344,46 @@ bool ProjectOopObjectBundle::appendGeneratedObjects(std::size_t count,
     }
     objectFiles_.insert(objectFiles_.end(), paths.begin(), paths.end());
     generatedNativeObjectFiles_.insert(generatedNativeObjectFiles_.end(), paths.begin(), paths.end());
+    hasGeneratedNativeObjects_ = true;
+    error.clear();
+    return true;
+}
+
+bool ProjectOopObjectBundle::appendGeneratedObject(
+    const std::function<bool(const std::filesystem::path&, std::string&)>& emit,
+    std::string& error)
+{
+    if (!emit || temporaryDirectory_.empty() || !temporaryDirectory_.is_absolute())
+    { error = "generated object requires an owned temporary directory and emitter"; return false; }
+    if (thinLtoInternalized_)
+    { error = "generated native objects require ThinLTO without internalization"; return false; }
+    std::error_code filesystemError;
+    if (streamingObjectDirectory_.empty())
+    {
+        for (std::size_t attempt = 0; attempt < 100; ++attempt)
+        {
+            std::filesystem::path group =
+                temporaryDirectory_ / ("external-group-" + std::to_string(generatedObjectGroup_++));
+            if (std::filesystem::create_directory(group, filesystemError))
+            {
+                streamingObjectDirectory_ = std::move(group);
+                break;
+            }
+            if (filesystemError && filesystemError != std::errc::file_exists)
+            { error = "could not create generated object directory: " + filesystemError.message(); return false; }
+            filesystemError.clear();
+        }
+        if (streamingObjectDirectory_.empty())
+        { error = "could not allocate generated object directory"; return false; }
+    }
+    const std::filesystem::path path =
+        streamingObjectDirectory_ / ("member-" + std::to_string(streamingObjectCount_++) + ".obj");
+    if (!emit(path, error)) return false;
+    filesystemError.clear();
+    if (!std::filesystem::is_regular_file(path, filesystemError) || filesystemError)
+    { error = "generated object is missing or not a regular file"; return false; }
+    objectFiles_.push_back(path);
+    generatedNativeObjectFiles_.push_back(path);
     hasGeneratedNativeObjects_ = true;
     error.clear();
     return true;
@@ -1526,7 +1636,7 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
     };
     const PhaseClock workerWallClock;
     if (!executeCodeUnits(
-            workerCount, moduleCount, usePartitions, workerFloatingPointState,
+            workerCount, moduleCount, usePartitions, optimizationLevel, workerFloatingPointState,
             processModule, moduleErrors, error, workerPool)) return false;
     if (thinLto.has_value())
     {
@@ -1719,7 +1829,7 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
 
     ProjectOopCodePartition partition;
     if (!buildObjectPartition(
-            mirModel, partitionCount, reachableDefinitions, partition, preambleTelemetry, error))
+            nameLookup, mirModel, partitionCount, reachableDefinitions, partition, preambleTelemetry, error))
         return nullptr;
     const PhaseClock coordinatorClosureClock;
     const std::vector<std::size_t> coordinatorFunctionDeclarations =
@@ -1727,15 +1837,16 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     preambleTelemetry.coordinatorClosureMicros = coordinatorClosureClock.elapsedMicros();
     // LLVM can only inline a call while caller and callee coexist in the same module. Until
     // code-unit summary import is available, splitting a full-debug optimized build silently
-    // removes its CodeView/PDB inline scopes. More importantly, splitting any build containing a
-    // Required callable can leave a forceinline call unexpanded -- including O0, where the
-    // mandatory inliner otherwise works correctly. Keep both profiles monolithic. Projects with
-    // no forceinline obligation retain their existing partitioned O0 and lightweight-debug paths.
+    // removes its CodeView/PDB inline scopes. For InliningPolicy::Required (forceinline), T12-06
+    // transports transportable bodies as available_externally into consumer partitions so builds
+    // remain partitioned unless an untransportable Required body forces monolithic mode.
     const bool requiresWholeModuleDebugInlining =
         debugInformation == DebugInformationKind::Full &&
         optimizationLevel != LlvmOptimizationLevel::O0;
-    const bool requiresWholeModuleRequiredInlining =
+    const bool anyRequiredInlining =
         requiresWholeModuleInlining(mirModel, reachableDefinitions);
+    const bool requiresWholeModuleRequiredInlining =
+        partition.hasUntransportableRequiredInlining();
     // Full LTO deliberately keeps the complete program in one LLVM module. This makes
     // inter-unit inlining, global DCE and constant propagation happen before native object
     // emission instead of asking the PE linker to recover information already discarded.
@@ -1772,7 +1883,7 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
             nameLookup, memberModel, mirModel, sourceManager, debugInformation,
             optimizationLevel, workerCount, debugPrefixMaps, linkTimeOptimization, cache,
             functionAnalysis, reachableDefinitions, coordinatorFunctionDeclarations, partition,
-            requiresWholeModuleRequiredInlining, usePartitions, *result, preambleTelemetry, error,
+            anyRequiredInlining, usePartitions, *result, preambleTelemetry, error,
             workerPool)) return nullptr;
     return result;
 }
