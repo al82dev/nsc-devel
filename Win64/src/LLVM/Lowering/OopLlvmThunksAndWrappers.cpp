@@ -23,7 +23,7 @@ bool OopLlvmImplementation::defineFunctions(std::string& error)
         for (std::size_t functionOrdinal = 0; functionOrdinal < mirFunctions.size(); ++functionOrdinal)
         {
             const frontend::ProjectOopMirFunction& function = mirFunctions[functionOrdinal];
-            if (function.isTransportedInlineBody &&
+            if (!function.isImportedC && !function.isImportedNative &&
                 (functionOrdinal >= reachableDefinitions_.size() ||
                  reachableDefinitions_[functionOrdinal] == 0U)) continue;
             // Interop Foundation: imported C functions stay DECLARATIONS -- declareFunctions gave
@@ -87,7 +87,7 @@ bool OopLlvmImplementation::defineCallbackGuardThunks(std::string& error, bool d
         const std::span<const frontend::ProjectOopMirFunction> functions = mirModel_.functions();
         for (std::size_t ordinal = 0; ordinal < functions.size(); ++ordinal)
         {
-            if (functions[ordinal].isTransportedInlineBody &&
+            if (!functions[ordinal].isImportedC && !functions[ordinal].isImportedNative &&
                 (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U))
                 continue;
             // A non-coordinator partition only needs declarations for callback thunks referenced
@@ -1604,7 +1604,17 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
             {
                 const auto bodyFound = functions_.find(step.destructorCalleeName);
                 if (bodyFound == functions_.end())
+                {
+                    if (const auto* mirFunction = mirModel_.functionForMangledName(step.destructorCalleeName))
+                    {
+                        const auto mirFunctions = mirModel_.functions();
+                        const std::size_t ordinal = static_cast<std::size_t>(mirFunction - mirFunctions.data());
+                        if (!mirFunction->isImportedC && !mirFunction->isImportedNative &&
+                            ordinal < reachableDefinitions_.size() && reachableDefinitions_[ordinal] == 0U)
+                            return true;
+                    }
                     return fail(error, "Stage 35 destructor body was not declared: " + step.destructorCalleeName);
+                }
                 LLVMValueRef arguments[] = {object};
                 if (buildPotentiallyThrowingCall(
                         bodyFound->second.functionType, bodyFound->second.function, arguments, 1, "", error) == nullptr &&
@@ -1851,6 +1861,67 @@ void OopLlvmImplementation::emitReleasingDestructionEntry(
 
 bool OopLlvmImplementation::defineDestructionEntries(std::string& error)
 {
+        bool pruningActive = false;
+        const auto mirFunctions = mirModel_.functions();
+        for (std::size_t ordinal = 0; ordinal < mirFunctions.size(); ++ordinal)
+        {
+            const frontend::ProjectOopMirFunction& fn = mirFunctions[ordinal];
+            if (!fn.isImportedC && !fn.isImportedNative && !fn.isTransportedInlineBody &&
+                (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U))
+            {
+                pruningActive = true;
+                break;
+            }
+        }
+        std::unordered_set<std::size_t> liveDispatchTypes;
+        if (pruningActive)
+        {
+            const auto collectConstructedTypes = [&](const frontend::ProjectOopMirNode* root)
+            {
+                std::vector<const frontend::ProjectOopMirNode*> nodes;
+                if (root != nullptr) nodes.push_back(root);
+                while (!nodes.empty())
+                {
+                    const frontend::ProjectOopMirNode* node = nodes.back();
+                    nodes.pop_back();
+                    if (node == nullptr) continue;
+                    if (node->targetTypeOrdinal.has_value() &&
+                        (node->kind == frontend::ProjectOopMirNodeKind::AllocateAndConstruct ||
+                         node->kind == frontend::ProjectOopMirNodeKind::PlacementConstruct ||
+                         node->kind == frontend::ProjectOopMirNodeKind::ObjectDestroy))
+                        liveDispatchTypes.insert(*node->targetTypeOrdinal);
+                    for (const auto& child : node->children)
+                        if (child != nullptr) nodes.push_back(child.get());
+                }
+            };
+            for (std::size_t ordinal = 0; ordinal < mirFunctions.size(); ++ordinal)
+            {
+                if (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U)
+                    continue;
+                const frontend::ProjectOopMirFunction& fn = mirFunctions[ordinal];
+                if (fn.constructor && !fn.isStatic && !fn.isLambda && !fn.namespaceFunctionOrdinal.has_value())
+                    liveDispatchTypes.insert(fn.declaringTypeOrdinal);
+                for (const auto& slot : fn.asyncFrameObjects)
+                    if (const auto* cls = mirModel_.classLayoutForTypeKey(std::get<2>(slot)))
+                        liveDispatchTypes.insert(cls->typeOrdinal);
+                collectConstructedTypes(fn.body.get());
+                for (const auto& cleanup : fn.cleanupRegions) collectConstructedTypes(cleanup.action);
+                for (const auto& exit : fn.exceptionFlow.nonlocalExits) collectConstructedTypes(exit.node);
+            }
+            for (const auto& init : mirModel_.fieldInitializers())
+                collectConstructedTypes(init.value.get());
+            std::vector<std::size_t> work(liveDispatchTypes.begin(), liveDispatchTypes.end());
+            while (!work.empty())
+            {
+                const std::size_t typeOrdinal = work.back();
+                work.pop_back();
+                if (const auto* table = mirModel_.dispatchTableForType(typeOrdinal);
+                    table != nullptr && table->baseTypeOrdinal.has_value() &&
+                    liveDispatchTypes.insert(*table->baseTypeOrdinal).second)
+                    work.push_back(*table->baseTypeOrdinal);
+            }
+        }
+
         for (const frontend::ProjectOopMirDispatchTable& table : mirModel_.dispatchTables())
         {
             // The imported descriptor already points at the producer's destruction entry. This
@@ -1869,6 +1940,13 @@ bool OopLlvmImplementation::defineDestructionEntries(std::string& error)
                 table, objectEntryFound->second, debugRange);
             ScopedDebugLocation generatedLocation(
                 builder_, debugSubprogramLocation(debugRange, currentDebugSubprogram_));
+            if (pruningActive && !liveDispatchTypes.contains(table.typeOrdinal))
+            {
+                LLVMBuildRetVoid(builder_);
+                emitReleasingDestructionEntry(
+                    entryFound->second, objectEntryFound->second, debugRange);
+                continue;
+            }
             // The destruction-order CONTRACT executes here, step by step, exactly as the
             // frontend froze it: most-derived destructor body, that class's owned fields in
             // reverse declaration order, then the base, up the chain -- destruction is the

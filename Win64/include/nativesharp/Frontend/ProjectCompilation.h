@@ -315,6 +315,7 @@ public:
     const ProjectObjectLayoutModel* objectLayoutModel() const noexcept;
     const ProjectMetaprogrammingModel* metaprogrammingModel() const noexcept;
     const ProjectOopHirModel* oopHirModel() const noexcept;
+    void releaseHirAfterMir() noexcept;
     const ProjectOopMirModel* oopMirModel() const noexcept;
 
 private:

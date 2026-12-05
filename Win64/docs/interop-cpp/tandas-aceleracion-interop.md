@@ -48,8 +48,8 @@
 | **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `En progreso` | Desbloqueada |
-| **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Pendiente` | Bloqueada por T11 |
+| **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `En progreso` | Desbloqueada |
 | **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Pendiente` | Bloqueada por T12 |
 | **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Pendiente` | Bloqueada por T13 |
 | **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Pendiente` | Bloqueada por T14 |
@@ -488,37 +488,37 @@
 **Objetivo:** Evitar compilar funciones muertas de `<ProjectReference>` en ejecutables (para que targets de consola no arrastren símbolos GUI a `-O3`) y liberar HIR y `ASTUnit`s en cuanto dejan de necesitarse.  
 **Depende de:** T10 cerrada.
 
-- [ ] **`T11-01`** · Estado: `Pendiente`
+- [x] **`T11-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/LLVM/ProjectOopFunctionReachability.h` y `src/LLVM/ProjectOopFunctionReachability.cpp:57-117`
   - **Cambio:** Agregar parámetro `bool pruneFromEntryRoots` (`false` por defecto para compatibilidad; `true` para ejecutables). Cuando es `true`, sembrar la máscara únicamente desde: `Main`, inicializadores de módulo (`moduleInitializationPlan`), funciones `[Export]`, y callbacks/delegados alcanzados; propagar BFS por llamadas, construcciones, vtables/itables de tipos construidos y destructores de tipos alcanzados.
   - **Verificación estática:** Auditar todos los kinds de nodos MIR que referencian funciones (`Call`, `VirtualCall`, `InterfaceCall`, `DelegateCreate`, `FunctionPointer`, `Construct`, `Destruct`, `StaticInit`) para garantizar que el BFS no poda ninguna función viva.
 
-- [ ] **`T11-02`** · Estado: `Pendiente`
+- [x] **`T11-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/LLVM/ProjectOopObjectGenerator.cpp:1663-1769` y `src/Driver/DriverArtifactGeneration.cpp:1299, 1833, 2362`
   - **Cambio:** Pasar `pruneFromEntryRoots = true` en `runProjectOopExecutableGeneration` y `false` en generación de `.lib` y `.dll`.
   - **Verificación estática:** Confirmar que `ProjectOopMirCacheIdentity` incluye el modo de alcanzabilidad o solo hashea funciones vivas según corresponda.
 
-- [ ] **`T11-03`** · Estado: `Pendiente`
+- [x] **`T11-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/DriverArtifactGeneration.cpp:336-352` (`appendCppInlineObjects`)
   - **Cambio:** Reemplazar el fallback silencioso (`inspected = false` que emitía todos los símbolos de todos los headers) por un error explícito si `collectUndefinedSymbols(bundle.objectFiles())` falla sobre algún objeto.
   - **Verificación estática:** Comprobar manejo del `std::string& error` de retorno en `appendCppInlineObjects`.
 
-- [ ] **`T11-04`** · Estado: `Pendiente`
+- [x] **`T11-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/DriverArtifactGeneration.cpp:77-250` (`appendCImplementationObjects`, `appendCStaticInlineObjects`)
   - **Cambio:** Cuando `referencedCppInlineOnly == true` (ejecutables), filtrar `appendCStaticInlineObjects` contra `undefinedSymbols` de `bundle.objectFiles()`, y omitir unidades `appendCImplementationObjects` (`Implementation="MACRO"`) si ninguno de sus símbolos declarados aparece en `undefinedSymbols`.
   - **Verificación estática:** Comprobar coincidencia de mangling/decoración de símbolos C en x64 Windows MSVC (sin prefijo `_`).
 
-- [ ] **`T11-05`** · Estado: `Pendiente`
+- [x] **`T11-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/ProjectCompilation.h`, `src/Frontend/ProjectCompilation.cpp:6348` y `include/nativesharp/Interop/CppInteropSession.h` / `ClangSession.cpp`
   - **Cambio:** Agregar `ProjectCompilation::releaseHirAfterMir()` (libera `oopHirModel_` tras terminar `compileProjectOopMir`) y `virtual void releaseAst() {}` en `CppInteropSession` (implementado en `ClangSession` liberando `ast_` y `cache_` bajo `mutex_`).
   - **Verificación estática:** Buscar todos los usos de `oopHirModel()` en `src/Driver/` y `src/LLVM/` confirmando que nada lee HIR después de generar MIR.
 
-- [ ] **`T11-06`** · Estado: `Pendiente`
+- [x] **`T11-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/DriverArtifactGeneration.cpp:674-728` (`generateProjectObjects`)
   - **Cambio:** Llamar `compilation.releaseHirAfterMir()` antes de `objectGenerator.generate(...)` y llamar `session->releaseAst()` sobre cada sesión al concluir sus emisiones de objetos C++ (solo cuando `session.use_count() == 1` o al finalizar todas las emisiones de esa sesión en el grafo).
   - **Verificación estática:** Verificar que ninguna emisión posterior (`appendCppImplicitLifetimeObjects`, `appendCStaticInlineObjects`, `appendCImplementationObjects`, `appendCppInlineObjects`) vuelva a usar una sesión ya liberada.
 
-- [ ] **`T11-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 11**
+- [x] **`T11-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 11**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T12.**
 
 ---

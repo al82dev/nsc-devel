@@ -501,7 +501,7 @@ bool OopLlvmImplementation::declareFunction(
         std::size_t functionOrdinal,
         std::string& error)
 {
-            if (function.isTransportedInlineBody &&
+            if (!function.isImportedC && !function.isImportedNative &&
                 (functionOrdinal >= reachableDefinitions_.size() ||
                  reachableDefinitions_[functionOrdinal] == 0U)) return true;
             // X2-05: a C++ factory is reached through its factory constructor. / Se alcanza por su constructor.
@@ -995,21 +995,27 @@ bool OopLlvmImplementation::declareDispatchMetadataStorage(
                     FunctionInfo{accessor, descriptorAccessorFunctionType_};
                 continue;
             }
+            const auto lookupDispatchCallee = [&](std::string_view callee) -> LLVMValueRef {
+                const auto found = functions_.find(std::string(callee));
+                if (found != functions_.end()) return found->second.function;
+                if (const auto* mirFunction = mirModel_.functionForMangledName(callee))
+                {
+                    const auto mirFunctions = mirModel_.functions();
+                    const std::size_t ordinal = static_cast<std::size_t>(mirFunction - mirFunctions.data());
+                    if (!mirFunction->isImportedC && !mirFunction->isImportedNative &&
+                        ordinal < reachableDefinitions_.size() && reachableDefinitions_[ordinal] == 0U)
+                        return LLVMConstNull(ptr);
+                }
+                return nullptr;
+            };
             if (!emitVtableGlobal(
-                    module_, ptr, table,
-                    [&](std::string_view callee) {
-                        const auto found = functions_.find(std::string(callee));
-                        return found == functions_.end() ? nullptr : found->second.function;
-                    },
+                    module_, ptr, table, lookupDispatchCallee,
                     vtableGlobals_, error))
                 return false;
 
             if (!emitInterfaceMapGlobals(
                     module_, ptr, i64, interfaceMapEntryType_, interfaceMapType_, table,
-                    [&](std::string_view callee) {
-                        const auto found = functions_.find(std::string(callee));
-                        return found == functions_.end() ? nullptr : found->second.function;
-                    },
+                    lookupDispatchCallee,
                     interfaceMapGlobals_, error))
                 return false;
 
@@ -1324,7 +1330,7 @@ bool OopLlvmImplementation::defineTypedCatchFilters(std::string& error)
         {
             const std::size_t ordinal = static_cast<std::size_t>(
                 &function - mirModel_.functions().data());
-            if (function.isTransportedInlineBody &&
+            if (!function.isImportedC && !function.isImportedNative &&
                 (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U))
                 continue;
             if (function.body == nullptr) continue; // imported C declarations carry no body
@@ -1342,7 +1348,7 @@ bool OopLlvmImplementation::defineTypedCatchFilters(std::string& error)
         {
             const std::size_t ordinal = static_cast<std::size_t>(
                 &function - mirModel_.functions().data());
-            if (function.isTransportedInlineBody &&
+            if (!function.isImportedC && !function.isImportedNative &&
                 (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U)) continue;
             if (function.body == nullptr || !function.mangledName.ends_with("$poll") ||
                 function.errorTypeKey.empty() || memberModel_ == nullptr) continue;

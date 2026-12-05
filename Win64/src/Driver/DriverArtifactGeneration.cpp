@@ -70,13 +70,38 @@ static std::string selectDirectLinkedProductLinker(
     return {};
 }
 
+#ifdef NSC_ENABLE_CPP_INTEROP
+static bool collectBundleUndefinedSymbols(
+    const llvm_backend::ProjectOopObjectBundle &bundle,
+    std::unordered_set<std::string> &undefined,
+    std::string &error)
+{
+    std::vector<std::string> raw;
+    std::string inspectionError;
+    for (const auto &object : bundle.objectFiles())
+    {
+        if (!llvm_backend::ProjectOopObjectGenerator::collectUndefinedSymbols(object, raw, inspectionError))
+        {
+            error = "failed to inspect undefined symbols in '" + object.string() + "'";
+            if (!inspectionError.empty()) error += ": " + inspectionError;
+            return false;
+        }
+    }
+    undefined.clear();
+    undefined.reserve(raw.size());
+    for (auto &symbol : raw) undefined.insert(std::move(symbol));
+    return true;
+}
+#endif
+
 // EN: Item 6.1. Each C reference with Implementation="MACRO" contributes the object of its whole translation unit,
 //     compiled once with MACRO defined: the definitions of a single-file library.
 // ES: Item 6.1. Cada referencia C con Implementation="MACRO" aporta el objeto de toda su unidad, compilada una vez
 //     con MACRO definida: las definiciones de una biblioteca de un archivo.
 static bool appendCImplementationObjects(frontend::ProjectCompilation &compilation,
                                          llvm_backend::ProjectOopObjectBundle &bundle,
-                                         llvm_backend::LlvmOptimizationLevel level, std::string &error)
+                                         llvm_backend::LlvmOptimizationLevel level, std::string &error,
+                                         bool referencedOnly = false)
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
     std::vector<const interop::CppInteropSession *> sessions;
@@ -93,6 +118,27 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
             }
         }
     if (sessions.empty()) { error.clear(); return true; }
+    if (referencedOnly)
+    {
+        std::unordered_set<std::string> undefined;
+        if (!collectBundleUndefinedSymbols(bundle, undefined, error)) return false;
+        std::erase_if(sessions, [&](const interop::CppInteropSession *session)
+        {
+            const auto functions = session->freeFunctionsSnapshotShared();
+            const auto globals = session->globalsSnapshot();
+            if (!functions || !globals) return false;
+            for (const auto &fn : *functions)
+                if (undefined.contains(fn.name) ||
+                    (fn.externalSymbol && undefined.contains(*fn.externalSymbol)))
+                    return false;
+            for (const auto &global : *globals)
+                if (undefined.contains(global.name) ||
+                    (global.externalSymbol && undefined.contains(*global.externalSymbol)))
+                    return false;
+            return true;
+        });
+        if (sessions.empty()) { error.clear(); return true; }
+    }
     return bundle.appendGeneratedObjects(sessions.size(),
         [&](std::span<const std::filesystem::path> paths, std::string &emitError)
         {
@@ -109,19 +155,22 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
             return true;
         }, error);
 #else
-    (void)compilation; (void)bundle; (void)level;
+    (void)compilation; (void)bundle; (void)level; (void)referencedOnly;
     error.clear(); return true;
 #endif
 }
 
 static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation,
                                        llvm_backend::ProjectOopObjectBundle &bundle,
-                                       llvm_backend::LlvmOptimizationLevel level, std::string &error)
+                                       llvm_backend::LlvmOptimizationLevel level, std::string &error,
+                                       bool referencedOnly = false)
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
     if (compilation.cppProjectSessions().empty()) { error.clear(); return true; }
     if (!compilation.projectGraph() || !compilation.namespaceFunctionModel())
     { error = "C inline emission requires completed project models"; return false; }
+    std::unordered_set<std::string> undefined;
+    if (referencedOnly && !collectBundleUndefinedSymbols(bundle, undefined, error)) return false;
     auto inventory = interop::collectCppSemanticFunctions(*compilation.projectGraph(), compilation.cppProjectSessions());
     if (const auto* failure = std::get_if<interop::CppSemanticInventoryFailure>(&inventory))
     { error = "C inline inventory failed: " + failure->message; return false; }
@@ -137,6 +186,7 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
     for (const auto& entry : std::get<std::vector<interop::CppSemanticInventoryEntry>>(inventory))
     {
         if (!entry.declaration.isCStaticInlineDefinition || !entry.declaration.externalSymbol) continue;
+        if (referencedOnly && !undefined.contains(*entry.declaration.externalSymbol)) continue;
         // EN: T19-039. A C operator or conversion of a `_Complex` carrier is imported whenever an expression could
         //     use it, so it is emitted only when the program calls it: the multiplication and division need
         //     compiler-rt, which a program without complex arithmetic does not link.
@@ -198,6 +248,7 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
         if (!entry.cLanguage || entry.declaration.externalLinkage) continue;
         const auto symbol = interop::cppCInlineLinkSymbol(entry.projectFile, entry.referenceIndex,
                                                         "global:" + entry.declaration.name);
+        if (referencedOnly && !undefined.contains(symbol)) continue;
         const auto states = compilation.namespaceFunctionModel()->states();
         bool selected = std::any_of(states.begin(), states.end(), [&](const auto& state) {
             return state.projectOrdinal == entry.projectOrdinal && state.isCppExternal && state.storageName == symbol;
@@ -244,7 +295,7 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
             return true;
         }, error);
 #else
-    (void)compilation; (void)bundle; (void)level;
+    (void)compilation; (void)bundle; (void)level; (void)referencedOnly;
     error.clear(); return true;
 #endif
 }
@@ -333,22 +384,11 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     // ES: T10-012. Solo un ejecutable filtra. Una biblioteca (estatica o DLL) conserva la lista completa: un
     //     consumidor instancia sus plantillas precompiladas, cuyas llamadas a estas funciones inline no estan en ningun
     //     objeto de la biblioteca, y un consumidor sin el encabezado solo puede tomar las definiciones de ella.
+    std::unordered_set<std::string> referenced;
     if (referencedOnly)
     {
-        std::vector<std::string> undefined;
-        std::string inspectionError;
-        bool inspected = true;
-        for (const auto& object : bundle.objectFiles())
-            if (!llvm_backend::ProjectOopObjectGenerator::collectUndefinedSymbols(object, undefined, inspectionError))
-            {
-                inspected = false;
-                break;
-            }
-        if (inspected)
-        {
-            const std::set<std::string> referenced(undefined.begin(), undefined.end());
-            std::erase_if(remaining, [&](const std::string& symbol) { return !referenced.contains(symbol); });
-        }
+        if (!collectBundleUndefinedSymbols(bundle, referenced, error)) return false;
+        std::erase_if(remaining, [&](const std::string& symbol) { return !referenced.contains(symbol); });
     }
     std::vector<std::string> modules;
     const interop::CppDebugInformation cppDebugInformation =
@@ -458,6 +498,14 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             interop::CppInteropSession::CppInterfaceAdapterRequest request;
             request.interfaceUsr = *interface->clangUsr;
             request.adapterName = interop::cppInterfaceAdapterName(classKey, *interface->clangUsr);
+            if (referencedOnly)
+            {
+                const std::string bindSymbol = interop::cppInterfaceBindSymbol(classKey, *interface->clangUsr);
+                const std::string destroySymbol = request.adapterName + "_destroy";
+                if (!referenced.contains(request.adapterName) && !referenced.contains(bindSymbol) &&
+                    !referenced.contains(destroySymbol))
+                    continue;
+            }
             // X3-01: where the adapter lives in the object, for its destroy function. / Donde vive el adaptador.
             for (std::size_t member = 0; member < members->members().size(); ++member)
                 if (&members->members()[member] == &field && compilation.objectLayoutModel())
@@ -701,12 +749,15 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     llvm_backend::LinkTimeOptimizationMode linkTimeOptimization, std::string &error,
     bool captureThinLtoUnits = false, std::vector<llvm_backend::ThinLtoLibraryUnits> thinLtoLibraries = {},
     std::optional<std::vector<std::string>> thinLtoPreservedSymbols = std::nullopt,
-    bool referencedCppInlineOnly = false)
+    bool referencedCppInlineOnly = false,
+    std::string_view entryPointMangledName = {})
 {
     llvm_backend::ProjectOopObjectGenerator objectGenerator;
     configureObjectGeneratorProgress(objectGenerator);
     if (activeExecutionScope != nullptr && !activeExecutionScope->addressSanitizerClang.empty())
         objectGenerator.setAddressSanitizer(true);
+    if (referencedCppInlineOnly)
+        objectGenerator.setPruneFromEntryRoots(true, std::string(entryPointMangledName));
     objectGenerator.setThinLtoUnitBitcodeCapture(captureThinLtoUnits);
     objectGenerator.setThinLtoLibraryUnits(std::move(thinLtoLibraries));
     // Native objects emitted from Clang sessions are appended after ThinLTO.
@@ -714,6 +765,7 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     // so retain all externally visible definitions for mixed compilations.
     if (!compilation.cppProjectSessions().empty()) thinLtoPreservedSymbols.reset();
     objectGenerator.setThinLtoPreservedSymbols(std::move(thinLtoPreservedSymbols));
+    compilation.releaseHirAfterMir();
     std::unique_ptr<llvm_backend::ProjectOopObjectBundle> objectBundle =
         measureDriverPhase("llvm-object-generation",
                            [&]
@@ -733,11 +785,13 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
         }))
         return nullptr;
     if (!measureDriverPhase("c-static-inline-objects", [&] {
-            return appendCStaticInlineObjects(compilation, *objectBundle, optimizationLevel, error);
+            return appendCStaticInlineObjects(compilation, *objectBundle, optimizationLevel, error,
+                                              referencedCppInlineOnly);
         }))
         return nullptr;
     if (!measureDriverPhase("c-implementation-objects", [&] {
-            return appendCImplementationObjects(compilation, *objectBundle, optimizationLevel, error);
+            return appendCImplementationObjects(compilation, *objectBundle, optimizationLevel, error,
+                                                referencedCppInlineOnly);
         }))
         return nullptr;
     if (!measureDriverPhase("cpp-inline-objects", [&] {
@@ -745,6 +799,16 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
                                           optimizationLevel, debugInformation, error, referencedCppInlineOnly);
         }))
         return nullptr;
+#ifdef NSC_ENABLE_CPP_INTEROP
+    if (referencedCppInlineOnly)
+    {
+        std::unordered_set<const interop::CppInteropSession *> released;
+        for (const auto &group : compilation.cppProjectSessions())
+            for (const auto &session : group.sessions)
+                if (session && released.insert(session.get()).second)
+                    session->releaseAst();
+    }
+#endif
     if (!measureDriverPhase("complete-code-generation", [&] { return compilation.completeCodeGeneration(error); }))
         return nullptr;
     return objectBundle;
@@ -1319,7 +1383,7 @@ ExitCode Driver::runProjectOopExecutableGeneration(std::string_view inputPath, s
         thinLtoLibraries.preservedSymbols(linkLibraries, entrySymbols);
     std::unique_ptr<llvm_backend::ProjectOopObjectBundle> objectBundle = generateProjectObjects(
         compilation, debugInformation, optimizationLevel, debugPrefixMaps, linkTimeOptimization, codeGenerationError,
-        false, thinLtoLibraries.takeLibraries(), std::move(preservedSymbols), true);
+        false, thinLtoLibraries.takeLibraries(), std::move(preservedSymbols), true, entryFunction->mangledName);
     if (objectBundle == nullptr)
     {
         error << "nsc: error: " << codeGenerationError << '\n';

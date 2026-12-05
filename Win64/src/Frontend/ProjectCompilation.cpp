@@ -6686,6 +6686,11 @@ const ProjectOopHirModel* ProjectCompilation::oopHirModel() const noexcept
     return oopHirModel_.get();
 }
 
+void ProjectCompilation::releaseHirAfterMir() noexcept
+{
+    oopHirModel_.reset();
+}
+
 const ProjectOopMirModel* ProjectCompilation::oopMirModel() const noexcept
 {
     return oopMirModel_.get();

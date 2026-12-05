@@ -670,6 +670,7 @@ public:
     //     (`-E -dD`), con marcas de linea, para que un consumidor precompilado expanda las macros de funcion de una
     //     plantilla publicada sin el encabezado; nullopt si no esta disponible.
     virtual std::optional<std::string> preprocessedSourceWithMacros() const { return std::nullopt; }
+    virtual void releaseAst() {}
     virtual CppSessionCloseResult close() = 0;
 };
 

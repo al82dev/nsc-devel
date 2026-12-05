@@ -1837,8 +1837,16 @@ bool OopLlvmImplementation::emitStructValueDropMembers(
                 return fail(error, "NativeSharp value destructor has no MIR function");
             const auto target = functions_.find(destructor->mangledName);
             if (target == functions_.end())
+            {
+                const auto mirFunctions = mirModel_.functions();
+                const std::size_t destructorOrdinal = static_cast<std::size_t>(destructor - mirFunctions.data());
+                if (!destructor->isImportedC && !destructor->isImportedNative &&
+                    destructorOrdinal < reachableDefinitions_.size() &&
+                    reachableDefinitions_[destructorOrdinal] == 0U)
+                    break;
                 return fail(error, "NativeSharp value destructor was not declared: " +
                     destructor->mangledName);
+            }
             LLVMValueRef arguments[] = {address};
             buildNoUnwindCall(
                 target->second.functionType, target->second.function, arguments, 1, "");

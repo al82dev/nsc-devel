@@ -864,8 +864,8 @@ bool requiresWholeModuleInlining(
     {
         const frontend::ProjectOopMirFunction& function = mirModel.functions()[ordinal];
         if (function.inliningPolicy == frontend::InliningPolicy::Required &&
-            (!function.isTransportedInlineBody ||
-             (ordinal < reachableDefinitions.size() && reachableDefinitions[ordinal] != 0U)))
+            !function.isImportedC && !function.isImportedNative &&
+            ordinal < reachableDefinitions.size() && reachableDefinitions[ordinal] != 0U)
             return true;
     }
     return false;
@@ -880,7 +880,7 @@ std::vector<std::size_t> collectCacheFunctionOrdinals(
     for (std::size_t ordinal = 0; ordinal < mirModel.functions().size(); ++ordinal)
     {
         const frontend::ProjectOopMirFunction& function = mirModel.functions()[ordinal];
-        if (function.isTransportedInlineBody &&
+        if (!function.isImportedC && !function.isImportedNative &&
             (ordinal >= reachableDefinitions.size() || reachableDefinitions[ordinal] == 0U))
             continue;
         ordinals.push_back(ordinal);
@@ -1183,6 +1183,13 @@ void ProjectOopObjectGenerator::setAddressSanitizer(bool enabled) noexcept
     addressSanitizer_ = enabled;
 }
 
+void ProjectOopObjectGenerator::setPruneFromEntryRoots(
+    bool enabled, std::string entryPointMangledName)
+{
+    pruneFromEntryRoots_ = enabled;
+    pruneEntryPointMangledName_ = std::move(entryPointMangledName);
+}
+
 void ProjectOopObjectGenerator::setThinLtoLibraryUnits(std::vector<ThinLtoLibraryUnits> libraries)
 {
     thinLtoLibraries_ = std::move(libraries);
@@ -1444,7 +1451,8 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
     std::vector<std::uint8_t> cacheMisses(moduleCount, 0);
     std::vector<CodeUnitTelemetry> codeUnitTelemetry(moduleCount);
     const FloatingPointState workerFloatingPointState = captureFloatingPointState();
-    const std::string codeGenerationPolicy = codeGenerationPolicyIdentity(linkTimeOptimization);
+    std::string codeGenerationPolicy = codeGenerationPolicyIdentity(linkTimeOptimization);
+    if (pruneFromEntryRoots_) codeGenerationPolicy += ";prune-entry-roots";
     // Full debug information uses the pre-LLVM cache too, with the identity of
     // combineFullDebugCacheIdentity (sources, paths, prefix maps and model dumps).
     // -flto=thin keeps both caches: its index hashes the emitted objects, and the code-generation
@@ -1703,7 +1711,8 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     const CompilationArtifactCache* const cache = addressSanitizer_ ? nullptr : activeCompilationArtifactCache();
     ColdLlvmPreambleTelemetry preambleTelemetry;
     const PhaseClock reachabilityClock;
-    const ProjectOopFunctionReachabilityAnalysis functionAnalysis(mirModel);
+    const ProjectOopFunctionReachabilityAnalysis functionAnalysis(
+        mirModel, pruneFromEntryRoots_, pruneEntryPointMangledName_);
     preambleTelemetry.reachabilityMicros = reachabilityClock.elapsedMicros();
     const std::span<const std::uint8_t> reachableDefinitions =
         functionAnalysis.reachableDefinitions();
