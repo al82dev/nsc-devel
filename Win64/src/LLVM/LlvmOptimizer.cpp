@@ -417,6 +417,27 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
                 if (special->hasInitializer()) collectReferencedGlobals(special->getInitializer());
             }
         }
+        // COFF COMDAT / WEAK_EXTERNAL preservation: never internalize a weak alias (such as MSVC's
+        // `?__global_delete@@YAXPEAX_K@Z` -> `?__empty_global_delete@@YAXPEAX_K@Z` or deleting dtor
+        // `??_E` -> `??_G`) or an alias targeting a COMDAT-bearing object (e.g. private vtable data
+        // `@0 comdat($"??_7...")` or `llvm.used`-pinned helpers). Turning such an alias internal emits
+        // a local symbol inside a deduplicated COMDAT section, causing lld-link "relocation against
+        // symbol in discarded section" errors. Pin both the alias and its aliasee object.
+        for (const llvm::GlobalAlias& alias : llvmModule->aliases())
+        {
+            const llvm::GlobalObject* base = alias.getAliaseeObject();
+            const bool baseKeepsComdat = base != nullptr && base->hasComdat() &&
+                (base->hasLocalLinkage() || pinned.contains(base) ||
+                 preserved.contains(std::string_view(base->getName().data(), base->getName().size())) ||
+                 preserved.contains(std::string_view(base->getComdat()->getName().data(),
+                                                     base->getComdat()->getName().size())));
+            if (alias.hasWeakLinkage() || baseKeepsComdat ||
+                preserved.contains(std::string_view(alias.getName().data(), alias.getName().size())))
+            {
+                pinned.insert(&alias);
+                if (base != nullptr) pinned.insert(base);
+            }
+        }
 
         const auto shouldInternalize = [&](const llvm::GlobalValue& gv) -> bool
         {
