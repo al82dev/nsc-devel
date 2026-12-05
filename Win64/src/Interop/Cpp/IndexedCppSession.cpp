@@ -252,13 +252,21 @@ std::optional<std::vector<CppEnumDeclaration>> IndexedCppSession::enumsSnapshot(
     return *shared;
 }
 
-std::optional<std::vector<CppGlobalDeclaration>> IndexedCppSession::globalsSnapshot() const
+std::shared_ptr<const std::vector<CppGlobalDeclaration>> IndexedCppSession::globalsSnapshotShared() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->globalsSnapshot();
-    if (!globalsCache_) globalsCache_ = reader_.readAllGlobals();
+    if (state_ != CppSessionState::Ready) return nullptr;
+    if (clangSession_) return clangSession_->globalsSnapshotShared();
+    if (!globalsCache_)
+        globalsCache_ = std::make_shared<const std::vector<CppGlobalDeclaration>>(reader_.readAllGlobals());
     return globalsCache_;
+}
+
+std::optional<std::vector<CppGlobalDeclaration>> IndexedCppSession::globalsSnapshot() const
+{
+    const auto shared = globalsSnapshotShared();
+    if (!shared) return std::nullopt;
+    return *shared;
 }
 
 std::optional<std::vector<CppNamespaceDeclaration>> IndexedCppSession::namespacesSnapshot() const

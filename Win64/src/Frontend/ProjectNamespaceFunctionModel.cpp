@@ -677,6 +677,16 @@ bool ProjectNamespaceFunctionModel::setCppDeferredFunctions(
     std::stable_sort(functions.begin(), functions.end(), [](const auto& left, const auto& right) {
         return std::less<const ast::AstNode*>{}(left.syntax, right.syntax);
     });
+    cppDeferredOperatorsByProjectAndName_.clear();
+    for (const auto& function : functions)
+    {
+        if (!function.directCall && function.declaration &&
+            function.declaration->name.starts_with("operator"))
+        {
+            cppDeferredOperatorsByProjectAndName_[{function.consumerProject, function.declaration->name}]
+                .push_back(function);
+        }
+    }
     cppDeferredFunctions_ = std::move(functions);
     error.clear();
     return true;
@@ -698,6 +708,16 @@ ProjectNamespaceFunctionModel::cppDeferredFunctionsFor(const ast::AstNode* synta
     auto last = first;
     while (last != cppDeferredFunctions_.end() && last->syntax == syntax) ++last;
     return {first, last};
+}
+
+std::span<const interop::CppDeferredFunctionCandidate>
+ProjectNamespaceFunctionModel::cppDeferredOperatorsFor(
+    std::size_t consumerProject, std::string_view operatorName) const noexcept
+{
+    const auto found = cppDeferredOperatorsByProjectAndName_.find(
+        std::pair<std::size_t, std::string>{consumerProject, std::string(operatorName)});
+    if (found == cppDeferredOperatorsByProjectAndName_.end()) return {};
+    return found->second;
 }
 
 bool ProjectNamespaceFunctionModel::setCaptureCppFunctionDemands(bool enabled) noexcept

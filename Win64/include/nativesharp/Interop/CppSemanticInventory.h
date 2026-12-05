@@ -57,6 +57,9 @@ std::string cppCInlineLinkSymbol(const std::filesystem::path& projectFile,
 // discarded or merged; an unsupported projection remains attached to its declaration.
 CppSemanticInventoryResult collectCppSemanticFunctions(
     const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects);
+CppSemanticInventoryResult collectDemandedCppSemanticFunctions(
+    const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects,
+    std::span<const frontend::CppFunctionDemand> demands);
 
 enum class CppSignatureEnumStatus { Matched, Missing, Unprojectable };
 struct CppSignatureEnumDependency

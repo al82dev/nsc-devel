@@ -667,6 +667,11 @@ public:
         const CppInteropSession&, std::string_view) const { return std::nullopt; }
     // Named namespace/file variables; nullopt means closed.
     virtual std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const = 0;
+    virtual std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const
+    {
+        auto snapshot = globalsSnapshot();
+        return snapshot ? std::make_shared<std::vector<CppGlobalDeclaration>>(std::move(*snapshot)) : nullptr;
+    }
     // Includes empty and anonymous namespaces; nullopt means closed.
     virtual std::optional<std::vector<CppNamespaceDeclaration>> namespacesSnapshot() const = 0;
     // File names observed by Clang's SourceManager, not a complete cache identity:

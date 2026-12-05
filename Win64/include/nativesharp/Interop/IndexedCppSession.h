@@ -145,6 +145,7 @@ public:
         const CppInteropSession& other, std::string_view name) const override;
 
     std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override;
+    std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const override;
     std::optional<std::vector<CppNamespaceDeclaration>> namespacesSnapshot() const override;
     std::optional<std::vector<std::filesystem::path>> sourceFilesSnapshot() const override;
     std::optional<std::vector<CppSourceFileContent>> sourceFileContentsSnapshot() const override;
@@ -187,7 +188,7 @@ private:
     mutable std::shared_ptr<const std::vector<CppRecordDeclaration>> recordsCache_;
     mutable std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> typeAliasesCache_;
     mutable std::shared_ptr<const std::vector<CppEnumDeclaration>> enumsCache_;
-    mutable std::optional<std::vector<CppGlobalDeclaration>> globalsCache_;
+    mutable std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsCache_;
     mutable std::optional<std::vector<CppNamespaceDeclaration>> namespacesCache_;
     mutable std::optional<std::vector<CppMacroName>> macrosCache_;
     mutable std::optional<std::vector<CppTemplateName>> templatesCache_;

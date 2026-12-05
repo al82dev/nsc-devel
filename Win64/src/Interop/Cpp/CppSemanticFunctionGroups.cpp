@@ -726,7 +726,36 @@ static bool provideCppSemanticFunctionsImpl(
     std::vector<frontend::NamespaceFunctionSymbol>& projected,
     std::vector<CppDeferredFunctionCandidate>& deferred, std::string& error)
 {
-    auto inventory = collectCppSemanticFunctions(graph, projects);
+    // Deduplicate non-direct demands (operator expressions and identifier value reads) so large
+    // projects do not materialize millions of identical CppDeferredFunctionCandidate copies
+    // across thousands of operator/identifier AST nodes. Direct calls keep every call-site demand.
+    std::vector<frontend::CppFunctionDemand> reducedDemands;
+    reducedDemands.reserve(demands.size());
+    std::set<std::tuple<std::size_t, std::vector<std::size_t>, std::string>> seenOperatorDemands;
+    std::set<std::tuple<std::size_t, std::vector<std::size_t>, std::vector<std::string>, std::string>>
+        seenNonDirectDemands;
+    for (const auto& demand : demands)
+    {
+        if (demand.lookupName.empty()) continue;
+        if (demand.directCall)
+        {
+            reducedDemands.push_back(demand);
+            continue;
+        }
+        if (isCppOperatorDemandName(demand.lookupName))
+        {
+            if (seenOperatorDemands.emplace(demand.projectOrdinal, demand.visibleProjects, demand.lookupName).second)
+                reducedDemands.push_back(demand);
+            continue;
+        }
+        if (seenNonDirectDemands.emplace(
+                demand.projectOrdinal, demand.visibleProjects, demand.lookupNamespaces, demand.lookupName).second)
+        {
+            reducedDemands.push_back(demand);
+        }
+    }
+
+    auto inventory = collectDemandedCppSemanticFunctions(graph, projects, reducedDemands);
     if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&inventory))
     {
         error = "C/C++ function collection failed for project '" + failure->projectFile.generic_string() +
@@ -741,11 +770,11 @@ static bool provideCppSemanticFunctionsImpl(
         // aliases that selectCppSemanticDemands merges) before running projectCppSemanticFunctionWithRecords.
         std::vector<std::uint8_t> candidateEntry(entries.size(), 0);
         bool anyCandidateNeedsRecordProjection = false;
-        if (!demands.empty() && !entries.empty())
+        if (!reducedDemands.empty() && !entries.empty())
         {
             std::unordered_map<std::size_t, std::unordered_set<std::string>> demandedQualifiedByProject;
             std::unordered_map<std::size_t, std::unordered_set<std::string_view>> demandedOperatorsByProject;
-            for (const auto& demand : demands)
+            for (const auto& demand : reducedDemands)
             {
                 if (demand.lookupName.empty()) continue;
                 const bool isOperator = isCppOperatorDemandName(demand.lookupName);
@@ -910,7 +939,7 @@ static bool provideCppSemanticFunctionsImpl(
             }
         }
     }
-    auto selection = selectCppSemanticDemands(entries, demands, true);
+    auto selection = selectCppSemanticDemands(entries, reducedDemands, true);
     if (const auto* failure = std::get_if<CppSemanticDemandFailure>(&selection))
     {
         error = "C/C++ function conflict for demand " + std::to_string(failure->demandIndex) +
@@ -918,7 +947,7 @@ static bool provideCppSemanticFunctionsImpl(
         return false;
     }
     auto& matches = std::get<std::vector<CppSemanticDemandCandidates>>(selection);
-    auto materialized = materializeCppDeferredFunctions(entries, demands, matches);
+    auto materialized = materializeCppDeferredFunctions(entries, reducedDemands, matches);
     if (const auto* failure = std::get_if<CppDeferredFunctionFailure>(&materialized))
     {
         error = "C/C++ deferred function selection " + std::to_string(failure->selectionIndex) +
