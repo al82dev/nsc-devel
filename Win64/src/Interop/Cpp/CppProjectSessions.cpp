@@ -141,6 +141,14 @@ CppSessionOptions buildCppSessionOptions(
     const compilation::CppLibraryReference& reference,
     const CppProjectSessionEnvironment& environment)
 {
+    return buildCppLibraryReferenceOptions(reference, environment);
+}
+}
+
+CppSessionOptions buildCppLibraryReferenceOptions(
+    const compilation::CppLibraryReference& reference,
+    const CppProjectSessionEnvironment& environment)
+{
     CppSessionOptions options;
     options.language = reference.language;
     options.languageStandard = reference.languageStandard;
@@ -161,6 +169,8 @@ CppSessionOptions buildCppSessionOptions(
     return options;
 }
 
+namespace
+{
 std::vector<CppSessionOpenResult> openUniqueSessions(
     std::vector<CppSessionOptions>& uniqueOptions,
     CppInteropSessionFactory& factory,

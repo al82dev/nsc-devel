@@ -88,6 +88,15 @@ public:
     std::string_view bundleResultOutput() const noexcept;
     void setBundleLookup(CompilationBundleLookup lookup);
     const CompilationBundleLookup& bundleLookup() const noexcept;
+    void setCppDependencySnapshot(
+        std::string optionsKey,
+        std::vector<CppSessionDependencyRecord> records)
+    {
+        cppDepsOptionsKey_ = std::move(optionsKey);
+        cppDepsRecords_ = std::move(records);
+    }
+    std::string_view cppDepsOptionsKey() const noexcept { return cppDepsOptionsKey_; }
+    std::span<const CppSessionDependencyRecord> cppDepsRecords() const noexcept { return cppDepsRecords_; }
 
 private:
     friend bool driver::configurePrecompiledModules(
@@ -127,5 +136,7 @@ private:
     std::vector<std::string> requiredBundleOutputNames_;
     std::string bundleResultOutput_;
     CompilationBundleLookup bundleLookup_;
+    std::string cppDepsOptionsKey_;
+    std::vector<CppSessionDependencyRecord> cppDepsRecords_;
 };
 }

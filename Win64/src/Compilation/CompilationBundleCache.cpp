@@ -11,6 +11,16 @@
 #include <sstream>
 #include <system_error>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
+
 namespace nativesharp::compilation
 {
 namespace
@@ -628,5 +638,152 @@ bool CompilationBundleCache::store(
     error = "cannot publish compilation bundle '" + entry.generic_string() +
         "': " + filesystemError.message();
     return false;
+}
+
+bool CompilationBundleCache::loadCppDeps(
+    std::string_view optionsKey,
+    std::vector<CppSessionDependencyRecord>& records) const
+{
+    records.clear();
+    if (root_.empty() || optionsKey.size() != 64) return false;
+    const std::filesystem::path depsPath = root_ / (std::string(optionsKey) + ".cppdeps");
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(depsPath, ec) || ec) return false;
+    std::ifstream input(depsPath, std::ios::binary);
+    if (!input) return false;
+    std::string line;
+    if (!std::getline(input, line)) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line != "nsc-cppdeps-v1") return false;
+    if (!std::getline(input, line)) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line != std::string("options-key=") + std::string(optionsKey)) return false;
+
+    std::vector<CppSessionDependencyRecord> parsed;
+    while (std::getline(input, line))
+    {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        if (line.starts_with("session="))
+        {
+            const std::string_view body = std::string_view(line).substr(8);
+            const std::size_t t1 = body.find('\t');
+            const std::size_t t2 = t1 == std::string_view::npos ? std::string_view::npos : body.find('\t', t1 + 1);
+            const std::size_t t3 = t2 == std::string_view::npos ? std::string_view::npos : body.find('\t', t2 + 1);
+            const std::size_t t4 = t3 == std::string_view::npos ? std::string_view::npos : body.find('\t', t3 + 1);
+            if (t4 == std::string_view::npos) return false;
+            CppSessionDependencyRecord record;
+            std::uintmax_t refIdx = 0;
+            if (!decodeHex(body.substr(0, t1), record.ownerKey) ||
+                !parseSize(body.substr(t1 + 1, t2 - t1 - 1), refIdx) ||
+                !decodeHex(body.substr(t2 + 1, t3 - t2 - 1), record.optionsIdentity) ||
+                !decodeHex(body.substr(t4 + 1), record.driverReferencePathUtf8))
+                return false;
+            record.referenceIndex = static_cast<std::size_t>(refIdx);
+            record.preprocessingHex = std::string(body.substr(t3 + 1, t4 - t3 - 1));
+            if (record.preprocessingHex.size() != 64) return false;
+            parsed.push_back(std::move(record));
+            continue;
+        }
+        if (line.starts_with("source="))
+        {
+            if (parsed.empty()) return false;
+            const std::string_view body = std::string_view(line).substr(7);
+            const std::size_t t1 = body.find('\t');
+            const std::size_t t2 = t1 == std::string_view::npos ? std::string_view::npos : body.find('\t', t1 + 1);
+            const std::size_t t3 = t2 == std::string_view::npos ? std::string_view::npos : body.find('\t', t2 + 1);
+            if (t3 == std::string_view::npos) return false;
+            CppSessionDependencyFile file;
+            if (!decodeHex(body.substr(0, t1), file.utf8Path) ||
+                !parseSize(body.substr(t1 + 1, t2 - t1 - 1), file.size))
+                return false;
+            const std::string_view mtimeText = body.substr(t2 + 1, t3 - t2 - 1);
+            const auto mtimeParsed = std::from_chars(
+                mtimeText.data(), mtimeText.data() + mtimeText.size(), file.mtimeTicks);
+            if (mtimeParsed.ec != std::errc{} || mtimeParsed.ptr != mtimeText.data() + mtimeText.size())
+                return false;
+            file.sha256Hex = std::string(body.substr(t3 + 1));
+            if (file.sha256Hex.size() != 64) return false;
+            parsed.back().sources.push_back(std::move(file));
+            continue;
+        }
+        return false;
+    }
+    if (parsed.empty()) return false;
+    records = std::move(parsed);
+    return true;
+}
+
+bool CompilationBundleCache::storeCppDeps(
+    std::string_view optionsKey,
+    std::span<const CppSessionDependencyRecord> records,
+    std::string& error) const
+{
+    error.clear();
+    if (root_.empty() || optionsKey.size() != 64 || records.empty()) return true;
+    std::error_code ec;
+    std::filesystem::create_directories(root_, ec);
+    if (ec)
+    {
+        error = "cannot create compilation bundle directory for .cppdeps: " + ec.message();
+        return false;
+    }
+    std::ostringstream payload;
+    payload << "nsc-cppdeps-v1\n"
+            << "options-key=" << optionsKey << '\n';
+    for (const auto& record : records)
+    {
+        payload << "session=" << encodeHex(record.ownerKey) << '\t'
+                << record.referenceIndex << '\t'
+                << encodeHex(record.optionsIdentity) << '\t'
+                << record.preprocessingHex << '\t'
+                << encodeHex(record.driverReferencePathUtf8) << '\n';
+        for (const auto& source : record.sources)
+        {
+            payload << "source=" << encodeHex(source.utf8Path) << '\t'
+                    << source.size << '\t'
+                    << source.mtimeTicks << '\t'
+                    << source.sha256Hex << '\n';
+        }
+    }
+    const std::filesystem::path destination = root_ / (std::string(optionsKey) + ".cppdeps");
+    const unsigned long long ordinal = stagingOrdinal.fetch_add(1, std::memory_order_relaxed);
+#if defined(_WIN32)
+    const unsigned long pid = static_cast<unsigned long>(GetCurrentProcessId());
+#else
+    const unsigned long pid = 0;
+#endif
+    const std::filesystem::path tempPath =
+        root_ / (std::string(optionsKey) + ".cppdeps.tmp-" + std::to_string(pid) + "-" + std::to_string(ordinal));
+    {
+        std::ofstream output(tempPath, std::ios::binary | std::ios::trunc);
+        output << payload.str();
+        output.close();
+        if (!output)
+        {
+            std::filesystem::remove(tempPath, ec);
+            error = "cannot write .cppdeps sidecar '" + tempPath.generic_string() + "'";
+            return false;
+        }
+    }
+#if defined(_WIN32)
+    if (!MoveFileExW(tempPath.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    {
+        const DWORD winError = GetLastError();
+        std::filesystem::remove(tempPath, ec);
+        error = "cannot publish .cppdeps sidecar (win32 error " + std::to_string(winError) + ")";
+        return false;
+    }
+#else
+    std::filesystem::rename(tempPath, destination, ec);
+    if (ec)
+    {
+        std::error_code ignored;
+        std::filesystem::remove(tempPath, ignored);
+        error = "cannot publish .cppdeps sidecar: " + ec.message();
+        return false;
+    }
+#endif
+    return true;
 }
 }
