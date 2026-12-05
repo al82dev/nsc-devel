@@ -85,6 +85,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <map>
@@ -6138,6 +6139,7 @@ private:
     ProjectCallableAnalysisStatistics callableAnalysisStatistics_;
     bool cppLifetimeAnalysisForTests_ = false;
     bool cppLocalLifetimeAnalysisForTests_ = false;
+    const std::function<void(std::string_view, std::chrono::nanoseconds)>* activePhaseTimingSink_ = nullptr;
     bool built_ = false;
 };
 

@@ -4,6 +4,7 @@
 #include "Cache/CachePayloadWriter.h"
 #include "Cache/SyntaxProductCacheCodec.h"
 #include "Internal/ProjectPhaseTimer.h"
+#include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "Internal/IndexShadowCheckSwitch.h"
 #include "Internal/IndexShadowMismatch.h"
 #include "nativesharp/Frontend/ComptimeEngine.h"
@@ -2371,7 +2372,11 @@ bool ProjectCompilation::compileProjectMethodBodies(
             //     the failure was left without any diagnostic.
             diagnostics_.clear();
             for (std::size_t index = 0; index < bodiesBegin; ++index) diagnostics_.append(previous[index]);
-            const bool deduced = deduceCppTemplateCalls(requests);
+            bool deduced = false;
+            {
+                const basic::ScopedSubPhaseTimer deduceTimer(phaseTimingSink_, "method-bodies.deduce-cpp-calls");
+                deduced = deduceCppTemplateCalls(requests);
+            }
             const std::vector<diagnostics::Diagnostic> rejections(
                 diagnostics_.diagnostics().begin() + static_cast<std::ptrdiff_t>(bodiesBegin),
                 diagnostics_.diagnostics().end());
@@ -2385,9 +2390,16 @@ bool ProjectCompilation::compileProjectMethodBodies(
             for (std::size_t index = 0; index < namespaceBegin; ++index) diagnostics_.append(previous[index]);
             loadError.clear();
             // T6: the deduced constructors join their records before the bodies are analyzed again.
-            if (cppConstructorTemplatesDeduced_ && !incorporateDeducedCppConstructors(loadError)) return false;
+            if (cppConstructorTemplatesDeduced_)
+            {
+                const basic::ScopedSubPhaseTimer ctorTimer(phaseTimingSink_, "method-bodies.incorporate-cpp-ctors");
+                if (!incorporateDeducedCppConstructors(loadError)) return false;
+            }
             cppConstructorTemplatesDeduced_ = false;
-            if (!buildNamespaceFunctions(loadError)) return false;
+            {
+                const basic::ScopedSubPhaseTimer nsTimer(phaseTimingSink_, "method-bodies.rebuild-ns-functions");
+                if (!buildNamespaceFunctions(loadError)) return false;
+            }
             for (std::size_t index = namespaceEnd; index < bodiesBegin; ++index) diagnostics_.append(previous[index]);
             roundBodiesBegin = diagnostics_.diagnostics().size();
             bodiesAnalyzed = analyzeBodies();
