@@ -5321,9 +5321,11 @@ private:
     const std::vector<ArrayReferenceFieldEffect>& arrayReferenceFieldEffects(std::size_t callable) const;
     std::size_t arrayReferenceFieldArray(std::size_t receiverObject, std::size_t field);
     std::optional<bool> arrayReferenceTrackedField(std::size_t fieldOrdinal, bool allowStatic = false) const;
+    bool arrayReferenceObjectMatchesStorageType(std::size_t objectId, std::string_view storageTypeKey) const;
     ArrayReferenceUseLife assessUntrackedArrayReferenceRead();
     ArrayReferenceValueObjects arrayReferenceValueObjects(
-        const ast::AstNode* value, std::size_t scopeOrdinal, std::size_t methodMemberOrdinal);
+        const ast::AstNode* value, std::size_t scopeOrdinal, std::size_t methodMemberOrdinal,
+        std::string_view expectedTypeKey = {});
     void recordArrayReferenceValueLocal(
         std::size_t localOrdinal, const ast::AstNode* value, std::size_t scopeOrdinal,
         std::size_t methodMemberOrdinal, bool replace);

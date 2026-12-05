@@ -381,21 +381,123 @@ std::optional<bool> ProjectMethodBodyModel::arrayReferenceTrackedField(
         (field.declaredOwnership == sema::OwnershipKind::Owned &&
          !ProjectTypeConversion::isNativeArray(field.declaredTypeKey))) return std::nullopt;
     // EN: A generic parameter type (`T`, `T[]`) may be instantiated with a class: it is tracked (doc 15).
+    //     Raw pointers (`T*`), C function pointers, builtins, and non-reference named types (structs, enums,
+    //     C++ value records) cannot hold a NativeSharp class reference and are not tracked.
     // ES: Un tipo parametro generico (`T`, `T[]`) puede instanciarse con una clase: se rastrea (doc 15).
-    const auto mayReference = [&](const std::string& type)
+    //     Los punteros crudos (`T*`), punteros a funcion C, builtins y tipos nombrados que no son referencia
+    //     (structs, enums, records C++ por valor) no pueden guardar una referencia de clase NativeSharp.
+    const auto mayReference = [&](auto&& self, const std::string& type) -> bool
     {
-        if (type == "builtin:string") return false;
+        if (type.empty() || type == "builtin:string") return false;
         if (isReferenceTypeKey(type)) return true;
-        return type.rfind("builtin:", 0) != 0 && !ProjectTypeConversion::isNativeArray(type) &&
-            !namedTypeOrdinalForTypeKey(type).has_value();
+        if (type.starts_with("builtin:") || ProjectTypeConversion::isPointer(type) ||
+            ProjectTypeConversion::isFunctionPointer(type) ||
+            ProjectTypeConversion::isNativeArray(type))
+            return false;
+        if (type.ends_with(']'))
+        {
+            const std::size_t open = type.rfind('[');
+            if (open != std::string::npos && open > 0)
+                return self(self, type.substr(0, open));
+            return false;
+        }
+        if (const auto tuple = ProjectTypeConversion::tupleElementTypeKeys(type); tuple.has_value())
+        {
+            for (const std::string& element : *tuple)
+                if (self(self, element)) return true;
+            return false;
+        }
+        if (type.starts_with("type:") || namedTypeOrdinalForTypeKey(type).has_value()) return false;
+        return true;
     };
     if (ProjectTypeConversion::isNativeArray(field.declaredTypeKey))
     {
         const auto element = ProjectTypeConversion::nativeArrayElementType(field.declaredTypeKey);
-        if (!element.has_value() || !mayReference(*element)) return std::nullopt;
+        if (!element.has_value() || !mayReference(mayReference, *element)) return std::nullopt;
         return true;
     }
-    if (!mayReference(field.declaredTypeKey)) return std::nullopt;
+    if (!mayReference(mayReference, field.declaredTypeKey)) return std::nullopt;
+    return false;
+}
+
+bool ProjectMethodBodyModel::arrayReferenceObjectMatchesStorageType(
+    std::size_t objectId, std::string_view storageTypeKey) const
+{
+    if (objectId >= locals_.size() || storageTypeKey.empty()) return true;
+    const std::string_view objectTypeKey = locals_[objectId].typeKey;
+    if (objectTypeKey.empty()) return true;
+    if (ProjectTypeConversion::isNativeArray(storageTypeKey))
+    {
+        const auto elem = ProjectTypeConversion::nativeArrayElementType(storageTypeKey);
+        if (!elem.has_value()) return true;
+        return arrayReferenceObjectMatchesStorageType(objectId, *elem);
+    }
+    if (storageTypeKey.ends_with(']'))
+    {
+        const std::size_t open = storageTypeKey.rfind('[');
+        if (open != std::string_view::npos && open > 0)
+            return arrayReferenceObjectMatchesStorageType(objectId, storageTypeKey.substr(0, open));
+    }
+    if (const auto tuple = ProjectTypeConversion::tupleElementTypeKeys(storageTypeKey); tuple.has_value())
+    {
+        for (const std::string& elem : *tuple)
+            if (arrayReferenceObjectMatchesStorageType(objectId, elem)) return true;
+        return false;
+    }
+    if (storageTypeKey == objectTypeKey) return true;
+    if (storageTypeKey.starts_with("builtin:") || ProjectTypeConversion::isPointer(storageTypeKey) ||
+        ProjectTypeConversion::isFunctionPointer(storageTypeKey))
+        return false;
+    // Open generic type parameter (not a resolved `type:`): conservatively compatible.
+    if (!storageTypeKey.starts_with("type:")) return true;
+    const auto objOrd = namedTypeOrdinalForTypeKey(objectTypeKey);
+    const auto dstOrd = namedTypeOrdinalForTypeKey(storageTypeKey);
+    if (!objOrd.has_value() || !dstOrd.has_value() || nameLookup_ == nullptr) return true;
+    if (*objOrd == *dstOrd) return true;
+    const auto& namedTypes = nameLookup_->namedTypes();
+    if (*dstOrd >= namedTypes.size() || *objOrd >= namedTypes.size()) return true;
+    const NamedTypeDeclaration& objType = namedTypes[*objOrd];
+    const NamedTypeDeclaration& dstType = namedTypes[*dstOrd];
+    const auto classSubtreeImplementsInterface =
+        [&](std::size_t classOrd, std::size_t interfaceOrd) -> bool
+    {
+        if (interfaceModel_ == nullptr) return true;
+        if (interfaceModel_->classImplementsInterface(classOrd, interfaceOrd)) return true;
+        if (inheritanceModel_ == nullptr) return true;
+        for (const ClassInterfaceTablePlan& plan : interfaceModel_->tablePlans())
+        {
+            if (plan.interfaceTypeOrdinal == interfaceOrd &&
+                inheritanceModel_->isDerivedFrom(plan.classTypeOrdinal, classOrd, true))
+                return true;
+        }
+        return false;
+    };
+    if (dstType.kind == NamedTypeDeclarationKind::Class)
+    {
+        if (dstType.identity.name() == "Object") return true;
+        if (objType.kind == NamedTypeDeclarationKind::Class)
+        {
+            if (objType.identity.name() == "Object") return true;
+            return inheritanceModel_ == nullptr ||
+                inheritanceModel_->isDerivedFrom(*objOrd, *dstOrd, true) ||
+                inheritanceModel_->isDerivedFrom(*dstOrd, *objOrd, true);
+        }
+        if (objType.kind == NamedTypeDeclarationKind::Interface)
+        {
+            return classSubtreeImplementsInterface(*dstOrd, *objOrd);
+        }
+        return false;
+    }
+    if (dstType.kind == NamedTypeDeclarationKind::Interface)
+    {
+        if (objType.kind == NamedTypeDeclarationKind::Class)
+        {
+            if (objType.identity.name() == "Object") return true;
+            return classSubtreeImplementsInterface(*objOrd, *dstOrd);
+        }
+        if (objType.kind == NamedTypeDeclarationKind::Interface) return true;
+        return false;
+    }
     return false;
 }
 
@@ -681,6 +783,7 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
         std::size_t array;
         std::optional<std::int64_t> index;
         bool definite;
+        std::optional<std::size_t> fieldOrdinal;
     };
     std::vector<Use> uses;
     bool all = false;
@@ -696,7 +799,8 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
         }
         else if (effect.kind == ArrayReferenceFieldEffect::Kind::Use)
         {
-            uses.push_back({arrayReferenceFieldArray(objectFor(effect), effect.field), effect.index, effect.definite});
+            uses.push_back({arrayReferenceFieldArray(objectFor(effect), effect.field), effect.index, effect.definite,
+                            effect.field});
             summarizedUse = true;
         }
     }
@@ -741,7 +845,12 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
         {
             arrayReferenceFieldArray(object, kArrayReferenceUnknownReceiver);
             for (const auto& [key, id] : arrayReferenceFieldArrays_)
-                if (key.first == object) uses.push_back({id, std::nullopt, false});
+                if (key.first == object)
+                {
+                    const std::optional<std::size_t> fieldOrd = key.second == kArrayReferenceUnknownReceiver
+                        ? std::nullopt : std::optional<std::size_t>(key.second);
+                    uses.push_back({id, std::nullopt, false, fieldOrd});
+                }
         }
     }
     if (!uses.empty() && !arrayReferenceFlow_.stopped && !arrayReferenceNeverEntered_.contains(binding.syntax))
@@ -750,12 +859,45 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
         std::set<std::size_t> candidates;
         for (const Use& use : uses)
         {
-            ArrayReferenceUseLife one = arrayReferenceFlow_.assessUse({use.array, use.index});
+            const auto rawIds = arrayReferenceFlow_.useCandidates({use.array, use.index});
+            std::string_view fieldTypeKey;
+            if (use.fieldOrdinal.has_value() && memberModel_ != nullptr &&
+                *use.fieldOrdinal < memberModel_->members().size())
+                fieldTypeKey = memberModel_->members()[*use.fieldOrdinal].declaredTypeKey;
+            ArrayReferenceUseLife one = ArrayReferenceUseLife::NoLifeEvent;
+            if (fieldTypeKey.empty())
+            {
+                one = arrayReferenceFlow_.assessUse({use.array, use.index});
+                candidates.insert(rawIds.begin(), rawIds.end());
+            }
+            else
+            {
+                bool anyEvent = false;
+                std::size_t compatibleCount = 0;
+                std::size_t lastCompatible = 0;
+                for (const std::size_t cid : rawIds)
+                {
+                    if (!arrayReferenceObjectMatchesStorageType(cid, fieldTypeKey)) continue;
+                    candidates.insert(cid);
+                    ++compatibleCount;
+                    lastCompatible = cid;
+                    if (arrayReferenceFlow_.lifeEnded.contains(cid) ||
+                        arrayReferenceFlow_.lifeMaybeEnded.contains(cid))
+                        anyEvent = true;
+                }
+                if (anyEvent)
+                {
+                    const ArrayReferenceUseLife rawLife = arrayReferenceFlow_.assessUse({use.array, use.index});
+                    if (rawLife == ArrayReferenceUseLife::Dead && compatibleCount == 1 &&
+                        arrayReferenceFlow_.lifeEnded.contains(lastCompatible))
+                        one = ArrayReferenceUseLife::Dead;
+                    else
+                        one = ArrayReferenceUseLife::Unproven;
+                }
+            }
             if (one == ArrayReferenceUseLife::Dead && !use.definite) one = ArrayReferenceUseLife::Unproven;
             if (one == ArrayReferenceUseLife::Dead) life = one;
             else if (one == ArrayReferenceUseLife::Unproven && life == ArrayReferenceUseLife::NoLifeEvent) life = one;
-            const auto ids = arrayReferenceFlow_.useCandidates({use.array, use.index});
-            candidates.insert(ids.begin(), ids.end());
         }
         ArrayReferenceReplayObservation observation;
         observation.callableOrdinal = binding.callerMethodMemberOrdinal;
@@ -841,17 +983,26 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldAccess(const MethodNameBin
     if (!arrayReferenceFlow_.stopped && !arrayReferenceNeverEntered_.contains(binding.syntax) &&
         (local.has_value() || !*tracked))
     {
+        const std::size_t fieldOrdinal = binding.candidateMemberOrdinals[0];
+        const std::string_view fieldTypeKey =
+            (memberModel_ != nullptr && fieldOrdinal < memberModel_->members().size())
+            ? std::string_view(memberModel_->members()[fieldOrdinal].declaredTypeKey) : std::string_view{};
+        const auto rawCandidates = arrayReferenceFlow_.useCandidates({id, std::nullopt});
         ArrayReferenceReplayObservation observation;
         observation.callableOrdinal = binding.methodMemberOrdinal;
         observation.syntax = binding.syntax;
-        observation.useLife = arrayReferenceFlow_.assessUse({id, std::nullopt});
-        if (observation.useLife == ArrayReferenceUseLife::Dead) observation.useLife = ArrayReferenceUseLife::Unproven;
+        observation.useLife = ArrayReferenceUseLife::NoLifeEvent;
         observation.fieldUse = true;
         observation.arrayRoot = id;
-        const auto candidates = arrayReferenceFlow_.useCandidates({id, std::nullopt});
-        observation.candidateObjects.assign(candidates.begin(), candidates.end());
+        for (const std::size_t cid : rawCandidates)
+        {
+            if (!fieldTypeKey.empty() && !arrayReferenceObjectMatchesStorageType(cid, fieldTypeKey)) continue;
+            observation.candidateObjects.push_back(cid);
+            if (arrayReferenceFlow_.lifeEnded.contains(cid) || arrayReferenceFlow_.lifeMaybeEnded.contains(cid))
+                observation.useLife = ArrayReferenceUseLife::Unproven;
+        }
         if (observation.useLife != ArrayReferenceUseLife::NoLifeEvent ||
-            (object != kArrayReferenceUnknownReceiver && !candidates.empty()))
+            (object != kArrayReferenceUnknownReceiver && !observation.candidateObjects.empty()))
             arrayReferenceReplayObservations_.push_back(std::move(observation));
     }
 }
@@ -944,7 +1095,8 @@ ArrayReferenceUseLife ProjectMethodBodyModel::assessUntrackedArrayReferenceRead(
 //     regla de vida nunca trata entonces la copia como segura solo porque no pudo seguirla.
 // Complexity: O(tracked objects + slots). Effects: none.
 ArrayReferenceValueObjects ProjectMethodBodyModel::arrayReferenceValueObjects(
-    const ast::AstNode* value, std::size_t scopeOrdinal, std::size_t methodMemberOrdinal)
+    const ast::AstNode* value, std::size_t scopeOrdinal, std::size_t methodMemberOrdinal,
+    std::string_view expectedTypeKey)
 {
     const auto everything = [&]
     {
@@ -953,12 +1105,15 @@ ArrayReferenceValueObjects ProjectMethodBodyModel::arrayReferenceValueObjects(
         for (const auto& [id, life] : arrayReferenceFlow_.objects)
         {
             (void)life;
-            all.objects.insert(id);
+            if (expectedTypeKey.empty() || arrayReferenceObjectMatchesStorageType(id, expectedTypeKey))
+                all.objects.insert(id);
         }
         for (const auto& [owner, ids] : arrayReferenceFlow_.owners)
         {
             (void)owner;
-            all.objects.insert(ids.begin(), ids.end());
+            for (const std::size_t id : ids)
+                if (expectedTypeKey.empty() || arrayReferenceObjectMatchesStorageType(id, expectedTypeKey))
+                    all.objects.insert(id);
         }
         return all;
     };
@@ -1032,7 +1187,8 @@ void ProjectMethodBodyModel::recordArrayReferenceValueLocal(
     if (local.isRaii || local.isStatic || local.isReference || !isReferenceTypeKey(local.typeKey) ||
         ProjectTypeConversion::isNativeArray(local.typeKey) || arrayReferenceFlow_.owners.contains(localOrdinal))
         return;
-    ArrayReferenceValueObjects named = arrayReferenceValueObjects(value, scopeOrdinal, methodMemberOrdinal);
+    ArrayReferenceValueObjects named =
+        arrayReferenceValueObjects(value, scopeOrdinal, methodMemberOrdinal, local.typeKey);
     const auto recorded = arrayReferenceValueLocals_.find(localOrdinal);
     if (replace || recorded == arrayReferenceValueLocals_.end())
     {

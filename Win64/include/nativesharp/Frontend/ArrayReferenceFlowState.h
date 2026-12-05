@@ -501,6 +501,9 @@ struct ArrayReferenceFlowState final
     [[nodiscard]] static ArrayReferenceFlowState join(
         const ArrayReferenceFlowState& left, const ArrayReferenceFlowState& right)
     {
+        // A stopped path never reaches the join point; take the reachable side verbatim.
+        if (left.stopped && !right.stopped) return right;
+        if (right.stopped && !left.stopped) return left;
         ArrayReferenceFlowState result = left;
         for (auto it = result.arrayAliases.begin(); it != result.arrayAliases.end();)
         {
