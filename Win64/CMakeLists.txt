@@ -887,6 +887,8 @@ if(LLVM_FOUND)
             src/Interop/Cpp/ClangInvocationBuilder.cpp src/Interop/Cpp/ClangDiagnosticConsumer.cpp
             src/Interop/Cpp/ClangSessionAction.cpp src/Interop/Cpp/ClangCancellationFileSystem.cpp
             src/Interop/Cpp/CppSessionConfigurationIdentity.cpp
+            src/Interop/Cpp/CppHeaderCacheKey.cpp src/Interop/Cpp/CppHeaderIndexWriter.cpp
+            src/Interop/Cpp/CppHeaderIndexReader.cpp
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
             src/Interop/Cpp/CppSemanticInventory.cpp src/Interop/Cpp/CppSemanticFunctionGroups.cpp
             src/Interop/Cpp/CppNamespaceInventory.cpp)

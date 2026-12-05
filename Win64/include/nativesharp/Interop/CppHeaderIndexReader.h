@@ -1,0 +1,151 @@
+#pragma once
+
+#include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Interop/CppHeaderIndexFormat.h"
+#include "nativesharp/Interop/CppHeaderIndexWriter.h"
+#include "nativesharp/Interop/CppInteropSession.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace nativesharp::interop
+{
+struct CppHeaderIndexValidation
+{
+    std::optional<basic::Sha256Digest> expectedCompilerBuildHash;
+    std::optional<basic::Sha256Digest> expectedClangVersionHash;
+    std::optional<basic::Sha256Digest> expectedConfigHash;
+};
+
+struct CppHeaderNameHit
+{
+    CppIndexNameKind kind = CppIndexNameKind::Empty;
+    std::uint32_t targetIndex = kCppHeaderIndexInvalidIndex;
+    std::uint32_t flags = 0;
+};
+
+struct CppHeaderRecordSummaryView
+{
+    std::string_view name;
+    std::string_view qualifiedName;
+    std::optional<std::string_view> clangUsr;
+    CppRecordKind kind = CppRecordKind::Struct;
+    CppAccess access = CppAccess::None;
+    bool complete = false;
+    bool isCxx = true;
+    std::optional<std::uint64_t> sizeBits;
+    std::optional<std::uint64_t> alignmentBits;
+    std::optional<std::uint32_t> odrHash;
+    std::uint32_t fieldCount = 0;
+    std::uint32_t methodCount = 0;
+    std::uint32_t flags = 0;
+};
+
+struct CppHeaderRecordDetail
+{
+    CppRecordDeclaration record;
+    CppHeaderIndexRecordExtra extra;
+};
+
+struct CppHeaderIndexSessionMetadata
+{
+    std::optional<std::size_t> topLevelDeclarationCount;
+    std::optional<bool> microsoftVolatileSemantics;
+    std::optional<basic::Sha256Digest> preprocessingFingerprint;
+    bool hasVariableTemplates = false;
+    std::vector<CppSessionDiagnostic> diagnostics;
+    std::vector<std::string> memberTemplateNames;
+    std::vector<std::string> recordsWithMemberTemplates;
+    std::vector<std::pair<std::string, std::string>> identifierMacroExpansions;
+    std::vector<std::pair<std::string, std::string>> macroProvenances;
+    std::vector<std::pair<std::string, std::string>> functionTemplateProvenances;
+};
+
+class CppHeaderIndexReader
+{
+public:
+    CppHeaderIndexReader() noexcept = default;
+    ~CppHeaderIndexReader() noexcept;
+
+    CppHeaderIndexReader(const CppHeaderIndexReader&) = delete;
+    CppHeaderIndexReader& operator=(const CppHeaderIndexReader&) = delete;
+
+    CppHeaderIndexReader(CppHeaderIndexReader&& other) noexcept;
+    CppHeaderIndexReader& operator=(CppHeaderIndexReader&& other) noexcept;
+
+    bool open(const std::filesystem::path& path,
+              const CppHeaderIndexValidation& validation,
+              std::string& error);
+
+    bool openFromBytes(std::vector<std::uint8_t> bytes,
+                       const CppHeaderIndexValidation& validation,
+                       std::string& error);
+
+    void close() noexcept;
+    bool isOpen() const noexcept { return data_ != nullptr && size_ >= sizeof(CppHeaderIndexHeader); }
+
+    const CppHeaderIndexHeader* header() const noexcept;
+    bool hasTemplatesOrInlineCode() const noexcept;
+
+    // Verifies every entry in DependencyTable: fast stat (size + mtime) first; SHA-256 fallback only if mtime differs.
+    bool verifyDependenciesFresh(std::string& reason) const;
+
+    std::vector<CppSourceFileContent> readDependencies() const;
+    std::vector<std::filesystem::path> readSourceFiles() const;
+
+    // O(1) open-addressing lookup in NameHashIndex (returns all matching entries for `name`).
+    std::vector<CppHeaderNameHit> lookupName(std::string_view name) const;
+
+    // O(1) open-addressing lookup in EnumeratorHashIndex (returns (enumIndex, enumeratorIndex) pairs).
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> lookupEnumerator(std::string_view name) const;
+
+    // Record summary & lazy per-record detail access.
+    std::size_t recordCount() const noexcept;
+    std::optional<CppHeaderRecordSummaryView> readRecordSummary(std::size_t index) const;
+    bool readRecordDetail(std::size_t index, CppHeaderRecordDetail& out) const;
+    // Resolves a unique record by qualifiedName, unqualified name, or Clang USR.
+    std::optional<std::size_t> findUniqueRecordIndex(std::string_view nameOrUsr) const;
+
+    // Lazy O(1) function lookup by unqualified, qualified, or alternate qualified name.
+    std::vector<CppFunctionDeclaration> lookupFunctionsByName(std::string_view name) const;
+    std::size_t functionCount() const noexcept;
+    bool readFunctionDetail(std::size_t index, CppFunctionDeclaration& out) const;
+
+    // Full snapshot readers for IndexedCppSession.
+    std::vector<CppNamespaceDeclaration> readAllNamespaces() const;
+    std::vector<CppTypeAliasDeclaration> readAllTypeAliases() const;
+    std::vector<CppEnumDeclaration> readAllEnums() const;
+    std::vector<CppRecordDeclaration> readAllRecords() const;
+    std::vector<CppFunctionDeclaration> readAllFreeFunctions() const;
+    std::vector<CppGlobalDeclaration> readAllGlobals() const;
+    std::vector<CppMacroName> readAllMacros() const;
+    std::vector<CppTemplateName> readAllTemplates() const;
+    bool readSessionMetadata(CppHeaderIndexSessionMetadata& out) const;
+
+    // Safe zero-copy string pool access (returns std::nullopt on invalid/out-of-bounds offset).
+    std::optional<std::string_view> stringAt(std::uint32_t offset) const noexcept;
+
+private:
+    bool validateImage(const CppHeaderIndexValidation& validation, std::string& error);
+    const std::uint8_t* sectionBytes(CppHeaderIndexSection section, std::size_t& outSize) const noexcept;
+
+    void* fileHandle_ = nullptr;
+    void* mappingHandle_ = nullptr;
+    const std::uint8_t* mappedView_ = nullptr;
+    std::vector<std::uint8_t> fallbackBuffer_;
+    const std::uint8_t* data_ = nullptr;
+    std::size_t size_ = 0;
+
+    // Cached validated section pointers for O(1) access without repeated header decoding.
+    const char* stringPool_ = nullptr;
+    std::size_t stringPoolSize_ = 0;
+};
+}
