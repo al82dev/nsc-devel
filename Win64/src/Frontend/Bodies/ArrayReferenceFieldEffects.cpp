@@ -427,28 +427,29 @@ std::optional<bool> ProjectMethodBodyModel::arrayReferenceTrackedField(
     return false;
 }
 
-bool ProjectMethodBodyModel::arrayReferenceObjectMatchesStorageType(
-    std::size_t objectId, std::string_view storageTypeKey) const
+bool ProjectMethodBodyModel::arrayReferenceTypeMatchesStorageType(
+    std::string_view objectTypeKey, std::string_view storageTypeKey) const
 {
-    if (objectId >= locals_.size() || storageTypeKey.empty()) return true;
-    const std::string_view objectTypeKey = locals_[objectId].typeKey;
-    if (objectTypeKey.empty()) return true;
+    if (objectTypeKey.empty() || storageTypeKey.empty()) return true;
+    // EN: `builtin:string` is excluded from class-reference field routes everywhere
+    //     (see arrayReferenceTrackedField, referenceParameterOf, mayHoldReferences).
+    if (objectTypeKey == "builtin:string") return false;
     if (ProjectTypeConversion::isNativeArray(storageTypeKey))
     {
         const auto elem = ProjectTypeConversion::nativeArrayElementType(storageTypeKey);
         if (!elem.has_value()) return true;
-        return arrayReferenceObjectMatchesStorageType(objectId, *elem);
+        return arrayReferenceTypeMatchesStorageType(objectTypeKey, *elem);
     }
     if (storageTypeKey.ends_with(']'))
     {
         const std::size_t open = storageTypeKey.rfind('[');
         if (open != std::string_view::npos && open > 0)
-            return arrayReferenceObjectMatchesStorageType(objectId, storageTypeKey.substr(0, open));
+            return arrayReferenceTypeMatchesStorageType(objectTypeKey, storageTypeKey.substr(0, open));
     }
     if (const auto tuple = ProjectTypeConversion::tupleElementTypeKeys(storageTypeKey); tuple.has_value())
     {
         for (const std::string& elem : *tuple)
-            if (arrayReferenceObjectMatchesStorageType(objectId, elem)) return true;
+            if (arrayReferenceTypeMatchesStorageType(objectTypeKey, elem)) return true;
         return false;
     }
     if (storageTypeKey == objectTypeKey) return true;
@@ -508,6 +509,13 @@ bool ProjectMethodBodyModel::arrayReferenceObjectMatchesStorageType(
     return false;
 }
 
+bool ProjectMethodBodyModel::arrayReferenceObjectMatchesStorageType(
+    std::size_t objectId, std::string_view storageTypeKey) const
+{
+    if (objectId >= locals_.size() || storageTypeKey.empty()) return true;
+    return arrayReferenceTypeMatchesStorageType(locals_[objectId].typeKey, storageTypeKey);
+}
+
 bool ProjectMethodBodyModel::arrayReferenceCppExternalMethodNoEffects(
     std::size_t receiverTypeOrdinal, const ClassMemberSymbol& target) const
 {
@@ -563,21 +571,20 @@ bool ProjectMethodBodyModel::arrayReferenceCppExternalMethodNoEffects(
     return safe;
 }
 
-bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldObject(
-    std::size_t receiverTypeOrdinal, std::size_t objectId) const
+bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldType(
+    std::size_t receiverTypeOrdinal, std::size_t objectTypeOrdinal) const
 {
-    if (objectId >= locals_.size() || nameLookup_ == nullptr || memberModel_ == nullptr ||
-        inheritanceModel_ == nullptr)
+    if (nameLookup_ == nullptr || memberModel_ == nullptr || inheritanceModel_ == nullptr)
         return true;
-    const auto objOrd = namedTypeOrdinalForTypeKey(locals_[objectId].typeKey);
     const auto& namedTypes = nameLookup_->namedTypes();
-    if (!objOrd.has_value() || receiverTypeOrdinal >= namedTypes.size() || *objOrd >= namedTypes.size())
+    if (receiverTypeOrdinal >= namedTypes.size() || objectTypeOrdinal >= namedTypes.size())
         return true;
     const std::uint64_t cacheKey =
-        (static_cast<std::uint64_t>(receiverTypeOrdinal) << 32U) | static_cast<std::uint64_t>(*objOrd);
+        (static_cast<std::uint64_t>(receiverTypeOrdinal) << 32U) | static_cast<std::uint64_t>(objectTypeOrdinal);
     if (const auto cached = arrayReferenceReceiverMayHoldCache_.find(cacheKey);
         cached != arrayReferenceReceiverMayHoldCache_.end())
         return cached->second;
+    const std::string objectTypeKey = "type:" + namedTypes[objectTypeOrdinal].identity.key();
 
     std::vector<std::size_t> worklist;
     std::unordered_set<std::size_t> visitedTypes;
@@ -658,7 +665,7 @@ bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldObject(
         if (fType.kind == NamedTypeDeclarationKind::Class ||
             fType.kind == NamedTypeDeclarationKind::Interface)
         {
-            if (arrayReferenceObjectMatchesStorageType(objectId, t)) return true;
+            if (arrayReferenceTypeMatchesStorageType(objectTypeKey, t)) return true;
             if (!enqueueType(enqueueType, *fOrd)) return true;
             return false;
         }
@@ -681,7 +688,12 @@ bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldObject(
         if (nameLookup_->cppImportedType(cur) != nullptr) continue;
         if (curType.isPrecompiled)
         {
-            if (curType.identity.fullyQualifiedName() == "NativeSharp.Core.CString") continue;
+            const std::string& fqn = curType.identity.fullyQualifiedName();
+            // EN: Known precompiled stdlib classes whose fields contain no NativeSharp class references
+            //     (`CString`: `byte[]`, `int`; `List<string>`: `string[]`, `int`, `int`).
+            if (fqn == "NativeSharp.Core.CString" ||
+                fqn.starts_with("NativeSharp.Core.Collections.Generic.List__g1__string__"))
+                continue;
             mayHold = true;
             break;
         }
@@ -700,6 +712,18 @@ bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldObject(
 
     arrayReferenceReceiverMayHoldCache_.emplace(cacheKey, mayHold);
     return mayHold;
+}
+
+bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldObject(
+    std::size_t receiverTypeOrdinal, std::size_t objectId) const
+{
+    if (objectId >= locals_.size() || nameLookup_ == nullptr || memberModel_ == nullptr ||
+        inheritanceModel_ == nullptr)
+        return true;
+    if (locals_[objectId].typeKey == "builtin:string") return false;
+    const auto objOrd = namedTypeOrdinalForTypeKey(locals_[objectId].typeKey);
+    if (!objOrd.has_value()) return true;
+    return arrayReferenceReceiverMayHoldType(receiverTypeOrdinal, *objOrd);
 }
 
 // EN: Pseudo array for `field` of `receiverObject` in the current replay; a receiver that escaped, and
@@ -835,14 +859,65 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
     //     tomar una referencia), una lambda, ensamblador en linea o un bloque unsafe conservan la
     //     exposicion conservadora. No se usa el resumen de escape de parametros: no cuenta un guardado en
     //     un elemento de arreglo. Ver docs/fixes/argumento-solo-leido-no-expuesto.md.
-    const auto isKnownPureCStringMethod = [&](const ClassMemberSymbol& m) -> bool
+    const auto isKnownPurePrecompiledMethod = [&](const ClassMemberSymbol& m) -> bool
     {
         if (!m.isPrecompiled || m.isStatic || m.isVirtual || m.isOverride || m.isAbstract ||
             nameLookup_ == nullptr || m.declaringTypeOrdinal >= nameLookup_->namedTypes().size())
             return false;
-        const NamedTypeDeclaration& decl = nameLookup_->namedTypes()[m.declaringTypeOrdinal];
-        return decl.identity.fullyQualifiedName() == "NativeSharp.Core.CString" &&
-            (m.name == "Pointer" || m.name == "At");
+        const std::string& fqn = nameLookup_->namedTypes()[m.declaringTypeOrdinal].identity.fullyQualifiedName();
+        if (fqn == "NativeSharp.Core.CString")
+            return m.name == "Pointer" || m.name == "At";
+        if (fqn.starts_with("NativeSharp.Core.Collections.Generic.List__g1__string__"))
+            return m.name == "Add" || m.name == "Count" || m.name == "Capacity" ||
+                m.name == "get_Item" || m.name == "set_Item" || m.name == "SetAt" ||
+                m.name == "Insert" || m.name == "RemoveAt" || m.name == "Clear" ||
+                m.name == "EnsureCapacity" || m.name == "TrimExcess" ||
+                m.name == "Contains" || m.name == "IndexOf";
+        return false;
+    };
+    const auto isPureMethodCallOnReceiver = [&](const MethodCallBinding* innerCall) -> bool
+    {
+        if (innerCall == nullptr || innerCall->resolution != MethodCallResolutionKind::Resolved ||
+            !innerCall->selectedMemberOrdinal.has_value() || innerCall->interfaceCall || innerCall->staticCall)
+            return false;
+        const ClassMemberSymbol* innerTarget = methodSymbol(*innerCall->selectedMemberOrdinal);
+        if (innerTarget == nullptr || innerTarget->isVirtual || innerTarget->isOverride ||
+            innerTarget->isAbstract || innerTarget->isUnsafe || innerTarget->isReferenceReturn ||
+            innerTarget->effects.contains(sema::Effect::Async) ||
+            innerTarget->effects.contains(sema::Effect::Generator))
+            return false;
+        if (innerTarget->isPrecompiled)
+            return innerTarget->receiverNoReferenceFieldEffects || isKnownPurePrecompiledMethod(*innerTarget);
+        if (innerTarget->isCppExternal)
+            return arrayReferenceCppExternalMethodNoEffects(innerTarget->declaringTypeOrdinal, *innerTarget);
+        return arrayReferenceReplaySource_->callableBodyAnalyzed(*innerCall->selectedMemberOrdinal) &&
+            !arrayReferenceReplaySource_->classReceiverMayEscape(*innerCall->selectedMemberOrdinal);
+    };
+    const auto fieldCannotHoldParamType = [&](std::string_view fieldTypeKey, std::string_view paramTypeKey) -> bool
+    {
+        if (fieldTypeKey.empty() || fieldTypeKey == "builtin:string") return true;
+        if (fieldTypeKey.starts_with("builtin:") && !ProjectTypeConversion::isNativeArray(fieldTypeKey)) return true;
+        if (ProjectTypeConversion::isPointer(fieldTypeKey) ||
+            ProjectTypeConversion::isFunctionPointer(fieldTypeKey))
+            return true;
+        const auto paramOrd = namedTypeOrdinalForTypeKey(paramTypeKey);
+        if (!paramOrd.has_value()) return false;
+        if (ProjectTypeConversion::isNativeArray(fieldTypeKey))
+        {
+            const auto elem = ProjectTypeConversion::nativeArrayElementType(fieldTypeKey);
+            if (!elem.has_value()) return false;
+            fieldTypeKey = *elem;
+        }
+        if (fieldTypeKey.starts_with("builtin:") || ProjectTypeConversion::isPointer(fieldTypeKey) ||
+            ProjectTypeConversion::isFunctionPointer(fieldTypeKey))
+            return true;
+        const auto fOrd = namedTypeOrdinalForTypeKey(fieldTypeKey);
+        if (!fOrd.has_value() || nameLookup_ == nullptr || *fOrd >= nameLookup_->namedTypes().size()) return false;
+        const NamedTypeDeclaration& fType = nameLookup_->namedTypes()[*fOrd];
+        if (fType.kind == NamedTypeDeclarationKind::Enum) return true;
+        if (nameLookup_->cppImportedType(*fOrd) != nullptr) return true;
+        if (arrayReferenceTypeMatchesStorageType(paramTypeKey, fieldTypeKey)) return false;
+        return !arrayReferenceReceiverMayHoldType(*fOrd, *paramOrd);
     };
     const auto provenParamNotStored = [&](auto&& self, std::size_t callee, std::size_t parameter,
         std::set<std::pair<std::size_t, std::size_t>>& visiting) -> bool
@@ -857,6 +932,7 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
             calleeSym->parameters[parameter].passKind != ParameterPassKind::Value ||
             !source->callableBodyAnalyzed(callee))
             return false;
+        const std::string_view paramTypeKey = calleeSym->parameters[parameter].typeKey;
         const auto visitKey = std::make_pair(callee, parameter);
         if (!visiting.insert(visitKey).second) return false;
         struct Visit final { const ast::AstNode* node; const ast::AstNode* parent; const ast::AstNode* grand; };
@@ -882,55 +958,43 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
                 const bool comparison = parent != nullptr && parent->kind() == ast::AstNodeKind::BinaryExpression &&
                     (parent->tokenKind() == lexer::TokenKind::EqualEqual ||
                      parent->tokenKind() == lexer::TokenKind::BangEqual);
-                bool fieldRead = false;
+                bool fieldAccess = false;
                 bool pureReceiverCall = false;
                 bool forwardedReadOnlyArg = false;
                 if (parent != nullptr && parent->kind() == ast::AstNodeKind::MemberExpression &&
-                    parent->first() == node && !parent->isReference() && visit.grand != nullptr &&
-                    !visit.grand->isReference())
+                    parent->first() == node && !parent->isReference())
                 {
-                    if (visit.grand->kind() == ast::AstNodeKind::CallExpression && visit.grand->first() == parent)
+                    if (visit.grand != nullptr && visit.grand->kind() == ast::AstNodeKind::CallExpression &&
+                        visit.grand->first() == parent && !visit.grand->isReference())
                     {
-                        const MethodCallBinding* innerCall = source->callBinding(visit.grand, callee);
-                        if (innerCall != nullptr && innerCall->resolution == MethodCallResolutionKind::Resolved &&
-                            innerCall->selectedMemberOrdinal.has_value() && !innerCall->interfaceCall &&
-                            !innerCall->staticCall)
-                        {
-                            const ClassMemberSymbol* innerTarget = methodSymbol(*innerCall->selectedMemberOrdinal);
-                            if (innerTarget != nullptr && !innerTarget->isVirtual && !innerTarget->isOverride &&
-                                !innerTarget->isAbstract && !innerTarget->isUnsafe &&
-                                !innerTarget->isReferenceReturn &&
-                                !innerTarget->effects.contains(sema::Effect::Async) &&
-                                !innerTarget->effects.contains(sema::Effect::Generator))
-                            {
-                                if (innerTarget->isPrecompiled)
-                                {
-                                    pureReceiverCall = innerTarget->receiverNoReferenceFieldEffects ||
-                                        isKnownPureCStringMethod(*innerTarget);
-                                }
-                                else if (innerTarget->isCppExternal)
-                                {
-                                    pureReceiverCall = arrayReferenceCppExternalMethodNoEffects(
-                                        innerTarget->declaringTypeOrdinal, *innerTarget);
-                                }
-                                else if (source->callableBodyAnalyzed(*innerCall->selectedMemberOrdinal) &&
-                                         !source->classReceiverMayEscape(*innerCall->selectedMemberOrdinal))
-                                {
-                                    pureReceiverCall = true;
-                                }
-                            }
-                        }
+                        pureReceiverCall = isPureMethodCallOnReceiver(source->callBinding(visit.grand, callee));
                     }
-                    else if (!(visit.grand->kind() == ast::AstNodeKind::UnaryExpression &&
-                               visit.grand->tokenKind() == lexer::TokenKind::Amp))
+                    else
                     {
                         const MethodNameBinding* field = source->nameBinding(parent, callee);
-                        fieldRead = field != nullptr && field->kind == MethodNameBindingKind::ExplicitObjectField &&
+                        if (field != nullptr && field->kind == MethodNameBindingKind::ExplicitObjectField &&
                             field->candidateMemberOrdinals.size() == 1U && memberModel_ != nullptr &&
                             field->candidateMemberOrdinals.front() < memberModel_->members().size() &&
                             memberModel_->members()[field->candidateMemberOrdinals.front()].kind ==
-                                ClassMemberKind::Field;
+                                ClassMemberKind::Field)
+                        {
+                            const ClassMemberSymbol& fieldSym =
+                                memberModel_->members()[field->candidateMemberOrdinals.front()];
+                            const bool plainRead = visit.grand != nullptr && !visit.grand->isReference() &&
+                                !(visit.grand->kind() == ast::AstNodeKind::UnaryExpression &&
+                                  visit.grand->tokenKind() == lexer::TokenKind::Amp);
+                            const bool directWrite = visit.grand != nullptr &&
+                                visit.grand->kind() == ast::AstNodeKind::AssignmentExpression &&
+                                visit.grand->first() == parent;
+                            fieldAccess = plainRead || directWrite ||
+                                fieldCannotHoldParamType(fieldSym.declaredTypeKey, paramTypeKey);
+                        }
                     }
+                }
+                else if (parent != nullptr && parent->kind() == ast::AstNodeKind::IndexExpression &&
+                         parent->first() == node)
+                {
+                    pureReceiverCall = isPureMethodCallOnReceiver(source->callBinding(parent, callee));
                 }
                 else if (parent != nullptr && parent->kind() == ast::AstNodeKind::CallExpression &&
                          parent->first() != node)
@@ -951,7 +1015,7 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
                         }
                     }
                 }
-                if (!comparison && !fieldRead && !pureReceiverCall && !forwardedReadOnlyArg)
+                if (!comparison && !fieldAccess && !pureReceiverCall && !forwardedReadOnlyArg)
                 {
                     ok = false;
                     break;
@@ -1068,7 +1132,7 @@ void ProjectMethodBodyModel::recordArrayReferenceFieldCall(
     // must not be replaced by synthetic uses of every receiver field.
     const bool provenNoEffects = summarized &&
         ((target->isPrecompiled &&
-          (target->receiverNoReferenceFieldEffects || isKnownPureCStringMethod(*target))) ||
+          (target->receiverNoReferenceFieldEffects || isKnownPurePrecompiledMethod(*target))) ||
          (target->isCppExternal && receiverTypeOrdinal.has_value() &&
           arrayReferenceCppExternalMethodNoEffects(*receiverTypeOrdinal, *target)));
     const std::vector<ArrayReferenceFieldEffect>& effects = provenNoEffects ? noEffects : summarized
