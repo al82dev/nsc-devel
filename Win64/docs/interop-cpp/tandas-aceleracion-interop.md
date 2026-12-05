@@ -51,8 +51,8 @@
 | **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `En progreso` | Desbloqueada |
-| **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Pendiente` | Bloqueada por T14 |
+| **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `En progreso` | Desbloqueada |
 | **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `Pendiente` | Bloqueada por T15 |
 | **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `Pendiente` | Bloqueada por T16 |
 | **T18** | *(Externa — Instalador SDK / vcpkg / CMake)* Precompilación selectiva y precache `<sdk>/cache/` | T17 | 5 | `Pendiente` | Bloqueada por T17 |
@@ -600,37 +600,37 @@
 **Objetivo:** Implementar el formato binario indexado persistente para headers C/C++ (mappable en memoria, lectura *lazy* por sección, sin abrir Clang en lecturas frescas).  
 **Depende de:** T13 cerrada.
 
-- [ ] **`T14-01`** · Estado: `Pendiente`
+- [x] **`T14-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppHeaderIndexFormat.h` *(nuevo)*
   - **Cambio:** Definir structs POD alineados a 8 bytes (little-endian): `CppHeaderIndexHeader` (`magic="NSCPPIDX"`, `version=1`, `compilerBuildHash`, `clangVersionHash`, `configHash[32]`, tabla de 11 secciones `(offset, size, count)`), `DependencyEntry`, `NameHashBucket`, `RecordSummaryEntry`, `FunctionHashBucket`, `EnumSummaryEntry`, `TypeAliasEntry`, `GlobalEntry`, `TemplateSummaryEntry`, con `static_assert` de tamaños y alineación.
   - **Verificación estática:** Revisar ausencia de padding implícito y que todos los offsets son `uint64_t`/`uint32_t` portables.
 
-- [ ] **`T14-02`** · Estado: `Pendiente`
+- [x] **`T14-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppHeaderCacheKey.h`, `src/Interop/Cpp/CppHeaderCacheKey.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar `computeCppHeaderCacheKey(const CppSessionOptions&, std::string_view nscBuildHash, std::string_view clangVersion)` combinando `cppSessionConfigurationIdentity(options)` + versiones + entrada normalizada.
   - **Verificación estática:** Verificar determinismo total ante diferencias de orden o separadores en paths.
 
-- [ ] **`T14-03`** · Estado: `Pendiente`
+- [x] **`T14-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppHeaderIndexWriter.h`, `src/Interop/Cpp/CppHeaderIndexWriter.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar serialización de secciones 1–6: `StringPool`, `DependencyTable` (desde `sourceFileContentsSnapshot()`), `NameHashIndex` (open-addressing FNV-1a/xxHash64), `NamespaceTable`, `TypeAliasTable` (normalizado con `.`) y `EnumTable` + `EnumeratorHashIndex`.
   - **Verificación estática:** Verificar alineación a 8 bytes entre secciones y manejo de `StringPool` sin strings duplicados.
 
-- [ ] **`T14-04`** · Estado: `Pendiente`
+- [x] **`T14-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppHeaderIndexWriter.cpp`
   - **Cambio:** Completar serialización de secciones 7–11: `RecordSummaryTable` + `RecordDetailBlob` (campos, bases, métodos, ctors, dtors, valueOps), `FunctionHashIndex` + `FunctionDetailBlob`, `GlobalAndMacroTable`, `TemplateSummaryTable`, con publicación atómica (`.tmp.<pid>` + `MoveFileExW` / `rename`).
   - **Verificación estática:** Auditar todos los campos de `CppRecordDeclaration`, `CppFunctionDeclaration`, `CppEnumDeclaration`, `CppTypeAliasDeclaration`, `CppGlobalDeclaration`, `CppType` para confirmar serialización sin pérdida.
 
-- [ ] **`T14-05`** · Estado: `Pendiente`
+- [x] **`T14-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppHeaderIndexReader.h`, `src/Interop/Cpp/CppHeaderIndexReader.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar lector sobre memoria mapeada (`CreateFileMappingW` / `MapViewOfFile` con RAII de handles y fallback seguro) validando `magic`, `version`, `compilerBuildHash`, `clangVersionHash`, `configHash` y límites de todas las secciones contra el tamaño físico del archivo.
   - **Verificación estática:** Verificar cierre determinista de `HANDLE` + `UnmapViewOfFile` en destructor y move-assignment/move-ctor.
 
-- [ ] **`T14-06`** · Estado: `Pendiente`
+- [x] **`T14-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppHeaderIndexReader.cpp`
   - **Cambio:** Implementar `verifyDependenciesFresh(...)` sobre `DependencyTable` (`stat` rápido por tamaño/mtime + SHA-256 solo si difiere mtime), `lookupName(string_view)`, `readRecordSummary(idx)`, `readRecordDetail(idx)` (*lazy*) y `lookupFunctionsByName(string_view)` (*lazy*).
   - **Verificación estática:** Verificar chequeo de límites en todos los accesos a offsets dentro de `StringPool` y blobs antes de leer.
 
-- [ ] **`T14-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 14**
+- [x] **`T14-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 14**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T15.**
 
 ---

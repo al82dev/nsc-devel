@@ -1,0 +1,152 @@
+#include "nativesharp/Interop/CppHeaderCacheKey.h"
+#include "nativesharp/Interop/CppHeaderIndexFormat.h"
+
+#include <clang/Basic/Version.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+namespace nativesharp::interop
+{
+namespace
+{
+void appendUint64(std::vector<std::uint8_t>& out, std::uint64_t value)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        out.push_back(static_cast<std::uint8_t>((value >> (i * 8)) & 0xFFU));
+}
+
+void appendString(std::vector<std::uint8_t>& out, std::string_view value)
+{
+    appendUint64(out, value.size());
+    out.insert(out.end(), value.begin(), value.end());
+}
+}
+
+std::string_view cppHeaderIndexClangVersion() noexcept
+{
+    return CLANG_VERSION_STRING;
+}
+
+std::string normalizePathForCppCacheKey(const std::filesystem::path& path)
+{
+    if (path.empty()) return {};
+    const auto normalized = path.lexically_normal();
+    const auto encoded = normalized.generic_u8string();
+    std::string text(reinterpret_cast<const char*>(encoded.data()), encoded.size());
+    // Collapse redundant slashes (preserving UNC prefix `//` if present).
+    std::string collapsed;
+    collapsed.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        if (text[i] == '/' && i > 0 && text[i - 1] == '/' && !(i == 1 && text[0] == '/'))
+            continue;
+        collapsed.push_back(text[i]);
+    }
+    // Strip trailing slash unless it is root `/` or drive root `c:/`.
+    while (collapsed.size() > 1 && collapsed.back() == '/')
+    {
+        if (collapsed.size() == 3 && collapsed[1] == ':') break;
+        collapsed.pop_back();
+    }
+#ifdef _WIN32
+    for (char& ch : collapsed)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+#endif
+    return collapsed;
+}
+
+CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions& options)
+{
+    CppSessionOptions normalized = options;
+    const auto toPath = [](const std::filesystem::path& value) -> std::filesystem::path {
+        const auto norm = normalizePathForCppCacheKey(value);
+        return norm.empty() ? std::filesystem::path{}
+                            : std::filesystem::path(reinterpret_cast<const char8_t*>(norm.c_str()));
+    };
+    normalized.driverReferencePath = toPath(options.driverReferencePath);
+    normalized.resourceDirectory = toPath(options.resourceDirectory);
+    normalized.workingDirectory = toPath(options.workingDirectory);
+
+    // Deduplicate identical (kind, normalizedPath) entries while strictly preserving include search order.
+    std::vector<CppIncludePath> dedupIncludes;
+    dedupIncludes.reserve(options.includePaths.size());
+    std::unordered_set<std::string> seenIncludes;
+    seenIncludes.reserve(options.includePaths.size() * 2 + 1);
+    for (const auto& include : options.includePaths)
+    {
+        const auto norm = normalizePathForCppCacheKey(include.path);
+        std::string key;
+        key.reserve(norm.size() + 2);
+        key.push_back(include.kind == CppIncludeKind::System ? 'S' : 'U');
+        key.push_back(':');
+        key.append(norm);
+        if (seenIncludes.insert(key).second)
+            dedupIncludes.push_back(CppIncludePath{toPath(include.path), include.kind});
+    }
+    normalized.includePaths = std::move(dedupIncludes);
+
+    if (const auto* file = std::get_if<CppFileInput>(&options.input))
+    {
+        normalized.input = CppFileInput{toPath(file->path)};
+    }
+    else if (const auto* buffer = std::get_if<CppBufferInput>(&options.input))
+    {
+        normalized.input = CppBufferInput{toPath(buffer->virtualPath), buffer->contents};
+    }
+    // capturePreprocessingFingerprint and macroExpansionOnly do not change the semantic header declarations
+    // except macroExpansionOnly which produces a macro-only session; preserve macroExpansionOnly!
+    normalized.capturePreprocessingFingerprint = false;
+    return normalized;
+}
+
+basic::Sha256Digest cppHeaderIndexHashString(std::string_view text)
+{
+    return basic::sha256(std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+}
+
+basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options)
+{
+    const auto normalized = normalizeCppSessionOptionsForCacheKey(options);
+    const auto configIdentity = cppSessionConfigurationIdentity(normalized);
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(configIdentity.size() + 64);
+    appendString(bytes, "NativeSharp.CppHeaderConfigHash.v1");
+    appendString(bytes, configIdentity);
+    appendUint64(bytes, normalized.macroExpansionOnly ? 1ULL : 0ULL);
+    if (const auto* file = std::get_if<CppFileInput>(&normalized.input))
+    {
+        appendUint64(bytes, 0ULL);
+        appendString(bytes, normalizePathForCppCacheKey(file->path));
+    }
+    else
+    {
+        const auto& buffer = std::get<CppBufferInput>(normalized.input);
+        appendUint64(bytes, 1ULL);
+        appendString(bytes, normalizePathForCppCacheKey(buffer.virtualPath));
+        appendString(bytes, buffer.contents);
+    }
+    return basic::sha256(bytes);
+}
+
+std::string computeCppHeaderCacheKey(const CppSessionOptions& options,
+                                     std::string_view nscBuildHash,
+                                     std::string_view clangVersion)
+{
+    const auto configDigest = computeCppHeaderConfigHash(options);
+    const auto configHex = basic::sha256Hex(configDigest);
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(160 + nscBuildHash.size() + clangVersion.size());
+    appendString(bytes, "NativeSharp.CppHeaderCacheKey.v1");
+    appendUint64(bytes, kCppHeaderIndexVersion);
+    appendString(bytes, nscBuildHash);
+    appendString(bytes, clangVersion);
+    appendString(bytes, configHex);
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+}
