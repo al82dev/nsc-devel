@@ -40,8 +40,8 @@
 |---|---|---|---:|---|---|
 | **T01** | Telemetría fina (`--time`) en frontend, interop y codegen | — | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `En progreso` | Desbloqueada |
-| **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Pendiente` | Bloqueada por T03 |
+| **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `En progreso` | Desbloqueada |
 | **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Pendiente` | Bloqueada por T04 |
 | **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Pendiente` | Bloqueada por T05 |
 | **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Pendiente` | Bloqueada por T06 |
@@ -143,42 +143,42 @@
 **Objetivo:** Eliminar los scans lineales con copias de strings (`"::" -> "."`) sobre decenas de miles de aliases y tipos C++ en cada `TypeSyntax` y cada `MemberExpression`.  
 **Depende de:** T02 cerrada.
 
-- [ ] **`T03-01`** · Estado: `Pendiente`
+- [x] **`T03-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/ProjectNameLookup.h:700-740` (`ProjectNameLookup`)
   - **Cambio:** Agregar miembros privados: `cppAliasesByDottedName_` (`unordered_map<string, vector<size_t>, TransparentStringHash, equal_to<>>`), `cppAliasFirstSegments_` (`unordered_set<string, TransparentStringHash, equal_to<>>`), `cppImportedTypesByIdentityKey_`, `cppImportedTypesByUsr_`, `reconciledCppTypeOrdinalSet_`, y matriz de visibilidad `visibleProjectsByOwner_` (`vector<vector<uint8_t>>`).
   - **Verificación estática:** Comprobar includes (`TransparentStringHash`, `<unordered_map>`, `<unordered_set>`) y visibilidad de miembros desde los `.cpp` de `Frontend/NameLookup/`.
 
-- [ ] **`T03-02`** · Estado: `Pendiente`
+- [x] **`T03-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectNameLookup.cpp` (`ProjectNameLookup::setCppImportedTypeAliases`)
   - **Cambio:** Al recibir `aliases`, normalizar `"::" -> "."` **una sola vez** por alias y poblar `cppAliasesByDottedName_` y `cppAliasFirstSegments_` (preservando el orden original de índices dentro de cada bucket para determinismo).
   - **Verificación estática:** Verificar limpieza de índices cuando se llama `setCppImportedTypeAliases` más de una vez o con vector vacío.
 
-- [ ] **`T03-03`** · Estado: `Pendiente`
+- [x] **`T03-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectNameLookup.cpp:63-132, 259, 319-329` (`setCppImportedTypes`, `isReconciledCppTypeVisibleToProject`)
   - **Cambio:** Reemplazar el `O(T^2)` de `std::count_if` + `std::find_if` en `setCppImportedTypes` (`:100-129`) por construcción lineal con `cppImportedTypesByIdentityKey_` y `cppImportedTypesByUsr_`. Poblar `reconciledCppTypeOrdinalSet_` y usarlo en `isReconciledCppTypeVisibleToProject` (`:319-329`).
   - **Verificación estática:** Revisar cada rama de reconciliación y comprobar que los diagnósticos/orden no cambian.
 
-- [ ] **`T03-04`** · Estado: `Pendiente`
+- [x] **`T03-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/NameLookup/ProjectSetup.cpp` (`ProjectNameLookup::build`)
   - **Cambio:** Construir `visibleProjectsByOwner_` (`owner × target -> uint8_t`) una sola vez al inicio de `build(...)` y exponer helper `isProjectVisible(size_t owner, size_t target) const noexcept` para sustituir `std::find` lineales.
   - **Verificación estática:** Comprobar chequeo de límites `owner < visibleProjectsByOwner_.size()` y comportamiento cuando `visibleProjectsByOwner_` está vacío.
 
-- [ ] **`T03-05`** · Estado: `Pendiente`
+- [x] **`T03-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/NameLookup/QualifiedTypeNames.cpp:233-538` (`ProjectNameLookup::expandCppTypeAlias`)
   - **Cambio:** Añadir salida temprana si `cppAliasesByDottedName_.empty()`. Reemplazar Loop 1 (`:275-281`) y Loop 2 (`:291-538`) por lookup $O(1)$ en `cppAliasesByDottedName_.find(spelling)` (cero copias de strings, cero reemplazos `"::" -> "."`).
   - **Verificación estática:** Verificar que la detección de ambigüedad entre aliases visibles, resolución de targets recursivos y prevención de ciclos se mantienen 100% idénticas.
 
-- [ ] **`T03-06`** · Estado: `Pendiente`
+- [x] **`T03-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/NameLookup/QualifiedTypeNames.cpp:314,547,598,622,647,661,672,682,695,724,775`
   - **Cambio:** Reemplazar los 11 scans lineales sobre `cppImportedTypes_` por consultas $O(1)$ en `cppImportedTypesByIdentityKey_` / `cppImportedTypesByUsr_`.
   - **Verificación estática:** Inspeccionar cada uno de los 11 sitios para confirmar que el predicado original coincide exactamente con la clave del mapa usado.
 
-- [ ] **`T03-07`** · Estado: `Pendiente`
+- [x] **`T03-07`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/NameLookup/SyntaxBinding.cpp:610-687` (`ProjectNameLookup::resolveExpressionTypeCandidates`)
   - **Cambio:** En líneas `663-686`, reemplazar el scan lineal sobre `cppImportedTypeAliases_` por `cppAliasesByDottedName_.find(spelling)` y usar salida temprana cuando `cppAliasesByDottedName_.empty()`.
   - **Verificación estática:** Verificar manejo de aliases en namespaces importados vía `using` y aliases globales sin prefijo.
 
-- [ ] **`T03-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 03**
+- [x] **`T03-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 03**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T04.**
 
 ---

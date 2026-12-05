@@ -607,7 +607,7 @@ std::vector<std::size_t> ProjectNameLookup::resolveExpressionTypeCandidates(
     }
     std::vector<std::size_t> candidates =
         resolveTypeCandidates(projectOrdinal, namespaceSegments, environment, writtenName);
-    if (!candidates.empty() || writtenName.find('.') == std::string::npos || cppImportedTypeAliases_.empty() ||
+    if (!candidates.empty() || writtenName.find('.') == std::string::npos || cppAliasesByDottedName_.empty() ||
         projectOrdinal >= modules_.size())
         return candidates;
 
@@ -621,7 +621,6 @@ std::vector<std::size_t> ProjectNameLookup::resolveExpressionTypeCandidates(
     //     expandCppTypeAlias; aqui el receptor se liga al enum o record que nombra el alias, con las mismas reglas
     //     de identidad (proyecto duenio o visible, sin namespace anonimo, destino MSVC, USR compatible, declaracion
     //     importada unica). Cualquier discrepancia deja el receptor sin ligar y se conserva el diagnostico actual.
-    const auto visible = modules_[projectOrdinal]->visibleProjectOrdinals();
     const auto compatibleUsr = [](const auto& left, const auto& right) {
         return !left || !right || left == right;
     };
@@ -631,19 +630,23 @@ std::vector<std::size_t> ProjectNameLookup::resolveExpressionTypeCandidates(
         const auto enumeration = cppAliasEnumType(alias.declaration.underlyingType);
         const bool plainRecord = record && record->pointerDepth == 0 && !record->pointeeConst;
         const bool plainEnum = enumeration && enumeration->pointerDepth == 0 && !enumeration->pointeeConst;
+        if (!plainEnum && !plainRecord) return std::nullopt;
+        const std::string& targetFqn = plainEnum ? enumeration->name : record->canonicalName;
         const CppImportedTypeDeclaration* target = nullptr;
-        for (const auto& imported : cppImportedTypes_)
+        if (const auto byFqn = cppImportedTypesByFqn_.find(targetFqn); byFqn != cppImportedTypesByFqn_.end())
         {
-            if (imported.projectOrdinal != alias.projectOrdinal) continue;
-            const bool matches = plainEnum
-                ? imported.enumBase && compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
-                    imported.identity.fullyQualifiedName() == enumeration->name &&
-                    imported.enumBase->token == enumeration->base.token
-                : plainRecord && compatibleUsr(record->clangUsr, imported.clangUsr) &&
-                    imported.identity.fullyQualifiedName() == record->canonicalName;
-            if (!matches) continue;
-            if (target != nullptr) return std::nullopt;
-            target = &imported;
+            for (const std::size_t idx : byFqn->second)
+            {
+                const auto& imported = cppImportedTypes_[idx];
+                if (imported.projectOrdinal != alias.projectOrdinal) continue;
+                const bool matches = plainEnum
+                    ? imported.enumBase && compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
+                        imported.enumBase->token == enumeration->base.token
+                    : compatibleUsr(record->clangUsr, imported.clangUsr);
+                if (!matches) continue;
+                if (target != nullptr) return std::nullopt;
+                target = &imported;
+            }
         }
         if (target == nullptr) return std::nullopt;
         const auto ordinals = findExactTypeCandidates(alias.projectOrdinal, target->identity.fullyQualifiedName(), true);
@@ -667,15 +670,14 @@ std::vector<std::size_t> ProjectNameLookup::resolveExpressionTypeCandidates(
         for (const auto& spelling : rung.spellings)
         {
             if (!findExactTypeCandidates(projectOrdinal, spelling, false).empty()) return {};
-            for (const auto& alias : cppImportedTypeAliases_)
+            const auto bucket = cppAliasesByDottedName_.find(spelling);
+            if (bucket == cppAliasesByDottedName_.end()) continue;
+            for (const std::size_t aliasIndex : bucket->second)
             {
+                const auto& alias = cppImportedTypeAliases_[aliasIndex];
                 if (alias.declaration.insideAnonymousNamespace ||
-                    (alias.projectOrdinal != projectOrdinal &&
-                     std::find(visible.begin(), visible.end(), alias.projectOrdinal) == visible.end())) continue;
-                std::string qualified = alias.declaration.qualifiedName;
-                std::size_t pos = 0;
-                while ((pos = qualified.find("::", pos)) != std::string::npos) qualified.replace(pos, 2, ".");
-                if (qualified != spelling) continue;
+                    (alias.projectOrdinal != projectOrdinal && !isProjectVisible(projectOrdinal, alias.projectOrdinal)))
+                    continue;
                 matched = true;
                 const std::optional<std::size_t> target = aliasTarget(alias);
                 if (!target || (selected && *selected != *target)) return {};

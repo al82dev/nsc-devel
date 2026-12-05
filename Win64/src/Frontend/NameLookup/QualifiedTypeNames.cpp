@@ -235,7 +235,7 @@ bool ProjectNameLookup::expandCppTypeAlias(
     const std::vector<std::string>& namespaceSegments, const LookupEnvironment& environment,
     diagnostics::DiagnosticEngine& diagnostics, const CppImportedTypeAlias*& expandedAlias) const
 {
-    if (cppImportedTypeAliases_.empty() || syntax->isFunction() ||
+    if (cppAliasesByDottedName_.empty() || syntax->isFunction() ||
         lexer::isBuiltinTypeKeyword(syntax->baseTokenKind()) || !syntax->typeArguments().empty()) return true;
     const auto owner = syntax->originProjectOrdinal().value_or(unit.projectOrdinal());
     if (owner >= modules_.size()) return true;
@@ -246,19 +246,13 @@ bool ProjectNameLookup::expandCppTypeAlias(
     site.enclosingTypeNames = enclosing;
     site.importedNamespaces = environment.importedNamespaces;
     site.aliases = &environment.aliases;
-    const auto visible = modules_[owner]->visibleProjectOrdinals();
     const auto report = [&](diagnostics::DiagnosticId id, const std::string& message) {
         diagnostics.report(id, diagnostics::DiagnosticSeverity::Error, syntax->range(), message);
         return false;
     };
-    const auto aliasMatches = [&](const CppImportedTypeAlias& alias, const std::string& spelling) {
-        if (alias.declaration.insideAnonymousNamespace ||
-            (alias.projectOrdinal != owner &&
-             std::find(visible.begin(), visible.end(), alias.projectOrdinal) == visible.end())) return false;
-        auto qualified = alias.declaration.qualifiedName;
-        std::size_t pos = 0;
-        while ((pos = qualified.find("::", pos)) != std::string::npos) qualified.replace(pos, 2, ".");
-        return qualified == spelling;
+    const auto isAliasVisible = [&](const CppImportedTypeAlias& alias) {
+        return !alias.declaration.insideAnonymousNamespace &&
+            (alias.projectOrdinal == owner || isProjectVisible(owner, alias.projectOrdinal));
     };
     for (const auto& rung : qualifiedNameLadder(site, syntax->baseName()))
     {
@@ -273,12 +267,19 @@ bool ProjectNameLookup::expandCppTypeAlias(
         bool ownerCatalogOnly = false;
         bool ownerLive = false;
         for (const auto& spelling : rung.spellings)
-            for (const auto& alias : cppImportedTypeAliases_)
-                if (alias.projectOrdinal == owner && aliasMatches(alias, spelling))
+        {
+            const auto bucket = cppAliasesByDottedName_.find(spelling);
+            if (bucket == cppAliasesByDottedName_.end()) continue;
+            for (const std::size_t aliasIndex : bucket->second)
+            {
+                const auto& alias = cppImportedTypeAliases_[aliasIndex];
+                if (alias.projectOrdinal == owner && isAliasVisible(alias))
                 {
                     if (alias.fromPrecompiledCatalog) ownerCatalogOnly = true;
                     else ownerLive = true;
                 }
+            }
+        }
         if (ownerLive) ownerCatalogOnly = false;
         const CppImportedTypeAlias* selected = nullptr;
         std::string selectedName;
@@ -294,16 +295,14 @@ bool ProjectNameLookup::expandCppTypeAlias(
             for (const auto ordinal : native)
                 if (std::find(nativeCandidates.begin(), nativeCandidates.end(), ordinal) == nativeCandidates.end())
                     nativeCandidates.push_back(ordinal);
-            for (const auto& alias : cppImportedTypeAliases_)
+            const auto bucket = cppAliasesByDottedName_.find(spelling);
+            if (bucket == cppAliasesByDottedName_.end()) continue;
+            for (const std::size_t aliasIndex : bucket->second)
             {
-                if (alias.declaration.insideAnonymousNamespace ||
-                    (alias.projectOrdinal != owner &&
-                     std::find(visible.begin(), visible.end(), alias.projectOrdinal) == visible.end())) continue;
+                const auto& alias = cppImportedTypeAliases_[aliasIndex];
+                if (!isAliasVisible(alias)) continue;
                 if (ownerCatalogOnly && alias.projectOrdinal != owner) continue;
-                auto qualified = alias.declaration.qualifiedName;
-                std::size_t pos = 0;
-                while ((pos = qualified.find("::", pos)) != std::string::npos) qualified.replace(pos, 2, ".");
-                if (qualified != spelling) continue;
+                const std::string& qualified = spelling;
                 // EN: T08-D26. Canonical identity of the C record or enum with this USR (and name, when given) in a
                 //     project: its reconciled identity when it names a live or precompiled type of another project.
                 // ES: T08-D26. Identidad canonica del record o enum C con este USR (y nombre, si se da) en un
@@ -311,10 +310,15 @@ bool ProjectNameLookup::expandCppTypeAlias(
                 const auto canonicalCType = [&](std::size_t project, std::string_view name,
                                                 const std::optional<std::string>& usr) -> std::optional<std::string> {
                     if (!usr || usr->empty()) return std::nullopt;
-                    for (const auto& type : cppImportedTypes_)
-                        if (type.projectOrdinal == project && type.clangUsr == usr &&
+                    const auto found = cppImportedTypesByUsr_.find(*usr);
+                    if (found == cppImportedTypesByUsr_.end()) return std::nullopt;
+                    for (const std::size_t idx : found->second)
+                    {
+                        const auto& type = cppImportedTypes_[idx];
+                        if (type.projectOrdinal == project &&
                             (name.empty() || type.identity.fullyQualifiedName() == name))
                             return type.reconciledIdentityKey.value_or(type.identity.key());
+                    }
                     return std::nullopt;
                 };
                 const auto reconciledRecordAlias = [&]() {
@@ -543,11 +547,12 @@ bool ProjectNameLookup::expandCppTypeAlias(
         if (ownerCatalogOnly)
             std::erase_if(nativeCandidates, [&](const auto ordinal) {
                 const auto* declaration = typeForOrdinal(ordinal);
-                return declaration && declaration->projectOrdinal != owner &&
-                    std::any_of(cppImportedTypes_.begin(), cppImportedTypes_.end(), [&](const auto& imported) {
-                        return imported.projectOrdinal == declaration->projectOrdinal &&
-                            imported.identity.key() == declaration->identity.key();
-                    });
+                if (!declaration || declaration->projectOrdinal == owner) return false;
+                const auto found = cppImportedTypesByIdentityKey_.find(declaration->identity.key());
+                if (found == cppImportedTypesByIdentityKey_.end()) return false;
+                return std::any_of(found->second.begin(), found->second.end(), [&](const std::size_t idx) {
+                    return cppImportedTypes_[idx].projectOrdinal == declaration->projectOrdinal;
+                });
             });
         if (!selected)
         {
@@ -577,9 +582,11 @@ bool ProjectNameLookup::expandCppTypeAlias(
         const auto sameLiveAliasIn = [&](std::size_t projectOrdinal) {
             if (selected->fromPrecompiledCatalog || !selected->declaration.clangUsr ||
                 selected->declaration.clangUsr->empty()) return false;
-            return std::any_of(cppImportedTypeAliases_.begin(), cppImportedTypeAliases_.end(), [&](const auto& other) {
+            const auto found = cppAliasesByUsr_.find(*selected->declaration.clangUsr);
+            if (found == cppAliasesByUsr_.end()) return false;
+            return std::any_of(found->second.begin(), found->second.end(), [&](const std::size_t idx) {
+                const auto& other = cppImportedTypeAliases_[idx];
                 return other.projectOrdinal == projectOrdinal && !other.fromPrecompiledCatalog &&
-                    other.declaration.clangUsr == selected->declaration.clangUsr &&
                     other.declaration.underlyingType.canonicalSpelling ==
                         selected->declaration.underlyingType.canonicalSpelling;
             });
@@ -595,15 +602,21 @@ bool ProjectNameLookup::expandCppTypeAlias(
             std::all_of(nativeCandidates.begin(), nativeCandidates.end(), [&](const auto candidate) {
                 const auto* declaration = typeForOrdinal(candidate);
                 if (!declaration) return false;
-                return std::any_of(cppImportedTypes_.begin(), cppImportedTypes_.end(), [&](const auto& imported) {
-                    return imported.projectOrdinal == selected->projectOrdinal &&
-                        (imported.identity.key() == declaration->identity.key() ||
-                         (imported.reconciledIdentityKey &&
-                          *imported.reconciledIdentityKey == declaration->identity.key())) &&
-                        (imported.origin == CppImportedTypeOrigin::CEnum ||
-                         imported.origin == CppImportedTypeOrigin::CStruct ||
-                         imported.origin == CppImportedTypeOrigin::CUnion);
-                });
+                const std::string key = declaration->identity.key();
+                auto matchesCTag = [&](const std::vector<std::size_t>& bucket) {
+                    return std::any_of(bucket.begin(), bucket.end(), [&](const std::size_t idx) {
+                        const auto& imported = cppImportedTypes_[idx];
+                        return imported.projectOrdinal == selected->projectOrdinal &&
+                            (imported.origin == CppImportedTypeOrigin::CEnum ||
+                             imported.origin == CppImportedTypeOrigin::CStruct ||
+                             imported.origin == CppImportedTypeOrigin::CUnion);
+                    });
+                };
+                if (const auto byKey = cppImportedTypesByIdentityKey_.find(key);
+                    byKey != cppImportedTypesByIdentityKey_.end() && matchesCTag(byKey->second)) return true;
+                if (const auto byRec = cppImportedTypesByReconciledKey_.find(key);
+                    byRec != cppImportedTypesByReconciledKey_.end() && matchesCTag(byRec->second)) return true;
+                return false;
             });
         if (!nativeCandidates.empty() && !cOrdinaryName)
         {
@@ -619,13 +632,18 @@ bool ProjectNameLookup::expandCppTypeAlias(
                     if (!declaration || declaration->identity.fullyQualifiedName() != record->canonicalName ||
                         declaration->parts.size() != 1 || declaration->parts.front().syntax)
                     { allEquivalentImports = false; break; }
-                    const bool matchingImport = std::any_of(cppImportedTypes_.begin(), cppImportedTypes_.end(),
-                        [&](const auto& imported) {
-                            return imported.projectOrdinal == declaration->projectOrdinal &&
-                                imported.identity.key() == declaration->identity.key() &&
-                                imported.sourcePath == declaration->parts.front().sourcePath &&
-                                compatibleUsr(record->clangUsr, imported.clangUsr);
-                        });
+                    bool matchingImport = false;
+                    if (const auto byKey = cppImportedTypesByIdentityKey_.find(declaration->identity.key());
+                        byKey != cppImportedTypesByIdentityKey_.end())
+                    {
+                        matchingImport = std::any_of(byKey->second.begin(), byKey->second.end(),
+                            [&](const std::size_t idx) {
+                                const auto& imported = cppImportedTypes_[idx];
+                                return imported.projectOrdinal == declaration->projectOrdinal &&
+                                    imported.sourcePath == declaration->parts.front().sourcePath &&
+                                    compatibleUsr(record->clangUsr, imported.clangUsr);
+                            });
+                    }
                     if (!matchingImport) { allEquivalentImports = false; break; }
                     if (declaration->projectOrdinal == owner) ownerFound = true;
                     else if (std::none_of(selected->equivalentRecordFunctionAliases.begin(),
@@ -644,11 +662,15 @@ bool ProjectNameLookup::expandCppTypeAlias(
             {
                 const auto* canonical = typeForOrdinal(nativeCandidates.front());
                 if (canonical)
-                    for (const auto& imported : cppImportedTypes_)
-                        if (imported.projectOrdinal == selected->projectOrdinal && imported.reconciledIdentityKey &&
-                            *imported.reconciledIdentityKey == canonical->identity.key() &&
-                            imported.identity.fullyQualifiedName() == record->canonicalName &&
-                            compatibleUsr(record->clangUsr, imported.clangUsr)) return true;
+                    if (const auto byRec = cppImportedTypesByReconciledKey_.find(canonical->identity.key());
+                        byRec != cppImportedTypesByReconciledKey_.end())
+                        for (const std::size_t idx : byRec->second)
+                        {
+                            const auto& imported = cppImportedTypes_[idx];
+                            if (imported.projectOrdinal == selected->projectOrdinal &&
+                                imported.identity.fullyQualifiedName() == record->canonicalName &&
+                                compatibleUsr(record->clangUsr, imported.clangUsr)) return true;
+                        }
             }
             if (record && record->pointerDepth == 0 && !record->pointeeConst && nativeCandidates.size() == 1)
             {
@@ -658,33 +680,44 @@ bool ProjectNameLookup::expandCppTypeAlias(
                 if (declaration && declaration->projectOrdinal == selected->projectOrdinal &&
                     declaration->identity.fullyQualifiedName() == record->canonicalName &&
                     declaration->parts.size() == 1 && !declaration->parts.front().syntax)
-                    for (const auto& imported : cppImportedTypes_)
-                        if (imported.projectOrdinal == selected->projectOrdinal &&
-                            imported.identity.key() == declaration->identity.key() &&
-                            compatibleUsr(record->clangUsr, imported.clangUsr) &&
-                            imported.sourcePath == declaration->parts.front().sourcePath) return true;
+                    if (const auto byKey = cppImportedTypesByIdentityKey_.find(declaration->identity.key());
+                        byKey != cppImportedTypesByIdentityKey_.end())
+                        for (const std::size_t idx : byKey->second)
+                        {
+                            const auto& imported = cppImportedTypes_[idx];
+                            if (imported.projectOrdinal == selected->projectOrdinal &&
+                                compatibleUsr(record->clangUsr, imported.clangUsr) &&
+                                imported.sourcePath == declaration->parts.front().sourcePath) return true;
+                        }
             }
             if (enumeration && enumeration->pointerDepth == 0 && !enumeration->pointeeConst &&
                 nativeCandidates.size() == 1)
             {
                 const auto* canonical = typeForOrdinal(nativeCandidates.front());
                 if (canonical)
-                    for (const auto& imported : cppImportedTypes_)
-                        if (imported.projectOrdinal == selected->projectOrdinal && imported.enumBase &&
-                            imported.reconciledIdentityKey &&
-                            *imported.reconciledIdentityKey == canonical->identity.key() &&
-                            imported.identity.fullyQualifiedName() == enumeration->name &&
-                            compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
-                            imported.enumBase->token == enumeration->base.token) return true;
+                    if (const auto byRec = cppImportedTypesByReconciledKey_.find(canonical->identity.key());
+                        byRec != cppImportedTypesByReconciledKey_.end())
+                        for (const std::size_t idx : byRec->second)
+                        {
+                            const auto& imported = cppImportedTypes_[idx];
+                            if (imported.projectOrdinal == selected->projectOrdinal && imported.enumBase &&
+                                imported.identity.fullyQualifiedName() == enumeration->name &&
+                                compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
+                                imported.enumBase->token == enumeration->base.token) return true;
+                        }
                 const auto* declaration = typeForOrdinal(nativeCandidates.front());
                 if (declaration && declaration->projectOrdinal == selected->projectOrdinal &&
                     declaration->identity.fullyQualifiedName() == enumeration->name && declaration->parts.size() == 1)
-                    for (const auto& imported : cppImportedTypes_)
-                        if (imported.projectOrdinal == selected->projectOrdinal && imported.enumBase &&
-                            imported.identity.key() == declaration->identity.key() &&
-                            compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
-                            imported.sourcePath == declaration->parts.front().sourcePath &&
-                            imported.enumBase->token == enumeration->base.token) return true;
+                    if (const auto byKey = cppImportedTypesByIdentityKey_.find(declaration->identity.key());
+                        byKey != cppImportedTypesByIdentityKey_.end())
+                        for (const std::size_t idx : byKey->second)
+                        {
+                            const auto& imported = cppImportedTypes_[idx];
+                            if (imported.projectOrdinal == selected->projectOrdinal && imported.enumBase &&
+                                compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
+                                imported.sourcePath == declaration->parts.front().sourcePath &&
+                                imported.enumBase->token == enumeration->base.token) return true;
+                        }
             }
             return report(diagnostics::DiagnosticId::AmbiguousTypeName,
                           "C/C++ type alias conflicts with a native type '" + syntax->baseName() + "'");
@@ -692,15 +725,19 @@ bool ProjectNameLookup::expandCppTypeAlias(
         if (enumeration && selected->targetTriple == "x86_64-pc-windows-msvc")
         {
             const CppImportedTypeDeclaration* target = nullptr;
-            for (const auto& imported : cppImportedTypes_)
-                if (imported.projectOrdinal == selected->projectOrdinal && imported.enumBase &&
-                    compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
-                    imported.identity.fullyQualifiedName() == enumeration->name &&
-                    imported.enumBase->token == enumeration->base.token)
+            if (const auto byFqn = cppImportedTypesByFqn_.find(enumeration->name);
+                byFqn != cppImportedTypesByFqn_.end())
+                for (const std::size_t idx : byFqn->second)
                 {
-                    if (target) return report(diagnostics::DiagnosticId::AmbiguousTypeName,
-                                              "ambiguous imported enum for alias '" + syntax->baseName() + "'");
-                    target = &imported;
+                    const auto& imported = cppImportedTypes_[idx];
+                    if (imported.projectOrdinal == selected->projectOrdinal && imported.enumBase &&
+                        compatibleUsr(enumeration->clangUsr, imported.clangUsr) &&
+                        imported.enumBase->token == enumeration->base.token)
+                    {
+                        if (target) return report(diagnostics::DiagnosticId::AmbiguousTypeName,
+                                                  "ambiguous imported enum for alias '" + syntax->baseName() + "'");
+                        target = &imported;
+                    }
                 }
             if (!target || (volatileAliasPointee &&
                 (!syntax->modifiers().empty() || syntax->isPointeeConst() || syntax->isPointeeVolatile())) ||
@@ -721,14 +758,18 @@ bool ProjectNameLookup::expandCppTypeAlias(
         if (record && selected->targetTriple == "x86_64-pc-windows-msvc")
         {
             const CppImportedTypeDeclaration* target = nullptr;
-            for (const auto& imported : cppImportedTypes_)
-                if (imported.projectOrdinal == selected->projectOrdinal &&
-                    compatibleUsr(record->clangUsr, imported.clangUsr) &&
-                    imported.identity.fullyQualifiedName() == record->canonicalName)
+            if (const auto byFqn = cppImportedTypesByFqn_.find(record->canonicalName);
+                byFqn != cppImportedTypesByFqn_.end())
+                for (const std::size_t idx : byFqn->second)
                 {
-                    if (target) return report(diagnostics::DiagnosticId::AmbiguousTypeName,
-                                              "ambiguous imported record for alias '" + syntax->baseName() + "'");
-                    target = &imported;
+                    const auto& imported = cppImportedTypes_[idx];
+                    if (imported.projectOrdinal == selected->projectOrdinal &&
+                        compatibleUsr(record->clangUsr, imported.clangUsr))
+                    {
+                        if (target) return report(diagnostics::DiagnosticId::AmbiguousTypeName,
+                                                  "ambiguous imported record for alias '" + syntax->baseName() + "'");
+                        target = &imported;
+                    }
                 }
             if (!target || (volatileAliasPointee &&
                 (!syntax->modifiers().empty() || syntax->isPointeeConst() || syntax->isPointeeVolatile())) ||
@@ -772,13 +813,16 @@ bool ProjectNameLookup::expandCppTypeAlias(
             if (!builtin)
             {
                 const std::string identity = enumeration ? enumeration->name : record->canonicalName;
-                const auto found = std::find_if(cppImportedTypes_.begin(), cppImportedTypes_.end(), [&](const auto& item) {
-                    return item.projectOrdinal == selected->projectOrdinal && item.identity.fullyQualifiedName() == identity &&
-                        compatibleUsr(enumeration ? enumeration->clangUsr : record->clangUsr, item.clangUsr) &&
-                        item.deferredImportError.empty() && (enumeration ? item.enumBase && item.enumBase->token == enumeration->base.token
-                                                                              : item.kind == NamedTypeDeclarationKind::Struct);
-                });
-                if (found == cppImportedTypes_.end())
+                bool foundElement = false;
+                if (const auto byFqn = cppImportedTypesByFqn_.find(identity); byFqn != cppImportedTypesByFqn_.end())
+                    foundElement = std::any_of(byFqn->second.begin(), byFqn->second.end(), [&](const std::size_t idx) {
+                        const auto& item = cppImportedTypes_[idx];
+                        return item.projectOrdinal == selected->projectOrdinal &&
+                            compatibleUsr(enumeration ? enumeration->clangUsr : record->clangUsr, item.clangUsr) &&
+                            item.deferredImportError.empty() && (enumeration ? item.enumBase && item.enumBase->token == enumeration->base.token
+                                                                             : item.kind == NamedTypeDeclarationKind::Struct);
+                    });
+                if (!foundElement)
                     return report(diagnostics::DiagnosticId::InvalidUsingTarget, "C incomplete array element type is unavailable");
             }
             auto& arena = const_cast<ProjectSyntaxUnit&>(unit).arena();
@@ -860,13 +904,16 @@ bool ProjectNameLookup::expandCppTypeAlias(
             if (name.empty() || (enumElement ? enumElement->pointeeConst : recordElement->pointeeConst) ||
                 syntax->isPointeeConst())
                 return report(diagnostics::DiagnosticId::InvalidUsingTarget, "C array alias element cannot be represented safely");
-            const auto imported = std::find_if(cppImportedTypes_.begin(), cppImportedTypes_.end(), [&](const auto& item) {
-                return item.projectOrdinal == selected->projectOrdinal && item.identity.fullyQualifiedName() == identity &&
-                    compatibleUsr(enumElement ? enumElement->clangUsr : recordElement->clangUsr, item.clangUsr) &&
-                    item.deferredImportError.empty() && (enumElement ? item.enumBase && item.enumBase->token == enumElement->base.token
+            bool foundElement = false;
+            if (const auto byFqn = cppImportedTypesByFqn_.find(identity); byFqn != cppImportedTypesByFqn_.end())
+                foundElement = std::any_of(byFqn->second.begin(), byFqn->second.end(), [&](const std::size_t idx) {
+                    const auto& item = cppImportedTypes_[idx];
+                    return item.projectOrdinal == selected->projectOrdinal &&
+                        compatibleUsr(enumElement ? enumElement->clangUsr : recordElement->clangUsr, item.clangUsr) &&
+                        item.deferredImportError.empty() && (enumElement ? item.enumBase && item.enumBase->token == enumElement->base.token
                                                                          : item.kind == NamedTypeDeclarationKind::Struct);
-            });
-            if (imported == cppImportedTypes_.end())
+                });
+            if (!foundElement)
                 return report(diagnostics::DiagnosticId::InvalidUsingTarget, "C array alias element type is unavailable");
             auto& arena = const_cast<ProjectSyntaxUnit&>(unit).arena();
             std::vector<ast::TypeModifierSyntax> modifiers = cppPointerModifiers(arrayUnderlying);
