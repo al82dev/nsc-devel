@@ -825,12 +825,18 @@ bool OopLlvmImplementation::lowerLocalDeclarationStatement(
                     const bool trivialCppValue = cppOrdinal && nameLookup_.cppTrivialValueEligible(*cppOrdinal);
                     if (!node->referenceLocal && imported && !cValue && !trivialCppValue)
                     {
+                        const auto* innerInitializer = initializer;
+                        while (innerInitializer != nullptr &&
+                               innerInitializer->kind == frontend::ProjectOopMirNodeKind::FullExpressionCleanup &&
+                               innerInitializer->children.size() == 1 && innerInitializer->children[0] != nullptr)
+                            innerInitializer = innerInitializer->children[0].get();
                         // X2-05: a NativeSharp function that constructs its C++ result here. / Una funcion
                         //     NativeSharp que construye aqui su resultado C++.
-                        const auto* callee = initializer->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
-                                initializer->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
-                                initializer->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall
-                            ? mirModel_.functionForMangledName(initializer->calleeName) : nullptr;
+                        const auto* callee = innerInitializer != nullptr &&
+                                (innerInitializer->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
+                                 innerInitializer->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
+                                 innerInitializer->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall)
+                            ? mirModel_.functionForMangledName(innerInitializer->calleeName) : nullptr;
                         if (callee != nullptr && callee->cppConstructedResult)
                         {
                             cppResultDestination_ = address;
@@ -838,9 +844,25 @@ bool OopLlvmImplementation::lowerLocalDeclarationStatement(
                             cppResultDestination_ = nullptr;
                             if (built == nullptr) return fail(error, "C++ local requires in-place construction: " + error);
                         }
-                        else if (initializer->kind != frontend::ProjectOopMirNodeKind::ValueConstruct ||
-                            initializer->targetTypeOrdinal != cppOrdinal ||
-                            lowerValueConstruction(initializer, error, nullptr, false, address) == nullptr)
+                        else if (innerInitializer != nullptr &&
+                                 innerInitializer->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+                                 innerInitializer->targetTypeOrdinal == cppOrdinal)
+                        {
+                            LLVMValueRef built = nullptr;
+                            if (initializer == innerInitializer)
+                            {
+                                built = lowerValueConstruction(initializer, error, nullptr, false, address);
+                            }
+                            else
+                            {
+                                cppResultDestination_ = address;
+                                built = lowerExpression(initializer, error);
+                                cppResultDestination_ = nullptr;
+                            }
+                            if (built == nullptr)
+                                return fail(error, "C++ local requires in-place construction: " + error);
+                        }
+                        else
                             return fail(error, "C++ local requires in-place construction: " + error);
                     }
                     else if (node->children.front()->kind ==

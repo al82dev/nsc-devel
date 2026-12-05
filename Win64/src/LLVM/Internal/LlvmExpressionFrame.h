@@ -33,5 +33,8 @@ struct LlvmExpressionFrame final
     LLVMValueRef replaySlot = nullptr;
     LLVMBasicBlockRef replayLoad = nullptr;
     LLVMBasicBlockRef replayCompute = nullptr;
+    // X2-05: destination storage captured for an in-place constructed C++ call/construction
+    // so evaluating nested temporary subexpressions cannot clobber cppResultDestination_.
+    LLVMValueRef cppDestination = nullptr;
 };
 }

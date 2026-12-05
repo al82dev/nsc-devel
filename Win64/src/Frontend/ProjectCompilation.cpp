@@ -2769,6 +2769,13 @@ bool ProjectCompilation::compileProjectOopHir(
                 return std::string(path) + ':' + std::to_string(position.line) + ':' + std::to_string(position.column) +
                     ": " + message;
             };
+            const auto unwrapFullExpressionCleanup = [](const HirNode* candidate) {
+                while (candidate != nullptr &&
+                       candidate->kind == ProjectOopHirNodeKind::FullExpressionCleanup &&
+                       candidate->children.size() == 1 && candidate->children[0])
+                    candidate = candidate->children[0].get();
+                return candidate;
+            };
             std::vector<std::pair<const HirNode*, const HirNode*>> pending;
             for (const auto& function : oopHirModel_->functions())
                 if (function.body) pending.emplace_back(function.body.get(), nullptr);
@@ -2776,7 +2783,10 @@ bool ProjectCompilation::compileProjectOopHir(
             {
                 const auto [node, parent] = pending.back();
                 pending.pop_back();
-                for (const auto& child : node->children) if (child) pending.emplace_back(child.get(), node);
+                const HirNode* childParent =
+                    node->kind == ProjectOopHirNodeKind::FullExpressionCleanup ? parent : node;
+                for (const auto& child : node->children)
+                    if (child) pending.emplace_back(child.get(), childParent);
                 const auto valueOrdinal = node->typeKey.starts_with("type:")
                     ? nameLookup_->typeOrdinalForIdentity(std::string_view(node->typeKey).substr(5)) : std::nullopt;
                 const auto* importedValue = valueOrdinal ? nameLookup_->cppImportedType(*valueOrdinal) : nullptr;
@@ -2805,20 +2815,21 @@ bool ProjectCompilation::compileProjectOopHir(
                 if (experimentalCppLocalLifetimeAnalysisForTests_ && guardedCppValue &&
                     node->kind == ProjectOopHirNodeKind::LocalDeclaration && !node->referenceLocal)
                 {
+                    const HirNode* init = node->children.size() == 1
+                        ? unwrapFullExpressionCleanup(node->children[0].get()) : nullptr;
                     // X2-05: or the call of a NativeSharp function that constructs it there. / O la llamada de una
                     //     funcion NativeSharp que lo construye alli.
                     // X2-05: also an instance method or a property getter. / Tambien un metodo de instancia o un getter.
-                    const bool constructedCall = node->children.size() == 1 && node->children[0] &&
-                        (node->children[0]->kind == ProjectOopHirNodeKind::StaticCall ||
-                         node->children[0]->kind == ProjectOopHirNodeKind::InstanceCall) &&
-                        node->children[0]->typeKey == node->typeKey && !node->children[0]->referenceResult;
+                    const bool constructedCall = init != nullptr &&
+                        (init->kind == ProjectOopHirNodeKind::StaticCall ||
+                         init->kind == ProjectOopHirNodeKind::InstanceCall) &&
+                        init->typeKey == node->typeKey && !init->referenceResult;
                     // CL1: a local without an initializer has no construction to bind its cleanup to; as in
                     //     item 10.1, it is constructed explicitly or initialized from a value.
                     // CL1: un local sin inicializador no tiene una construccion a la cual ligar su limpieza; como en
                     //     el item 10.1, se construye explicitamente o se inicializa con un valor.
                     // SL2: a static local too: its first use constructs it.
-                    if (node->children.empty() || !node->children[0] ||
-                        node->children[0]->kind == ProjectOopHirNodeKind::DefaultValue)
+                    if (init == nullptr || init->kind == ProjectOopHirNodeKind::DefaultValue)
                     {
                         const std::string typeName = importedValue->identity.fullyQualifiedName();
                         loadError = located(node, "C++ type '" + typeName + "' has a non-trivial copy or "
@@ -2829,9 +2840,9 @@ bool ProjectCompilation::compileProjectOopHir(
                     //     declaration is reached, under the static-local initialization guard, and destroyed at
                     //     normal termination through the exit handler registered once its construction completes
                     //     (SL1). It has no lexical cleanup region; an automatic local needs one.
-                    const bool directConstruction = node->children.size() == 1 && node->children[0] &&
-                        (constructedCall || (node->children[0]->kind == ProjectOopHirNodeKind::ValueConstruction &&
-                                             node->children[0]->targetTypeOrdinal == valueOrdinal));
+                    const bool directConstruction = init != nullptr &&
+                        (constructedCall || (init->kind == ProjectOopHirNodeKind::ValueConstruction &&
+                                             init->targetTypeOrdinal == valueOrdinal));
                     const bool staticConstruction = node->staticLocal && node->localOrdinal &&
                         node->automaticDestruction && directConstruction;
                     const bool automaticConstruction = !node->staticLocal && node->localOrdinal &&
@@ -2875,14 +2886,37 @@ bool ProjectCompilation::compileProjectOopHir(
                     node->kind != ProjectOopHirNodeKind::ParameterAddress &&
                     node->kind != ProjectOopHirNodeKind::StaticFieldAddress &&
                     node->kind != ProjectOopHirNodeKind::NamespaceStateAddress &&
+                    // X2-05: a FullExpressionCleanup wrapping an in-place C++ construction (e.g. when a subexpression
+                    //     materializes a C++ temporary destroyed after constructing the local/return/field).
+                    !(node->kind == ProjectOopHirNodeKind::FullExpressionCleanup &&
+                      [&]() {
+                          const HirNode* inner = unwrapFullExpressionCleanup(node);
+                          if (inner == nullptr || inner == node || parent == nullptr) return false;
+                          const bool isConstructed = inner->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                              ((inner->kind == ProjectOopHirNodeKind::StaticCall ||
+                                inner->kind == ProjectOopHirNodeKind::InstanceCall) && !inner->referenceResult);
+                          if (!isConstructed) return false;
+                          if (parent->kind == ProjectOopHirNodeKind::LocalDeclaration && !parent->referenceLocal)
+                              return true;
+                          if (parent->kind == ProjectOopHirNodeKind::Return) return true;
+                          return parent->kind == ProjectOopHirNodeKind::Assignment && parent->children.size() == 2 &&
+                              parent->children[0] &&
+                              (parent->children[0]->kind == ProjectOopHirNodeKind::FieldAddress ||
+                               parent->children[0]->kind == ProjectOopHirNodeKind::NamespaceStateAddress) &&
+                              parent->children[1].get() == node;
+                      }()) &&
                     // X2-05: the hidden owner of a receiver temporary, built in place. / El dueno oculto de un
                     //     temporal receptor, construido en su lugar.
                     // X2-05: a NativeSharp function's constructed result, into a local or returned again. / El
                     //     resultado construido de una funcion NativeSharp, en un local o devuelto de nuevo.
                     !((node->kind == ProjectOopHirNodeKind::StaticCall ||
                        node->kind == ProjectOopHirNodeKind::InstanceCall) && parent &&
-                      ((parent->kind == ProjectOopHirNodeKind::LocalDeclaration && !parent->referenceLocal &&
-                        !parent->staticLocal) || parent->kind == ProjectOopHirNodeKind::Return ||
+                      ((parent->kind == ProjectOopHirNodeKind::LocalDeclaration && !parent->referenceLocal) ||
+                       parent->kind == ProjectOopHirNodeKind::Return ||
+                       (parent->kind == ProjectOopHirNodeKind::Assignment && parent->children.size() == 2 &&
+                        parent->children[0] &&
+                        (parent->children[0]->kind == ProjectOopHirNodeKind::FieldAddress ||
+                         parent->children[0]->kind == ProjectOopHirNodeKind::NamespaceStateAddress)) ||
                        (parent->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && parent->referenceResult &&
                         parent->automaticDestruction))) &&
                     // X2-06: the assignment of a field initializer that builds a C++ field. / La asignacion de un
@@ -2891,8 +2925,14 @@ bool ProjectCompilation::compileProjectOopHir(
                     //     storage, as a field initializer constructs a C++ field.
                     !(node->kind == ProjectOopHirNodeKind::Assignment && node->children.size() == 2 && node->children[0] &&
                       (node->children[0]->kind == ProjectOopHirNodeKind::FieldAddress ||
-                       node->children[0]->kind == ProjectOopHirNodeKind::NamespaceStateAddress) && node->children[1] &&
-                      node->children[1]->kind == ProjectOopHirNodeKind::ValueConstruction) &&
+                       node->children[0]->kind == ProjectOopHirNodeKind::NamespaceStateAddress) &&
+                      [&]() {
+                          const HirNode* rhs = unwrapFullExpressionCleanup(node->children[1].get());
+                          return rhs != nullptr &&
+                              (rhs->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                               ((rhs->kind == ProjectOopHirNodeKind::StaticCall ||
+                                 rhs->kind == ProjectOopHirNodeKind::InstanceCall) && !rhs->referenceResult));
+                      }()) &&
                     !(node->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && node->referenceResult &&
                       (node->automaticDestruction || node->cppCalleeDestroyed) && node->localOrdinal &&
                       node->cleanupRegionOrdinal &&
@@ -2931,24 +2971,26 @@ bool ProjectCompilation::compileProjectOopHir(
                 //     el almacenamiento del llamador.
                 const bool returned = experimentalCppLocalLifetimeAnalysisForTests_ && parent &&
                     parent->kind == ProjectOopHirNodeKind::Return && parent->children.size() == 1 &&
-                    parent->children[0].get() == node;
+                    unwrapFullExpressionCleanup(parent->children[0].get()) == node;
                 // X2-06: a field initializer builds a C++ field in place. / Un inicializador de campo construye un
                 //     campo C++ en su lugar.
                 const bool fieldInitializer = parent && parent->kind == ProjectOopHirNodeKind::Assignment &&
                     parent->children.size() == 2 && parent->children[0] &&
-                    parent->children[0]->kind == ProjectOopHirNodeKind::FieldAddress && parent->children[1].get() == node;
+                    parent->children[0]->kind == ProjectOopHirNodeKind::FieldAddress &&
+                    unwrapFullExpressionCleanup(parent->children[1].get()) == node;
                 // T18: the dynamic initializer of a namespace state builds its C++ value in the state's storage, as a
                 //     field initializer builds a C++ field (its destruction at process exit is not implemented yet).
                 const bool stateInitializer = parent && parent->kind == ProjectOopHirNodeKind::Assignment &&
                     parent->children.size() == 2 && parent->children[0] &&
                     parent->children[0]->kind == ProjectOopHirNodeKind::NamespaceStateAddress &&
-                    parent->children[1].get() == node;
+                    unwrapFullExpressionCleanup(parent->children[1].get()) == node;
                 if (fieldInitializer || stateInitializer) continue;
                 const bool local = returned || (experimentalCppLocalLifetimeAnalysisForTests_ && parent &&
                     ((parent->kind == ProjectOopHirNodeKind::LocalDeclaration && !parent->referenceLocal &&
                       !parent->staticLocal) ||
                      (parent->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && parent->referenceResult)) &&
-                    parent->children.size() == 1 && parent->children[0].get() == node &&
+                    parent->children.size() == 1 &&
+                    unwrapFullExpressionCleanup(parent->children[0].get()) == node &&
                     parent->typeKey == node->typeKey && parent->localOrdinal && parent->cleanupRegionOrdinal &&
                     (parent->automaticDestruction || parent->cppCalleeDestroyed));
                 if (node->kind != ProjectOopHirNodeKind::ValueConstruction || (!discarded && !local) ||
