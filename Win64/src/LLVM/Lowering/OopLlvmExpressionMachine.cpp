@@ -1157,10 +1157,22 @@ bool OopLlvmImplementation::lowerExpressionFrame018DirectInstanceCall(
     }
     if (frame.phase == 0)
     {
+        LLVMValueRef savedCppDestination = nullptr;
+        if (current->kind != frontend::ProjectOopMirNodeKind::InterfaceInstanceCall && !current->referenceResult)
+        {
+            if (const auto* declared = mirModel_.functionForMangledName(current->calleeName);
+                declared != nullptr && declared->cppConstructedResult)
+            {
+                savedCppDestination = cppResultDestination_;
+                cppResultDestination_ = nullptr;
+            }
+        }
         for (std::size_t child = 1; child < current->children.size(); ++child)
             if (isCStringArgument(current->children[child].get()))
                 claimedCStringArguments_.push_back(current->children[child].get());
-        frames.push_back({current, 1, nullptr, 0});
+        LlvmExpressionFrame next{current, 1, nullptr, 0};
+        next.cppDestination = savedCppDestination;
+        frames.push_back(std::move(next));
         frames.push_back({current->children.front().get(), 0, nullptr});
         return true;
     }
@@ -1173,15 +1185,19 @@ bool OopLlvmImplementation::lowerExpressionFrame018DirectInstanceCall(
         if (argumentCount == 0)
         {
             std::vector<LLVMValueRef> noArgs;
+            if (frame.cppDestination != nullptr) cppResultDestination_ = frame.cppDestination;
             if (current->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall)
                 values.push_back(completeDelegatedConstructorCall(current, lowerCall(current, error, receiver, &noArgs), error));
             else if (current->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall)
                 values.push_back(lowerVirtualCall(current, error, receiver, &noArgs));
             else
                 values.push_back(lowerInterfaceCall(current, error, receiver, &noArgs));
+            if (frame.cppDestination != nullptr) cppResultDestination_ = nullptr;
             return true;
         }
-        frames.push_back({current, 2, receiver, 0});
+        LlvmExpressionFrame next{current, 2, receiver, 0};
+        next.cppDestination = frame.cppDestination;
+        frames.push_back(std::move(next));
         frames.push_back({current->children[1].get(), 0, nullptr});
         return true;
     }
@@ -1189,7 +1205,9 @@ bool OopLlvmImplementation::lowerExpressionFrame018DirectInstanceCall(
     if (frame.retainedDepth + 1 < argumentCount)
     {
         const std::size_t nextIndex = frame.retainedDepth + 1;
-        frames.push_back({current, 2, frame.lhs, nextIndex});
+        LlvmExpressionFrame next{current, 2, frame.lhs, nextIndex};
+        next.cppDestination = frame.cppDestination;
+        frames.push_back(std::move(next));
         frames.push_back({current->children[nextIndex + 1].get(), 0, nullptr});
         return true;
     }
@@ -1200,12 +1218,14 @@ bool OopLlvmImplementation::lowerExpressionFrame018DirectInstanceCall(
         values.pop_back();
     }
     LLVMValueRef cStringSave = materializeCStringArguments(current, 1, argumentOverrides);
+    if (frame.cppDestination != nullptr) cppResultDestination_ = frame.cppDestination;
     if (current->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall)
         values.push_back(completeDelegatedConstructorCall(current, lowerCall(current, error, frame.lhs, &argumentOverrides), error));
     else if (current->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall)
         values.push_back(lowerVirtualCall(current, error, frame.lhs, &argumentOverrides));
     else
         values.push_back(lowerInterfaceCall(current, error, frame.lhs, &argumentOverrides));
+    if (frame.cppDestination != nullptr) cppResultDestination_ = nullptr;
     releaseCStringArguments(cStringSave);
     return true;
 }
@@ -1305,13 +1325,27 @@ bool OopLlvmImplementation::lowerExpressionFrame020DirectStaticCall(
         values.push_back(lowerDirectClosureCall(current, error));
         return true;
     }
+    LLVMValueRef savedCppDestination = frame.cppDestination;
     if (frame.phase == 0)
+    {
+        if (!current->referenceResult)
+        {
+            if (const auto* declared = mirModel_.functionForMangledName(current->calleeName);
+                declared != nullptr && declared->cppConstructedResult)
+            {
+                savedCppDestination = cppResultDestination_;
+                cppResultDestination_ = nullptr;
+            }
+        }
         for (const auto& child : current->children)
             if (isCStringArgument(child.get())) claimedCStringArguments_.push_back(child.get());
+    }
     if (frame.phase < current->children.size())
     {
         const std::size_t index = frame.phase;
-        frames.push_back({current, index + 1, nullptr, 0});
+        LlvmExpressionFrame next{current, index + 1, nullptr, 0};
+        next.cppDestination = savedCppDestination;
+        frames.push_back(std::move(next));
         frames.push_back({current->children[index].get(), 0, nullptr});
         return true;
     }
@@ -1327,7 +1361,9 @@ bool OopLlvmImplementation::lowerExpressionFrame020DirectStaticCall(
         return true;
     }
     LLVMValueRef cStringSave = materializeCStringArguments(current, 0, argumentOverrides);
+    if (savedCppDestination != nullptr) cppResultDestination_ = savedCppDestination;
     values.push_back(lowerStaticCall(current, error, &argumentOverrides));
+    if (savedCppDestination != nullptr) cppResultDestination_ = nullptr;
     releaseCStringArguments(cStringSave);
     return true;
 }
@@ -1424,16 +1460,30 @@ bool OopLlvmImplementation::lowerExpressionFrame023ValueConstruct(
 {
     const frontend::ProjectOopMirNode* current = frame.node;
     if (!(current->kind == frontend::ProjectOopMirNodeKind::ValueConstruct)) return false;
+    LLVMValueRef savedCppDestination = frame.cppDestination;
     if (frame.phase == 0)
+    {
+        if (cppResultDestination_ != nullptr && current->targetTypeOrdinal &&
+            nameLookup_.cppImportedType(*current->targetTypeOrdinal) != nullptr &&
+            nameLookup_.cppImportedType(*current->targetTypeOrdinal)->origin ==
+                frontend::CppImportedTypeOrigin::CppRecord &&
+            !nameLookup_.cppTrivialValueEligible(*current->targetTypeOrdinal))
+        {
+            savedCppDestination = cppResultDestination_;
+            cppResultDestination_ = nullptr;
+        }
         // CS2: the construction makes and releases the copies of its runtime-string arguments (L-003). / La
         //     construccion hace y libera las copias de sus argumentos string.
         for (std::size_t child = 0; child < current->argumentCount && child < current->children.size(); ++child)
             if (isCStringArgument(current->children[child].get()))
                 claimedCStringArguments_.push_back(current->children[child].get());
+    }
     if (frame.phase < current->argumentCount)
     {
         const std::size_t index = frame.phase;
-        frames.push_back({current, index + 1, nullptr, 0});
+        LlvmExpressionFrame next{current, index + 1, nullptr, 0};
+        next.cppDestination = savedCppDestination;
+        frames.push_back(std::move(next));
         frames.push_back({current->children[index].get(), 0, nullptr});
         return true;
     }
@@ -1444,7 +1494,7 @@ bool OopLlvmImplementation::lowerExpressionFrame023ValueConstruct(
         values.pop_back();
     }
     LLVMValueRef cStringSave = materializeCStringArguments(current, 0, argumentOverrides); // CS2
-    values.push_back(lowerValueConstruction(current, error, &argumentOverrides));
+    values.push_back(lowerValueConstruction(current, error, &argumentOverrides, false, savedCppDestination));
     releaseCStringArguments(cStringSave);
     return true;
 }
@@ -2558,13 +2608,39 @@ bool OopLlvmImplementation::lowerExpressionFrame044Store(
         //     (an assignment of such a value is its operator=, never a store).
         // ES: X2-06. Un inicializador de campo de un record C++ no trivial lo construye en el campo, como un miembro
         //     C++ (una asignacion de ese valor es su operator=, nunca un store).
-        if (const auto* construction = current->children[1].get();
-            construction->kind == frontend::ProjectOopMirNodeKind::ValueConstruct && construction->targetTypeOrdinal &&
-            nameLookup_.cppImportedType(*construction->targetTypeOrdinal) != nullptr &&
-            nameLookup_.cppImportedType(*construction->targetTypeOrdinal)->origin == frontend::CppImportedTypeOrigin::CppRecord &&
-            !nameLookup_.cppTrivialValueEligible(*construction->targetTypeOrdinal))
+        const auto* rhs = current->children[1].get();
+        const auto* innerRhs = rhs;
+        while (innerRhs != nullptr &&
+               innerRhs->kind == frontend::ProjectOopMirNodeKind::FullExpressionCleanup &&
+               innerRhs->children.size() == 1 && innerRhs->children[0] != nullptr)
+            innerRhs = innerRhs->children[0].get();
+        const bool nonTrivialCppValueConstruct = innerRhs != nullptr &&
+            innerRhs->kind == frontend::ProjectOopMirNodeKind::ValueConstruct && innerRhs->targetTypeOrdinal &&
+            nameLookup_.cppImportedType(*innerRhs->targetTypeOrdinal) != nullptr &&
+            nameLookup_.cppImportedType(*innerRhs->targetTypeOrdinal)->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+            !nameLookup_.cppTrivialValueEligible(*innerRhs->targetTypeOrdinal);
+        const auto* constructedCallCallee = innerRhs != nullptr &&
+                (innerRhs->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
+                 innerRhs->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
+                 innerRhs->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall) &&
+                !innerRhs->referenceResult
+            ? mirModel_.functionForMangledName(innerRhs->calleeName) : nullptr;
+        const bool nonTrivialCppConstructedCall = constructedCallCallee != nullptr &&
+            constructedCallCallee->cppConstructedResult;
+        if (nonTrivialCppValueConstruct || nonTrivialCppConstructedCall)
         {
-            if (lowerValueConstruction(construction, error, nullptr, false, address) == nullptr)
+            LLVMValueRef built = nullptr;
+            if (nonTrivialCppValueConstruct && rhs == innerRhs)
+            {
+                built = lowerValueConstruction(innerRhs, error, nullptr, false, address);
+            }
+            else
+            {
+                cppResultDestination_ = address;
+                built = lowerExpression(rhs, error);
+                cppResultDestination_ = nullptr;
+            }
+            if (built == nullptr)
             {
                 values.push_back(nullptr);
                 return true;

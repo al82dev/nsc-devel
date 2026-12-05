@@ -229,14 +229,30 @@ bool OopLlvmImplementation::lowerStructuredExit(
             currentMirFunction_->cppConstructedResult)
         {
             const auto* value = node->children.front().get();
+            const auto* innerValue = value;
+            while (innerValue != nullptr &&
+                   innerValue->kind == frontend::ProjectOopMirNodeKind::FullExpressionCleanup &&
+                   innerValue->children.size() == 1 && innerValue->children[0] != nullptr)
+                innerValue = innerValue->children[0].get();
             if (sretStorage_ == nullptr) return fail(error, "a constructed C++ result has no hidden return storage");
-            if (value->kind == frontend::ProjectOopMirNodeKind::ValueConstruct)
+            if (innerValue != nullptr && innerValue->kind == frontend::ProjectOopMirNodeKind::ValueConstruct)
             {
-                if (lowerValueConstruction(value, error, nullptr, false, sretStorage_) == nullptr) return false;
+                if (value == innerValue)
+                {
+                    if (lowerValueConstruction(value, error, nullptr, false, sretStorage_) == nullptr) return false;
+                }
+                else
+                {
+                    cppResultDestination_ = sretStorage_;
+                    const LLVMValueRef built = lowerExpression(value, error);
+                    cppResultDestination_ = nullptr;
+                    if (built == nullptr) return false;
+                }
             }
-            else if (value->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
-                     value->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
-                     value->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall)
+            else if (innerValue != nullptr &&
+                     (innerValue->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
+                      innerValue->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
+                      innerValue->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall))
             {
                 cppResultDestination_ = sretStorage_;
                 const LLVMValueRef built = lowerExpression(value, error);

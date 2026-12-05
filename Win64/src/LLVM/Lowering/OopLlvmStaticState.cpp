@@ -581,24 +581,53 @@ bool OopLlvmImplementation::emitTypeInitializerBody(
             //     stored bytewise; if its destructor is non-trivial, register its exit destructor thunk once
             //     construction completes (as SL1/SL2 do for static locals).
             //     / Un record C++ estatico no trivial se construye en su global y registra su destructor al salir.
-            if (const auto* construction = initializer.value.get();
-                construction != nullptr && construction->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
-                construction->targetTypeOrdinal && nameLookup_.cppImportedType(*construction->targetTypeOrdinal) &&
-                nameLookup_.cppImportedType(*construction->targetTypeOrdinal)->origin ==
-                    frontend::CppImportedTypeOrigin::CppRecord &&
-                !nameLookup_.cppTrivialValueEligible(*construction->targetTypeOrdinal))
+            const auto* initExpr = initializer.value.get();
+            const auto* innerInit = initExpr;
+            while (innerInit != nullptr &&
+                   innerInit->kind == frontend::ProjectOopMirNodeKind::FullExpressionCleanup &&
+                   innerInit->children.size() == 1 && innerInit->children[0] != nullptr)
+                innerInit = innerInit->children[0].get();
+            const auto cppStaticOrdinal = innerInit != nullptr && innerInit->typeKey.starts_with("type:")
+                ? nameLookup_.typeOrdinalForIdentity(std::string_view(innerInit->typeKey).substr(5))
+                : std::nullopt;
+            const auto* cppStaticImported = cppStaticOrdinal ? nameLookup_.cppImportedType(*cppStaticOrdinal) : nullptr;
+            const bool cppStaticNonTrivial = cppStaticImported != nullptr &&
+                cppStaticImported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                !nameLookup_.cppTrivialValueEligible(*cppStaticOrdinal);
+            const auto* cppStaticCallee = innerInit != nullptr &&
+                    (innerInit->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
+                     innerInit->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
+                     innerInit->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall) &&
+                    !innerInit->referenceResult
+                ? mirModel_.functionForMangledName(innerInit->calleeName) : nullptr;
+            const bool cppStaticConstruct = cppStaticNonTrivial && innerInit != nullptr &&
+                ((innerInit->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+                  innerInit->targetTypeOrdinal == cppStaticOrdinal) ||
+                 (cppStaticCallee != nullptr && cppStaticCallee->cppConstructedResult));
+            if (cppStaticConstruct)
             {
-                if (lowerValueConstruction(construction, error, nullptr, false, globalFound->second) == nullptr)
+                LLVMValueRef built = nullptr;
+                if (initExpr == innerInit && innerInit->kind == frontend::ProjectOopMirNodeKind::ValueConstruct)
+                {
+                    built = lowerValueConstruction(innerInit, error, nullptr, false, globalFound->second);
+                }
+                else
+                {
+                    cppResultDestination_ = globalFound->second;
+                    built = lowerExpression(initExpr, error);
+                    cppResultDestination_ = nullptr;
+                }
+                if (built == nullptr)
                 {
                     staticInitializationFailureUnwindBlock_ = nullptr;
                     return false;
                 }
-                const auto* imported = nameLookup_.cppImportedType(*construction->targetTypeOrdinal);
-                const bool trivialDtor = imported->cppValueTraits && imported->cppValueTraits->trivialDestructor;
+                const bool trivialDtor = cppStaticImported->cppValueTraits &&
+                    cppStaticImported->cppValueTraits->trivialDestructor;
                 if (!trivialDtor && !terminated())
                 {
                     if (!emitStaticFieldExitRegistration(
-                            initializer.memberOrdinal, globalFound->second, construction->typeKey, error))
+                            initializer.memberOrdinal, globalFound->second, innerInit->typeKey, error))
                     {
                         staticInitializationFailureUnwindBlock_ = nullptr;
                         return false;
