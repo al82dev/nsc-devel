@@ -845,6 +845,7 @@ bool ProjectGenericModel::processGenericCall(
         unit, site, requestedOwner, methodName, call->typeSyntaxes().size(), argumentCount);
     ast::AstNode* closedOwner = nullptr;
     std::string closedOwnerKey;
+    const ast::AstNode* resolvedReceiverSyntax = nullptr;
     if (callee != nullptr &&
         (callee->kind() == ast::AstNodeKind::IdentifierExpression ||
          (callee->kind() == ast::AstNodeKind::MemberExpression && callee->first() != nullptr &&
@@ -1569,6 +1570,9 @@ bool ProjectGenericModel::processGenericCall(
         }
         if (receiverDeclaration != nullptr || ordinaryReceiver != nullptr)
         {
+            resolvedReceiverSyntax = receiverDeclaration != nullptr
+                ? receiverDeclaration
+                : (ordinaryReceiver != nullptr ? ordinaryReceiver->syntax : nullptr);
             // TL-LANG-412: kept for a receiver type that declares no method of this name; see below.
             const GenericCallResolution lexicalResolution = resolution;
             resolution = GenericCallResolution{};
@@ -1633,9 +1637,39 @@ bool ProjectGenericModel::processGenericCall(
             ambiguous
                 ? "generic call '" + methodName + "<...>' is ambiguous between " +
                     std::to_string(namedAtWinningRung.size()) +
-                    " visible Stage 44 generic method templates"
+                    " visible generic method declarations"
                 : "generic call '" + methodName +
-                    "<...>' has no visible Stage 44 generic method template");
+                    "<...>' does not match any visible generic method declaration");
+        if (!ambiguous && resolvedReceiverSyntax != nullptr &&
+            resolvedReceiverSyntax->kind() == ast::AstNodeKind::InterfaceDeclaration)
+        {
+            const std::string_view metadata = resolvedReceiverSyntax->auxiliaryText();
+            const bool isTrait =
+                metadata == "nsc-trait" ||
+                metadata.find("nsc-meta:nsc-trait") != std::string_view::npos;
+            if (!isTrait)
+            {
+                const ast::AstNode* matchingMember = nullptr;
+                for (const ast::AstNode* member : resolvedReceiverSyntax->children())
+                {
+                    if (member != nullptr && member->kind() == ast::AstNodeKind::MethodDeclaration &&
+                        member->text() == methodName)
+                    {
+                        matchingMember = member;
+                        break;
+                    }
+                }
+                if (matchingMember != nullptr)
+                {
+                    diagnostics.report(
+                        diagnostics::DiagnosticId::InvalidCall,
+                        diagnostics::DiagnosticSeverity::Note,
+                        matchingMember->range(),
+                        "interface '" + resolvedReceiverSyntax->text() + "' declares '" + methodName +
+                            "', but interface methods cannot be generic because interface dispatch uses a fixed vtable");
+                }
+            }
+        }
         return false;
     }
     if (!genericArityAccepts(state->record, call->typeSyntaxes().size()))

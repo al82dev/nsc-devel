@@ -257,7 +257,7 @@ bool ProjectVirtualDispatchModel::validateOverrideSignature(
             diagnostics::DiagnosticId::InvalidOverride,
             diagnostics::DiagnosticSeverity::Error,
             method.range,
-            "Macro A requires an override to preserve the exact return type and ref-return mode "
+            "override method must preserve the exact return type and ref-return mode "
             "of the base virtual method");
         return false;
     }
@@ -267,7 +267,7 @@ bool ProjectVirtualDispatchModel::validateOverrideSignature(
             diagnostics::DiagnosticId::InvalidOverride,
             diagnostics::DiagnosticSeverity::Error,
             method.range,
-            "Macro A requires an override to preserve the accessibility of the base virtual method");
+            "override method must preserve the accessibility of the base virtual method");
         return false;
     }
     return true;
@@ -364,9 +364,11 @@ bool ProjectVirtualDispatchModel::processNewVirtualMethod(
             diagnostics::DiagnosticSeverity::Error,
             method.range,
             virtualMethod(*inheritedMemberOrdinal) != nullptr
-                ? "method hides an inherited virtual signature; use override in the Macro A language subset"
-                : "virtual method hides an inherited non-virtual signature; explicit new-slot "
-                    "hiding is outside Macro A");
+                ? "method '" + method.signatureKey +
+                    "' hides an inherited virtual method; declare it with 'override'"
+                : "virtual method '" + method.signatureKey +
+                    "' cannot hide inherited non-virtual method; mark the base method 'virtual' and "
+                    "use 'override', or rename the method");
         return false;
     }
     // EN: T16-05. Generic virtual/abstract methods are rejected at declaration time (TemplateCollector).
@@ -459,7 +461,8 @@ bool ProjectVirtualDispatchModel::processClassMethod(
             diagnostics::DiagnosticId::InvalidOverride,
             diagnostics::DiagnosticSeverity::Error,
             method.range,
-            "method hides an inherited virtual signature; use override in the Macro A language subset");
+            "method '" + method.signatureKey +
+                "' hides an inherited virtual method; declare it with 'override'");
         return false;
     }
     return ok;

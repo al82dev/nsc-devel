@@ -515,7 +515,7 @@ class H
 
     expectGenericReject("UnknownGenericMethod", R"NS(
 class H { public static int F() { return Missing<int>(1); } }
-)NS", "has no visible Stage 44 generic method template");
+)NS", "does not match any visible generic method declaration");
 
     expectGenericReject("AmbiguousGenericMethod", R"NS(
 namespace A { public class C { public static T F<T>(T value) { return value; } } }
@@ -523,7 +523,7 @@ namespace B { public class C { public static T F<T>(T value) { return value; } }
 using A;
 using B;
 class H { public static int Run() { return C.F<int>(1); } }
-)NS", "is ambiguous between 2 visible Stage 44 generic method templates");
+)NS", "is ambiguous between 2 visible generic method declarations");
 
     expectGenericReject("PartialGeneric", R"NS(
 partial class Box<T> { public T Value; }
