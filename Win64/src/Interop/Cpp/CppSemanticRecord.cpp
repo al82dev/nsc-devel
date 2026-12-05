@@ -1779,11 +1779,20 @@ bool sameCapturedMembers(const CppRecordDeclaration& a, const CppRecordDeclarati
             a.staticFields[i].dllImport != b.staticFields[i].dllImport ||
             a.staticFields[i].externalSymbol != b.staticFields[i].externalSymbol ||
             !sameMemberType(a.staticFields[i].type, b.staticFields[i].type)) return false;
+    const auto sameCanonicalFunctionType = [&](const CppMethodDeclaration& x, const CppMethodDeclaration& y) -> bool {
+        if (x.canonicalFunctionType == y.canonicalFunctionType) return true;
+        if (!(a.isCxx && b.isCxx) || x.isNonThrowing != y.isNonThrowing) return false;
+        const auto stripNoexcept = [](std::string_view s) -> std::string_view {
+            constexpr std::string_view suffix = " noexcept";
+            return s.ends_with(suffix) ? s.substr(0, s.size() - suffix.size()) : s;
+        };
+        return stripNoexcept(x.canonicalFunctionType) == stripNoexcept(y.canonicalFunctionType);
+    };
     for (std::size_t i = 0; i < a.methods.size(); ++i)
     {
         const auto& x = a.methods[i]; const auto& y = b.methods[i];
         if (x.kind != y.kind || x.name != y.name || x.qualifiedName != y.qualifiedName ||
-            x.canonicalFunctionType != y.canonicalFunctionType || x.callingConvention != y.callingConvention ||
+            !sameCanonicalFunctionType(x, y) || x.callingConvention != y.callingConvention ||
             x.refQualifier != y.refQualifier || x.access != y.access || x.isStatic != y.isStatic ||
             x.isConst != y.isConst || x.isVolatile != y.isVolatile || x.isNonThrowing != y.isNonThrowing ||
             x.dllImport != y.dllImport || x.isVirtual != y.isVirtual || x.isPureVirtual != y.isPureVirtual ||

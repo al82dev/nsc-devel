@@ -3580,7 +3580,27 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                      dtor ? CppMethodKind::Destructor : CppMethodKind::Method;
                     projected.name = method->getNameAsString();
                     projected.qualifiedName = method->getQualifiedNameAsString();
-                    projected.canonicalFunctionType = method->getType().getCanonicalType().getAsString();
+                    clang::QualType resolvedMethodType = method->getType();
+                    // EN: T11-007. A destructor or a defaulted special member declared without an exception
+                    //     specification is implicitly noexcept or not; Sema evaluates that specification.
+                    //     Resolve before formatting canonicalFunctionType so sessions that evaluated the
+                    //     exception spec earlier agree with sessions that resolve it here.
+                    // ES: T11-007. Un destructor o un miembro especial por defecto declarado sin especificacion
+                    //     de excepciones es noexcept o no de forma implicita; Sema evalua esa especificacion.
+                    if (const auto* prototype = resolvedMethodType->getAs<clang::FunctionProtoType>())
+                    {
+                        if (sema && !method->isDeleted() && prototype->getExceptionSpecType() == clang::EST_Unevaluated)
+                        {
+                            if (const auto* resolved = sema->ResolveExceptionSpec(method->getLocation(), prototype))
+                            {
+                                prototype = resolved;
+                                resolvedMethodType = clang::QualType(prototype, 0);
+                            }
+                        }
+                        if (prototype && !clang::isUnresolvedExceptionSpec(prototype->getExceptionSpecType()))
+                            projected.isNonThrowing = prototype->isNothrow();
+                    }
+                    projected.canonicalFunctionType = resolvedMethodType.getCanonicalType().getAsString();
                     if (const auto* type = method->getType()->getAs<clang::FunctionType>())
                         projected.callingConvention = clang::FunctionType::getNameForCallConv(type->getCallConv()).str();
                     switch (method->getRefQualifier())
@@ -3595,17 +3615,6 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     projected.isConst = method->isConst();
                     projected.isVolatile = method->isVolatile();
                     projected.dllImport = method->hasAttr<clang::DLLImportAttr>();
-                    // EN: T11-007. A destructor or a defaulted special member declared without an exception
-                    //     specification is implicitly noexcept or not; Sema evaluates that specification.
-                    // ES: T11-007. Un destructor o un miembro especial por defecto declarado sin especificacion
-                    //     de excepciones es noexcept o no de forma implicita; Sema evalua esa especificacion.
-                    if (const auto* prototype = method->getType()->getAs<clang::FunctionProtoType>())
-                    {
-                        if (sema && !method->isDeleted() && prototype->getExceptionSpecType() == clang::EST_Unevaluated)
-                            prototype = sema->ResolveExceptionSpec(method->getLocation(), prototype);
-                        if (prototype && !clang::isUnresolvedExceptionSpec(prototype->getExceptionSpecType()))
-                            projected.isNonThrowing = prototype->isNothrow();
-                    }
                     projected.isVirtual = method->isVirtual();
                     projected.isPureVirtual = method->isPureVirtual();
                     projected.isDeleted = method->isDeleted();
