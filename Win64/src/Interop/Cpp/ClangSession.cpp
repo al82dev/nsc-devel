@@ -47,6 +47,7 @@
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/Verifier.h>
+#include <llvm/Linker/Linker.h>
 #include <llvm/Support/VirtualFileSystem.h>
 #include <llvm/Demangle/Demangle.h>
 #include <llvm/Support/raw_ostream.h>
@@ -2107,33 +2108,32 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
 //     por su declaracion canonica. Solo esas especializaciones se importan, con ese nombre.
 using CppFunctionSpecializationNames = std::map<const clang::FunctionDecl*, std::string>;
 
-void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& astContext,
-                          clang::MangleContext& mangler,
-                          const std::function<clang::CodeGenerator*()>& ensureGenerator,
-                          std::set<const clang::FunctionDecl*>& seen,
-                          std::vector<CppFunctionDeclaration>& result,
-                          const CppFunctionSpecializationNames* specializationNames = nullptr)
+void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTContext& astContext,
+                               clang::MangleContext& mangler,
+                               const std::function<clang::CodeGenerator*()>& ensureGenerator,
+                               std::set<const clang::FunctionDecl*>& seen,
+                               std::vector<CppFunctionDeclaration>& result,
+                               const CppFunctionSpecializationNames* specializationNames = nullptr)
 {
-    const auto collect = [&](const clang::FunctionDecl* function) {
-        const auto requested = function && specializationNames && function->getPrimaryTemplate() ?
-            specializationNames->find(function->getCanonicalDecl()) : CppFunctionSpecializationNames::const_iterator{};
-        const bool specialization = specializationNames && function && function->getPrimaryTemplate() &&
-            requested != specializationNames->end();
-        if (!function || function->isImplicit() || function->getDeclName().isEmpty() ||
-            function->getDescribedFunctionTemplate() || function->isDependentContext() ||
-            (function->getPrimaryTemplate() && function->getTemplateSpecializationKind() != clang::TSK_ExplicitSpecialization &&
-             !specialization) ||
-            !seen.insert(function->getCanonicalDecl()).second)
-            return;
+    const auto requested = function && specializationNames && function->getPrimaryTemplate() ?
+        specializationNames->find(function->getCanonicalDecl()) : CppFunctionSpecializationNames::const_iterator{};
+    const bool specialization = specializationNames && function && function->getPrimaryTemplate() &&
+        requested != specializationNames->end();
+    if (!function || function->isImplicit() || function->getDeclName().isEmpty() ||
+        function->getDescribedFunctionTemplate() || function->isDependentContext() ||
+        (function->getPrimaryTemplate() && function->getTemplateSpecializationKind() != clang::TSK_ExplicitSpecialization &&
+         !specialization) ||
+        !seen.insert(function->getCanonicalDecl()).second)
+        return;
 
-        // A C entity can be declared first without a prototype and later with
-        // one. Clang has already checked the redeclarations for compatibility;
-        // prefer the most recent declaration carrying its composite prototype.
-        if (function->getLanguageLinkage() == clang::CLanguageLinkage)
-        {
-            const auto* latest = function->getMostRecentDecl();
-            if (latest->getType()->getAs<clang::FunctionProtoType>()) function = latest;
-            else for (const auto* redeclaration : function->redecls())
+    // A C entity can be declared first without a prototype and later with
+    // one. Clang has already checked the redeclarations for compatibility;
+    // prefer the most recent declaration carrying its composite prototype.
+    if (function->getLanguageLinkage() == clang::CLanguageLinkage)
+    {
+        const auto* latest = function->getMostRecentDecl();
+        if (latest->getType()->getAs<clang::FunctionProtoType>()) function = latest;
+        else for (const auto* redeclaration : function->redecls())
                 if (redeclaration->getType()->getAs<clang::FunctionProtoType>())
                 { function = redeclaration; break; }
         }
@@ -2442,6 +2442,17 @@ void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& 
             value.cppFactoryResult = true;
         }
         result.push_back(std::move(value));
+}
+
+void collectFreeFunctions(const clang::DeclContext& context, clang::ASTContext& astContext,
+                          clang::MangleContext& mangler,
+                          const std::function<clang::CodeGenerator*()>& ensureGenerator,
+                          std::set<const clang::FunctionDecl*>& seen,
+                          std::vector<CppFunctionDeclaration>& result,
+                          const CppFunctionSpecializationNames* specializationNames = nullptr)
+{
+    const auto collect = [&](const clang::FunctionDecl* function) {
+        collectSingleFreeFunction(function, astContext, mangler, ensureGenerator, seen, result, specializationNames);
     };
     for (const clang::Decl* declaration : context.decls())
     {
@@ -4322,6 +4333,16 @@ public:
         // T19-003: a macro expansion session reports only its wrappers. / Solo sus envoltorios.
         if (options_.macroExpansionOnly)
             std::erase_if(result, [](const CppFunctionDeclaration& value) { return value.cMacroWrapper.empty(); });
+        // T06-05: merge decoupled macro wrappers collected without replacing ast_.
+        if (!acceptedMacroWrappers_.empty())
+        {
+            std::unordered_set<std::string_view> existingWrappers;
+            for (const auto& value : result)
+                if (!value.cMacroWrapper.empty()) existingWrappers.insert(value.cMacroWrapper);
+            for (const auto& wrapper : acceptedMacroWrappers_)
+                if (!existingWrappers.contains(wrapper.wrapperName))
+                    result.push_back(wrapper.declaration);
+        }
         cache_.freeFunctions = std::make_shared<const std::vector<CppFunctionDeclaration>>(std::move(result));
         return cache_.freeFunctions;
     }
@@ -6866,6 +6887,72 @@ public:
         }
         return deduceFunctionTemplateCall(name, argumentTypes);
     }
+    std::vector<std::optional<CppTemplateInstantiation>> deduceFunctionMacroCallsBatch(
+        std::span<const CppMacroCallRequest> requests) const override
+    {
+        std::vector<std::optional<CppTemplateInstantiation>> results;
+        {
+            std::lock_guard lock(mutex_);
+            if (!ast_) return std::vector<std::optional<CppTemplateInstantiation>>(requests.size());
+            results = expandCFunctionMacroCallsBatchLocked(requests);
+        }
+        for (std::size_t index = 0; index < requests.size(); ++index)
+        {
+            if (!results[index])
+                results[index] = deduceFunctionTemplateCall(requests[index].name, requests[index].arguments);
+        }
+        return results;
+    }
+    std::optional<std::string> macroDefinitionProvenance(std::string_view name) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (!ast_ || name.empty()) return std::nullopt;
+        auto& preprocessor = ast_->getPreprocessor();
+        const auto& sources = ast_->getSourceManager();
+        auto* identifier = preprocessor.getIdentifierInfo(name);
+        const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+        const bool functionAlias = info && !info->isFunctionLike() && macroAliasesFunction(*info);
+        if (!info || (!info->isFunctionLike() && !functionAlias) || info->isBuiltinMacro()) return std::nullopt;
+        const auto definition = info->getDefinitionLoc();
+        if (definition.isInvalid() || !definition.isFileID() ||
+            sources.isWrittenInBuiltinFile(definition) || sources.isWrittenInCommandLineFile(definition) ||
+            sources.isWrittenInScratchSpace(definition))
+            return std::nullopt;
+        const auto fileHash = fileBufferHashLocked(sources.getFileID(definition));
+        if (!fileHash) return std::nullopt;
+        return *fileHash + ":" + std::to_string(sources.getFileOffset(definition));
+    }
+    std::optional<std::string> functionTemplateProvenance(std::string_view qualifiedName) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly ||
+            qualifiedName.empty())
+            return std::nullopt;
+        ensureTemplatesByNameLocked();
+        const auto found = cache_.templatesByQualifiedName.find(qualifiedName);
+        if (found == cache_.templatesByQualifiedName.end()) return std::nullopt;
+        const auto& sources = ast_->getSourceManager();
+        std::vector<std::string> parts;
+        for (const auto& [declaration, isFunction] : found->second)
+        {
+            if (!isFunction) continue;
+            const auto loc = declaration->getLocation();
+            if (loc.isInvalid() || !loc.isFileID()) return std::nullopt;
+            const auto fileHash = fileBufferHashLocked(sources.getFileID(loc));
+            if (!fileHash) return std::nullopt;
+            parts.push_back(*fileHash + ":" + std::to_string(sources.getFileOffset(loc)));
+        }
+        if (parts.empty()) return std::nullopt;
+        std::sort(parts.begin(), parts.end());
+        parts.erase(std::unique(parts.begin(), parts.end()), parts.end());
+        std::string combined;
+        for (const auto& part : parts)
+        {
+            if (!combined.empty()) combined.push_back(';');
+            combined += part;
+        }
+        return combined;
+    }
     std::optional<CppTemplateInstantiation> deduceFunctionTemplateCall(
         std::string_view qualifiedName, std::span<const CppTemplateArgument> argumentTypes) const override
     {
@@ -7329,17 +7416,34 @@ public:
         emitted.clear();
         std::lock_guard lock(mutex_);
         if (!ast_ || symbols.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
+        std::vector<std::string> mainSymbols;
+        std::vector<std::string> macroSymbols;
+        std::vector<const AcceptedMacroWrapper*> requestedWrappers;
+        if (!acceptedMacroWrapperByExternalSymbol_.empty())
+        {
+            std::unordered_set<const AcceptedMacroWrapper*> seenWrappers;
+            for (const auto& sym : symbols)
+            {
+                if (const auto found = acceptedMacroWrapperByExternalSymbol_.find(sym);
+                    found != acceptedMacroWrapperByExternalSymbol_.end())
+                {
+                    macroSymbols.push_back(sym);
+                    const auto* wrapper = &acceptedMacroWrappers_[found->second];
+                    if (seenWrappers.insert(wrapper).second) requestedWrappers.push_back(wrapper);
+                }
+                else
+                    mainSymbols.push_back(sym);
+            }
+        }
+        else
+            mainSymbols = symbols;
         traceCppEmission("inline definitions of " + inputPath_ + ": " + std::to_string(symbols.size()) +
             " requested");
         clearEarlierErrorsLocked();
         const auto emissionDiagnostics = diagnostics_.size();
         auto& context = ast_->getASTContext();
-        const std::set<std::string> wanted(symbols.begin(), symbols.end());
+        const std::set<std::string> wanted(mainSymbols.begin(), mainSymbols.end());
         llvm::LLVMContext llvmContext;
-        // EN: T17-008. With -g the inline definitions carry CodeView, as Clang emits them with /Z7, so the
-        //     debugger steps into the C++ code NSC emits from the header.
-        // ES: T17-008. Con -g las definiciones inline llevan CodeView, como las emite Clang con /Z7, asi que el
-        //     depurador entra en el codigo C++ que NSC emite desde el encabezado.
         clang::CodeGenOptions codeGenOptions = ast_->getCodeGenOpts();
         if (debugInformation != CppDebugInformation::None)
         {
@@ -7348,10 +7452,14 @@ public:
             codeGenOptions.EmitCodeView = true;
             codeGenOptions.DebugColumnInfo = true;
         }
+        std::unique_ptr<llvm::Module> module;
+        if (!mainSymbols.empty())
+        {
+            module = [&]() -> std::unique_ptr<llvm::Module> {
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.inline",
             ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
             codeGenOptions, llvmContext);
-        if (!generator) return std::nullopt;
+        if (!generator) return nullptr;
         generator->Initialize(context);
         std::vector<std::pair<clang::GlobalDecl, std::string>> selected;
         std::set<std::string> seen;
@@ -7360,7 +7468,7 @@ public:
         // only declarations with one of those identifiers are mangled, unless an operator or special name is asked.
         std::set<std::string> identifiers;
         bool anyOther = false;
-        for (const auto& symbol : symbols)
+        for (const auto& symbol : mainSymbols)
         {
             if (symbol.size() > 1 && symbol[0] == '?' && symbol[1] != '?')
                 identifiers.insert(symbol.substr(1, symbol.find('@') - 1));
@@ -7552,7 +7660,7 @@ public:
             }
         };
         visit(*context.getTranslationUnitDecl());
-        if (selected.empty()) return std::nullopt;
+        if (selected.empty()) return nullptr;
         // EN: T13-011. Sema instantiates the definition of each selected template member, and the definitions
         //     those bodies use, before the code generator sees them.
         // ES: T13-011. Sema instancia la definicion de cada miembro de plantilla elegido, y las que usan sus
@@ -7599,7 +7707,7 @@ public:
             traceCppEmission("pending instantiations");
             if (instantiated) sema.PerformPendingInstantiations();
             std::erase_if(selected, [&](const auto& entry) { return failed.contains(entry.first.getDecl()); });
-            if (selected.empty()) return std::nullopt;
+            if (selected.empty()) return nullptr;
         }
         for (auto& [declaration, name] : selected)
         {
@@ -7621,12 +7729,12 @@ public:
                 }
                 if (method->isInvalidDecl() || !method->doesThisDeclarationHaveABody()) continue;
             }
-            if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return std::nullopt;
+            if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return nullptr;
             if (!generator->GetAddrOfGlobal(declaration, false))
             {
                 recordModuleFailureLocked(selected, emissionDiagnostics,
                     "Clang's code generator could not form the address of one of the requested definitions");
-                return std::nullopt;
+                return nullptr;
             }
         }
         // T15-014: the deferred definitions the emitted bodies may reach, collected after Sema instantiated the
@@ -7659,7 +7767,7 @@ public:
             {
                 if (!streamed.insert(decl).second) continue;
                 if (cppEmissionTraced()) traceCppEmission("defer " + declarationNameForDiagnostic(*decl));
-                if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return std::nullopt;
+                if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return nullptr;
             }
         }
         // EN: X2. The specializations of function templates that are never defined (std's `_Returns_exactly<T>()`,
@@ -7697,20 +7805,20 @@ public:
         }
         traceCppEmission("generate the translation unit");
         generator->HandleTranslationUnit(context);
-        auto module = generator->ReleaseModule();
+        auto emittedModule = generator->ReleaseModule();
         traceCppEmission("translation unit generated");
-        if (!module)
+        if (!emittedModule)
         {
             recordModuleFailureLocked(selected, emissionDiagnostics,
                 "Clang's code generator discarded the module without a diagnostic");
-            return std::nullopt;
+            return nullptr;
         }
         // SE1: for each definition left out below, the callee that made it unlinkable.
         std::map<std::string, std::string> unlinkableCallee;
         for (bool changed = !undefinable.empty(); changed;)
         {
             changed = false;
-            for (auto& function : *module)
+            for (auto& function : *emittedModule)
             {
                 if (function.isDeclaration()) continue;
                 std::string unlinkable;
@@ -7731,18 +7839,19 @@ public:
         }
         // Item 9.7: the definitions of in-class `static const` members. / Las definiciones de miembros en clase.
         for (const auto& [name, constant] : inClassConstants)
-            if (auto* variable = module->getGlobalVariable(name, true); variable && variable->isDeclaration())
+            if (auto* variable = emittedModule->getGlobalVariable(name, true); variable && variable->isDeclaration())
             {
                 auto* type = llvm::dyn_cast<llvm::IntegerType>(variable->getValueType());
                 if (!type) continue;
                 variable->setInitializer(llvm::ConstantInt::get(type, constant.extOrTrunc(type->getBitWidth())));
                 variable->setConstant(true);
                 variable->setLinkage(llvm::GlobalValue::WeakODRLinkage);
-                variable->setComdat(module->getOrInsertComdat(name));
+                variable->setComdat(emittedModule->getOrInsertComdat(name));
             }
+        bool anyMainEmitted = false;
         for (const auto& [declaration, name] : selected)
         {
-            auto* value = module->getNamedValue(name);
+            auto* value = emittedModule->getNamedValue(name);
             auto* global = value ? llvm::dyn_cast<llvm::GlobalObject>(value) : nullptr;
             // SE1: a requested definition left out because it reaches a function template specialization that has
             //     no definition. The chain of calls goes down to that specialization.
@@ -7771,20 +7880,111 @@ public:
             {
                 global->setLinkage(llvm::GlobalValue::WeakODRLinkage);
                 global->setVisibility(llvm::GlobalValue::DefaultVisibility);
-                global->setComdat(module->getOrInsertComdat(name));
+                global->setComdat(emittedModule->getOrInsertComdat(name));
             }
             emitted.push_back(name);
+            anyMainEmitted = true;
         }
-        if (emitted.empty()) return std::nullopt;
+        if (!anyMainEmitted) return nullptr;
         std::string verifierMessage;
         llvm::raw_string_ostream verifierStream(verifierMessage);
-        if (llvm::verifyModule(*module, &verifierStream))
+        if (llvm::verifyModule(*emittedModule, &verifierStream))
         {
             emitted.clear();
             recordModuleFailureLocked(selected, diagnostics_.size(),
                 "the module Clang generated does not pass the LLVM verifier: " + verifierMessage);
-            return std::nullopt;
+            return nullptr;
         }
+        return emittedModule;
+            }();
+        }
+        if (!requestedWrappers.empty())
+        {
+            std::string macroCode = source_ + "\n";
+            std::unordered_set<std::string_view> wantedWrapperNames;
+            for (const auto* wrapper : requestedWrappers)
+            {
+                macroCode += wrapper->snippet;
+                wantedWrapperNames.insert(wrapper->wrapperName);
+            }
+            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
+                llvm::vfs::createPhysicalFileSystem().release());
+            if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
+            {
+                macroWrapperDiagnostics_.clear();
+                auto macroUnit = detail::runClangSessionAction(macroCode, detail::buildClangInvocationArguments(options_),
+                    inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
+                    CppCancellationToken{});
+                if (macroUnit && !macroUnit->getDiagnostics().hasErrorOccurred())
+                {
+                    auto& macroContext = macroUnit->getASTContext();
+                    clang::CodeGenOptions macroCodeGenOptions = macroUnit->getCodeGenOpts();
+                    if (debugInformation != CppDebugInformation::None)
+                    {
+                        macroCodeGenOptions.setDebugInfo(debugInformation == CppDebugInformation::Full
+                            ? llvm::codegenoptions::FullDebugInfo : llvm::codegenoptions::DebugLineTablesOnly);
+                        macroCodeGenOptions.EmitCodeView = true;
+                        macroCodeGenOptions.DebugColumnInfo = true;
+                    }
+                    auto macroGenerator = clang::CreateLLVMCodeGen(macroUnit->getDiagnostics(), "nsc.cpp.macro.inline",
+                        macroUnit->getVirtualFileSystemPtr(), macroUnit->getHeaderSearchOpts(),
+                        macroUnit->getPreprocessorOpts(), macroCodeGenOptions, llvmContext);
+                    if (macroGenerator)
+                    {
+                        macroGenerator->Initialize(macroContext);
+                        std::vector<std::pair<const clang::FunctionDecl*, std::string>> macroSelected;
+                        for (const auto* declaration : macroContext.getTranslationUnitDecl()->decls())
+                        {
+                            const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
+                            if (!function || !function->getIdentifier() || !function->hasBody()) continue;
+                            const auto rawName = function->getName();
+                            if (!wantedWrapperNames.contains(std::string_view(rawName.data(), rawName.size()))) continue;
+                            const auto mangled = macroGenerator->GetMangledName(clang::GlobalDecl(function)).str();
+                            macroSelected.emplace_back(function, mangled);
+                            macroGenerator->HandleTopLevelDecl(
+                                clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function)));
+                            macroGenerator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
+                        }
+                        if (!macroSelected.empty())
+                        {
+                            offerVagueLinkageDefinitions(*macroGenerator, macroContext);
+                            macroGenerator->HandleTranslationUnit(macroContext);
+                            if (auto macroModule = macroGenerator->ReleaseModule())
+                            {
+                                bool anyMacroEmitted = false;
+                                for (const auto& [fn, name] : macroSelected)
+                                {
+                                    (void)fn;
+                                    auto* value = macroModule->getNamedValue(name);
+                                    auto* global = value ? llvm::dyn_cast<llvm::GlobalObject>(value) : nullptr;
+                                    if (!global || global->isDeclaration() || global->hasAvailableExternallyLinkage())
+                                        continue;
+                                    if (global->hasLinkOnceODRLinkage() || global->hasLocalLinkage())
+                                    {
+                                        global->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+                                        global->setVisibility(llvm::GlobalValue::DefaultVisibility);
+                                        global->setComdat(macroModule->getOrInsertComdat(name));
+                                    }
+                                    emitted.push_back(name);
+                                    anyMacroEmitted = true;
+                                }
+                                if (anyMacroEmitted)
+                                {
+                                    if (!module)
+                                        module = std::move(macroModule);
+                                    else if (llvm::Linker::linkModules(*module, std::move(macroModule)))
+                                    {
+                                        emitted.clear();
+                                        return std::nullopt;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!module || emitted.empty()) return std::nullopt;
         std::string ir;
         llvm::raw_string_ostream stream(ir);
         module->print(stream, nullptr);
@@ -7856,7 +8056,29 @@ public:
         std::lock_guard lock(mutex_);
         if (!ast_ || (requests.empty() && globals.empty()) || ast_->getASTContext().getLangOpts().CPlusPlus)
             return std::nullopt;
-        auto& context = ast_->getASTContext();
+        std::unique_ptr<clang::ASTUnit> macroUnit;
+        bool needsMacroUnit = false;
+        if (!acceptedMacroWrapperNames_.empty())
+            for (const auto& request : requests)
+                if (acceptedMacroWrapperNames_.contains(request.name)) { needsMacroUnit = true; break; }
+        if (needsMacroUnit)
+        {
+            std::unordered_set<std::string_view> requestedNames;
+            for (const auto& request : requests) requestedNames.insert(request.name);
+            std::string code = source_ + "\n";
+            for (const auto& wrapper : acceptedMacroWrappers_)
+                if (requestedNames.contains(wrapper.wrapperName)) code += wrapper.snippet;
+            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
+                llvm::vfs::createPhysicalFileSystem().release());
+            if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
+            macroWrapperDiagnostics_.clear();
+            macroUnit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_),
+                inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
+                CppCancellationToken{});
+            if (!macroUnit || macroUnit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
+        }
+        clang::ASTUnit& activeUnit = macroUnit ? *macroUnit : *ast_;
+        auto& context = activeUnit.getASTContext();
         std::vector<const clang::FunctionDecl*> selected;
         std::set<std::string> names, symbols;
         for (const auto& request : requests)
@@ -7899,10 +8121,10 @@ public:
             selectedGlobals.push_back(match);
         }
         llvm::LLVMContext llvmContext;
-        clearEarlierErrorsLocked(); // SE1
-        auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.c.inline",
-            ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
-            ast_->getCodeGenOpts(), llvmContext);
+        if (!macroUnit) clearEarlierErrorsLocked(); // SE1
+        auto generator = clang::CreateLLVMCodeGen(activeUnit.getDiagnostics(), "nsc.c.inline",
+            activeUnit.getVirtualFileSystemPtr(), activeUnit.getHeaderSearchOpts(), activeUnit.getPreprocessorOpts(),
+            activeUnit.getCodeGenOpts(), llvmContext);
         if (!generator) return std::nullopt;
         generator->Initialize(context);
         // Register internal definitions so a selected inline body can refer to
@@ -8308,6 +8530,9 @@ public:
         if (state_ == CppSessionState::Closed) return {};
         state_ = CppSessionState::Closing;
         ast_.reset();
+        acceptedMacroWrappers_.clear();
+        acceptedMacroWrapperNames_.clear();
+        acceptedMacroWrapperByExternalSymbol_.clear();
         invalidateAstCachesLocked(true);
         state_ = CppSessionState::Closed;
         return {};
@@ -9598,510 +9823,742 @@ private:
         return result;
     }
 
+    static bool macroBodyUsesSizeofOrTypeof(const clang::MacroInfo& info)
+    {
+        for (const auto& token : info.tokens())
+        {
+            if (token.isOneOf(clang::tok::hash, clang::tok::hashhash, clang::tok::kw_sizeof,
+                              clang::tok::kw_typeof, clang::tok::kw_alignof, clang::tok::kw__Alignof))
+                return true;
+            if (const auto* id = token.getIdentifierInfo())
+            {
+                const auto spelled = id->getName();
+                if (spelled == "sizeof" || spelled == "typeof" || spelled == "__typeof" || spelled == "__typeof__" ||
+                    spelled == "__FILE__" || spelled == "__LINE__" || spelled == "__FUNCTION__")
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    struct AcceptedMacroWrapper
+    {
+        std::string wrapperName;
+        std::string macroName;
+        std::string snippet;
+        std::vector<bool> references;
+        CppFunctionDeclaration declaration;
+    };
+
+    bool registerAcceptedMacroWrapperLocked(
+        clang::ASTUnit& unit, const clang::FunctionDecl& function,
+        const std::string& key, const std::string& wrapperName, const std::string& macroName,
+        const std::string& snippet, std::vector<bool> references) const
+    {
+        auto& unitContext = unit.getASTContext();
+        std::unique_ptr<clang::MangleContext> mangler(unitContext.createMangleContext());
+        std::set<const clang::FunctionDecl*> seen;
+        std::vector<CppFunctionDeclaration> collected;
+        llvm::LLVMContext llvmContext;
+        std::unique_ptr<clang::CodeGenerator> ownedGenerator;
+        bool generatorAttempted = false;
+        const std::function<clang::CodeGenerator*()> ensureGenerator = [&]() -> clang::CodeGenerator* {
+            if (!generatorAttempted)
+            {
+                generatorAttempted = true;
+                ownedGenerator = clang::CreateLLVMCodeGen(unit.getDiagnostics(), "nsc.macro.extract",
+                    unit.getVirtualFileSystemPtr(), unit.getHeaderSearchOpts(), unit.getPreprocessorOpts(),
+                    unit.getCodeGenOpts(), llvmContext);
+                if (ownedGenerator) ownedGenerator->Initialize(unitContext);
+            }
+            return ownedGenerator.get();
+        };
+        collectSingleFreeFunction(&function, unitContext, *mangler, ensureGenerator, seen, collected, nullptr);
+        if (collected.empty()) return false;
+        CppFunctionDeclaration decl = std::move(collected.back());
+        for (std::size_t idx = 0; idx < decl.parameters.size() && idx < references.size(); ++idx)
+            decl.parameters[idx].cMacroReference = references[idx];
+        decl.cMacroWrapper = wrapperName;
+        decl.name = macroName;
+        decl.qualifiedName = macroName;
+        const std::size_t slotIndex = acceptedMacroWrappers_.size();
+        if (decl.externalSymbol && !decl.externalSymbol->empty())
+            acceptedMacroWrapperByExternalSymbol_.emplace(*decl.externalSymbol, slotIndex);
+        acceptedMacroWrapperNames_.insert(wrapperName);
+        acceptedMacroWrappers_.push_back(AcceptedMacroWrapper{
+            wrapperName, macroName, snippet, references, std::move(decl)});
+        macroWrapperByCall_.emplace(key, wrapperName);
+        macroOfWrapper_.emplace(wrapperName, macroName);
+        macroWrapperReferences_.emplace(wrapperName, std::move(references));
+        cache_.freeFunctions.reset();
+        return true;
+    }
+
+    static bool checkWrapperStringified(const clang::FunctionDecl& function)
+    {
+        bool stringified = false;
+        const std::function<void(const clang::Stmt*)> visit = [&](const clang::Stmt* statement) {
+            if (!statement || stringified) return;
+            if (const auto* literal = llvm::dyn_cast<clang::StringLiteral>(statement);
+                literal && literal->getCharByteWidth() == 1 && literal->getString().contains("__nsc_a"))
+                stringified = true;
+            for (const auto* child : statement->children()) visit(child);
+        };
+        visit(function.getBody());
+        return stringified;
+    }
+
+    static std::optional<std::string> checkWrapperLocalDestructorError(
+        const clang::FunctionDecl& function, const clang::ASTContext& unitContext)
+    {
+        if (!unitContext.getLangOpts().CPlusPlus || !function.getBody()) return std::nullopt;
+        for (const auto* statement : function.getBody()->children())
+            if (const auto* declarations = llvm::dyn_cast<clang::DeclStmt>(statement))
+                for (const auto* item : declarations->decls())
+                    if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(item);
+                        variable && variable->hasLocalStorage() && variable->getType()->getAsCXXRecordDecl() &&
+                        variable->getType()->getAsCXXRecordDecl()->hasDefinition() &&
+                        !variable->getType()->getAsCXXRecordDecl()->hasTrivialDestructor())
+                    {
+                        clang::PrintingPolicy policy(unitContext.getLangOpts());
+                        const std::string type = variable->getType().getUnqualifiedType().getAsString(policy);
+                        return "the macro declares the local object '" + variable->getNameAsString() + "' of type '" +
+                            type + "', which C++ destroys at the end of the caller's scope; a NativeSharp call cannot "
+                            "declare a local of its caller: declare it as `" + type + " " +
+                            variable->getNameAsString() + " = new " + type + "(...);`";
+                    }
+        return std::nullopt;
+    }
+
     std::optional<CppTemplateInstantiation> expandCFunctionMacroCall(
         std::string_view name, std::span<const CppTemplateArgument> argumentTypes,
         const CppMacroCallSite* site = nullptr) const
     {
+        CppMacroCallRequest request;
+        request.name = std::string(name);
+        request.arguments.assign(argumentTypes.begin(), argumentTypes.end());
+        if (site) request.site = *site;
+        auto batch = expandCFunctionMacroCallsBatchLocked(std::span<const CppMacroCallRequest>(&request, 1));
+        return batch.empty() ? std::nullopt : std::move(batch.front());
+    }
+
+    std::vector<std::optional<CppTemplateInstantiation>> expandCFunctionMacroCallsBatchLocked(
+        std::span<const CppMacroCallRequest> requests) const
+    {
+        std::vector<std::optional<CppTemplateInstantiation>> results(requests.size());
+        if (!ast_ || requests.empty()) return results;
         auto& preprocessor = ast_->getPreprocessor();
         const auto& sources = ast_->getSourceManager();
-        auto* identifier = preprocessor.getIdentifierInfo(name);
-        const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
-        // C2-09: also an object-like alias of a function. / Tambien un alias de objeto de una funcion.
-        const bool functionAlias = info && !info->isFunctionLike() && macroAliasesFunction(*info);
-        if (!info || (!info->isFunctionLike() && !functionAlias) || info->isBuiltinMacro()) return std::nullopt;
-        const auto definition = info->getDefinitionLoc();
-        if (definition.isInvalid() ||
-            sources.isWrittenInBuiltinFile(definition) || sources.isWrittenInCommandLineFile(definition) ||
-            sources.isWrittenInScratchSpace(definition) || name.starts_with("__nsc_")) return std::nullopt;
-        // MC1: a call through an alias of a function-like macro expands that macro, so its parameters decide how
-        //     each argument is passed and checked.
-        const clang::MacroInfo* aliased = functionAlias ? macroAliasEnd(*info, preprocessor).macro : nullptr;
-        const clang::MacroInfo& expanded = aliased ? *aliased : *info;
-        CppTemplateInstantiation result;
-        // EN: T19-003. A macro that pastes a parameter into another token (`a##b`) would paste the wrapper's
-        //     parameter, not the argument the call wrote: it is rejected (T19-040).
-        // ES: T19-003. Una macro que pega un parametro a otro token (`a##b`) pegaria el parametro del envoltorio, no
-        //     el argumento de la llamada: se rechaza (T19-040).
-        // EN: T19-040. A parameter used only with `#` or `##` receives the argument as the call wrote it; one also
-        //     used as a value receives the value, and its `#x` the text of the call. The variable arguments are
-        //     still passed only as values.
-        // ES: T19-040. Un parametro usado solo con `#` o `##` recibe el argumento tal como lo escribio la llamada;
-        //     uno usado tambien como valor recibe el valor, y su `#x` el texto de la llamada. Los argumentos
-        //     variables siguen pasandose solo como valores.
-        const auto uses = macroParameterUses(expanded, preprocessor);
-        // EN: Item 16.8, C2-06. __FILE__ and __LINE__ describe the invocation: with the NativeSharp call site the
-        //     wrapper of that call is generated under `#line <line> "<file>"`, so they expand to the call's file and
-        //     line, as in C. __func__ names the enclosing C function, and a NativeSharp call has none: rejected.
-        // ES: Item 16.8, C2-06. __FILE__ y __LINE__ describen la invocacion: con el sitio de la llamada NativeSharp
-        //     el envoltorio de esa llamada se genera bajo `#line <linea> "<archivo>"`, asi se expanden al archivo y
-        //     la linea de la llamada, como en C. __func__ nombra la funcion C que la contiene, y una llamada
-        //     NativeSharp no tiene: se rechaza.
-        const auto sensitivity = macroLocationSensitivity(*info, preprocessor);
-        if (sensitivity.function)
-        {
-            result.diagnostics.push_back("the macro expansion uses the enclosing C function name, but a "
-                                         "NativeSharp call is not inside one");
-            return result;
-        }
-        const bool siteSensitive = sensitivity.site;
-        if (siteSensitive && (!site || site->line == 0 || site->file.empty()))
-        {
-            result.diagnostics.push_back("the macro expansion depends on the call site, but its location is unavailable");
-            return result;
-        }
-        // C2-06: only variable arguments used both as values and with `#`/`##` remain out. / Solo quedan fuera los
-        //     argumentos variables usados como valor y con `#`/`##`.
-        if (expanded.isVariadic() && expanded.getNumParams() > 0 && uses.value.back() &&
-            (uses.stringified.back() || uses.pasted.back()))
-        {
-            result.diagnostics.push_back("the macro turns its variable arguments into a string (#) or pastes them "
-                                         "(##), and NativeSharp passes variable arguments only as values");
-            return result;
-        }
-        // C2-09: an alias takes the call's arguments, as the function does. / Un alias toma los argumentos de la
-        //     llamada, como la funcion.
-        const std::size_t parameters = functionAlias && !aliased ? argumentTypes.size() : expanded.getNumParams();
-        const bool variadic = expanded.isVariadic();
-        if (variadic ? argumentTypes.size() + 1 < parameters : argumentTypes.size() != parameters)
-        {
-            result.diagnostics.push_back("the macro takes " + std::to_string(variadic ? parameters - 1 : parameters) +
-                                         (variadic ? " or more" : "") + " arguments");
-            return result;
-        }
         auto& context = ast_->getASTContext();
         const bool cpp = context.getLangOpts().CPlusPlus;
-        std::string key(name);
-        std::string declared;
-        std::string unevaluated;
-        std::string passed;
-        // T19-040: the text of each value argument, for a `#` the expansion reaches. / El texto de cada argumento
-        //     valor, para un `#` que alcanza la expansion.
-        std::vector<std::pair<std::size_t, std::string>> valueSpellings;
-        const bool stringifiesValues = macroStringifiesValues_.contains(std::string(name));
-        std::vector<bool> references;
-        bool callSpecific = false;
-        for (std::size_t index = 0; index < argumentTypes.size(); ++index)
+
+        struct PendingItem
         {
-            const auto& argument = argumentTypes[index];
-            const std::size_t parameterIndex = variadic && index + 1 >= parameters ? parameters - 1 : index;
-            // T19-042: a type argument is always passed as written. / Un argumento de tipo siempre se pasa como se
-            //     escribio.
-            // C2-06: variable arguments that are only stringified or pasted are tokens too. / Los argumentos
-            //     variables que solo se convierten en cadena o se pegan tambien son tokens.
-            const bool variadicPart = variadic && parameterIndex + 1 == parameters;
-            const bool tokenArgument = argument.token || (parameterIndex < uses.value.size() &&
-                !uses.value[parameterIndex] &&
-                (!variadicPart || uses.stringified.back() || uses.pasted.back() || uses.named.back()));
-            if (tokenArgument)
+            std::size_t requestIndex = 0;
+            std::string name;
+            std::string key;
+            std::string wrapper;
+            std::string parameterList;
+            std::string unevaluated;
+            std::string call;
+            std::vector<bool> references;
+            std::vector<std::pair<std::size_t, std::string>> valueSpellings;
+            bool callSpecific = false;
+            bool siteSensitive = false;
+            bool stringifiesValues = false;
+            CppMacroCallSite site;
+            std::vector<std::size_t> duplicateRequestIndices;
+            std::vector<std::string> rejectedDiagnostics;
+            bool finished = false;
+        };
+
+        std::vector<PendingItem> pending;
+        std::unordered_map<std::string, std::size_t> pendingIndexByKey;
+        std::size_t nextWrapperNumber = macroWrapperByCall_.size();
+
+        for (std::size_t reqIndex = 0; reqIndex < requests.size(); ++reqIndex)
+        {
+            const auto& req = requests[reqIndex];
+            const std::string_view name = req.name;
+            const std::span<const CppTemplateArgument> argumentTypes = req.arguments;
+            const CppMacroCallSite* site = (!req.site.file.empty() || req.site.line != 0) ? &req.site : nullptr;
+
+            auto* identifier = preprocessor.getIdentifierInfo(name);
+            const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+            const bool functionAlias = info && !info->isFunctionLike() && macroAliasesFunction(*info);
+            if (!info || (!info->isFunctionLike() && !functionAlias) || info->isBuiltinMacro())
+                continue;
+            const auto definition = info->getDefinitionLoc();
+            if (definition.isInvalid() ||
+                sources.isWrittenInBuiltinFile(definition) || sources.isWrittenInCommandLineFile(definition) ||
+                sources.isWrittenInScratchSpace(definition) || name.starts_with("__nsc_"))
+                continue;
+            const clang::MacroInfo* aliased = functionAlias ? macroAliasEnd(*info, preprocessor).macro : nullptr;
+            const clang::MacroInfo& expanded = aliased ? *aliased : *info;
+            CppTemplateInstantiation result;
+            const auto uses = macroParameterUses(expanded, preprocessor);
+            const auto sensitivity = macroLocationSensitivity(*info, preprocessor);
+            if (sensitivity.function)
             {
-                if (!argument.token || argument.sourceSpelling.empty())
-                {
-                    result.diagnostics.push_back("argument " + std::to_string(index + 1) +
-                                                 " is pasted or turned into a string and has no spelling");
-                    return result;
-                }
-                callSpecific = true;
-                // MA1: the `null` of a NativeSharp call is `nullptr` in C++ and `((void*)0)` in C. / En C es
-                //     `((void*)0)`.
-                const std::string tokenSpelling = !cpp && argument.sourceSpelling == "nullptr"
-                    ? std::string("((void*)0)") : argument.sourceSpelling;
-                key += (index ? ",#" : "(#") + tokenSpelling;
-                unevaluated += (unevaluated.empty() ? "" : ", ") + tokenSpelling;
-                passed += (passed.empty() ? "" : ", ") + tokenSpelling;
+                result.diagnostics.push_back("the macro expansion uses the enclosing C function name, but a "
+                                             "NativeSharp call is not inside one");
+                results[reqIndex] = std::move(result);
                 continue;
             }
-            std::string spelling;
-            if (argument.kind == CppTemplateArgument::Kind::Type && argument.recordUsr)
+            const bool siteSensitive = sensitivity.site;
+            if (siteSensitive && (!site || site->line == 0 || site->file.empty()))
             {
-                const auto* tag = findTagByUsrLocked(*argument.recordUsr);
-                // T19-003: in C++ the qualified name. / En C++ el nombre calificado.
-                if (tag && cpp && !tag->getName().empty())
+                result.diagnostics.push_back("the macro expansion depends on the call site, but its location is unavailable");
+                results[reqIndex] = std::move(result);
+                continue;
+            }
+            if (expanded.isVariadic() && expanded.getNumParams() > 0 && uses.value.back() &&
+                (uses.stringified.back() || uses.pasted.back()))
+            {
+                result.diagnostics.push_back("the macro turns its variable arguments into a string (#) or pastes them "
+                                             "(##), and NativeSharp passes variable arguments only as values");
+                results[reqIndex] = std::move(result);
+                continue;
+            }
+            const std::size_t parameters = functionAlias && !aliased ? argumentTypes.size() : expanded.getNumParams();
+            const bool variadic = expanded.isVariadic();
+            if (variadic ? argumentTypes.size() + 1 < parameters : argumentTypes.size() != parameters)
+            {
+                result.diagnostics.push_back("the macro takes " + std::to_string(variadic ? parameters - 1 : parameters) +
+                                             (variadic ? " or more" : "") + " arguments");
+                results[reqIndex] = std::move(result);
+                continue;
+            }
+            const bool bodyUsesSizeofOrTypeof = macroBodyUsesSizeofOrTypeof(expanded);
+            std::string key(name);
+            std::string declared;
+            std::string unevaluated;
+            std::string passed;
+            std::vector<std::pair<std::size_t, std::string>> valueSpellings;
+            const bool stringifiesValues = macroStringifiesValues_.contains(std::string(name));
+            std::vector<bool> references;
+            bool callSpecific = false;
+            bool argFailed = false;
+            for (std::size_t index = 0; index < argumentTypes.size(); ++index)
+            {
+                const auto& argument = argumentTypes[index];
+                const std::size_t parameterIndex = variadic && index + 1 >= parameters ? parameters - 1 : index;
+                const bool variadicPart = variadic && parameterIndex + 1 == parameters;
+                const bool tokenArgument = argument.token || (parameterIndex < uses.value.size() &&
+                    !uses.value[parameterIndex] &&
+                    (!variadicPart || uses.stringified.back() || uses.pasted.back() || uses.named.back()));
+                if (tokenArgument)
                 {
-                    clang::PrintingPolicy policy(context.getLangOpts());
-                    policy.SuppressTagKeyword = true;
-                    policy.FullyQualifiedName = true;
-                    spelling = "::" + clang::QualType(context.getCanonicalTagType(tag)).getAsString(policy);
-                }
-                else if (tag && !tag->getName().empty())
-                    spelling = std::string(tag->getKindName()) + " " + tag->getNameAsString();
-                else if (tag && tag->getTypedefNameForAnonDecl())
-                    spelling = cpp ? "::" + tag->getTypedefNameForAnonDecl()->getQualifiedNameAsString()
-                                   : tag->getTypedefNameForAnonDecl()->getNameAsString();
-            }
-            else if (argument.kind == CppTemplateArgument::Kind::Type)
-            {
-                const auto type = builtinTemplateArgumentType(context, argument.builtin);
-                if (!type.isNull() && !type->isVoidType()) spelling = type.getAsString();
-                else if (!type.isNull() && argument.pointerDepth > 0) spelling = "void";
-                // EN: Item 5.5. A C `char` is imported as `sbyte`; in a C macro an `sbyte` value goes back as
-                //     `char`, so `_Generic` selects the `char` branch a C caller would select.
-                // ES: Item 5.5. Un `char` C se importa como `sbyte`; en una macro C un valor `sbyte` vuelve como
-                //     `char`, asi `_Generic` elige la rama `char` que elegiria un llamador C.
-                if (!cpp && spelling == "signed char" && !argument.cSignedChar) spelling = "char";
-                // EN: VA1. In C++, NativeSharp imports `char*` as `sbyte*`, so a pointer to `sbyte` goes back as a
-                //     pointer to `char`: as `signed char*` it would not convert to the `const char*` parameter of
-                //     the function the macro calls (`b3Printf(msg)` -> `b3OutputPrintfVarArgsInternal(const char*, ...)`).
-                // ES: VA1. En C++, NativeSharp importa `char*` como `sbyte*`, asi que un puntero a `sbyte` vuelve como
-                //     puntero a `char`: como `signed char*` no convertiria al parametro `const char*` de la funcion
-                //     que llama la macro.
-                if (cpp && argument.pointerDepth > 0 && spelling == "signed char" && !argument.cSignedChar)
-                    spelling = "char";
-                // EN: C5-02. An `sbyte` is `char` or `signed char` in C, two wrappers with the same NativeSharp
-                //     signature: each call binds its own instead of choosing by overload.
-                // ES: C5-02. Un `sbyte` es `char` o `signed char` en C, dos envoltorios con la misma firma
-                //     NativeSharp: cada llamada enlaza el suyo en lugar de elegir por sobrecarga.
-                if (!cpp && argument.pointerDepth == 0 && (spelling == "char" || spelling == "signed char"))
-                    callSpecific = true;
-            }
-            if (spelling.empty())
-            {
-                result.diagnostics.push_back("argument " + std::to_string(index + 1) + " has no C type");
-                return result;
-            }
-            // EN: VA1. A pointer argument whose innermost pointee is const (`sbyte const*`) gets a wrapper parameter
-            //     with that const; without it the argument would not convert to the parameter. The spelling is part of
-            //     the key, so the const and non-const calls have their own wrappers.
-            // ES: VA1. Un argumento puntero cuyo apuntado mas interno es const recibe un parametro de envoltorio con
-            //     ese const; sin el, el argumento no se convertiria al parametro. La escritura forma parte de la
-            //     clave, asi las llamadas const y no const tienen sus propios envoltorios.
-            if (argument.pointeeConst && argument.pointerDepth > 0 && !spelling.starts_with("const "))
-                spelling = "const " + spelling;
-            // EN: VA1. Pointer arguments to `char` with and without const (and a string literal) give wrappers
-            //     with the same NativeSharp signature; as with C5-02, each call binds its own wrapper instead of
-            //     choosing between them by overload.
-            // ES: VA1. Argumentos puntero a `char` con y sin const (y un literal) dan envoltorios con la misma
-            //     firma NativeSharp; como en C5-02, cada llamada enlaza su propio envoltorio en lugar de elegir
-            //     entre ellos por sobrecarga.
-            if (argument.pointerDepth > 0) callSpecific = true;
-            spelling += std::string(argument.pointerDepth, '*');
-            // EN: Item 5.3 (D1). The wrapper evaluates each value argument once. When the macro evaluates the
-            //     parameter several times or conditionally and the argument has side effects (a call, an assignment,
-            //     an increment), the call is rejected instead of changing its result.
-            // ES: Item 5.3 (D1). El envoltorio evalua cada argumento valor una vez. Si la macro evalua el parametro
-            //     varias veces o de forma condicional y el argumento tiene efectos (una llamada, una asignacion, un
-            //     incremento), la llamada se rechaza en lugar de cambiar su resultado.
-            // Item 5.10: a written parameter needs the caller's place. / Un parametro escrito necesita el lugar.
-            if (parameterIndex < uses.written.size() && uses.written[parameterIndex] && !argument.lvalue)
-            {
-                result.diagnostics.push_back("the macro writes or takes the address of argument " +
-                    std::to_string(index + 1) + ", so it needs the caller's variable: pass it with ref ('ref " +
-                    argument.sourceSpelling + "') instead of a copy");
-                return result;
-            }
-            // EN: C2-05. Only an argument without side effects gives the same result evaluated once: the frontend
-            //     classifies it from its syntax, and a name of volatile storage of the header is a read per evaluation.
-            // ES: C2-05. Solo un argumento sin efectos da el mismo resultado evaluado una vez: el frontend lo
-            //     clasifica por su sintaxis, y un nombre de almacenamiento volatile del encabezado es una lectura por
-            //     evaluacion.
-            if (parameterIndex < uses.valueCount.size() && !argument.lvalue &&
-                (uses.valueCount[parameterIndex] > 1 || (uses.conditional && uses.valueCount[parameterIndex] > 0)))
-            {
-                const auto& text = argument.sourceSpelling;
-                bool volatileName = false;
-                if (!text.empty() && std::all_of(text.begin(), text.end(), [](char c)
-                        { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }))
-                    for (const auto* declaration : ast_->getASTContext().getTranslationUnitDecl()->decls())
-                        if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration))
-                            if (variable->getIdentifier() && variable->getName() == text &&
-                                (variable->getType().isVolatileQualified() || variable->getType()->isAtomicType()))
-                                volatileName = true;
-                if (!argument.sideEffectFree || volatileName)
-                {
-                    result.diagnostics.push_back("the macro evaluates argument " + std::to_string(index + 1) + " " +
-                        (uses.valueCount[parameterIndex] > 1 ? "more than once" : "conditionally") +
-                        ", and '" + text + "' may have side effects that NativeSharp would evaluate only once; "
-                        "store the value in a local and pass the local");
-                    return result;
-                }
-            }
-            const std::string parameter = "__nsc_a" + std::to_string(index);
-            key += (index ? "," : "(") + std::string(argument.lvalue ? "&" : "") + spelling;
-            // T19-003: in C++ an lvalue argument is a reference. / En C++ un argumento lvalue es una referencia.
-            declared += (declared.empty() ? "" : ", ") + spelling + (argument.lvalue ? (cpp ? "& " : "* ") : " ") +
-                parameter;
-            unevaluated += (unevaluated.empty() ? "" : ", ") + std::string("(*(") + spelling + "*)0)";
-            const std::string value = argument.lvalue && !cpp ? "(*" + parameter + ")" : parameter;
-            references.push_back(argument.lvalue);
-            valueSpellings.emplace_back(index, argument.sourceSpelling);
-            // T19-040: a macro that stringifies its values has one wrapper per text. / Una macro que convierte sus
-            //     valores en cadena tiene un envoltorio por texto.
-            if (stringifiesValues)
-            {
-                callSpecific = true;
-                key += "#" + argument.sourceSpelling;
-            }
-            passed += (passed.empty() ? "" : ", ") + value;
-        }
-        key += ")";
-        // C2-06: a site-sensitive macro has one wrapper per call site. / Una macro sensible al sitio tiene un
-        //     envoltorio por sitio de llamada.
-        if (siteSensitive)
-        {
-            key += "@" + site->file + ":" + std::to_string(site->line);
-            callSpecific = true;
-        }
-        if (macroWrapperByCall_.contains(key))
-        {
-            result.instantiated = true;
-            result.name = std::string(name);
-            if (callSpecific) result.cMacroWrapper = macroWrapperByCall_.at(key);
-            return result;
-        }
-        const std::string wrapper = "__nsc_macro_" + std::string(name) + "_" +
-                                    std::to_string(macroWrapperByCall_.size());
-        const std::string parameterList = declared.empty() ? "void" : declared;
-        const std::string call = std::string(name) + "(" + passed + ")";
-        // EN: T19-003. In C++ the wrapper is an inline function of the global namespace whose result is deduced
-        //     (`auto`, a value, or void).
-        // ES: T19-003. En C++ el envoltorio es una funcion inline del namespace global cuyo resultado se deduce
-        //     (`auto`, un valor, o void).
-        const std::vector<std::string> cppForms = {
-            "\ninline auto " + wrapper + "(" + parameterList + ")\n{ return " + call + "; }\n",
-            "\ninline void " + wrapper + "(" + parameterList + ")\n{ " + call + "; }\n"};
-        // EN: T19-040. After the exact type, the type of the expression after C's lvalue conversion
-        //     (`(0, M(...))`), so a macro that gives a string literal (`#x`) returns `char*`, as the array decays in C.
-        // ES: T19-040. Tras el tipo exacto, el tipo de la expresion tras la conversion de lvalue de C (`(0, M(...))`),
-        //     asi que una macro que da un literal de cadena (`#x`) devuelve `char*`, como decae el arreglo en C.
-        const std::vector<std::string> cForms = {
-            "\nstatic inline __typeof__(" + std::string(name) + "(" + unevaluated + ")) " + wrapper + "(" +
-                parameterList + ")\n{ return " + call + "; }\n",
-            "\nstatic inline __typeof__((0, " + std::string(name) + "(" + unevaluated + "))) " + wrapper + "(" +
-                parameterList + ")\n{ return " + call + "; }\n",
-            "\nstatic inline void " + wrapper + "(" + parameterList + ")\n{ " + call + "; }\n"};
-        // EN: C2-06. A result type that only exists at block scope (a compound literal built from the arguments,
-        //     `sizeof((int[]){__VA_ARGS__})`) cannot be written as `__typeof__` of the file-scope return type: a probe
-        //     function deduces it at block scope and the wrapper names it explicitly, before the `void` form.
-        // ES: C2-06. Un tipo de resultado que solo existe en ambito de bloque (un literal compuesto hecho con los
-        //     argumentos) no se puede escribir como `__typeof__` del tipo de retorno de archivo: una funcion de sondeo
-        //     lo deduce en ambito de bloque y el envoltorio lo nombra explicitamente, antes de la forma `void`.
-        std::vector<std::string> forms = cpp ? cppForms : cForms;
-        if (!cpp)
-        {
-            const std::string probeName = "__nsc_type_probe_" + wrapper;
-            std::string probe = source_ + "\nstatic inline void " + probeName + "(" + parameterList +
-                ")\n{ __typeof__(" + call + ") __nsc_result = " + call + "; (void)__nsc_result; }\n";
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> probeFilesystem(
-                llvm::vfs::createPhysicalFileSystem().release());
-            if (!probeFilesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
-            {
-                std::vector<CppSessionDiagnostic> probeDiagnostics;
-                detail::DiagnosticCollector probeCollector(probeDiagnostics);
-                auto probeUnit = detail::runClangSessionAction(probe, detail::buildClangInvocationArguments(options_),
-                    inputPath_, utf8(options_.driverReferencePath), &probeCollector, std::move(probeFilesystem),
-                    CppCancellationToken{});
-                if (probeUnit && !probeUnit->getDiagnostics().hasErrorOccurred())
-                    for (const auto* declaration : probeUnit->getASTContext().getTranslationUnitDecl()->decls())
-                        if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
-                            function && function->getIdentifier() && function->getName() == probeName &&
-                            function->getBody())
-                            for (const auto* statement : function->getBody()->children())
-                                if (const auto* declarations = llvm::dyn_cast<clang::DeclStmt>(statement))
-                                    for (const auto* item : declarations->decls())
-                                        if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(item);
-                                            variable && variable->getName() == "__nsc_result")
-                                        {
-                                            // MB1: a C comparison or logical operation gives an int that is only
-                                            //     0 or 1; the wrapper returns it as a C bool first, so the macro
-                                            //     reads as a NativeSharp condition.
-                                            const auto* value = variable->getInit()
-                                                ? variable->getInit()->IgnoreParenImpCasts() : nullptr;
-                                            const auto* binary = llvm::dyn_cast_or_null<clang::BinaryOperator>(value);
-                                            const auto* unary = llvm::dyn_cast_or_null<clang::UnaryOperator>(value);
-                                            if ((binary && (binary->isComparisonOp() || binary->isLogicalOp())) ||
-                                                (unary && unary->getOpcode() == clang::UO_LNot))
-                                                forms.insert(forms.begin(), "\nstatic inline _Bool " + wrapper +
-                                                    "(" + parameterList + ")\n{ return " + call + "; }\n");
-                                            const auto type = variable->getType().getCanonicalType()
-                                                .getUnqualifiedType();
-                                            if (!type->isVoidType() && !type->isArrayType() &&
-                                                !type->isFunctionType() && (type->isScalarType() ||
-                                                    (type->isRecordType() && !type->getAsRecordDecl()
-                                                        ->getDeclName().isEmpty())))
-                                            {
-                                                clang::PrintingPolicy policy(
-                                                    probeUnit->getASTContext().getLangOpts());
-                                                forms.insert(forms.end() - 1, "\nstatic inline " +
-                                                    type.getAsString(policy) + " " + wrapper + "(" + parameterList +
-                                                    ")\n{ return " + call + "; }\n");
-                                            }
-                                        }
-            }
-        }
-        std::vector<std::string> rejected;
-        for (const auto& baseForm : forms)
-        {
-            // C2-06: the wrapper of a site-sensitive call sits, on one line, at the call's file and line. / El
-            //     envoltorio de una llamada sensible al sitio queda, en una linea, en el archivo y linea de la llamada.
-            std::string form = baseForm;
-            if (siteSensitive)
-            {
-                std::string file;
-                for (const char c : site->file)
-                {
-                    if (c == '\\' || c == '"') file.push_back('\\');
-                    file.push_back(c);
-                }
-                std::string oneLine = form.substr(1);
-                std::replace(oneLine.begin(), oneLine.end(), '\n', ' ');
-                form = "\n#line " + std::to_string(site->line) + " \"" + file + "\"\n" + oneLine + "\n";
-            }
-            std::string code = source_ + form;
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
-                llvm::vfs::createPhysicalFileSystem().release());
-            if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
-            macroWrapperDiagnostics_.clear();
-            auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_),
-                inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
-                CppCancellationToken{});
-            bool failed = !unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred() ||
-                std::any_of(macroWrapperDiagnostics_.begin(), macroWrapperDiagnostics_.end(), [](const auto& item) {
-                    return item.severity == CppSessionDiagnosticSeverity::Error ||
-                        item.severity == CppSessionDiagnosticSeverity::Fatal;
-                });
-            // EN: T19-003. A macro that turns an argument into a string (`#x`, also through another macro) would
-            //     spell the wrapper's parameter, not the argument the call wrote: it is rejected (T19-040).
-            // ES: T19-003. Una macro que convierte un argumento en cadena (`#x`, tambien a traves de otra macro)
-            //     escribiria el parametro del envoltorio, no el argumento de la llamada: se rechaza (T19-040).
-            bool stringified = false;
-            const std::function<void(const clang::Stmt*)> visit = [&](const clang::Stmt* statement) {
-                if (!statement || stringified) return;
-                if (const auto* literal = llvm::dyn_cast<clang::StringLiteral>(statement);
-                    literal && literal->getCharByteWidth() == 1 && literal->getString().contains("__nsc_a"))
-                    stringified = true;
-                for (const auto* child : statement->children()) visit(child);
-            };
-            const auto visitWrapper = [&] {
-                for (const auto* declaration : unit->getASTContext().getTranslationUnitDecl()->decls())
-                    if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
-                        function && function->getIdentifier() && function->getName() == wrapper)
-                        visit(function->getBody());
-            };
-            if (!failed) visitWrapper();
-            // EN: MD1. A macro whose expansion declares a local object with a destructor (`B3_PROFILE(name)` is
-            //     `b3ProfileZone __profile(name)`) keeps it alive until the end of the caller's scope in C++; inside the
-            //     wrapper it would be destroyed when the call returns. A NativeSharp call cannot declare a local of its
-            //     caller, so the call is rejected and the diagnostic names the declaration to write instead.
-            // ES: MD1. Una macro cuya expansion declara un objeto local con destructor lo mantiene vivo hasta el final
-            //     del ambito del llamador en C++; dentro del envoltorio se destruiria al volver la llamada. Una llamada
-            //     NativeSharp no puede declarar un local de su llamador, asi que se rechaza y el diagnostico nombra la
-            //     declaracion que hay que escribir.
-            if (!failed && cpp)
-                for (const auto* declaration : unit->getASTContext().getTranslationUnitDecl()->decls())
-                    if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
-                        function && function->getIdentifier() && function->getName() == wrapper && function->getBody())
-                        for (const auto* statement : function->getBody()->children())
-                            if (const auto* declarations = llvm::dyn_cast<clang::DeclStmt>(statement))
-                                for (const auto* item : declarations->decls())
-                                    if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(item);
-                                        variable && variable->hasLocalStorage() && variable->getType()->getAsCXXRecordDecl() &&
-                                        variable->getType()->getAsCXXRecordDecl()->hasDefinition() &&
-                                        !variable->getType()->getAsCXXRecordDecl()->hasTrivialDestructor())
-                                    {
-                                        clang::PrintingPolicy policy(unit->getASTContext().getLangOpts());
-                                        const std::string type = variable->getType().getUnqualifiedType()
-                                            .getAsString(policy);
-                                        result.diagnostics.push_back("the macro declares the local object '" +
-                                            variable->getNameAsString() + "' of type '" + type + "', which C++ "
-                                            "destroys at the end of the caller's scope; a NativeSharp call cannot "
-                                            "declare a local of its caller: declare it as `" + type + " " +
-                                            variable->getNameAsString() + " = new " + type + "(...);`");
-                                        return result;
-                                    }
-            // EN: T19-040. Instead, the wrapper Clang accepted is preprocessed, each `"__nsc_aK"` (or `"(*__nsc_aK)"`
-            //     for a `ref` argument) becomes the text the call wrote, as C writes `#x` of that argument, and the
-            //     result is analyzed again. This covers `#x` directly and through another macro.
-            // ES: T19-040. En su lugar, el envoltorio que Clang acepto se preprocesa, cada `"__nsc_aK"` (o
-            //     `"(*__nsc_aK)"` para un argumento `ref`) pasa a ser el texto que escribio la llamada, como C escribe
-            //     `#x` de ese argumento, y el resultado se analiza otra vez. Cubre `#x` directo y a traves de otra
-            //     macro.
-            if (stringified)
-            {
-                std::vector<std::pair<std::string, std::string>> spellings;
-                for (const auto& [index, text] : valueSpellings)
-                {
-                    if (text.empty())
+                    if (!argument.token || argument.sourceSpelling.empty())
                     {
                         result.diagnostics.push_back("argument " + std::to_string(index + 1) +
-                                                     " is turned into a string and has no spelling");
-                        return result;
+                                                     " is pasted or turned into a string and has no spelling");
+                        argFailed = true;
+                        break;
                     }
-                    const auto literal = cStringLiteral(text);
-                    spellings.emplace_back("\"__nsc_a" + std::to_string(index) + "\"", literal);
-                    spellings.emplace_back("\"(*__nsc_a" + std::to_string(index) + ")\"", literal);
-                }
-                unit = expandStringifiedWrapper(code, wrapper, spellings);
-                failed = !unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred();
-                // EN: T19-040. A string that still spells a wrapper parameter stringified more than the argument
-                //     (`#x` of `x + 1`): it keeps the T19-003 rejection.
-                // ES: T19-040. Una cadena que aun escribe un parametro del envoltorio convirtio en cadena mas que el
-                //     argumento (`#x` de `x + 1`): conserva el rechazo de T19-003.
-                stringified = false;
-                if (!failed) visitWrapper();
-                if (stringified)
-                {
-                    result.diagnostics.push_back("the macro turns an argument into a string (#), and a NativeSharp "
-                                                 "argument has no C/C++ spelling");
-                    return result;
-                }
-                if (!failed && !stringifiesValues)
-                {
-                    macroStringifiesValues_.insert(std::string(name));
                     callSpecific = true;
-                    for (const auto& [index, text] : valueSpellings) key += "#" + text;
+                    const std::string tokenSpelling = !cpp && argument.sourceSpelling == "nullptr"
+                        ? std::string("((void*)0)") : argument.sourceSpelling;
+                    key += (index ? ",#" : "(#") + tokenSpelling;
+                    unevaluated += (unevaluated.empty() ? "" : ", ") + tokenSpelling;
+                    passed += (passed.empty() ? "" : ", ") + tokenSpelling;
+                    continue;
                 }
+                std::string spelling;
+                if (argument.kind == CppTemplateArgument::Kind::Type && argument.recordUsr)
+                {
+                    const auto* tag = findTagByUsrLocked(*argument.recordUsr);
+                    if (tag && cpp && !tag->getName().empty())
+                    {
+                        clang::PrintingPolicy policy(context.getLangOpts());
+                        policy.SuppressTagKeyword = true;
+                        policy.FullyQualifiedName = true;
+                        spelling = "::" + clang::QualType(context.getCanonicalTagType(tag)).getAsString(policy);
+                    }
+                    else if (tag && !tag->getName().empty())
+                        spelling = std::string(tag->getKindName()) + " " + tag->getNameAsString();
+                    else if (tag && tag->getTypedefNameForAnonDecl())
+                        spelling = cpp ? "::" + tag->getTypedefNameForAnonDecl()->getQualifiedNameAsString()
+                                       : tag->getTypedefNameForAnonDecl()->getNameAsString();
+                }
+                else if (argument.kind == CppTemplateArgument::Kind::Type)
+                {
+                    const auto type = builtinTemplateArgumentType(context, argument.builtin);
+                    if (!type.isNull() && !type->isVoidType()) spelling = type.getAsString();
+                    else if (!type.isNull() && argument.pointerDepth > 0) spelling = "void";
+                    if (!cpp && spelling == "signed char" && !argument.cSignedChar) spelling = "char";
+                    if (cpp && argument.pointerDepth > 0 && spelling == "signed char" && !argument.cSignedChar)
+                        spelling = "char";
+                    if (!cpp && argument.pointerDepth == 0 && (spelling == "char" || spelling == "signed char"))
+                        callSpecific = true;
+                }
+                if (spelling.empty())
+                {
+                    result.diagnostics.push_back("argument " + std::to_string(index + 1) + " has no C type");
+                    argFailed = true;
+                    break;
+                }
+                if (argument.pointeeConst && argument.pointerDepth > 0 && !spelling.starts_with("const "))
+                    spelling = "const " + spelling;
+                // T06-03: only require callSpecific binding for pointer arguments when overload signatures collide
+                // (const pointee, char/signed char pointer, or macro inspecting sizeof/typeof/#).
+                if (argument.pointerDepth > 0 &&
+                    (argument.pointeeConst || spelling.starts_with("const ") ||
+                     spelling == "char" || spelling == "signed char" || bodyUsesSizeofOrTypeof))
+                    callSpecific = true;
+                spelling += std::string(argument.pointerDepth, '*');
+                if (parameterIndex < uses.written.size() && uses.written[parameterIndex] && !argument.lvalue)
+                {
+                    result.diagnostics.push_back("the macro writes or takes the address of argument " +
+                        std::to_string(index + 1) + ", so it needs the caller's variable: pass it with ref ('ref " +
+                        argument.sourceSpelling + "') instead of a copy");
+                    argFailed = true;
+                    break;
+                }
+                if (parameterIndex < uses.valueCount.size() && !argument.lvalue &&
+                    (uses.valueCount[parameterIndex] > 1 || (uses.conditional && uses.valueCount[parameterIndex] > 0)))
+                {
+                    const auto& text = argument.sourceSpelling;
+                    bool volatileName = false;
+                    if (!text.empty() && std::all_of(text.begin(), text.end(), [](char c)
+                            { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }))
+                        for (const auto* declaration : ast_->getASTContext().getTranslationUnitDecl()->decls())
+                            if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration))
+                                if (variable->getIdentifier() && variable->getName() == text &&
+                                    (variable->getType().isVolatileQualified() || variable->getType()->isAtomicType()))
+                                    volatileName = true;
+                    if (!argument.sideEffectFree || volatileName)
+                    {
+                        result.diagnostics.push_back("the macro evaluates argument " + std::to_string(index + 1) + " " +
+                            (uses.valueCount[parameterIndex] > 1 ? "more than once" : "conditionally") +
+                            ", and '" + text + "' may have side effects that NativeSharp would evaluate only once; "
+                            "store the value in a local and pass the local");
+                        argFailed = true;
+                        break;
+                    }
+                }
+                const std::string parameter = "__nsc_a" + std::to_string(index);
+                key += (index ? "," : "(") + std::string(argument.lvalue ? "&" : "") + spelling;
+                declared += (declared.empty() ? "" : ", ") + spelling + (argument.lvalue ? (cpp ? "& " : "* ") : " ") +
+                    parameter;
+                unevaluated += (unevaluated.empty() ? "" : ", ") + std::string("(*(") + spelling + "*)0)";
+                const std::string value = argument.lvalue && !cpp ? "(*" + parameter + ")" : parameter;
+                references.push_back(argument.lvalue);
+                valueSpellings.emplace_back(index, argument.sourceSpelling);
+                if (stringifiesValues)
+                {
+                    callSpecific = true;
+                    key += "#" + argument.sourceSpelling;
+                }
+                passed += (passed.empty() ? "" : ", ") + value;
             }
-            if (failed)
+            if (argFailed)
             {
-                if (rejected.empty())
-                    for (const auto& diagnostic : macroWrapperDiagnostics_)
-                        if (diagnostic.severity == CppSessionDiagnosticSeverity::Error ||
-                            diagnostic.severity == CppSessionDiagnosticSeverity::Fatal)
-                        {
-                            rejected.push_back(describeCppDiagnostic(diagnostic));
-                            for (const auto& note : diagnostic.notes) rejected.push_back(describeCppDiagnostic(note));
-                        }
+                results[reqIndex] = std::move(result);
                 continue;
             }
-            // The adopted unit reports to the session's consumer again. / La unidad adoptada vuelve a informar al
-            //     consumidor de la sesion.
-            unit->getDiagnostics().setClient(&consumer_, false);
-            ast_ = std::move(unit);
-            source_ = code;
-            invalidateAstCachesLocked(true);
-            synthesizeComplexCarriers(ast_->getASTContext());
-            // EN: T19-003. In C++ the new translation unit starts without what Sema instantiated in the old one:
-            //     the named specializations of the header and the template uses NativeSharp requested.
-            // ES: T19-003. En C++ la nueva unidad empieza sin lo que Sema instancio en la anterior: las
-            //     especializaciones que nombra el encabezado y los usos de plantillas que pidio NativeSharp.
-            if (cpp)
+            key += ")";
+            if (siteSensitive)
             {
-                functionSpecializationNames_.clear();
-                nativeStructMirrors_.clear();
-                nativeStructMirrorOrder_.clear(); // MM1
-                nativeStructLayouts_.clear();
-                instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
-                const auto aliasTargets = recordAliasInstantiations_;
-                for (const auto& target : aliasTargets) instantiateRecordAliasTargetLocked(target);
-                const auto uses = templateUses_;
-                for (const auto& use : uses) instantiateTemplateLocked(use.name, use.function, use.arguments);
-                const auto deductions = templateDeductions_;
-                for (const auto& deduction : deductions)
-                    deduceFunctionTemplateCallWithExplicitLocked(deduction.name, deduction.arguments, deduction.explicitArguments);
+                key += "@" + site->file + ":" + std::to_string(site->line);
+                callSpecific = true;
             }
-            macroWrapperByCall_.emplace(key, wrapper);
-            macroOfWrapper_.emplace(wrapper, std::string(name));
-            // T19-040: only the parameters of the wrapper, without the token arguments. / Solo los parametros
-            //     del envoltorio, sin los argumentos de tokens.
-            macroWrapperReferences_.emplace(wrapper, std::move(references));
-            invalidateAstCachesLocked(false);
-            result.instantiated = true;
-            result.name = std::string(name);
-            if (callSpecific) result.cMacroWrapper = wrapper;
-            return result;
+            if (const auto cached = macroWrapperByCall_.find(key); cached != macroWrapperByCall_.end())
+            {
+                result.instantiated = true;
+                result.name = std::string(name);
+                if (callSpecific) result.cMacroWrapper = cached->second;
+                results[reqIndex] = std::move(result);
+                continue;
+            }
+            if (const auto dup = pendingIndexByKey.find(key); dup != pendingIndexByKey.end())
+            {
+                pending[dup->second].duplicateRequestIndices.push_back(reqIndex);
+                continue;
+            }
+            PendingItem item;
+            item.requestIndex = reqIndex;
+            item.name = std::string(name);
+            item.key = std::move(key);
+            item.wrapper = "__nsc_macro_" + item.name + "_" + std::to_string(nextWrapperNumber++);
+            item.parameterList = declared.empty() ? "void" : declared;
+            item.unevaluated = std::move(unevaluated);
+            item.call = item.name + "(" + passed + ")";
+            item.references = std::move(references);
+            item.valueSpellings = std::move(valueSpellings);
+            item.callSpecific = callSpecific;
+            item.siteSensitive = siteSensitive;
+            item.stringifiesValues = stringifiesValues;
+            if (site) item.site = *site;
+            pendingIndexByKey.emplace(item.key, pending.size());
+            pending.push_back(std::move(item));
         }
-        result.diagnostics.push_back("Clang cannot expand the macro with these argument types");
-        result.diagnostics.insert(result.diagnostics.end(), rejected.begin(), rejected.end());
-        return result;
+
+        if (pending.empty()) return results;
+
+        const auto formatSiteWrapper = [](const std::string& baseForm, bool siteSensitive, const CppMacroCallSite& site) {
+            if (!siteSensitive) return baseForm;
+            std::string file;
+            for (const char c : site.file)
+            {
+                if (c == '\\' || c == '"') file.push_back('\\');
+                file.push_back(c);
+            }
+            std::string oneLine = baseForm.starts_with('\n') ? baseForm.substr(1) : baseForm;
+            std::replace(oneLine.begin(), oneLine.end(), '\n', ' ');
+            return "\n#line " + std::to_string(site.line) + " \"" + file + "\"\n" + oneLine + "\n";
+        };
+
+        const auto publishItemResult = [&](const PendingItem& item, const CppTemplateInstantiation& value) {
+            results[item.requestIndex] = value;
+            for (const std::size_t dupIndex : item.duplicateRequestIndices)
+                results[dupIndex] = value;
+        };
+
+        const auto handleStringifiedItem = [&](PendingItem& item, const std::string& snippet) -> bool {
+            std::vector<std::pair<std::string, std::string>> spellings;
+            for (const auto& [index, text] : item.valueSpellings)
+            {
+                if (text.empty())
+                {
+                    CppTemplateInstantiation err;
+                    err.diagnostics.push_back("argument " + std::to_string(index + 1) +
+                                              " is turned into a string and has no spelling");
+                    publishItemResult(item, err);
+                    item.finished = true;
+                    return false;
+                }
+                const auto literal = cStringLiteral(text);
+                spellings.emplace_back("\"__nsc_a" + std::to_string(index) + "\"", literal);
+                spellings.emplace_back("\"(*__nsc_a" + std::to_string(index) + ")\"", literal);
+            }
+            std::string code = source_ + snippet;
+            auto unit = expandStringifiedWrapper(code, item.wrapper, spellings);
+            const bool failed = !unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred();
+            if (failed) return false;
+            const clang::FunctionDecl* fn = nullptr;
+            for (const auto* declaration : unit->getASTContext().getTranslationUnitDecl()->decls())
+                if (const auto* candidate = llvm::dyn_cast<clang::FunctionDecl>(declaration);
+                    candidate && candidate->getIdentifier() && candidate->getName() == item.wrapper)
+                { fn = candidate; break; }
+            if (!fn || checkWrapperStringified(*fn))
+            {
+                CppTemplateInstantiation err;
+                err.diagnostics.push_back("the macro turns an argument into a string (#), and a NativeSharp "
+                                          "argument has no C/C++ spelling");
+                publishItemResult(item, err);
+                item.finished = true;
+                return false;
+            }
+            if (!item.stringifiesValues)
+            {
+                macroStringifiesValues_.insert(item.name);
+                item.callSpecific = true;
+                for (const auto& [index, text] : item.valueSpellings) item.key += "#" + text;
+            }
+            const std::string finalSnippet = code.size() > source_.size() ? code.substr(source_.size()) : snippet;
+            if (registerAcceptedMacroWrapperLocked(*unit, *fn, item.key, item.wrapper, item.name, finalSnippet,
+                                                   item.references))
+            {
+                CppTemplateInstantiation ok;
+                ok.instantiated = true;
+                ok.name = item.name;
+                if (item.callSpecific) ok.cMacroWrapper = item.wrapper;
+                publishItemResult(item, ok);
+                item.finished = true;
+                return true;
+            }
+            return false;
+        };
+
+        const auto runBatchPass = [&](std::span<const std::size_t> itemIndices,
+                                      const std::function<std::string(const PendingItem&)>& formBuilder,
+                                      bool detectCComparisonBool,
+                                      std::vector<std::size_t>& needsBoolPromotion) -> std::vector<std::size_t> {
+            std::vector<std::size_t> remaining;
+            if (itemIndices.empty()) return remaining;
+            std::string batchCode = source_ + "\n";
+            struct SlotMeta
+            {
+                std::size_t pendingIndex = 0;
+                std::string snippet;
+                std::string expectedFile;
+                std::uint32_t expectedLineBegin = 0;
+                std::uint32_t expectedLineEnd = 0;
+            };
+            std::vector<SlotMeta> slots;
+            slots.reserve(itemIndices.size());
+            std::uint32_t synthLine = 1000001;
+            for (const std::size_t idx : itemIndices)
+            {
+                const auto& item = pending[idx];
+                const std::string baseForm = formBuilder(item);
+                const std::string snippet = formatSiteWrapper(baseForm, item.siteSensitive, item.site);
+                SlotMeta slot;
+                slot.pendingIndex = idx;
+                slot.snippet = snippet;
+                if (item.siteSensitive)
+                {
+                    slot.expectedFile = std::filesystem::path(item.site.file).filename().generic_string();
+                    slot.expectedLineBegin = item.site.line;
+                    slot.expectedLineEnd = item.site.line;
+                    batchCode += snippet;
+                    batchCode += "#line " + std::to_string(synthLine) + " \"__nsc_macro_batch__\"\n";
+                }
+                else
+                {
+                    const auto lineCount = static_cast<std::uint32_t>(
+                        std::count(snippet.begin(), snippet.end(), '\n')) + 1;
+                    slot.expectedFile = "__nsc_macro_batch__";
+                    slot.expectedLineBegin = synthLine;
+                    slot.expectedLineEnd = synthLine + lineCount;
+                    batchCode += "#line " + std::to_string(synthLine) + " \"__nsc_macro_batch__\"\n";
+                    batchCode += snippet;
+                    batchCode += "\n";
+                    synthLine += lineCount + 2;
+                }
+                slots.push_back(std::move(slot));
+            }
+            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
+                llvm::vfs::createPhysicalFileSystem().release());
+            if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
+            {
+                remaining.assign(itemIndices.begin(), itemIndices.end());
+                return remaining;
+            }
+            macroWrapperDiagnostics_.clear();
+            auto arguments = detail::buildClangInvocationArguments(options_);
+            arguments.push_back("-ferror-limit=0");
+            auto unit = detail::runClangSessionAction(batchCode, arguments, inputPath_,
+                utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
+                CppCancellationToken{});
+            if (!unit || !unit->hasSema())
+            {
+                remaining.assign(itemIndices.begin(), itemIndices.end());
+                return remaining;
+            }
+            std::unordered_map<std::string_view, const clang::FunctionDecl*> declByWrapper;
+            std::unordered_set<std::string_view> wantedNames;
+            for (const auto& slot : slots) wantedNames.insert(pending[slot.pendingIndex].wrapper);
+            for (const auto* declaration : unit->getASTContext().getTranslationUnitDecl()->decls())
+            {
+                const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(declaration);
+                if (!fn || !fn->getIdentifier()) continue;
+                const auto rawName = fn->getName();
+                const std::string_view fnName(rawName.data(), rawName.size());
+                if (wantedNames.contains(fnName))
+                    declByWrapper.emplace(fnName, fn);
+            }
+            std::vector<bool> slotHasError(slots.size(), false);
+            std::vector<std::vector<std::string>> slotErrorTexts(slots.size());
+            const auto matchLocationToSlot = [&](const CppSessionDiagnostic& diag) -> std::optional<std::size_t> {
+                const auto checkLoc = [&](const std::optional<CppSourcePoint>& loc) -> std::optional<std::size_t> {
+                    if (!loc) return std::nullopt;
+                    const std::string fname = loc->file.filename().generic_string();
+                    for (std::size_t s = 0; s < slots.size(); ++s)
+                        if (fname == slots[s].expectedFile &&
+                            loc->line >= slots[s].expectedLineBegin && loc->line <= slots[s].expectedLineEnd)
+                            return s;
+                    return std::nullopt;
+                };
+                if (auto s = checkLoc(diag.location)) return s;
+                for (const auto& note : diag.notes)
+                    if (auto s = checkLoc(note.location)) return s;
+                return std::nullopt;
+            };
+            for (const auto& diag : macroWrapperDiagnostics_)
+            {
+                if (diag.severity != CppSessionDiagnosticSeverity::Error &&
+                    diag.severity != CppSessionDiagnosticSeverity::Fatal)
+                    continue;
+                if (const auto slotIdx = matchLocationToSlot(diag))
+                {
+                    slotHasError[*slotIdx] = true;
+                    slotErrorTexts[*slotIdx].push_back(describeCppDiagnostic(diag));
+                    for (const auto& note : diag.notes)
+                        slotErrorTexts[*slotIdx].push_back(describeCppDiagnostic(note));
+                }
+            }
+            for (std::size_t s = 0; s < slots.size(); ++s)
+            {
+                auto& item = pending[slots[s].pendingIndex];
+                const auto fnIt = declByWrapper.find(item.wrapper);
+                const clang::FunctionDecl* fn = fnIt != declByWrapper.end() ? fnIt->second : nullptr;
+                const bool invalidFn = !fn || fn->isInvalidDecl() || !fn->hasBody() ||
+                    fn->getReturnType()->containsErrors() || fn->getReturnType()->isUndeducedType() ||
+                    slotHasError[s];
+                if (invalidFn)
+                {
+                    if (item.rejectedDiagnostics.empty() && !slotErrorTexts[s].empty())
+                        item.rejectedDiagnostics = std::move(slotErrorTexts[s]);
+                    remaining.push_back(slots[s].pendingIndex);
+                    continue;
+                }
+                if (auto dtorErr = checkWrapperLocalDestructorError(*fn, unit->getASTContext()))
+                {
+                    CppTemplateInstantiation err;
+                    err.diagnostics.push_back(std::move(*dtorErr));
+                    publishItemResult(item, err);
+                    item.finished = true;
+                    continue;
+                }
+                if (checkWrapperStringified(*fn))
+                {
+                    if (!handleStringifiedItem(item, slots[s].snippet) && !item.finished)
+                        remaining.push_back(slots[s].pendingIndex);
+                    continue;
+                }
+                if (detectCComparisonBool && !cpp && fn->getBody())
+                {
+                    bool isComparisonOrLogical = false;
+                    for (const auto* stmt : fn->getBody()->children())
+                        if (const auto* ret = llvm::dyn_cast<clang::ReturnStmt>(stmt); ret && ret->getRetValue())
+                        {
+                            const auto* value = ret->getRetValue()->IgnoreParenImpCasts();
+                            const auto* binary = llvm::dyn_cast_or_null<clang::BinaryOperator>(value);
+                            const auto* unary = llvm::dyn_cast_or_null<clang::UnaryOperator>(value);
+                            if ((binary && (binary->isComparisonOp() || binary->isLogicalOp())) ||
+                                (unary && unary->getOpcode() == clang::UO_LNot))
+                                isComparisonOrLogical = true;
+                        }
+                    if (isComparisonOrLogical)
+                    {
+                        needsBoolPromotion.push_back(slots[s].pendingIndex);
+                        continue;
+                    }
+                }
+                if (registerAcceptedMacroWrapperLocked(*unit, *fn, item.key, item.wrapper, item.name,
+                                                       slots[s].snippet, item.references))
+                {
+                    CppTemplateInstantiation ok;
+                    ok.instantiated = true;
+                    ok.name = item.name;
+                    if (item.callSpecific) ok.cMacroWrapper = item.wrapper;
+                    publishItemResult(item, ok);
+                    item.finished = true;
+                }
+                else
+                    remaining.push_back(slots[s].pendingIndex);
+            }
+            return remaining;
+        };
+
+        std::vector<std::size_t> activeIndices;
+        activeIndices.reserve(pending.size());
+        for (std::size_t i = 0; i < pending.size(); ++i) activeIndices.push_back(i);
+        std::vector<std::size_t> unusedBoolPromotion;
+
+        if (cpp)
+        {
+            activeIndices = runBatchPass(activeIndices, [](const PendingItem& item) {
+                return "\ninline auto " + item.wrapper + "(" + item.parameterList + ")\n{ return " + item.call + "; }\n";
+            }, false, unusedBoolPromotion);
+            if (!activeIndices.empty())
+                activeIndices = runBatchPass(activeIndices, [](const PendingItem& item) {
+                    return "\ninline void " + item.wrapper + "(" + item.parameterList + ")\n{ " + item.call + "; }\n";
+                }, false, unusedBoolPromotion);
+        }
+        else
+        {
+            std::vector<std::size_t> boolItems;
+            activeIndices = runBatchPass(activeIndices, [](const PendingItem& item) {
+                return "\nstatic inline __typeof__(" + item.name + "(" + item.unevaluated + ")) " + item.wrapper +
+                    "(" + item.parameterList + ")\n{ return " + item.call + "; }\n";
+            }, true, boolItems);
+            if (!boolItems.empty())
+            {
+                auto boolFailed = runBatchPass(boolItems, [](const PendingItem& item) {
+                    return "\nstatic inline _Bool " + item.wrapper + "(" + item.parameterList + ")\n{ return " +
+                        item.call + "; }\n";
+                }, false, unusedBoolPromotion);
+                activeIndices.insert(activeIndices.end(), boolFailed.begin(), boolFailed.end());
+            }
+            if (!activeIndices.empty())
+                activeIndices = runBatchPass(activeIndices, [](const PendingItem& item) {
+                    return "\nstatic inline __typeof__((0, " + item.name + "(" + item.unevaluated + "))) " +
+                        item.wrapper + "(" + item.parameterList + ")\n{ return " + item.call + "; }\n";
+                }, false, unusedBoolPromotion);
+            if (!activeIndices.empty())
+            {
+                std::vector<std::size_t> probedIndices;
+                std::unordered_map<std::size_t, std::string> probedTypes;
+                std::vector<std::size_t> unprobedIndices;
+                for (const std::size_t idx : activeIndices)
+                {
+                    const auto& item = pending[idx];
+                    const std::string probeName = "__nsc_type_probe_" + item.wrapper;
+                    std::string probe = source_ + "\nstatic inline void " + probeName + "(" + item.parameterList +
+                        ")\n{ __typeof__(" + item.call + ") __nsc_result = " + item.call + "; (void)__nsc_result; }\n";
+                    llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> probeFilesystem(
+                        llvm::vfs::createPhysicalFileSystem().release());
+                    std::string deducedType;
+                    if (!probeFilesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
+                    {
+                        std::vector<CppSessionDiagnostic> probeDiagnostics;
+                        detail::DiagnosticCollector probeCollector(probeDiagnostics);
+                        auto probeUnit = detail::runClangSessionAction(probe,
+                            detail::buildClangInvocationArguments(options_), inputPath_,
+                            utf8(options_.driverReferencePath), &probeCollector, std::move(probeFilesystem),
+                            CppCancellationToken{});
+                        if (probeUnit && !probeUnit->getDiagnostics().hasErrorOccurred())
+                            for (const auto* declaration : probeUnit->getASTContext().getTranslationUnitDecl()->decls())
+                                if (const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(declaration);
+                                    fn && fn->getIdentifier() && fn->getName() == probeName && fn->getBody())
+                                    for (const auto* stmt : fn->getBody()->children())
+                                        if (const auto* decls = llvm::dyn_cast<clang::DeclStmt>(stmt))
+                                            for (const auto* d : decls->decls())
+                                                if (const auto* var = llvm::dyn_cast<clang::VarDecl>(d);
+                                                    var && var->getName() == "__nsc_result")
+                                                {
+                                                    const auto type = var->getType().getCanonicalType().getUnqualifiedType();
+                                                    if (!type->isVoidType() && !type->isArrayType() &&
+                                                        !type->isFunctionType() && (type->isScalarType() ||
+                                                            (type->isRecordType() && !type->getAsRecordDecl()
+                                                                ->getDeclName().isEmpty())))
+                                                    {
+                                                        clang::PrintingPolicy policy(probeUnit->getASTContext().getLangOpts());
+                                                        deducedType = type.getAsString(policy);
+                                                    }
+                                                }
+                    }
+                    if (!deducedType.empty())
+                    {
+                        probedTypes.emplace(idx, std::move(deducedType));
+                        probedIndices.push_back(idx);
+                    }
+                    else
+                        unprobedIndices.push_back(idx);
+                }
+                if (!probedIndices.empty())
+                {
+                    auto probedFailed = runBatchPass(probedIndices, [&](const PendingItem& item) {
+                        const auto& ty = probedTypes.at(
+                            static_cast<std::size_t>(&item - pending.data()));
+                        return "\nstatic inline " + ty + " " + item.wrapper + "(" + item.parameterList +
+                            ")\n{ return " + item.call + "; }\n";
+                    }, false, unusedBoolPromotion);
+                    unprobedIndices.insert(unprobedIndices.end(), probedFailed.begin(), probedFailed.end());
+                }
+                activeIndices = std::move(unprobedIndices);
+            }
+            if (!activeIndices.empty())
+                activeIndices = runBatchPass(activeIndices, [](const PendingItem& item) {
+                    return "\nstatic inline void " + item.wrapper + "(" + item.parameterList + ")\n{ " +
+                        item.call + "; }\n";
+                }, false, unusedBoolPromotion);
+        }
+
+        for (const std::size_t idx : activeIndices)
+        {
+            const auto& item = pending[idx];
+            if (item.finished) continue;
+            CppTemplateInstantiation err;
+            err.diagnostics.push_back("Clang cannot expand the macro with these argument types");
+            err.diagnostics.insert(err.diagnostics.end(), item.rejectedDiagnostics.begin(),
+                                   item.rejectedDiagnostics.end());
+            publishItemResult(item, err);
+        }
+        return results;
     }
 
     // T19-040: the macros whose expansion stringifies a value argument. / Las macros cuya expansion convierte en
@@ -10698,6 +11155,10 @@ private:
     mutable std::map<std::string, std::string> macroOfWrapper_;
     // T19-003: which parameters of each wrapper stand for lvalue arguments. / Que parametros son argumentos lvalue.
     mutable std::map<std::string, std::vector<bool>> macroWrapperReferences_;
+    mutable std::vector<AcceptedMacroWrapper> acceptedMacroWrappers_;
+    mutable std::unordered_set<std::string> acceptedMacroWrapperNames_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>>
+        acceptedMacroWrapperByExternalSymbol_;
     // EN: T19-003. The internal constant that holds the value of each C object-like macro with a pointer, string or
     //     record value, and the typedef of each one that names a type, with the macro each one stands for.
     // ES: T19-003. La constante interna que guarda el valor de cada macro de objeto C con valor puntero, cadena o

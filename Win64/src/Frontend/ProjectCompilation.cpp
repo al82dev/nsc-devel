@@ -2010,11 +2010,59 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
     std::vector<CppTemplateDeductionRequest> ordered(requests.begin(), requests.end());
     std::stable_partition(ordered.begin(), ordered.end(),
                           [](const CppTemplateDeductionRequest& request) { return request.functionMacro; });
-    for (const auto& request : ordered)
+
+    // T06-01: Pre-index project sessions, function-like macros, and function templates once per round.
+    const std::size_t projectCount = projectGraph_ ? projectGraph_->projects().size() : 0;
+    std::vector<std::vector<interop::CppInteropSession*>> sessionsByProject(projectCount);
+    std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>> macroSessionsByProject(projectCount);
+    std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>> templateSessionsByProject(projectCount);
+    for (std::size_t proj = 0; proj < projectCount; ++proj)
     {
-        if (!seen.insert(request.syntax).second) continue;
+        const auto& projectFile = projectGraph_->projects()[proj].projectFile();
+        for (const auto& group : cppProjectSessions_)
+        {
+            std::error_code ec;
+            if (!std::filesystem::equivalent(group.projectFile, projectFile, ec) || ec) continue;
+            for (const auto& session : group.sessions)
+            {
+                if (!session) continue;
+                auto* ptr = session.get();
+                sessionsByProject[proj].push_back(ptr);
+                for (const auto& macro : ptr->macrosSnapshot())
+                    if (macro.functionLike)
+                        macroSessionsByProject[proj][macro.name].push_back(ptr);
+                for (const auto& tmpl : ptr->templatesSnapshot())
+                    if (tmpl.function)
+                        templateSessionsByProject[proj][tmpl.qualifiedName].push_back(ptr);
+            }
+        }
+    }
+
+    struct PreparedDeduction
+    {
+        std::size_t orderedIndex = 0;
         std::vector<interop::CppTemplateArgument> arguments;
+        std::vector<interop::CppTemplateArgument> explicitArguments;
+        interop::CppMacroCallSite site;
         bool mapped = true;
+        bool memberTemplate = false;
+        bool operatorTemplate = false;
+        bool constructorTemplate = false;
+        bool deduced = false;
+        bool answered = false;
+        std::vector<std::string> notes;
+    };
+    std::vector<PreparedDeduction> prepared;
+    prepared.reserve(ordered.size());
+
+    for (std::size_t ordIndex = 0; ordIndex < ordered.size(); ++ordIndex)
+    {
+        const auto& request = ordered[ordIndex];
+        if (!seen.insert(request.syntax).second) continue;
+        PreparedDeduction item;
+        item.orderedIndex = ordIndex;
+        auto& arguments = item.arguments;
+        bool& mapped = item.mapped;
         for (std::size_t index = 0; index < request.argumentTypeKeys.size(); ++index)
         {
             const auto& key = request.argumentTypeKeys[index];
@@ -2032,12 +2080,6 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 continue;
             }
             std::string_view base(key);
-            // EN: FN1. A NativeSharp static function passed by name deduces as a pointer to a C function of its
-            //     signature; each part is a builtin or a C++ record, through any pointers, with the `cpointee:` mark of
-            //     a `T const*` part.
-            // ES: FN1. Una funcion static NativeSharp pasada por nombre se deduce como un puntero a funcion C de su
-            //     firma; cada parte es un builtin o un record C++, a traves de punteros, con la marca `cpointee:` de
-            //     una parte `T const*`.
             if (const auto function = language::isFunctionTypeIdentity(base)
                     ? language::parseFunctionTypeIdentity(base) : std::nullopt)
             {
@@ -2072,8 +2114,6 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 arguments.push_back(std::move(argument));
                 continue;
             }
-            // X2: a string literal deduces as the `const char*` its array decays to. / Un literal se deduce como el
-            //     `const char*` al que decae su arreglo.
             if (base == "string-literal")
             {
                 argument.builtin = "const char";
@@ -2081,11 +2121,6 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 arguments.push_back(std::move(argument));
                 continue;
             }
-            // EN: MA1. `null` in a macro call is the null pointer constant the C/C++ caller writes (`NULL` of
-            //     `CreateEvent(NULL, TRUE, FALSE, NULL)`): it enters the expansion as written, `nullptr` in C++
-            //     (`((void*)0)` in C), not as a wrapper parameter of some pointer type.
-            // ES: MA1. `null` en una llamada a macro es la constante de puntero nulo que escribe el llamador C/C++:
-            //     entra en la expansion como texto, no como parametro del envoltorio.
             if (request.functionMacro && base == "builtin:null")
             {
                 argument.token = true;
@@ -2095,9 +2130,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             }
             if (base.starts_with("lvalue:")) { argument.lvalue = true; base.remove_prefix(7); }
             if (base.starts_with("clvalue:")) { argument.lvalue = argument.constQualified = true; base.remove_prefix(8); }
-            // C5-02: a C `signed char` value. / Un valor C `signed char`.
             if (base.starts_with("csigned:")) { argument.cSignedChar = true; base.remove_prefix(8); }
-            // VA1: a const innermost pointee of a macro argument. / Un apuntado const de un argumento de macro.
             if (base.starts_with("cpointee:")) { argument.pointeeConst = true; base.remove_prefix(9); }
             while (base.ends_with('*')) { ++argument.pointerDepth; base.remove_suffix(1); }
             if (base.starts_with("builtin:"))
@@ -2111,11 +2144,6 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 const auto ordinal = nameLookup_->typeOrdinalForIdentity(base.substr(5));
                 const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
                 if (imported && imported->clangUsr) argument.recordUsr = imported->clangUsr;
-                // EN: MA1. A NativeSharp class reference is the object's address, the `T*` of the C++ class it ports
-                //     (`b3AlignedFree(barrier)` with `b3Barrier* barrier`): a macro receives it as `void*`, which the
-                //     expansion converts as C++ converts any object pointer.
-                // ES: MA1. Una referencia de clase NativeSharp es la direccion del objeto, el `T*` de la clase C++ que
-                //     porta: una macro la recibe como `void*`.
                 else if (request.functionMacro && argument.pointerDepth == 0 && ordinal &&
                          *ordinal < nameLookup_->namedTypes().size() &&
                          nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class)
@@ -2125,10 +2153,6 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 }
                 else
                 {
-                    // EN: MM1. A NativeSharp struct argument (a functor for `quickSort(sorter)`) deduces as its C++
-                    //     mirror, which declares the struct's methods and its call operator.
-                    // ES: MM1. Un argumento struct NativeSharp (un functor para quickSort) se deduce como su espejo
-                    //     C++, que declara los metodos del struct y su operador de llamada.
                     std::string path(base.substr(5));
                     if (const auto module = path.find("::"); module != std::string::npos) path.erase(0, module + 2);
                     const auto native = resolveCppNativeStruct(request.projectOrdinal, path, {}, 0,
@@ -2142,9 +2166,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             else { mapped = false; break; }
             arguments.push_back(std::move(argument));
         }
-        // X2: the explicit template type arguments, mapped as call argument types are. / Los argumentos de tipo de
-        //     plantilla explicitos, como los tipos de los argumentos.
-        std::vector<interop::CppTemplateArgument> explicitArguments;
+        auto& explicitArguments = item.explicitArguments;
         for (const auto& key : request.explicitTemplateTypeKeys)
         {
             interop::CppTemplateArgument argument;
@@ -2166,120 +2188,170 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             else { mapped = false; break; }
             explicitArguments.push_back(std::move(argument));
         }
-        bool deduced = false;
-        // X2: a member call that names no member function template keeps its member diagnostic. / Una llamada a
-        //     miembro que no nombra una plantilla de funcion miembro conserva su diagnostico de miembro.
-        const bool memberTemplate = !request.qualifiedNames.empty() &&
+        item.memberTemplate = !request.qualifiedNames.empty() &&
             request.qualifiedNames.front().starts_with("@member:");
-        // X2: an operator expression that may call an operator function template; when none deduces, the
-        //     expression keeps its own diagnostic. / Una expresion de operador que puede llamar una plantilla.
-        const bool operatorTemplate = !request.qualifiedNames.empty() &&
+        item.operatorTemplate = !request.qualifiedNames.empty() &&
             request.qualifiedNames.front().starts_with("@operator:");
-        // EN: T6. A construction that may call a constructor template; when none deduces, the construction keeps its
-        //     non-template constructors and its own diagnostic.
-        const bool constructorTemplate = !request.qualifiedNames.empty() &&
+        item.constructorTemplate = !request.qualifiedNames.empty() &&
             request.qualifiedNames.front().starts_with("@constructor:");
-        bool answered = false;
-        std::vector<std::string> notes;
-        // C2-06: the NativeSharp site of a macro call, for __FILE__ and __LINE__. / El sitio NativeSharp de una
-        //     llamada a macro, para __FILE__ y __LINE__.
-        interop::CppMacroCallSite site;
         if (request.functionMacro && request.syntax)
         {
             const auto begin = request.syntax->range().begin();
-            site.file = std::string(sourceManager_.getPath(begin));
-            site.line = sourceManager_.getPosition(begin).line;
+            item.site.file = std::string(sourceManager_.getPath(begin));
+            item.site.line = sourceManager_.getPosition(begin).line;
         }
-        // EN: T5. A session that declares the template may not declare a record argument's specialization (it is
-        //     named only by another header of the project, as a typedef). Each record argument that a session
-        //     describes as a class template specialization carries that description, so the session with the
-        //     template can form the same record.
         if (mapped && !request.functionMacro)
             describeCppRecordArguments(request.projectOrdinal, arguments, explicitArguments);
-        if (mapped && request.projectOrdinal < projectGraph_->projects().size())
-            for (const auto& group : cppProjectSessions_)
+        prepared.push_back(std::move(item));
+    }
+
+    const auto applyInstantiationResult = [&](PreparedDeduction& item, interop::CppInteropSession* session,
+                                              const interop::CppTemplateInstantiation& result) {
+        const auto& request = ordered[item.orderedIndex];
+        item.answered = true;
+        if (result.instantiated) item.deduced = true;
+        if (result.instantiated)
+        {
+            for (const auto& layout : session->nativeStructLayoutsSnapshot())
+                cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
+                    layout.namespaceSegments, {}, layout.name).key(), layout);
+            if (nameLookup_) nameLookup_->setCppNativeMirrorTypes(cppNativeMirrorTypes_);
+        }
+        if (result.instantiated && item.constructorTemplate) cppConstructorTemplatesDeduced_ = true;
+        if (result.instantiated && !request.functionMacro)
+            cppClassTemplateSessions_.emplace(request.projectOrdinal, session);
+        if (result.instantiated && item.memberTemplate && result.memberNamespace && request.syntax)
+        {
+            CppFunctionDemand demand;
+            demand.projectOrdinal = request.projectOrdinal;
+            demand.syntax = request.syntax->first();
+            demand.writtenName = result.name;
+            demand.lookupName = result.name;
+            std::string dotted;
+            for (const auto& segment : *result.memberNamespace)
+                dotted += (dotted.empty() ? "" : ".") + segment;
+            demand.lookupNamespaces = {dotted};
+            demand.visibleProjects = {request.projectOrdinal};
+            cppMemberTemplateDemands_.push_back(std::move(demand));
+            if (result.clangUsr)
+                cppMemberTemplateSelections_[request.syntax->first()] = *result.clangUsr + "#member-template";
+        }
+        if (result.instantiated && !result.cMacroWrapper.empty())
+        {
+            CppMacroCallWrapper wrapper{result.cMacroWrapper, {}};
+            for (std::size_t index = 0; index < item.arguments.size(); ++index)
+                if (item.arguments[index].token) wrapper.tokenArguments.push_back(index);
+            cppMacroCallWrappers_[request.syntax] = std::move(wrapper);
+        }
+        else item.notes.insert(item.notes.end(), result.diagnostics.begin(), result.diagnostics.end());
+    };
+
+    // T06-06 + T06-02: Group all function-like macro requests by session (skipping duplicate provenance headers)
+    // and dispatch each session's requests in a single deduceFunctionMacroCallsBatch call.
+    struct MacroBatchEntry
+    {
+        std::size_t preparedIndex = 0;
+        interop::CppMacroCallRequest request;
+    };
+    std::vector<interop::CppInteropSession*> macroBatchSessionOrder;
+    std::unordered_map<interop::CppInteropSession*, std::vector<MacroBatchEntry>> macroBatchesBySession;
+    for (std::size_t pIdx = 0; pIdx < prepared.size(); ++pIdx)
+    {
+        const auto& item = prepared[pIdx];
+        const auto& request = ordered[item.orderedIndex];
+        if (!request.functionMacro || !item.mapped || request.projectOrdinal >= projectCount) continue;
+        const auto& macroMap = macroSessionsByProject[request.projectOrdinal];
+        const auto& tmplMap = templateSessionsByProject[request.projectOrdinal];
+        for (const auto& name : request.qualifiedNames)
+        {
+            std::unordered_set<interop::CppInteropSession*> candidates;
+            if (const auto it = macroMap.find(name); it != macroMap.end())
+                candidates.insert(it->second.begin(), it->second.end());
+            if (const auto it = tmplMap.find(name); it != tmplMap.end())
+                candidates.insert(it->second.begin(), it->second.end());
+            if (candidates.empty()) continue;
+            std::unordered_set<std::string> seenProvenances;
+            for (auto* session : sessionsByProject[request.projectOrdinal])
             {
-                std::error_code ec;
-                if (!std::filesystem::equivalent(group.projectFile,
-                        projectGraph_->projects()[request.projectOrdinal].projectFile(), ec) || ec) continue;
-                for (const auto& session : group.sessions)
-                    for (const auto& name : request.qualifiedNames)
-                        if (const auto result = !session ? std::nullopt
-                                : request.functionMacro ? session->deduceFunctionMacroCall(name, arguments, site)
-                                : session->deduceFunctionTemplateCallWithExplicit(name, arguments, explicitArguments))
-                        {
-                            answered = true;
-                            if (result->instantiated) deduced = true;
-                            // EN: MM1. A NativeSharp struct argument (a functor) is mirrored now: its layout is
-                            //     checked and its methods are defined under the mirror's names like those of a
-                            //     template use, and the C++ signatures that name it import as that struct.
-                            // ES: MM1. Un argumento struct NativeSharp (un functor) se espeja ahora, como en un uso
-                            //     de plantilla.
-                            if (result->instantiated)
-                            {
-                                // A member template deduction does not return them: the session's own list.
-                                //     / Una deduccion de plantilla miembro no los devuelve: la lista de la sesion.
-                                for (const auto& layout : session->nativeStructLayoutsSnapshot())
-                                    cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
-                                        layout.namespaceSegments, {}, layout.name).key(), layout);
-                                if (nameLookup_) nameLookup_->setCppNativeMirrorTypes(cppNativeMirrorTypes_);
-                            }
-                            if (result->instantiated && constructorTemplate) cppConstructorTemplatesDeduced_ = true;
-                            // NSMeta X4-06: a deduced function template (member or operator) makes its reference
-                            //     travel as a source session. / Una plantilla de funcion deducida hace viajar su
-                            //     referencia como sesion de fuente.
-                            if (result->instantiated && !request.functionMacro)
-                                cppClassTemplateSessions_.emplace(request.projectOrdinal, session.get());
-                            // X2: the specialization is imported by name, from its record's namespace. / La
-                            //     especializacion se importa por nombre, desde el namespace de su record.
-                            if (result->instantiated && memberTemplate && result->memberNamespace && request.syntax)
-                            {
-                                CppFunctionDemand demand;
-                                demand.projectOrdinal = request.projectOrdinal;
-                                demand.syntax = request.syntax->first();
-                                demand.writtenName = result->name;
-                                demand.lookupName = result->name;
-                                std::string dotted;
-                                for (const auto& segment : *result->memberNamespace)
-                                    dotted += (dotted.empty() ? "" : ".") + segment;
-                                demand.lookupNamespaces = {dotted};
-                                demand.visibleProjects = {request.projectOrdinal};
-                                cppMemberTemplateDemands_.push_back(std::move(demand));
-                                // X2: the call names exactly the specialization Clang deduced for it (with or
-                                //     without explicit arguments), as in C++; an existing one that would only
-                                //     match by conversion is not it. / La llamada nombra exactamente la
-                                //     especializacion que Clang dedujo para ella, como en C++.
-                                if (result->clangUsr)
-                                    cppMemberTemplateSelections_[request.syntax->first()] =
-                                        *result->clangUsr + "#member-template";
-                            }
-                            // T19-040: this call calls its own wrapper. / Esta llamada llama a su propio envoltorio.
-                            if (result->instantiated && !result->cMacroWrapper.empty())
-                            {
-                                CppMacroCallWrapper wrapper{result->cMacroWrapper, {}};
-                                for (std::size_t index = 0; index < arguments.size(); ++index)
-                                    if (arguments[index].token) wrapper.tokenArguments.push_back(index);
-                                cppMacroCallWrappers_[request.syntax] = std::move(wrapper);
-                            }
-                            else notes.insert(notes.end(), result->diagnostics.begin(), result->diagnostics.end());
-                        }
+                if (!candidates.contains(session)) continue;
+                if (const auto provenance = session->macroDefinitionProvenance(name))
+                    if (!seenProvenances.insert(*provenance).second) continue;
+                auto [batchIt, inserted] = macroBatchesBySession.try_emplace(session);
+                if (inserted) macroBatchSessionOrder.push_back(session);
+                batchIt->second.push_back({pIdx, interop::CppMacroCallRequest{name, item.arguments, item.site}});
             }
-        if (deduced || (memberTemplate && !answered) || operatorTemplate || constructorTemplate ||
+        }
+    }
+    for (auto* session : macroBatchSessionOrder)
+    {
+        const auto& entries = macroBatchesBySession.at(session);
+        std::vector<interop::CppMacroCallRequest> batchRequests;
+        batchRequests.reserve(entries.size());
+        for (const auto& entry : entries) batchRequests.push_back(entry.request);
+        const auto batchResults = session->deduceFunctionMacroCallsBatch(batchRequests);
+        for (std::size_t i = 0; i < entries.size() && i < batchResults.size(); ++i)
+            if (batchResults[i])
+                applyInstantiationResult(prepared[entries[i].preparedIndex], session, *batchResults[i]);
+    }
+
+    // T06-01 + T06-02: Function template calls (indexed by template name, short-circuiting identical provenance).
+    for (auto& item : prepared)
+    {
+        const auto& request = ordered[item.orderedIndex];
+        if (request.functionMacro || !item.mapped || request.projectOrdinal >= projectCount) continue;
+        const bool specialScoped = item.memberTemplate || item.operatorTemplate || item.constructorTemplate;
+        const auto& tmplMap = templateSessionsByProject[request.projectOrdinal];
+        for (const auto& name : request.qualifiedNames)
+        {
+            const std::vector<interop::CppInteropSession*>* sessionList = nullptr;
+            if (specialScoped)
+                sessionList = &sessionsByProject[request.projectOrdinal];
+            else
+            {
+                const auto it = tmplMap.find(name);
+                if (it == tmplMap.end()) continue;
+                sessionList = &it->second;
+            }
+            std::unordered_set<std::string> succeededProvenances;
+            for (auto* session : *sessionList)
+            {
+                std::optional<std::string> provenance;
+                if (!specialScoped)
+                {
+                    provenance = session->functionTemplateProvenance(name);
+                    if (provenance && succeededProvenances.contains(*provenance)) continue;
+                }
+                if (const auto result = session->deduceFunctionTemplateCallWithExplicit(
+                        name, item.arguments, item.explicitArguments))
+                {
+                    applyInstantiationResult(item, session, *result);
+                    if (result->instantiated && provenance)
+                        succeededProvenances.insert(*provenance);
+                }
+            }
+        }
+    }
+
+    for (auto& item : prepared)
+    {
+        const auto& request = ordered[item.orderedIndex];
+        if (item.deduced || (item.memberTemplate && !item.answered) || item.operatorTemplate ||
+            item.constructorTemplate ||
             (namespaceFunctionModel_ && namespaceFunctionModel_->referenceBinding(request.syntax)))
         {
             // T19-003: not deduced again in a later round. / No se deduce otra vez en otra ronda.
             cppDeducedTemplateCalls_.insert(request.syntax);
             continue;
         }
-        if (!mapped) notes.push_back(request.functionMacro ? "an argument has no C type"
-                                                           : "an argument has no C++ type that a template can deduce");
+        if (!item.mapped) item.notes.push_back(request.functionMacro ? "an argument has no C type"
+                                               : "an argument has no C++ type that a template can deduce");
         // T19-003: a macro Clang cannot expand with these types. / Una macro que Clang no expande con estos tipos.
         diagnostics_.reportStructured(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
             request.range, request.functionMacro
                 ? "Clang cannot expand the C/C++ function-like macro '" + request.qualifiedNames.front() +
                       "' with the argument types of this call"
                 : "Clang cannot deduce the template arguments of the C++ function template '" +
-                      request.qualifiedNames.front() + "' from this call", {}, std::move(notes));
+                      request.qualifiedNames.front() + "' from this call", {}, std::move(item.notes));
         ok = false;
     }
     return ok;

@@ -43,8 +43,8 @@
 | **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `En progreso` | Desbloqueada |
-| **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Pendiente` | Bloqueada por T06 |
+| **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `En progreso` | Desbloqueada |
 | **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Pendiente` | Bloqueada por T07 |
 | **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Pendiente` | Bloqueada por T08 |
 | **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Pendiente` | Bloqueada por T09 |
@@ -275,37 +275,37 @@
 **Objetivo:** Eliminar el cuello de botella $O(S \cdot K^2 \cdot \text{FullClangReparse})$ dentro de `method-bodies` (`cppTemplateDeductionRound_`).  
 **Depende de:** T05 cerrada.
 
-- [ ] **`T06-01`** · Estado: `Pendiente`
+- [x] **`T06-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:1981-2270` (`deduceCppTemplateCalls`)
   - **Cambio:** Construir al inicio de `deduceCppTemplateCalls` índices por proyecto `macroSessionsByName` y `templateSessionsByName` usando `session->macrosSnapshot()` y `session->templatesSnapshot()` (cacheados desde T04) para consultar solo las sesiones que realmente declaran el nombre pedido.
   - **Verificación estática:** Comprobar cómo se representan nombres calificados vs no calificados en `macrosSnapshot()` y `templatesSnapshot()`.
 
-- [ ] **`T06-02`** · Estado: `Pendiente`
+- [x] **`T06-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:2189-2250` (`deduceCppTemplateCalls`)
   - **Cambio:** Agregar cortocircuito (`break`) al resolver una solicitud cuando las sesiones restantes que declaran el símbolo comparten el mismo archivo fuente con igual `sourceFileHash` (verificando conflicto solo si alguna otra sesión tiene una definición distinta).
   - **Verificación estática:** Revisar que la lógica de ambigüedad entre dos headers realmente distintos se mantiene intacta.
 
-- [ ] **`T06-03`** · Estado: `Pendiente`
+- [x] **`T06-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:9709, 9781, 9836, 9844-9848` (`expandCFunctionMacroCall`)
   - **Cambio:** Restringir `callSpecific = true` únicamente cuando el cuerpo de la macro contenga `#`, `##`, `__FILE__`, `__LINE__`, `__FUNCTION__`, `sizeof(param)` o `typeof(param)`. Para macros con punteros que no usan esos tokens, construir la clave de `macroWrapperByCall_` por `(macroName, tipos de argumentos)` para reutilizar el mismo wrapper entre call-sites.
   - **Verificación estática:** Revisar que las expresiones de llamada con literales/punteros siguen generando argumentos C/C++ válidos al pasar por parámetros tipados del wrapper.
 
-- [ ] **`T06-04`** · Estado: `Pendiente`
+- [x] **`T06-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppInteropSession.h` y `src/Interop/Cpp/ClangSession.cpp:9608-10109`
   - **Cambio:** Implementar `deduceFunctionMacroCallsBatch(std::span<const CppMacroCallRequest>)` que empaqueta todas las solicitudes de macro pendientes de una misma sesión en una ronda dentro de **un único buffer sintético** (`__nsc_macro_batch_0`, ...) y ejecuta 1 sola `runClangSessionAction` con `-ferror-limit=0` (y máximo 1 segunda pasada `inline void` para las funciones que fallaron el retorno `auto`).
   - **Verificación estática:** Verificar aislamiento de errores entre funciones del batch (`-ferror-limit=0`) y correspondencia exacta entre índice de solicitud y declaración extraída.
 
-- [ ] **`T06-05`** · Estado: `Pendiente`
+- [x] **`T06-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:10074-10095` (`expandCFunctionMacroCall` / `deduceFunctionMacroCallsBatch`) y `emitCppInlineIR` (`:7346-7820`)
   - **Cambio:** Dejar de sobrescribir `ast_ = std::move(unit)` y re-reproducir `instantiateNamedSpecializations`, `recordAliasInstantiations_`, `templateUses_` y `templateDeductions_` por cada macro: extraer `CppFunctionDeclaration` del `ASTUnit` temporal del batch, guardar el snippet aceptado en `acceptedMacroWrappers_` e inyectar dichos snippets únicamente en `emitCppInlineIR`.
   - **Verificación estática:** Auditar si algún consumidor posterior busca el símbolo `__nsc_macro_*` en `ast_` (y asegurarse de que `freeFunctionsSnapshot()` fusiona `acceptedMacroWrappers_` sin mutar `ast_`).
 
-- [ ] **`T06-06`** · Estado: `Pendiente`
+- [x] **`T06-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:2180-2265` (`deduceCppTemplateCalls`)
   - **Cambio:** Agrupar las solicitudes `request.functionMacro` por sesión y despacharlas mediante `deduceFunctionMacroCallsBatch`.
   - **Verificación estática:** Verificar preservación del orden determinista de deducciones registradas en `ProjectCompilation`.
 
-- [ ] **`T06-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 06**
+- [x] **`T06-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 06**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T07.**
 
 ---

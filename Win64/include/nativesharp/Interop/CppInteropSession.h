@@ -374,6 +374,13 @@ struct CppMacroCallSite
     std::uint32_t line = 0;
 };
 
+struct CppMacroCallRequest
+{
+    std::string name;
+    std::vector<CppTemplateArgument> arguments;
+    CppMacroCallSite site;
+};
+
 struct CppTemplateName
 {
     std::string qualifiedName;
@@ -610,6 +617,23 @@ public:
         std::string_view name, std::span<const CppTemplateArgument> arguments, const CppMacroCallSite&) const
     {
         return deduceFunctionTemplateCall(name, arguments);
+    }
+    virtual std::vector<std::optional<CppTemplateInstantiation>> deduceFunctionMacroCallsBatch(
+        std::span<const CppMacroCallRequest> requests) const
+    {
+        std::vector<std::optional<CppTemplateInstantiation>> results;
+        results.reserve(requests.size());
+        for (const auto& request : requests)
+            results.push_back(deduceFunctionMacroCall(request.name, request.arguments, request.site));
+        return results;
+    }
+    virtual std::optional<std::string> macroDefinitionProvenance(std::string_view) const
+    {
+        return std::nullopt;
+    }
+    virtual std::optional<std::string> functionTemplateProvenance(std::string_view) const
+    {
+        return std::nullopt;
     }
     // Experimental structural comparison only; nullopt means no reliable comparison was possible.
     // A true result is not proof of full ODR or ABI equivalence.
