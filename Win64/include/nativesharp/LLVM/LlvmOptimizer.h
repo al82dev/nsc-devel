@@ -6,6 +6,7 @@
 #include "nativesharp/LLVM/LlvmOptimizationObservation.h"
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -48,6 +49,14 @@ public:
         const LlvmTargetMachine& targetMachine,
         LlvmOptimizationLevel level,
         LlvmOptimizationObservation* observation,
+        std::string& error) const;
+
+    // T12-04: internalizes vague/external definitions not in `preservedSymbols` (keeping
+    // llvm.global_ctors/dtors/used/compiler.used and COMDAT peers intact), then runs GlobalDCE
+    // and StripDeadPrototypes so dead header bodies never enter the -O3 pass pipeline.
+    bool internalizeAndPruneBeforeOptimization(
+        LlvmModule& module,
+        std::span<const std::string> preservedSymbols,
         std::string& error) const;
 
 private:

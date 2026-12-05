@@ -42,6 +42,7 @@
 #include <llvm/ADT/SmallString.h>
 #include <llvm/Support/Path.h>
 #include <llvm/ADT/APFloat.h>
+#include <llvm/Bitcode/BitcodeWriter.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/IRBuilder.h>
@@ -5112,9 +5113,43 @@ public:
         module->print(stream, nullptr);
         return ir;
     }
+    static void serializeModuleToBitcode(const llvm::Module& module, std::vector<std::uint8_t>& out)
+    {
+        llvm::SmallVector<char, 0> buffer;
+        llvm::raw_svector_ostream stream(buffer);
+        llvm::WriteBitcodeToFile(module, stream);
+        out.assign(reinterpret_cast<const std::uint8_t*>(buffer.data()),
+                   reinterpret_cast<const std::uint8_t*>(buffer.data() + buffer.size()));
+    }
+
+    bool supportsBitcodeEmission() const noexcept override { return true; }
+
     std::vector<std::string> emitCppMemberThunkIR(
         const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
         bool allMembers = false) const override
+    {
+        std::vector<std::string> modules;
+        std::string unusedError;
+        emitCppMemberThunkImpl(symbols, emitted, allMembers, nullptr, &modules, unusedError, 0);
+        return modules;
+    }
+
+    bool emitCppMemberThunkBitcodeChunks(
+        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+        bool allMembers, const CppBitcodeChunkCallback& onChunk, std::string& error,
+        std::size_t maxSymbolsPerChunk = 192) const override
+    {
+        error.clear();
+        return emitCppMemberThunkImpl(
+            symbols, emitted, allMembers, &onChunk, nullptr, error,
+            std::max<std::size_t>(1, maxSymbolsPerChunk));
+    }
+
+    bool emitCppMemberThunkImpl(
+        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+        bool allMembers, const CppBitcodeChunkCallback* onBitcodeChunk,
+        std::vector<std::string>* outIrModules, std::string& error,
+        std::size_t maxSymbolsPerChunk) const
     {
         // EN: T12-004. Each requested adapter names a record of this translation unit and a method it
         //     reaches (cppMemberThunkSymbol). Its source is appended to the analyzed source and Clang compiles
@@ -5129,12 +5164,12 @@ public:
         //     direccion.
         emitted.clear();
         std::lock_guard lock(mutex_);
-        if (!ast_ || source_.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return {};
+        if (!ast_ || source_.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return true;
         traceCppEmission("member adapters of " + inputPath_);
         std::set<std::string> wanted;
         for (const auto& symbol : symbols)
             if (std::string_view(symbol).starts_with(cppMemberThunkPrefix)) wanted.insert(symbol);
-        if (wanted.empty()) return {};
+        if (wanted.empty()) return true;
         auto& context = ast_->getASTContext();
         // T19-006: a default-argument adapter has its number of written arguments, and a free function has no
         // record. / Un adaptador de predeterminados tiene su numero de argumentos; una funcion libre, sin record.
@@ -5479,7 +5514,7 @@ public:
                     kept.push_back(std::move(request));
             requests = std::move(kept);
         }
-        if (requests.empty()) return {};
+        if (requests.empty()) return true;
         clang::PrintingPolicy policy(context.getLangOpts());
         policy.SuppressTagKeyword = false;
         policy.FullyQualifiedName = true;
@@ -5855,7 +5890,7 @@ public:
         //     alone, so an adapter Clang rejects is not emitted and does not hide the others.
         // ES: Todos los adaptadores se compilan con un solo reanalisis de la fuente. Si Clang rechaza uno, se
         //     compila cada uno por separado: el que Clang rechaza no se emite ni oculta a los demas.
-        std::vector<std::string> modules;
+        bool callbackFailed = false;
         // X2: the diagnostics of the last compilation, to find the adapters Clang rejected. / Los diagnosticos de
         //     la ultima compilacion, para hallar los adaptadores que Clang rechazo.
         std::vector<CppSessionDiagnostic> thunkDiagnostics;
@@ -5921,14 +5956,28 @@ public:
                 defined.push_back(name);
             }
             if (defined.empty() || llvm::verifyModule(*module, &llvm::errs())) return false;
-            std::string ir;
-            llvm::raw_string_ostream stream(ir);
-            module->print(stream, nullptr);
-            modules.push_back(std::move(ir));
+            if (onBitcodeChunk != nullptr)
+            {
+                std::vector<std::uint8_t> bitcode;
+                serializeModuleToBitcode(*module, bitcode);
+                module.reset();
+                if (!(*onBitcodeChunk)(bitcode, defined, error))
+                {
+                    callbackFailed = true;
+                    return false;
+                }
+            }
+            else if (outIrModules != nullptr)
+            {
+                std::string ir;
+                llvm::raw_string_ostream stream(ir);
+                module->print(stream, nullptr);
+                outIrModules->push_back(std::move(ir));
+            }
             emitted.insert(emitted.end(), defined.begin(), defined.end());
             return true;
         };
-        if (snippets.empty()) return modules;
+        if (snippets.empty()) return true;
         // EN: X2. When Clang rejects some adapters (a member of a specialization C++ never instantiates unless used,
         //     such as `reverse_iterator<list::iterator>::operator[]`), the rejected ones are found by the lines of
         //     their diagnostics (or of the notes that point back at them) and left out, and the rest compiled again;
@@ -5964,25 +6013,33 @@ public:
         };
         std::function<void(std::vector<std::pair<std::size_t, std::string>>)> halve =
             [&](std::vector<std::pair<std::size_t, std::string>> part) {
-                if (part.empty() || compile(part) || part.size() == 1) return;
+                if (callbackFailed || part.empty() || compile(part) || callbackFailed || part.size() == 1) return;
                 const auto middle = part.begin() + static_cast<std::ptrdiff_t>(part.size() / 2);
                 halve({part.begin(), middle});
-                halve({middle, part.end()});
+                if (!callbackFailed) halve({middle, part.end()});
             };
-        std::vector<std::pair<std::size_t, std::string>> current(snippets.begin(), snippets.end());
-        for (int attempt = 0; attempt < 8 && !current.empty(); ++attempt)
+        const std::size_t chunkLimit = maxSymbolsPerChunk == 0 ? snippets.size() : maxSymbolsPerChunk;
+        for (std::size_t chunkBegin = 0; chunkBegin < snippets.size() && !callbackFailed; chunkBegin += chunkLimit)
         {
-            if (compile(current)) return modules;
-            if (current.size() == 1) return modules;
-            const auto bad = rejected(current);
-            if (bad.empty()) { halve(std::move(current)); return modules; }
-            std::vector<std::pair<std::size_t, std::string>> kept;
-            for (std::size_t index = 0; index < current.size(); ++index)
-                if (!bad.contains(index)) kept.push_back(std::move(current[index]));
-            current = std::move(kept);
+            const std::size_t chunkEnd = std::min(snippets.size(), chunkBegin + chunkLimit);
+            std::vector<std::pair<std::size_t, std::string>> current(
+                snippets.begin() + static_cast<std::ptrdiff_t>(chunkBegin),
+                snippets.begin() + static_cast<std::ptrdiff_t>(chunkEnd));
+            bool chunkDone = false;
+            for (int attempt = 0; attempt < 8 && !current.empty() && !callbackFailed; ++attempt)
+            {
+                if (compile(current)) { chunkDone = true; break; }
+                if (callbackFailed || current.size() == 1) { chunkDone = true; break; }
+                const auto bad = rejected(current);
+                if (bad.empty()) { halve(std::move(current)); chunkDone = true; break; }
+                std::vector<std::pair<std::size_t, std::string>> kept;
+                for (std::size_t index = 0; index < current.size(); ++index)
+                    if (!bad.contains(index)) kept.push_back(std::move(current[index]));
+                current = std::move(kept);
+            }
+            if (!chunkDone && !current.empty() && !callbackFailed) halve(std::move(current));
         }
-        if (!current.empty()) halve(std::move(current));
-        return modules;
+        return !callbackFailed;
     }
 
     // X3-04: see CppInteropSession::emitCppInterfaceAdapterIR. / Ver CppInteropSession::emitCppInterfaceAdapterIR.
@@ -5990,8 +6047,31 @@ public:
         std::string& error) const override
     {
         std::lock_guard lock(mutex_);
+        llvm::LLVMContext llvmContext;
+        auto module = emitCppInterfaceAdapterModuleLocked(request, error, llvmContext);
+        if (!module) return std::nullopt;
+        std::string ir;
+        llvm::raw_string_ostream stream(ir);
+        module->print(stream, nullptr);
+        return ir;
+    }
+    std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBitcode(
+        const CppInterfaceAdapterRequest& request, std::string& error) const override
+    {
+        std::lock_guard lock(mutex_);
+        llvm::LLVMContext llvmContext;
+        auto module = emitCppInterfaceAdapterModuleLocked(request, error, llvmContext);
+        if (!module) return std::nullopt;
+        std::vector<std::uint8_t> bitcode;
+        serializeModuleToBitcode(*module, bitcode);
+        return bitcode;
+    }
+    std::unique_ptr<llvm::Module> emitCppInterfaceAdapterModuleLocked(
+        const CppInterfaceAdapterRequest& request, std::string& error,
+        llvm::LLVMContext& llvmContext) const
+    {
         if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly)
-        { error = "not a C++ session"; return std::nullopt; }
+        { error = "not a C++ session"; return nullptr; }
         auto& context = ast_->getASTContext();
         const clang::CXXRecordDecl* interface = nullptr;
         std::vector<const clang::DeclContext*> pending{context.getTranslationUnitDecl()};
@@ -6009,7 +6089,7 @@ public:
                     pending.push_back(llvm::cast<clang::DeclContext>(declaration));
             }
         }
-        if (!interface) { error = "the interface is not declared in this translation unit"; return std::nullopt; }
+        if (!interface) { error = "the interface is not declared in this translation unit"; return nullptr; }
         // The pure virtual methods of the interface and its bases, by name. / Los virtuales puros por nombre.
         std::multimap<std::string, const clang::CXXMethodDecl*> methods;
         std::vector<const clang::CXXRecordDecl*> records{interface};
@@ -6047,7 +6127,7 @@ public:
                         .unqualifiedCanonicalSpelling == spellings[parameter];
                 if (same) method = candidate->second;
             }
-            if (!method) { error = "the interface has no virtual method '" + name + "' with these parameters"; return std::nullopt; }
+            if (!method) { error = "the interface has no virtual method '" + name + "' with these parameters"; return nullptr; }
             const std::string result = method->getReturnType().getAsString(policy);
             const std::string callee = request.adapterName + "_m" + std::to_string(index);
             std::string parameters;
@@ -6120,7 +6200,7 @@ public:
             std::to_string(request.storageOffset) + "; if (*static_cast<void**>(s)) { static_cast<" + request.adapterName +
             "*>(s)->~" + request.adapterName + "(); *static_cast<void**>(s) = nullptr; } }\n";
         llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) { error = "no working directory"; return std::nullopt; }
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) { error = "no working directory"; return nullptr; }
         std::vector<CppSessionDiagnostic> adapterDiagnostics;
         detail::DiagnosticCollector collector(adapterDiagnostics);
         // Without RTTI the adapter's vtable needs no `type_info` from the C runtime; its slots are the same. / Sin RTTI
@@ -6136,14 +6216,13 @@ public:
                 if (diagnostic.severity == CppSessionDiagnosticSeverity::Error ||
                     diagnostic.severity == CppSessionDiagnosticSeverity::Fatal)
                 { error += ": " + describeCppDiagnostic(diagnostic); break; }
-            return std::nullopt;
+            return nullptr;
         }
         auto& adapterContext = unit->getASTContext();
-        llvm::LLVMContext llvmContext;
         auto generator = clang::CreateLLVMCodeGen(unit->getDiagnostics(), "nsc.cpp.interface",
             unit->getVirtualFileSystemPtr(), unit->getHeaderSearchOpts(), unit->getPreprocessorOpts(),
             unit->getCodeGenOpts(), llvmContext);
-        if (!generator) { error = "Clang has no code generator"; return std::nullopt; }
+        if (!generator) { error = "Clang has no code generator"; return nullptr; }
         generator->Initialize(adapterContext);
         for (const auto* declaration : adapterContext.getTranslationUnitDecl()->decls())
         {
@@ -6168,11 +6247,11 @@ public:
         if (!offerVagueLinkageDefinitions(*generator, adapterContext))
         {
             error = "Clang rejects an inline definition the adapter reaches";
-            return std::nullopt;
+            return nullptr;
         }
         generator->HandleTranslationUnit(adapterContext);
         auto module = generator->ReleaseModule();
-        if (!module) { error = "Clang emitted no module"; return std::nullopt; }
+        if (!module) { error = "Clang emitted no module"; return nullptr; }
         std::vector<std::string> exported(constructorEntries.begin(), constructorEntries.end());
         exported.push_back(request.adapterName + "_destroy");
         for (const auto& name : exported)
@@ -6182,7 +6261,7 @@ public:
                 if (!entry->hasComdat()) entry->setComdat(module->getOrInsertComdat(entry->getName()));
             }
         auto* function = module->getFunction(bind);
-        if (!function || function->isDeclaration()) { error = "Clang did not emit the bind function"; return std::nullopt; }
+        if (!function || function->isDeclaration()) { error = "Clang did not emit the bind function"; return nullptr; }
         function->setLinkage(llvm::GlobalValue::WeakODRLinkage);
         if (!function->hasComdat()) function->setComdat(module->getOrInsertComdat(bind));
         // The vtables of the abstract bases, which the adapter's constructor installs for an instant, point at the C
@@ -6206,11 +6285,8 @@ public:
             replaced->replaceAllUsesWith(trap);
             replaced->eraseFromParent();
         }
-        if (llvm::verifyModule(*module, &llvm::errs())) { error = "the adapter module is invalid"; return std::nullopt; }
-        std::string ir;
-        llvm::raw_string_ostream stream(ir);
-        module->print(stream, nullptr);
-        return ir;
+        if (llvm::verifyModule(*module, &llvm::errs())) { error = "the adapter module is invalid"; return nullptr; }
+        return module;
     }
     // EN: T13-006. The class and function templates declared at namespace scope, by their qualified C++ names,
     //     also through inline namespaces. NativeSharp writes a specialization of one of them by that name.
@@ -7412,6 +7488,53 @@ public:
         const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
         CppDebugInformation debugInformation) const override
     {
+        emitted.clear();
+        std::lock_guard lock(mutex_);
+        llvm::LLVMContext llvmContext;
+        auto module = emitCppInlineModuleLocked(symbols, emitted, debugInformation, llvmContext);
+        if (!module || emitted.empty()) return std::nullopt;
+        std::string ir;
+        llvm::raw_string_ostream stream(ir);
+        module->print(stream, nullptr);
+        return ir;
+    }
+
+    bool emitCppInlineBitcodeChunks(
+        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+        CppDebugInformation debugInformation, const CppBitcodeChunkCallback& onChunk,
+        std::string& error, std::size_t maxSymbolsPerChunk = 192) const override
+    {
+        emitted.clear();
+        error.clear();
+        if (symbols.empty()) return true;
+        const std::size_t chunkLimit = std::max<std::size_t>(1, maxSymbolsPerChunk);
+        for (std::size_t begin = 0; begin < symbols.size(); begin += chunkLimit)
+        {
+            const std::size_t end = std::min(symbols.size(), begin + chunkLimit);
+            std::vector<std::string> chunkSymbols(
+                symbols.begin() + static_cast<std::ptrdiff_t>(begin),
+                symbols.begin() + static_cast<std::ptrdiff_t>(end));
+            std::vector<std::string> chunkEmitted;
+            std::vector<std::uint8_t> bitcode;
+            {
+                std::lock_guard lock(mutex_);
+                llvm::LLVMContext llvmContext;
+                auto module = emitCppInlineModuleLocked(
+                    chunkSymbols, chunkEmitted, debugInformation, llvmContext);
+                if (module && !chunkEmitted.empty())
+                    serializeModuleToBitcode(*module, bitcode);
+            }
+            if (bitcode.empty() || chunkEmitted.empty()) continue;
+            if (!onChunk(bitcode, chunkEmitted, error)) return false;
+            emitted.insert(emitted.end(), chunkEmitted.begin(), chunkEmitted.end());
+        }
+        return true;
+    }
+
+    std::unique_ptr<llvm::Module> emitCppInlineModuleLocked(
+        const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
+        CppDebugInformation debugInformation, llvm::LLVMContext& llvmContext) const
+    {
         // EN: T10-012. A C++ inline function or inline variable is defined in every translation unit that
         //     uses it, so a library is not required to export it. For each requested symbol whose
         //     definition is inline in this header, Clang emits the definition; weak_odr keeps it through
@@ -7421,8 +7544,7 @@ public:
         //     definicion es inline en este encabezado, Clang emite la definicion; weak_odr la conserva al
         //     optimizar y el COMDAT la sigue fusionando con una copia que la biblioteca tambien tenga.
         emitted.clear();
-        std::lock_guard lock(mutex_);
-        if (!ast_ || symbols.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return std::nullopt;
+        if (!ast_ || symbols.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return nullptr;
         std::vector<std::string> mainSymbols;
         std::vector<std::string> macroSymbols;
         std::vector<const AcceptedMacroWrapper*> requestedWrappers;
@@ -7450,7 +7572,6 @@ public:
         const auto emissionDiagnostics = diagnostics_.size();
         auto& context = ast_->getASTContext();
         const std::set<std::string> wanted(mainSymbols.begin(), mainSymbols.end());
-        llvm::LLVMContext llvmContext;
         clang::CodeGenOptions codeGenOptions = ast_->getCodeGenOpts();
         if (debugInformation != CppDebugInformation::None)
         {
@@ -7982,7 +8103,7 @@ public:
                                     else if (llvm::Linker::linkModules(*module, std::move(macroModule)))
                                     {
                                         emitted.clear();
-                                        return std::nullopt;
+                                        return nullptr;
                                     }
                                 }
                             }
@@ -7991,11 +8112,8 @@ public:
                 }
             }
         }
-        if (!module || emitted.empty()) return std::nullopt;
-        std::string ir;
-        llvm::raw_string_ostream stream(ir);
-        module->print(stream, nullptr);
-        return ir;
+        if (!module || emitted.empty()) return nullptr;
+        return module;
     }
     std::optional<std::string> emitCTranslationUnitIR() const override
     {

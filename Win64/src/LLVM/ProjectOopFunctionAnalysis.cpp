@@ -618,7 +618,31 @@ ProjectOopFunctionReachabilityAnalysis::staticFieldDeclarationMask(
     std::vector<std::uint8_t> selected(fields.size(), 0U);
     if (!partitioned)
     {
-        std::fill(selected.begin(), selected.end(), 1U);
+        // T12-07: in non-partitioned mode, retain all local static fields and only the imported
+        // static fields referenced by reachable bodies or local field initializers.
+        for (std::size_t ordinal = 0; ordinal < fields.size(); ++ordinal)
+            if (!fields[ordinal].isImported || fields[ordinal].isConst) selected[ordinal] = 1U;
+        for (const frontend::ProjectOopMirFieldInitializer& initializer : mirModel_.fieldInitializers())
+        {
+            const auto target = staticFieldByMember_.find(initializer.memberOrdinal);
+            if (target == staticFieldByMember_.end() || target->second >= fields.size() ||
+                fields[target->second].isImported)
+                continue;
+            selected[target->second] = 1U;
+            scanStaticFieldReferences(initializer.value.get(), selected);
+        }
+        const std::span<const frontend::ProjectOopMirFunction> functions = mirModel_.functions();
+        for (std::size_t ordinal = 0; ordinal < functions.size(); ++ordinal)
+        {
+            if (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U)
+                continue;
+            const frontend::ProjectOopMirFunction& function = functions[ordinal];
+            scanStaticFieldReferences(function.body.get(), selected);
+            for (const frontend::ProjectOopMirCleanupRegion& cleanup : function.cleanupRegions)
+                scanStaticFieldReferences(cleanup.action, selected);
+            for (const frontend::ProjectOopMirNonlocalExit& exit : function.exceptionFlow.nonlocalExits)
+                scanStaticFieldReferences(exit.node, selected);
+        }
         return selected;
     }
 

@@ -645,11 +645,18 @@ bool OopLlvmImplementation::declareFunction(
                     { LLVMAddAttributeAtIndex(llvmFunction, index, attribute); },
                     sretReturn ? 1U : 0U, vectorCallPlan);
             }
+            const bool isInlineHelper = partitioned_ && !ownsModuleGlobals_ &&
+                functionOrdinal < inlineHelperDefinitions_.size() &&
+                inlineHelperDefinitions_[functionOrdinal];
             const bool ownsDefinition = !function.isImportedC && !function.isImportedNative &&
                 (!partitioned_ || (!ownsModuleGlobals_ && functionDefinitions_[functionOrdinal]));
             if (!function.isImportedC && !function.isImportedNative)
             {
-                if (ownsDefinition && !function.genericSpecializationKey.empty())
+                if (isInlineHelper)
+                {
+                    LLVMSetLinkage(llvmFunction, LLVMAvailableExternallyLinkage);
+                }
+                else if (ownsDefinition && !function.genericSpecializationKey.empty())
                 {
                     applyGenericOdrDefinition(llvmFunction, function.genericSpecializationKey);
                 }
@@ -826,9 +833,161 @@ bool OopLlvmImplementation::declareFunction(
 bool OopLlvmImplementation::declareFunctions(std::string& error)
 {
         const std::span<const frontend::ProjectOopMirFunction> mirFunctions = mirModel_.functions();
+        // T12-07: in non-partitioned (monolithic) mode, declare only imported functions that
+        // reachable bodies, local static field initializers, or dispatch tables actually reference.
+        std::vector<std::uint8_t> monolithicImportedReferenced;
+        if (!partitioned_)
+        {
+            monolithicImportedReferenced.assign(mirFunctions.size(), 0U);
+            std::unordered_map<std::string_view, std::vector<std::size_t>> byName;
+            std::unordered_map<std::size_t, std::size_t> byMember;
+            std::unordered_map<std::size_t, std::size_t> byNamespace;
+            std::unordered_map<std::size_t, std::vector<std::size_t>> dtorsByType;
+            byName.reserve(mirFunctions.size());
+            byMember.reserve(mirFunctions.size());
+            for (std::size_t ordinal = 0; ordinal < mirFunctions.size(); ++ordinal)
+            {
+                const auto& fn = mirFunctions[ordinal];
+                byName[fn.mangledName].push_back(ordinal);
+                if (!fn.isLambda && !fn.namespaceFunctionOrdinal.has_value())
+                    byMember.emplace(fn.memberOrdinal, ordinal);
+                if (fn.namespaceFunctionOrdinal.has_value() && !fn.isLambda)
+                    byNamespace.emplace(*fn.namespaceFunctionOrdinal, ordinal);
+                if (fn.destructor) dtorsByType[fn.declaringTypeOrdinal].push_back(ordinal);
+                if ((fn.isImportedC || fn.isImportedNative) && fn.importRequiresRuntimeBinding)
+                    monolithicImportedReferenced[ordinal] = 1U;
+            }
+            const auto markName = [&](std::string_view name)
+            {
+                if (name.empty()) return;
+                if (const auto found = byName.find(name); found != byName.end())
+                    for (const std::size_t ord : found->second) monolithicImportedReferenced[ord] = 1U;
+            };
+            const auto markMember = [&](std::optional<std::size_t> member)
+            {
+                if (!member.has_value()) return;
+                if (const auto found = byMember.find(*member); found != byMember.end())
+                    monolithicImportedReferenced[found->second] = 1U;
+            };
+            const auto markTypeKeyDtors = [&](std::string_view rootKey)
+            {
+                std::unordered_set<std::string_view> seenKeys;
+                std::vector<std::string_view> work;
+                if (!rootKey.empty()) work.push_back(rootKey);
+                while (!work.empty())
+                {
+                    std::string_view key = work.back();
+                    work.pop_back();
+                    if (key.empty() || !seenKeys.insert(key).second) continue;
+                    if (key.ends_with("[]")) { work.push_back(key.substr(0, key.size() - 2)); continue; }
+                    if (key.starts_with("fixed-array:"))
+                    {
+                        const std::size_t c = key.find(':', 12);
+                        if (c != std::string_view::npos && c + 1 < key.size()) work.push_back(key.substr(c + 1));
+                        continue;
+                    }
+                    if (key.size() >= 3 && key.back() == ']')
+                    {
+                        const std::size_t open = key.rfind('[');
+                        if (open != std::string_view::npos && open > 0)
+                        {
+                            work.push_back(key.substr(0, open));
+                            continue;
+                        }
+                    }
+                    if (key.starts_with("type:"))
+                    {
+                        if (const auto ord = nameLookup_.typeOrdinalForIdentity(key.substr(5)))
+                            if (const auto dtors = dtorsByType.find(*ord); dtors != dtorsByType.end())
+                                for (const std::size_t d : dtors->second) monolithicImportedReferenced[d] = 1U;
+                    }
+                    if (const auto* layout = mirModel_.structLayoutForTypeKey(key))
+                    {
+                        if (const auto dtors = dtorsByType.find(layout->typeOrdinal); dtors != dtorsByType.end())
+                            for (const std::size_t d : dtors->second) monolithicImportedReferenced[d] = 1U;
+                        for (const auto& field : layout->fields) work.push_back(field.typeKey);
+                    }
+                }
+            };
+            const auto scanNode = [&](const frontend::ProjectOopMirNode* root)
+            {
+                std::vector<const frontend::ProjectOopMirNode*> nodes;
+                if (root != nullptr) nodes.push_back(root);
+                while (!nodes.empty())
+                {
+                    const auto* node = nodes.back();
+                    nodes.pop_back();
+                    if (node == nullptr) continue;
+                    markName(node->calleeName);
+                    markName(node->secondaryCalleeName);
+                    markName(node->allocatorDeallocateCalleeName);
+                    markName(node->resultSuccessTestCalleeName);
+                    markName(node->resultSuccessExtractorCalleeName);
+                    markName(node->resultErrorExtractorCalleeName);
+                    markName(node->resultErrorFactoryCalleeName);
+                    markName(node->resultErrorConversionCalleeName);
+                    if (node->kind == frontend::ProjectOopMirNodeKind::PollAddress ||
+                        node->kind == frontend::ProjectOopMirNodeKind::AwaitFuture)
+                        markName(node->stringValue);
+                    if (node->kind == frontend::ProjectOopMirNodeKind::Panic)
+                        markName(mirModel_.panicHandlerMangledName());
+                    markMember(node->memberOrdinal);
+                    if (node->namespaceFunctionOrdinal.has_value())
+                        if (const auto found = byNamespace.find(*node->namespaceFunctionOrdinal);
+                            found != byNamespace.end())
+                            monolithicImportedReferenced[found->second] = 1U;
+                    markMember(node->secondaryMemberOrdinal);
+                    markMember(node->resultSuccessTestMemberOrdinal);
+                    markMember(node->resultSuccessExtractorMemberOrdinal);
+                    markMember(node->resultErrorExtractorMemberOrdinal);
+                    markMember(node->resultErrorFactoryMemberOrdinal);
+                    markMember(node->resultErrorConversionMemberOrdinal);
+                    markMember(node->disposeContractMemberOrdinal);
+                    markMember(node->disposeImplementationMemberOrdinal);
+                    markMember(node->allocatorDeallocateMemberOrdinal);
+                    if (node->automaticDestruction)
+                    {
+                        markTypeKeyDtors(node->typeKey);
+                        markTypeKeyDtors(node->elementTypeKey);
+                    }
+                    for (const auto& child : node->children)
+                        if (child != nullptr) nodes.push_back(child.get());
+                }
+            };
+            for (std::size_t ordinal = 0; ordinal < mirFunctions.size(); ++ordinal)
+            {
+                const auto& fn = mirFunctions[ordinal];
+                if (fn.isImportedC || fn.isImportedNative) continue;
+                if (ordinal >= reachableDefinitions_.size() || reachableDefinitions_[ordinal] == 0U) continue;
+                scanNode(fn.body.get());
+                for (const auto& cleanup : fn.cleanupRegions) scanNode(cleanup.action);
+                for (const auto& exit : fn.exceptionFlow.nonlocalExits) scanNode(exit.node);
+            }
+            for (const auto& init : mirModel_.fieldInitializers()) scanNode(init.value.get());
+            for (const auto& table : mirModel_.dispatchTables())
+            {
+                if (table.isImported) continue;
+                for (const auto& c : table.slotCalleeNames) markName(c);
+                for (const auto& c : table.destructorCalleeNames) markName(c);
+                for (const auto& iface : table.interfaceTables)
+                    for (const auto& c : iface.calleeNames) markName(c);
+                for (const auto& step : table.destructionSteps)
+                {
+                    markName(step.destructorCalleeName);
+                    markName(step.cppFieldDestructorCalleeName);
+                    if (step.isValueFieldDrop) markTypeKeyDtors(step.valueFieldTypeKey);
+                }
+            }
+            for (const auto& layout : mirModel_.structLayouts())
+                if (layout.requiresDrop && !layout.isImported) markTypeKeyDtors(layout.typeKey);
+        }
         for (std::size_t functionOrdinal = 0; functionOrdinal < mirFunctions.size(); ++functionOrdinal)
         {
-            if (!declareFunction(mirFunctions[functionOrdinal], functionOrdinal, error)) return false;
+            const auto& fn = mirFunctions[functionOrdinal];
+            if (!partitioned_ && (fn.isImportedC || fn.isImportedNative) &&
+                monolithicImportedReferenced[functionOrdinal] == 0U)
+                continue;
+            if (!declareFunction(fn, functionOrdinal, error)) return false;
         }
         return true;
     }

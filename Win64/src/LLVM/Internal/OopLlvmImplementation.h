@@ -74,6 +74,24 @@ public:
         sourceChecksums_ = sourceChecksums;
     }
 
+    void setInlineHelperOrdinals(std::span<const std::size_t> ordinals)
+    {
+        inlineHelperDefinitions_.assign(mirModel_.functions().size(), false);
+        for (const std::size_t ordinal : ordinals)
+        {
+            if (ordinal < inlineHelperDefinitions_.size())
+            {
+                inlineHelperDefinitions_[ordinal] = true;
+                functionDefinitions_[ordinal] = true;
+                functionDeclarations_[ordinal] = true;
+            }
+            else
+            {
+                invalidFunctionOrdinal_ = ordinal;
+            }
+        }
+    }
+
     bool lower(std::string& error);
 
     LLVMContextRef releaseContext() noexcept;
@@ -3439,6 +3457,7 @@ private:
     std::vector<std::uint8_t> ownedReachableDefinitions_;
     std::span<const std::uint8_t> reachableDefinitions_;
     std::vector<bool> functionDefinitions_;
+    std::vector<bool> inlineHelperDefinitions_;
     std::vector<bool> functionDeclarations_;
     bool restrictFunctionDeclarations_ = false;
     std::vector<std::uint8_t> ownedStaticFieldDeclarations_;

@@ -12,6 +12,7 @@
 #include "nativesharp/Basic/Sha256.h"
 
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -490,6 +491,19 @@ public:
         const std::vector<std::string>&, std::vector<std::string>& emitted,
         CppDebugInformation debugInformation = CppDebugInformation::None) const
     { emitted.clear(); (void)debugInformation; return std::nullopt; }
+    // T12-01/T12-03: streaming binary bitcode emission in bounded chunks (default 192 symbols/module).
+    using CppBitcodeChunkCallback = std::function<bool(
+        std::span<const std::uint8_t>, std::span<const std::string>, std::string&)>;
+    virtual bool supportsBitcodeEmission() const noexcept { return false; }
+    virtual bool emitCppInlineBitcodeChunks(
+        const std::vector<std::string>&, std::vector<std::string>& emitted,
+        CppDebugInformation debugInformation, const CppBitcodeChunkCallback&,
+        std::string& error, std::size_t maxSymbolsPerChunk = 192) const
+    { (void)debugInformation; (void)maxSymbolsPerChunk; emitted.clear(); error.clear(); return true; }
+    virtual bool emitCppMemberThunkBitcodeChunks(
+        const std::vector<std::string>&, std::vector<std::string>& emitted, bool allMembers,
+        const CppBitcodeChunkCallback&, std::string& error, std::size_t maxSymbolsPerChunk = 192) const
+    { (void)allMembers; (void)maxSymbolsPerChunk; emitted.clear(); error.clear(); return true; }
     // SE1: the requested definitions that emitting inline IR could not produce: Clang rejected their instantiation,
     //     its code generator discarded their module, or they reach a function template specialization that has no
     //     definition. Each comes with the reason. A caller that needs one of these symbols reports it instead of
@@ -528,6 +542,9 @@ public:
     };
     virtual std::optional<std::string> emitCppInterfaceAdapterIR(const CppInterfaceAdapterRequest&,
         std::string& error) const
+    { error = "the session cannot generate C++ interface adapters"; return std::nullopt; }
+    virtual std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBitcode(
+        const CppInterfaceAdapterRequest&, std::string& error) const
     { error = "the session cannot generate C++ interface adapters"; return std::nullopt; }
     // T13-006: the class and function templates declared at namespace scope.
     virtual std::vector<CppTemplateName> templatesSnapshot() const { return {}; }

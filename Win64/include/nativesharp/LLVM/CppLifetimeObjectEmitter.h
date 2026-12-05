@@ -2,6 +2,7 @@
 
 #include "nativesharp/Interop/CppInteropSession.h"
 #include "nativesharp/LLVM/LlvmOptimizationLevel.h"
+#include <cstdint>
 #include <filesystem>
 #include <span>
 #include <string>
@@ -18,6 +19,12 @@ bool emitCStaticInlineObject(const interop::CppInteropSession& session,
     const std::filesystem::path& output, std::string& error);
 // T10-012: emits the IR text a Clang session produced for inline C++ definitions as one object.
 bool emitCppInlineObject(const std::string& ir, LlvmOptimizationLevel level,
+    const std::filesystem::path& output, std::string& error);
+bool emitCppInlineObject(const std::string& ir, std::span<const std::string> preservedSymbols,
+    LlvmOptimizationLevel level, const std::filesystem::path& output, std::string& error);
+// T12-01/T12-04: emits binary LLVM bitcode for inline/thunk/adapter C++ definitions with pre-O3 GlobalDCE.
+bool emitCppInlineBitcodeObject(std::span<const std::uint8_t> bitcode,
+    std::span<const std::string> preservedSymbols, LlvmOptimizationLevel level,
     const std::filesystem::path& output, std::string& error);
 // Experimental: produces one object, but does not schedule it in the project link.
 bool emitCppImplicitLifetimeObject(const interop::CppInteropSession& session,

@@ -13,6 +13,7 @@
 
 namespace nativesharp::frontend
 {
+class ProjectNameLookup;
 class ProjectOopMirModel;
 }
 
@@ -27,7 +28,8 @@ public:
         std::string& error,
         ProjectOopCodePartitionPolicy policy = ProjectOopCodePartitionPolicy::Balanced,
         std::string_view cachedPlan = {},
-        std::span<const std::uint8_t> reachableDefinitions = {});
+        std::span<const std::uint8_t> reachableDefinitions = {},
+        const frontend::ProjectNameLookup* nameLookup = nullptr);
 
     // NSC305-L05. The key excludes bodies so a body-only edit can restore the same balanced plan.
     static std::string persistentPlanKey(
@@ -43,6 +45,7 @@ public:
     std::string persistentPlanPayload() const;
     std::string dump() const;
     bool isBuilt() const noexcept;
+    bool hasUntransportableRequiredInlining() const noexcept;
 
 private:
     std::vector<ProjectOopCodeUnit> units_;
@@ -50,6 +53,7 @@ private:
     std::vector<std::size_t> persistentFunctionOrdinals_;
     std::size_t persistentUnitCount_ = 0;
     bool persistentPlanReady_ = false;
+    bool hasUntransportableRequiredInlining_ = false;
     bool built_ = false;
 };
 }

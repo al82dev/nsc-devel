@@ -36,6 +36,12 @@ bool emitCStaticInlineObject(const interop::CppInteropSession& session,
 bool emitCppInlineObject(const std::string& ir, LlvmOptimizationLevel level,
     const std::filesystem::path& output, std::string& error)
 {
+    return emitCppInlineObject(ir, {}, level, output, error);
+}
+
+bool emitCppInlineObject(const std::string& ir, std::span<const std::string> preservedSymbols,
+    LlvmOptimizationLevel level, const std::filesystem::path& output, std::string& error)
+{
     error.clear();
     if (ir.empty() || output.empty() || !output.is_absolute())
     { error = "C++ inline object requires IR and an absolute output path"; return false; }
@@ -50,6 +56,24 @@ bool emitCppInlineObject(const std::string& ir, LlvmOptimizationLevel level,
     //     dividen los cuerpos de corutina y se bajan los intrinsecos `llvm.coro.*` de <coroutine>, y se
     //     respeta always_inline. Sin el, la seleccion de instrucciones encuentra los intrinsecos.
     LlvmOptimizer optimizer;
+    if (!optimizer.internalizeAndPruneBeforeOptimization(*module, preservedSymbols, error)) return false;
+    if (!optimizer.optimize(*module, *target, level, error)) return false;
+    return target->emit(*module, output, LlvmCodeGenFileType::Object, error);
+}
+
+bool emitCppInlineBitcodeObject(std::span<const std::uint8_t> bitcode,
+    std::span<const std::string> preservedSymbols, LlvmOptimizationLevel level,
+    const std::filesystem::path& output, std::string& error)
+{
+    error.clear();
+    if (bitcode.empty() || output.empty() || !output.is_absolute())
+    { error = "C++ inline bitcode object requires bitcode and an absolute output path"; return false; }
+    auto module = LlvmModule::parseBitcode(bitcode, error);
+    if (!module) return false;
+    auto target = LlvmTargetMachine::createWindowsX64(level, error);
+    if (!target) return false;
+    LlvmOptimizer optimizer;
+    if (!optimizer.internalizeAndPruneBeforeOptimization(*module, preservedSymbols, error)) return false;
     if (!optimizer.optimize(*module, *target, level, error)) return false;
     return target->emit(*module, output, LlvmCodeGenFileType::Object, error);
 }

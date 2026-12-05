@@ -49,8 +49,8 @@
 | **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `En progreso` | Desbloqueada |
-| **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Pendiente` | Bloqueada por T12 |
+| **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `En progreso` | Desbloqueada |
 | **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Pendiente` | Bloqueada por T13 |
 | **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Pendiente` | Bloqueada por T14 |
 | **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `Pendiente` | Bloqueada por T15 |
@@ -527,47 +527,47 @@
 **Objetivo:** Erradicar el pico de 67.7 GB RAM en `-O3` eliminando el almacenamiento simultáneo de IR textual, aplicando `GlobalDCE` antes de `default<O3>`, particionando módulos C++ grandes y evitando el colapso monolítico por `forceinline`.  
 **Depende de:** T11 cerrada.
 
-- [ ] **`T12-01`** · Estado: `Pendiente`
+- [x] **`T12-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Interop/CppInteropSession.h`, `src/Interop/Cpp/ClangSession.cpp:7346-7820, 5142-6013`, `src/LLVM/CppLifetimeObjectEmitter.cpp:18-79`
   - **Cambio:** Agregar callback de emisión directa en bitcode binario (`llvm::WriteBitcodeToFile` a `SmallVector<char>` + `llvm::parseBitcodeFile`) o transferencia directa de `llvm::Module` en lugar de imprimir IR textual completo a `std::string` y re-parsearlo con `LlvmModule::parseText`.
   - **Verificación estática:** Confirmar que `LLVMContext` de emisión y optimización coinciden correctamente cuando se pasa bitcode binario.
 
-- [ ] **`T12-02`** · Estado: `Pendiente`
+- [x] **`T12-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/DriverArtifactGeneration.cpp:258-518` (`appendCppInlineObjects`)
   - **Cambio:** Reemplazar la acumulación simultánea en `std::vector<std::string> modules` por un pipeline en **streaming**: recibir chunk vía callback → optimizar (`default<O3>`) → escribir `.obj` a disco → destruir `llvm::Module` y buffer antes del siguiente chunk.
   - **Verificación estática:** Confirmar numeración determinista de archivos `.obj` generados en `nativesharp-codegen-*`.
 
-- [ ] **`T12-03`** · Estado: `Pendiente`
+- [x] **`T12-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/ClangSession.cpp:7346-7820, 5142-6013` (`emitCppInlineIR`, `emitCppMemberThunkIR`)
   - **Cambio:** Particionar las listas de símbolos pedidos en chunks acotados (default 192 símbolos por módulo LLVM) para que nunca se envíe un módulo monolítico gigante a `default<O3>`.
   - **Verificación estática:** Confirmar que símbolos compartidos entre chunks mantienen linkage `linkonce_odr` / `weak_odr` / `internal` sin provocar duplicados en LLD.
 
-- [ ] **`T12-04`** · Estado: `Pendiente`
+- [x] **`T12-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/LLVM/CppLifetimeObjectEmitter.cpp:36-55` y `src/LLVM/LlvmOptimizer.cpp`
   - **Cambio:** Antes de correr `default<O3>` sobre cada chunk C++ inline/thunk, ejecutar un pase rápido de internalización de símbolos no contenidos en `requestedSymbols` + `GlobalDCEPass` + `StripDeadPrototypesPass` para eliminar cuerpos vague-linkage muertos antes del inliner/GVN/SLP de `-O3`.
   - **Verificación estática:** Asegurar que los símbolos en `requestedSymbols`, constructores globales (`llvm.global_ctors`) y símbolos con `used` linkage nunca se internalizan ni eliminan.
 
-- [ ] **`T12-05`** · Estado: `Pendiente`
+- [x] **`T12-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/LLVM/ProjectOopCodePartition.cpp:337-345` (`collectPartitionNodeDependencies`)
   - **Cambio:** Sustituir el bucle que añade **todos** los destructores `isCppExternal && destructor` de `mirModel.functions()` a cada partición con `automaticDestruction` por el conjunto exacto de destructores de los tipos efectivamente destruidos en esa partición.
   - **Verificación estática:** Revisar cómo se identifica el tipo destruido en los nodos MIR de destrucción automática (incluyendo campos miembro con destructor C++).
 
-- [ ] **`T12-06`** · Estado: `Pendiente`
+- [x] **`T12-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/LLVM/ProjectOopObjectGenerator.cpp:859-872, 1725-1739` (`requiresWholeModuleInlining`, `usePartitions`)
   - **Cambio:** Permitir `usePartitions = true` cuando haya funciones `InliningPolicy::Required` (`forceinline`), copiando sus cuerpos con linkage `available_externally` (o `internal`) en las particiones que las invocan (análogo a `isTransportedInlineBody`), en lugar de colapsar todo el ejecutable a 1 módulo monolítico.
   - **Verificación estática:** Comprobar que una función `forceinline` que llama a otra `forceinline` se cierra transitivamente dentro de la partición consumidora.
 
-- [ ] **`T12-07`** · Estado: `Pendiente`
+- [x] **`T12-07`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/LLVM/OopLlvmDeclarations.cpp:511-513, 826-834` y `src/LLVM/OopLlvmStaticState.cpp:35-42`
   - **Cambio:** En modo no-particionado (`usePartitions == false`), declarar únicamente funciones y campos estáticos referenciados por la máscara alcanzable en lugar de iterar todo `mirModel.functions()` y `mirModel.staticFields()`.
   - **Verificación estática:** Comprobar que vtables, itables e inicializadores estáticos siguen encontrando todas sus declaraciones requeridas.
 
-- [ ] **`T12-08`** · Estado: `Pendiente`
+- [x] **`T12-08`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/LLVM/ProjectOopObjectGenerator.cpp:479-496, 1012-1057, 1520-1522`
   - **Cambio:** Calcular `preOptimizationObjectKey` usando un `llvm::raw_ostream` que alimenta `llvm::SHA256` en streaming (sin materializar `std::string` con todo el IR textual en RAM), y limitar la concurrencia simultánea de unidades `-O3` (`min(workers, 6)`) para acotar el pico agregado de memoria.
   - **Verificación estática:** Verificar que la secuencia de bytes enviada al `SHA256` en streaming es byte-a-byte idéntica a `module->print(stringStream, nullptr)`.
 
-- [ ] **`T12-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 12**
+- [x] **`T12-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 12**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T13.**
 
 ---
