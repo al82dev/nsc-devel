@@ -57,6 +57,28 @@ bool ProjectNameLookup::setCppImportedTypeAliases(std::vector<CppImportedTypeAli
 {
     if (built_ || !modules_.empty()) return false;
     cppImportedTypeAliases_ = std::move(aliases);
+    cppAliasesByDottedName_.clear();
+    cppAliasesByUsr_.clear();
+    cppAliasFirstSegments_.clear();
+    cppAliasesByDottedName_.reserve(cppImportedTypeAliases_.size());
+    for (std::size_t i = 0; i < cppImportedTypeAliases_.size(); ++i)
+    {
+        const auto& alias = cppImportedTypeAliases_[i];
+        if (alias.declaration.clangUsr && !alias.declaration.clangUsr->empty())
+        {
+            cppAliasesByUsr_[*alias.declaration.clangUsr].push_back(i);
+        }
+        if (alias.declaration.insideAnonymousNamespace) continue;
+        std::string dotted = alias.declaration.qualifiedName;
+        std::size_t pos = 0;
+        while ((pos = dotted.find("::", pos)) != std::string::npos) dotted.replace(pos, 2, ".");
+        if (!dotted.empty())
+        {
+            const std::size_t firstDot = dotted.find('.');
+            cppAliasFirstSegments_.emplace(firstDot == std::string::npos ? dotted : dotted.substr(0, firstDot));
+        }
+        cppAliasesByDottedName_[std::move(dotted)].push_back(i);
+    }
     return true;
 }
 
@@ -97,17 +119,21 @@ bool ProjectNameLookup::setCppImportedTypes(std::vector<CppImportedTypeDeclarati
         return left.has_value() == right.has_value() && (!left ||
             (left->token == right->token && left->name == right->name));
     };
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        byIdentityKey;
+    byIdentityKey.reserve(types.size());
+    for (std::size_t i = 0; i < types.size(); ++i)
+    {
+        byIdentityKey[types[i].identity.key()].push_back(i);
+    }
     for (const auto& type : types)
     {
         if (!type.reconciledIdentityKey) continue;
         const auto& targetKey = *type.reconciledIdentityKey;
-        if (targetKey.empty() || targetKey == type.identity.key() ||
-            std::count_if(types.begin(), types.end(), [&](const auto& item) {
-                return item.identity.key() == targetKey;
-            }) != 1) return false;
-        const auto target = std::find_if(types.begin(), types.end(), [&](const auto& item) {
-            return item.identity.key() == targetKey;
-        });
+        if (targetKey.empty() || targetKey == type.identity.key()) return false;
+        const auto foundTarget = byIdentityKey.find(targetKey);
+        if (foundTarget == byIdentityKey.end() || foundTarget->second.size() != 1) return false;
+        const auto* target = &types[foundTarget->second.front()];
         // EN: T08-D16: a live incomplete C record (the consumer's own `struct Opaque;`) may name the complete record
         //     that a producer published with the same tag; it has no layout of its own to compare.
         // ES: T08-D16: un record C incompleto vivo (el `struct Opaque;` propio del consumidor) puede nombrar el record
@@ -128,6 +154,20 @@ bool ProjectNameLookup::setCppImportedTypes(std::vector<CppImportedTypeDeclarati
                                       !sameLayout(type.memberAccessLayout, target->memberAccessLayout)))) return false;
     }
     cppImportedTypes_ = std::move(types);
+    cppImportedTypesByIdentityKey_ = std::move(byIdentityKey);
+    cppImportedTypesByReconciledKey_.clear();
+    cppImportedTypesByUsr_.clear();
+    cppImportedTypesByFqn_.clear();
+    cppImportedTypesByFqn_.reserve(cppImportedTypes_.size());
+    for (std::size_t i = 0; i < cppImportedTypes_.size(); ++i)
+    {
+        const auto& imported = cppImportedTypes_[i];
+        if (imported.reconciledIdentityKey && !imported.reconciledIdentityKey->empty())
+            cppImportedTypesByReconciledKey_[*imported.reconciledIdentityKey].push_back(i);
+        if (imported.clangUsr && !imported.clangUsr->empty())
+            cppImportedTypesByUsr_[*imported.clangUsr].push_back(i);
+        cppImportedTypesByFqn_[imported.identity.fullyQualifiedName()].push_back(i);
+    }
     return true;
 }
 
@@ -245,9 +285,8 @@ bool ProjectNameLookup::build(
         const auto* target = canonical ? indexes_->typeForOrdinal(*canonical) : nullptr;
         if (!live || !canonical || !target || imported.projectOrdinal >= modules_.size() ||
             !modules_[imported.projectOrdinal] || !typeIsVisibleTo(imported.projectOrdinal, *canonical)) return false;
-        const auto visible = modules_[imported.projectOrdinal]->visibleProjectOrdinals();
         const auto sees = [&](std::size_t project) {
-            return std::find(visible.begin(), visible.end(), project) != visible.end();
+            return isProjectVisible(imported.projectOrdinal, project);
         };
         // EN: T08-D26. A precompiled producer's C type reconciled with the equivalent one of another producer
         //     names the canonical type although neither library references the other; a live project reaches it
@@ -255,12 +294,26 @@ bool ProjectNameLookup::build(
         // ES: T08-D26. El tipo C de un productor precompilado conciliado con el equivalente de otro productor
         //     nombra el tipo canonico aunque ninguna biblioteca referencie a la otra; un proyecto vivo llega a el
         //     por cualquier productor visible que publique la misma declaracion.
-        const bool reachable = sees(target->projectOrdinal) || imported.fromPrecompiledCatalog ||
-            std::any_of(cppImportedTypes_.begin(), cppImportedTypes_.end(), [&](const auto& other) {
-                return other.fromPrecompiledCatalog && other.reconciledIdentityKey == imported.reconciledIdentityKey &&
-                    sees(other.projectOrdinal);
-            });
+        bool viaPrecompiled = false;
+        if (!sees(target->projectOrdinal) && !imported.fromPrecompiledCatalog)
+        {
+            if (const auto rec = cppImportedTypesByReconciledKey_.find(*imported.reconciledIdentityKey);
+                rec != cppImportedTypesByReconciledKey_.end())
+            {
+                for (const std::size_t idx : rec->second)
+                {
+                    const auto& other = cppImportedTypes_[idx];
+                    if (other.fromPrecompiledCatalog && sees(other.projectOrdinal))
+                    {
+                        viaPrecompiled = true;
+                        break;
+                    }
+                }
+            }
+        }
+        const bool reachable = sees(target->projectOrdinal) || imported.fromPrecompiledCatalog || viaPrecompiled;
         if (!reachable || !reconciledCppTypeOrdinals_.emplace(*live, *canonical).second) return false;
+        reconciledCppTypeProjectsByCanonical_[*canonical].insert(imported.projectOrdinal);
     }
     finalizeNamespaceDeclarations();
     collectBindingIndexes(units, diagnostics, workers);
@@ -319,13 +372,8 @@ bool ProjectNameLookup::isReconciledCppTypeIdentity(std::string_view identity) c
 bool ProjectNameLookup::isReconciledCppTypeVisibleToProject(
     std::size_t canonicalOrdinal, std::size_t projectOrdinal) const noexcept
 {
-    for (const auto& [localOrdinal, targetOrdinal] : reconciledCppTypeOrdinals_)
-    {
-        const auto* local = cppImportedType(localOrdinal);
-        if (targetOrdinal == canonicalOrdinal && local && local->projectOrdinal == projectOrdinal)
-            return true;
-    }
-    return false;
+    const auto found = reconciledCppTypeProjectsByCanonical_.find(canonicalOrdinal);
+    return found != reconciledCppTypeProjectsByCanonical_.end() && found->second.contains(projectOrdinal);
 }
 
 std::vector<std::pair<std::string, std::string>> ProjectNameLookup::reconciledCppTypeKeys() const

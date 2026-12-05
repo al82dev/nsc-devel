@@ -316,6 +316,7 @@ void ProjectNameLookup::buildVisibility(const compilation::ProjectGraph& graph)
         }
     }
 
+    visibleProjectsByOwner_.assign(projects.size(), std::vector<std::uint8_t>(projects.size(), 0));
     for (std::size_t start = 0; start < projects.size(); ++start)
     {
         std::vector<bool> reachable(projects.size(), false);
@@ -341,6 +342,7 @@ void ProjectNameLookup::buildVisibility(const compilation::ProjectGraph& graph)
             if (reachable[ordinal])
             {
                 visible.push_back(ordinal);
+                visibleProjectsByOwner_[start][ordinal] = 1;
             }
         }
         modules_[start]->setVisibleProjectOrdinals(std::move(visible));

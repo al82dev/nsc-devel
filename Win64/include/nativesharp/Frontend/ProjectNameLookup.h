@@ -18,6 +18,7 @@
 #include "nativesharp/AST/TypeSyntax.h"
 #include "nativesharp/Basic/FileId.h"
 #include "nativesharp/Basic/SourceRange.h"
+#include "nativesharp/Basic/TransparentStringHash.h"
 #include "nativesharp/Compilation/ProjectGraph.h"
 #include "nativesharp/Compilation/TypeIdentity.h"
 #include "nativesharp/Frontend/NamespaceSymbol.h"
@@ -712,14 +713,35 @@ private:
         std::size_t projectOrdinal,
         const std::vector<std::string>& namespaceSegments,
         const std::string& target) const;
+    bool isProjectVisible(std::size_t ownerProjectOrdinal, std::size_t targetProjectOrdinal) const noexcept
+    {
+        return ownerProjectOrdinal < visibleProjectsByOwner_.size() &&
+            targetProjectOrdinal < visibleProjectsByOwner_[ownerProjectOrdinal].size() &&
+            visibleProjectsByOwner_[ownerProjectOrdinal][targetProjectOrdinal] != 0;
+    }
     std::vector<std::unique_ptr<ModuleDeclarationSpace>> modules_;
+    std::vector<std::vector<std::uint8_t>> visibleProjectsByOwner_;
     std::vector<std::pair<std::size_t, std::string>> importedNamespaces_;
     std::vector<CppImportedTypeDeclaration> cppImportedTypes_;
     std::unique_ptr<ast::AstArena> cppImportedSyntax_;
     std::vector<const ast::AstNode*> cppImportedSyntheticSyntax_;
     std::vector<CppImportedTypeAlias> cppImportedTypeAliases_;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        cppAliasesByDottedName_;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        cppAliasesByUsr_;
+    std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> cppAliasFirstSegments_;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        cppImportedTypesByIdentityKey_;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        cppImportedTypesByReconciledKey_;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        cppImportedTypesByUsr_;
+    std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
+        cppImportedTypesByFqn_;
     std::unordered_map<std::size_t, std::size_t> cppImportedTypeIndices_;
     std::unordered_map<std::size_t, std::size_t> reconciledCppTypeOrdinals_;
+    std::unordered_map<std::size_t, std::unordered_set<std::size_t>> reconciledCppTypeProjectsByCanonical_;
     std::vector<PendingTypeDeclaration> pendingTypes_;
     std::vector<NamedTypeDeclaration> namedTypes_;
     std::vector<NamedTypeDeclarationPart> externalTraitImplParts_;
