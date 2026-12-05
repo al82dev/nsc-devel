@@ -39,8 +39,8 @@
 | Tanda | Nombre | Depende de | Ítems | Estado de Tanda | Compuerta (`Release -O3`) |
 |---|---|---|---:|---|---|
 | **T01** | Telemetría fina (`--time`) en frontend, interop y codegen | — | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `En progreso` | Desbloqueada |
-| **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `Pendiente` | Bloqueada por T02 |
+| **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `En progreso` | Desbloqueada |
 | **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Pendiente` | Bloqueada por T03 |
 | **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Pendiente` | Bloqueada por T04 |
 | **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Pendiente` | Bloqueada por T05 |
@@ -104,37 +104,37 @@
 **Objetivo:** Eliminar la duplicación de `std::unordered_set<std::string>` por archivo y scope en `syntax-parse` (causa de los +5.78 GB de RAM y 136 s).  
 **Depende de:** T01 cerrada.
 
-- [ ] **`T02-01`** · Estado: `Pendiente`
+- [x] **`T02-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Parser/ScopedKnownTypeNames.h:15-46` (`parser::ScopedKnownTypeNames`)
   - **Cambio:** Cambiar `Scope::names` a dos punteros compartidos inmutables: `std::shared_ptr<const KnownTypeNameSet> baseNames` y `std::shared_ptr<const KnownTypeNameSet> overlayNames`. Actualizar `contains(offset, name)` para consultar `baseNames` y luego `overlayNames`.
   - **Verificación estática:** Auditar todos los call-sites de `ScopedKnownTypeNames` en `Parser/` y `Frontend/` (incluyendo `Parser::isKnownTypeName` en `src/Parser/TypeParser.cpp:62-76`) para asegurar compatibilidad total.
 
-- [ ] **`T02-02`** · Estado: `Pendiente`
+- [x] **`T02-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/CppScopedTypeNames.h`
   - **Cambio:** Definir `struct CppScopedNameIndex` con `std::shared_ptr<const parser::KnownTypeNameSet> allQualifiedTypes`, `std::unordered_set<std::string> visibleNamespaces` y mapa invertido `std::unordered_map<std::string, std::vector<std::string>> suffixesByPrefix`, más `buildCppScopedNameIndex(visibleNamespaces, cppTypeNames)` (construido 1 sola vez por proyecto).
   - **Verificación estática:** Trazar manualmente casos `"A"`, `"A.B"`, `"A.B.C"` verificando que `allQualifiedTypes` y `suffixesByPrefix` cubren exactamente el mismo conjunto que `cppScopedTypeNames` original.
 
-- [ ] **`T02-03`** · Estado: `Pendiente`
+- [x] **`T02-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/CppScopedTypeNames.h:18-109`
   - **Cambio:** Implementar `cppScopedOverlayForEnvironment(const CppScopedNameIndex&, const LexicalNamespaceEnvironment&)` construyendo únicamente `overlayNames` a partir de `suffixesByPrefix` para los prefijos del namespace léxico, `using Ns;` y `using Alias = Ns;` (eliminando la iteración sobre todos los `spellings` y las llamadas a `qualifiedNameLadder` por tipo C++).
   - **Verificación estática:** Revisar paso a paso la equivalencia exacta frente a `qualifiedNameLadder` (`src/Frontend/QualifiedNameLadder.cpp:65-143`) en namespaces anidados, `using`, `using Alias = Ns` y errores de resolución L-009.
 
-- [ ] **`T02-04`** · Estado: `Pendiente`
+- [x] **`T02-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:1207-1256` (`prepareCppScopedParserNames`)
   - **Cambio:** Introducir `struct ScopeOverlayKey` (`projectOrdinal`, `enclosingNamespaces`, `usingNamespaces` ordenados, `usingAliases` ordenados) con hash/igualdad y `std::unordered_map<ScopeOverlayKey, std::shared_ptr<const parser::KnownTypeNameSet>>` para compartir `overlayNames` entre todos los archivos con idéntico contexto de `using`.
   - **Verificación estática:** Confirmar que `ScopeOverlayKey` incluye `projectOrdinal` (sin fuga de visibilidad entre proyectos) y preserva el formato exacto de error L-009.
 
-- [ ] **`T02-05`** · Estado: `Pendiente`
+- [x] **`T02-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/CppParserProjectInventory.h:32-146` (`cppParserProjectInventories`) y `src/Frontend/ProjectCompilation.cpp:1219-1228`
   - **Cambio:** Devolver `unitScopes` (`std::vector<std::vector<parser::LexicalNamespaceScope>>`) desde `cppParserProjectInventories` y reutilizarlo en `prepareCppScopedParserNames`, eliminando la segunda ejecución de `parser::lexicalNamespaceScopes(unit->tokens())`.
   - **Verificación estática:** Comprobar todos los llamadores de `cppParserProjectInventories` y verificar que el índice `i` de `unitScopes[i]` alinea 1:1 con `units[i]`.
 
-- [ ] **`T02-06`** · Estado: `Pendiente`
+- [x] **`T02-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:6099-6155` (`ProjectCompilation::parseSyntaxUnits`)
   - **Cambio:** Liberar explícitamente `scopedNames.clear(); scopedNames.shrink_to_fit();` inmediatamente al terminar el `parallelFor` de `units_[index]->parse(...)` (antes de las pasadas post-parse de líneas `6156-6219`).
   - **Verificación estática:** Verificar que ningún código entre `:6141` y `:6221` referencia `scopedNames`.
 
-- [ ] **`T02-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 02**
+- [x] **`T02-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 02**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T03.**
 
 ---
