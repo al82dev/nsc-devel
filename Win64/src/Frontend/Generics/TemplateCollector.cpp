@@ -249,8 +249,44 @@ void ProjectGenericModel::collectGenericMethodTemplate(
     const std::string& currentNamespace,
     const std::string& ownerName,
     [[maybe_unused]] bool insideGenericType,
-    [[maybe_unused]] diagnostics::DiagnosticEngine& diagnostics)
+    diagnostics::DiagnosticEngine& diagnostics)
 {
+    if (node != nullptr && node->kind() == ast::AstNodeKind::MethodDeclaration)
+    {
+        if (parent != nullptr && parent->kind() == ast::AstNodeKind::InterfaceDeclaration)
+        {
+            const std::string_view metadata = parent->auxiliaryText();
+            const bool isTrait =
+                metadata == "nsc-trait" ||
+                metadata.find("nsc-meta:nsc-trait") != std::string_view::npos;
+            if (!isTrait)
+            {
+                diagnostics.report(
+                    diagnostics::DiagnosticId::InvalidType,
+                    diagnostics::DiagnosticSeverity::Error,
+                    node->range(),
+                    "interface method '" + node->text() +
+                        "' cannot declare generic type parameters because interface dispatch uses a fixed vtable "
+                        "without runtime generic instantiation; use a generic interface (e.g. 'IStorage<T>') or "
+                        "a non-generic interface with a generic wrapper");
+                return;
+            }
+        }
+        const bool isVirtual = node->hasModifier(lexer::TokenKind::KwVirtual);
+        const bool isAbstract = node->hasModifier(lexer::TokenKind::KwAbstract);
+        const bool isOverride = node->hasModifier(lexer::TokenKind::KwOverride);
+        if (isVirtual || isAbstract || isOverride)
+        {
+            const char* modifier = isAbstract ? "abstract" : (isOverride ? "override" : "virtual");
+            diagnostics.report(
+                diagnostics::DiagnosticId::InvalidOverride,
+                diagnostics::DiagnosticSeverity::Error,
+                node->range(),
+                "method '" + node->text() + "' cannot be both generic and " + modifier +
+                    " because dynamic dispatch uses a fixed vtable");
+            return;
+        }
+    }
     if (tryRestoreTemplateRecord(unit, node, parent, currentNamespace, ownerName)) return;
     GenericTemplateRecord record;
     record.kind = GenericTemplateKind::Method;

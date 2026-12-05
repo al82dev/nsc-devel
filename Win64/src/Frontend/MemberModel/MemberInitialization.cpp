@@ -57,6 +57,54 @@ void ProjectMemberModel::validateExportedGenericMember(
         "Stage 47 export extern C does not expose generic methods or members of generic types");
 }
 
+void ProjectMemberModel::validateGenericMethodDispatchMember(
+    const ast::AstNode* directMember,
+    const NamedTypeDeclarationPart& part,
+    diagnostics::DiagnosticEngine& diagnostics) const
+{
+    // Defense-in-depth for AST paths that bypassed ProjectGenericModel::collectGenericMethodTemplate
+    // (when genericModel_ is absent). When genericModel_ ran, TemplateCollector already reported this.
+    if (genericModel_ != nullptr ||
+        directMember == nullptr ||
+        directMember->kind() != ast::AstNodeKind::MethodDeclaration ||
+        directMember->genericParameters().empty())
+        return;
+
+    if (part.syntax != nullptr && part.syntax->kind() == ast::AstNodeKind::InterfaceDeclaration)
+    {
+        const std::string_view metadata = part.syntax->auxiliaryText();
+        const bool isTrait =
+            metadata == "nsc-trait" ||
+            metadata.find("nsc-meta:nsc-trait") != std::string_view::npos;
+        if (!isTrait)
+        {
+            diagnostics.report(
+                diagnostics::DiagnosticId::InvalidType,
+                diagnostics::DiagnosticSeverity::Error,
+                directMember->range(),
+                "interface method '" + directMember->text() +
+                    "' cannot declare generic type parameters because interface dispatch uses a fixed vtable "
+                    "without runtime generic instantiation; use a generic interface (e.g. 'IStorage<T>') or "
+                    "a non-generic interface with a generic wrapper");
+            return;
+        }
+    }
+
+    const bool isVirtual = directMember->hasModifier(lexer::TokenKind::KwVirtual);
+    const bool isAbstract = directMember->hasModifier(lexer::TokenKind::KwAbstract);
+    const bool isOverride = directMember->hasModifier(lexer::TokenKind::KwOverride);
+    if (isVirtual || isAbstract || isOverride)
+    {
+        const char* modifier = isAbstract ? "abstract" : (isOverride ? "override" : "virtual");
+        diagnostics.report(
+            diagnostics::DiagnosticId::InvalidOverride,
+            diagnostics::DiagnosticSeverity::Error,
+            directMember->range(),
+            "method '" + directMember->text() + "' cannot be both generic and " + modifier +
+                " because dynamic dispatch uses a fixed vtable");
+    }
+}
+
 void ProjectMemberModel::registerTypeMemberDeclaration(
     const ast::AstNode* declaredMember,
     const NamedTypeDeclaration& type,

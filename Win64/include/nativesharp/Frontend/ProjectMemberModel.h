@@ -334,6 +334,10 @@ private:
     void validateExportedGenericMember(
         const ast::AstNode* directMember,
         diagnostics::DiagnosticEngine& diagnostics) const;
+    void validateGenericMethodDispatchMember(
+        const ast::AstNode* directMember,
+        const NamedTypeDeclarationPart& part,
+        diagnostics::DiagnosticEngine& diagnostics) const;
     void registerTypeMemberDeclaration(
         const ast::AstNode* declaredMember,
         const NamedTypeDeclaration& type,

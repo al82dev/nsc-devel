@@ -53,8 +53,8 @@
 | **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T15** | `IndexedCppSession`, `-include-pch`, caché incremental de templates y CLI `--cpp-header-cache` | T14 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `En progreso` | Desbloqueada |
-| **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `Pendiente` | Bloqueada por T16 |
+| **T16** | Validación temprana de métodos genéricos en `interface` y `virtual`/`abstract`/`override` | T15 | 6 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T17** | Limpieza de diagnósticos públicos (`Stage 44`, `Macro A`) y actualización de textos en tests | T16 | 4 | `En progreso` | Desbloqueada |
 | **T18** | *(Externa — Instalador SDK / vcpkg / CMake)* Precompilación selectiva y precache `<sdk>/cache/` | T17 | 5 | `Pendiente` | Bloqueada por T17 |
 
 **Total:** 18 tandas · 126 ítems atómicos (incluyendo sus 18 compuertas `TK-GATE`).
@@ -683,32 +683,32 @@
 **Objetivo:** Rechazar desde la declaración (antes de Stage 44) los métodos genéricos incompatibles con vtable fija sin GC, preservando `trait` estático e interfaces genéricas `IFoo<T>`.  
 **Depende de:** T15 cerrada.
 
-- [ ] **`T16-01`** · Estado: `Pendiente`
+- [x] **`T16-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectVirtualDispatchModel.cpp:372-386` (`directGenericVirtualSpecializations_`) y auditoría estática en `tests/` / `nativesharp-interop/`
   - **Cambio:** Buscar estáticamente (sin ejecutar pruebas) todos los archivos fuente de tests que declaren métodos `virtual`/`abstract`/`override` genéricos o dependan de `directGenericVirtualSpecializations_` y anotar exactamente cuáles requieren ajuste o preservación acotada.
   - **Verificación estática:** Inventario completo de ocurrencias en `tests/` y `nativesharp-interop/`.
 
-- [ ] **`T16-02`** · Estado: `Pendiente`
+- [x] **`T16-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Generics/TemplateCollector.cpp:245-284` (`ProjectGenericModel::collectGenericMethodTemplate`)
   - **Cambio:** Activar el parámetro `diagnostics` (`:252`): si `parent != nullptr && parent->kind() == ast::AstNodeKind::InterfaceDeclaration` y `!isTraitDeclaration(parent)` (`auxiliaryText() != "nsc-trait" && != "nsc-meta:nsc-trait"`), emitir error claro en `node->range()` explicando incompatibilidad con vtable fija sin GC y retornar sin insertar en `templateStates_`.
   - **Verificación estática:** Verificar que `interface IStorage<T> { T Load(); }` (`parent->genericParameters()` no vacío, `node->genericParameters()` vacío) y `trait` (`nsc-trait`) no disparan este error.
 
-- [ ] **`T16-03`** · Estado: `Pendiente`
+- [x] **`T16-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Generics/TemplateCollector.cpp:245-284` (`ProjectGenericModel::collectGenericMethodTemplate`)
   - **Cambio:** Si `node->kind() == ast::AstNodeKind::MethodDeclaration` y posee `KwVirtual`, `KwAbstract` o `KwOverride`, emitir error claro en `node->range()` y retornar sin insertar en `templateStates_`.
   - **Verificación estática:** Comprobar los `lexer::TokenKind` exactos usados por `node->hasModifier(...)` en el AST.
 
-- [ ] **`T16-04`** · Estado: `Pendiente`
+- [x] **`T16-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/MemberModel/BuildAndDeclaration.cpp:843` (`collectExpandedPartMembers`) y `src/Frontend/MemberModel/MemberInitialization.cpp:43-58`
   - **Cambio:** Agregar validación de respaldo junto a `validateExportedGenericMember` solo para rutas AST que no hayan pasado por `TemplateCollector`, asegurando cero diagnósticos duplicados.
   - **Verificación estática:** Trazar el orden `generics` → `members` en `ProjectCompilation.cpp` para verificar que no se reporta dos veces el mismo nodo.
 
-- [ ] **`T16-05`** · Estado: `Pendiente`
+- [x] **`T16-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectVirtualDispatchModel.cpp:372-386, 408-446` (`processNewVirtualMethod`, `processClassMethod`)
   - **Cambio:** Retirar o acotar el workaround `directGenericVirtualSpecializations_` según el hallazgo de `T16-01`, dejando guardia defensiva ante especializaciones precompiladas inválidas.
   - **Verificación estática:** Comprobar todos los usos de `directGenericVirtualSpecializations_` en el proyecto antes de modificarlo/retirarlo.
 
-- [ ] **`T16-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 16**
+- [x] **`T16-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 16**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T17.**
 
 ---

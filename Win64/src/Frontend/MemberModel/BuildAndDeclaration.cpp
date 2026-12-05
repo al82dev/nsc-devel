@@ -841,6 +841,7 @@ void ProjectMemberModel::collectExpandedPartMembers(
             ? directMember->first()
             : directMember;
         validateExportedGenericMember(directMember, diagnostics);
+        validateGenericMethodDispatchMember(directMember, part, diagnostics);
         registerTypeMemberDeclaration(
             declaredMember,
             type,
