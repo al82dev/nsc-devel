@@ -25,6 +25,7 @@
 #include "nativesharp/Frontend/ProjectCallableResultMerger.h"
 #include "nativesharp/Frontend/ProjectCallableWaveReducer.h"
 #include "nativesharp/Frontend/ProjectCallableWaveScheduler.h"
+#include "nativesharp/Driver/CompilationWorkerPool.h"
 #include "nativesharp/Frontend/ProjectReferenceEscapeEvaluator.h"
 #include "nativesharp/Language/CallableSemantics.h"
 #include "nativesharp/Language/AbiSemantics.h"
@@ -778,12 +779,17 @@ bool ProjectMethodBodyModel::arrayReferenceTypeDestructionStops(std::size_t type
 bool ProjectMethodBodyModel::arrayReferenceTypeInitializationStops(std::size_t typeOrdinal) const
 {
     if (memberModel_ == nullptr) return false;
+    if (typeOrdinal < arrayReferenceTypeInitStopsCache_.size() &&
+        arrayReferenceTypeInitStopsCache_[typeOrdinal] != 0U)
+        return arrayReferenceTypeInitStopsCache_[typeOrdinal] == 2U;
+    bool stops = false;
     for (const std::size_t ordinal : memberModel_->membersOfType(typeOrdinal))
     {
         if (ordinal >= memberModel_->members().size()) continue;
         const ClassMemberSymbol& member = memberModel_->members()[ordinal];
         if (member.declaringTypeOrdinal != typeOrdinal || !member.isStatic || member.isPrecompiled) continue;
-        if (member.kind == ClassMemberKind::Constructor && arrayReferenceNonReturning_.contains(ordinal)) return true;
+        if (member.kind == ClassMemberKind::Constructor && arrayReferenceNonReturning_.contains(ordinal))
+        { stops = true; break; }
         if (member.kind != ClassMemberKind::Field || member.syntax == nullptr) continue;
         const ast::AstNode* initializer = member.syntax->first();
         if (initializer == nullptr || initializer->kind() != ast::AstNodeKind::CallExpression ||
@@ -800,9 +806,12 @@ bool ProjectMethodBodyModel::arrayReferenceTypeInitializationStops(std::size_t t
             if (method.has_value() || !named.isStatic) ambiguous = true;
             method = candidate;
         }
-        if (!ambiguous && method.has_value() && arrayReferenceNonReturning_.contains(*method)) return true;
+        if (!ambiguous && method.has_value() && arrayReferenceNonReturning_.contains(*method))
+        { stops = true; break; }
     }
-    return false;
+    if (typeOrdinal < arrayReferenceTypeInitStopsCache_.size())
+        arrayReferenceTypeInitStopsCache_[typeOrdinal] = stops ? 2U : 1U;
+    return stops;
 }
 
 // EN: True when `callable` is a source, non-virtual instance method whose body is exactly
@@ -1082,7 +1091,10 @@ std::unordered_set<const ast::AstNode*> ProjectMethodBodyModel::collectNeverEnte
     return result;
 }
 
-void ProjectMethodBodyModel::replayArrayReferenceFlow(bool candidatesOnly)
+void ProjectMethodBodyModel::replayArrayReferenceFlow(
+    bool candidatesOnly,
+    driver::CompilationWorkerPool* workerPool,
+    std::size_t workerCount)
 {
     arrayReferenceReplayObservations_.clear();
     arrayReferenceForObservations_.clear();
@@ -1197,9 +1209,28 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(bool candidatesOnly)
     }
     else ordinals.assign(analyzedCallableMembers_.begin(), analyzedCallableMembers_.end());
     std::ranges::sort(ordinals);
-    if (!ordinals.empty()) computeArrayReferenceNonReturning();
-    for (const std::size_t ordinal : ordinals)
+    if (!ordinals.empty())
     {
+        computeArrayReferenceNonReturning();
+        // T07-07: Precompute per-type init-stop cache and pre-warm arrayReferenceFieldEffects_
+        // so parallel worker shards only perform read-only lookups against `this`.
+        arrayReferenceTypeInitStopsCache_.assign(nameLookup_->namedTypes().size(), 0U);
+        for (std::size_t typeOrdinal = 0; typeOrdinal < arrayReferenceTypeInitStopsCache_.size(); ++typeOrdinal)
+            (void)arrayReferenceTypeInitializationStops(typeOrdinal);
+        for (const MethodCallBinding& call : calls_)
+            if (call.resolution == MethodCallResolutionKind::Resolved && call.selectedMemberOrdinal.has_value())
+                (void)arrayReferenceFieldEffects(*call.selectedMemberOrdinal);
+        for (const std::size_t analyzed : analyzedCallableMembers_)
+            (void)arrayReferenceFieldEffects(analyzed);
+    }
+
+    struct ShardReplayOutput
+    {
+        std::vector<ArrayReferenceReplayObservation> replayObservations;
+        std::vector<ArrayReferenceForObservation> forObservations;
+    };
+
+    const auto replaySingleCallable = [&](std::size_t ordinal) -> ShardReplayOutput {
         const ProjectCallableAnalysisContext context(
             ordinal, 0, *nameLookup_, *memberModel_, *namespaceFunctionModel_,
             *inheritanceModel_, *interfaceModel_, genericModel_, genericConstraintModel_);
@@ -1209,10 +1240,6 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(bool candidatesOnly)
             replayed != nullptr && replayed->syntax != nullptr)
         {
             shard->arrayReferenceNeverEntered_ = collectNeverEnteredLoopBodies(replayed->syntax->first());
-            // EN: A static method or constructor first initializes its type; if that never completes,
-            //     nothing in the body runs.
-            // ES: Un metodo estatico o constructor primero inicializa su tipo; si eso nunca termina,
-            //     nada del cuerpo corre.
             shard->arrayReferenceStartStopped_ =
                 (replayed->isStatic || replayed->kind == ClassMemberKind::Constructor) &&
                 arrayReferenceTypeInitializationStops(replayed->declaringTypeOrdinal);
@@ -1258,11 +1285,47 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(bool candidatesOnly)
             observation.directFieldWrite = fieldWrites.contains(observation.syntax);
             observation.valueCopy = valueCopies.contains(observation.syntax);
         }
-        arrayReferenceReplayObservations_.insert(arrayReferenceReplayObservations_.end(),
-            shard->arrayReferenceReplayObservations_.begin(),
-            shard->arrayReferenceReplayObservations_.end());
-        arrayReferenceForObservations_.insert(arrayReferenceForObservations_.end(),
-            shard->arrayReferenceForObservations_.begin(), shard->arrayReferenceForObservations_.end());
+        return ShardReplayOutput{
+            std::move(shard->arrayReferenceReplayObservations_),
+            std::move(shard->arrayReferenceForObservations_)};
+    };
+
+    if (ordinals.size() > 1U && workerPool != nullptr && workerCount > 1U)
+    {
+        std::vector<ShardReplayOutput> outputs(ordinals.size());
+        const std::size_t chunkCount = std::min(ordinals.size(), workerCount * 4U);
+        const std::size_t chunkSize = (ordinals.size() + chunkCount - 1U) / chunkCount;
+        for (std::size_t begin = 0; begin < ordinals.size(); begin += chunkSize)
+        {
+            const std::size_t end = std::min(ordinals.size(), begin + chunkSize);
+            workerPool->submit([&, begin, end](std::size_t) {
+                for (std::size_t idx = begin; idx < end; ++idx)
+                    outputs[idx] = replaySingleCallable(ordinals[idx]);
+            });
+        }
+        workerPool->wait();
+        for (auto& out : outputs)
+        {
+            arrayReferenceReplayObservations_.insert(arrayReferenceReplayObservations_.end(),
+                std::make_move_iterator(out.replayObservations.begin()),
+                std::make_move_iterator(out.replayObservations.end()));
+            arrayReferenceForObservations_.insert(arrayReferenceForObservations_.end(),
+                std::make_move_iterator(out.forObservations.begin()),
+                std::make_move_iterator(out.forObservations.end()));
+        }
+    }
+    else
+    {
+        for (const std::size_t ordinal : ordinals)
+        {
+            auto out = replaySingleCallable(ordinal);
+            arrayReferenceReplayObservations_.insert(arrayReferenceReplayObservations_.end(),
+                std::make_move_iterator(out.replayObservations.begin()),
+                std::make_move_iterator(out.replayObservations.end()));
+            arrayReferenceForObservations_.insert(arrayReferenceForObservations_.end(),
+                std::make_move_iterator(out.forObservations.begin()),
+                std::make_move_iterator(out.forObservations.end()));
+        }
     }
 }
 

@@ -506,7 +506,8 @@ bool ProjectMethodBodyModel::classParameterMayEscape(std::size_t callableOrdinal
 std::vector<bool> ProjectMethodBodyModel::classLocalUsesAreProvenSafe(
     std::span<const std::size_t> localOrdinals,
     const ProjectVirtualDispatchModel* virtualDispatch, bool deferVirtual,
-    const ProjectConstructionModel*) const
+    const ProjectConstructionModel*,
+    const std::unordered_map<std::size_t, std::vector<std::size_t>>* localsByCallable) const
 {
     std::vector<bool> safe(localOrdinals.size(), false);
     if (localOrdinals.empty() || localOrdinals[0] >= locals_.size()) return safe;
@@ -529,20 +530,19 @@ std::vector<bool> ProjectMethodBodyModel::classLocalUsesAreProvenSafe(
     // Reassignment, capture, return and passing the alias are still checked by
     // the same per-use gate as the original object.
     std::unordered_map<const ast::AstNode*, std::size_t> provenBorrowInitializers;
-    for (std::size_t ordinal = 0; ordinal < locals_.size(); ++ordinal)
-    {
+    const auto considerAliasLocal = [&](std::size_t ordinal) {
         const MethodLocalSymbol& alias = locals_[ordinal];
         if (alias.methodMemberOrdinal != callable || alias.ownership != sema::OwnershipKind::Borrowed ||
             alias.syntax == nullptr || alias.syntax->first() == nullptr ||
             alias.syntax->first()->kind() != ast::AstNodeKind::IdentifierExpression ||
             !alias.localBorrowBindingOrdinal.has_value() ||
-            *alias.localBorrowBindingOrdinal >= localBorrowBindings_.size()) continue;
+            *alias.localBorrowBindingOrdinal >= localBorrowBindings_.size()) return;
         const MethodLocalBorrowBinding& borrow = localBorrowBindings_[*alias.localBorrowBindingOrdinal];
         if (borrow.sourceKind != MethodLocalBorrowSourceKind::OwnerLocal ||
             !borrow.sourceOwnerLocalOrdinal.has_value() ||
-            borrow.sourceLocalOrdinal != borrow.sourceOwnerLocalOrdinal) continue;
+            borrow.sourceLocalOrdinal != borrow.sourceOwnerLocalOrdinal) return;
         const auto root = byOrdinal.find(*borrow.sourceOwnerLocalOrdinal);
-        if (root == byOrdinal.end() || *borrow.sourceOwnerLocalOrdinal >= locals_.size()) continue;
+        if (root == byOrdinal.end() || *borrow.sourceOwnerLocalOrdinal >= locals_.size()) return;
         const MethodLocalSymbol& owner = locals_[*borrow.sourceOwnerLocalOrdinal];
         const auto ownerType = namedTypeOrdinalForTypeKey(owner.typeKey);
         const auto aliasType = namedTypeOrdinalForTypeKey(alias.typeKey);
@@ -551,10 +551,21 @@ std::vector<bool> ProjectMethodBodyModel::classLocalUsesAreProvenSafe(
              inheritanceModel_->isDerivedFrom(*ownerType, *aliasType));
         if (!owner.isScope || owner.isRaii || owner.syntax == nullptr || owner.syntax->first() != nullptr ||
             !scopeContains(owner.scopeOrdinal, alias.scopeOrdinal) ||
-            borrow.maximumValidScopeOrdinal != owner.scopeOrdinal || !safeType) continue;
+            borrow.maximumValidScopeOrdinal != owner.scopeOrdinal || !safeType) return;
         byName[alias.name].push_back(root->second);
-        if (!byOrdinal.emplace(ordinal, root->second).second) continue;
+        if (!byOrdinal.emplace(ordinal, root->second).second) return;
         provenBorrowInitializers.emplace(alias.syntax, root->second);
+    };
+    if (localsByCallable != nullptr)
+    {
+        if (const auto found = localsByCallable->find(callable); found != localsByCallable->end())
+            for (const std::size_t ordinal : found->second)
+                if (ordinal < locals_.size()) considerAliasLocal(ordinal);
+    }
+    else
+    {
+        for (std::size_t ordinal = 0; ordinal < locals_.size(); ++ordinal)
+            considerAliasLocal(ordinal);
     }
     const auto safeCall = [&](const ast::AstNode* callSyntax, const ast::AstNode* receiver)
     {

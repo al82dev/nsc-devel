@@ -584,7 +584,8 @@ public:
     std::span<const ClassReceiverEffects> classReceiverEffectSummaries() const noexcept;
     std::vector<bool> classLocalUsesAreProvenSafe(std::span<const std::size_t> localOrdinals,
         const ProjectVirtualDispatchModel* virtualDispatch = nullptr, bool deferVirtual = false,
-        const ProjectConstructionModel* construction = nullptr) const;
+        const ProjectConstructionModel* construction = nullptr,
+        const std::unordered_map<std::size_t, std::vector<std::size_t>>* localsByCallable = nullptr) const;
     const MethodCallBinding* callBinding(
         const ast::AstNode* syntax,
         std::size_t callableOrdinal) const noexcept;
@@ -5296,7 +5297,10 @@ private:
     void finalizeArrayReferenceWriteSummaries();
     void finalizeArrayReferenceOwnedEffects();
     void finalizeArrayReferencePublicationSummaries();
-    void replayArrayReferenceFlow(bool candidatesOnly);
+    void replayArrayReferenceFlow(
+        bool candidatesOnly,
+        driver::CompilationWorkerPool* workerPool = nullptr,
+        std::size_t workerCount = 1);
     static bool hasNestedScopedOwnerDeclaration(const ast::AstNode* body);
     static std::unordered_set<const ast::AstNode*> collectArrayReferenceValueCopies(
         const ProjectMethodBodyModel& shard, std::size_t callable, const ClassMemberSymbol* caller,
@@ -6139,6 +6143,9 @@ private:
     ProjectCallableAnalysisStatistics callableAnalysisStatistics_;
     bool cppLifetimeAnalysisForTests_ = false;
     bool cppLocalLifetimeAnalysisForTests_ = false;
+    mutable std::unordered_map<std::string, std::uint8_t> valueTypeNoAddressCache_;
+    mutable std::size_t lastScannedConstructionSiteIndex_ = 0;
+    mutable std::vector<std::uint8_t> arrayReferenceTypeInitStopsCache_;
     const std::function<void(std::string_view, std::chrono::nanoseconds)>* activePhaseTimingSink_ = nullptr;
     bool built_ = false;
 };

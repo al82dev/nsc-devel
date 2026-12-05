@@ -303,11 +303,22 @@ bool ProjectMemberModel::addCppLifetimeMember(
     members_.push_back(std::move(member));
     membersByType_[*ordinal].push_back(index);
     membersByName_[*ordinal][members_[index].name].push_back(index);
+    if (imported.factory && !imported.externalSymbol.empty())
+        cppFactoryConstructorByExternalSymbol_[imported.externalSymbol] = index;
     // X2-05: a factory constructor is reached only through its function, a hidden move constructor only by an
     //     implicit move. / Solo se alcanzan por su funcion o por un movimiento implicito.
     if (imported.kind == CppImportedLifetimeKind::Constructor && !imported.factory && !imported.implicitMoveOnly)
         constructorsByType_[*ordinal].push_back(index);
     return true;
+}
+
+std::optional<std::size_t> ProjectMemberModel::cppFactoryConstructorForSymbol(
+    std::string_view externalSymbol) const noexcept
+{
+    if (externalSymbol.empty()) return std::nullopt;
+    const auto found = cppFactoryConstructorByExternalSymbol_.find(externalSymbol);
+    if (found == cppFactoryConstructorByExternalSymbol_.end()) return std::nullopt;
+    return found->second;
 }
 
 // EN: T6. Constructor template specializations deduced after the members were built (C++ template deduction

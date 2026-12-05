@@ -1232,7 +1232,7 @@ std::optional<std::size_t> ProjectMethodBodyModel::conflictingMutableReference(
     std::optional<std::size_t> reborrowSource) const noexcept
 {
     if (place.empty()) return std::nullopt;
-    for (std::size_t ordinal = 0; ordinal < locals_.size(); ++ordinal)
+    for (std::size_t ordinal = currentCallableLocalBase_; ordinal < locals_.size(); ++ordinal)
     {
         const MethodLocalSymbol& candidate = locals_[ordinal];
         if (!candidate.isReference || candidate.referencePlaceKey.empty() ||
@@ -1433,8 +1433,9 @@ bool ProjectMethodBodyModel::hasActiveBorrowOfOwnerLocal(
         const std::string_view operationPlace = accessedPlace.value_or(rootPlace);
         if (conflictingMutableReference(operationPlace, scopeOrdinal).has_value()) return true;
         const std::string& ownerName = locals_[localOrdinal].name;
-        for (const MethodLocalSymbol& local : locals_)
+        for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
         {
+            const MethodLocalSymbol& local = locals_[localIdx];
             if (!scopeContains(local.scopeOrdinal, scopeOrdinal)) continue;
             if (local.viewRootLocalName == ownerName)
             {
@@ -1489,8 +1490,9 @@ bool ProjectMethodBodyModel::hasActiveBorrowOfOwnedParameter(
             return true;
         }
     }
-    for (const MethodLocalSymbol& local : locals_)
+    for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
     {
+        const MethodLocalSymbol& local = locals_[localIdx];
         if (local.methodMemberOrdinal != methodMemberOrdinal ||
             !scopeContains(local.scopeOrdinal, scopeOrdinal)) continue;
         if (!local.viewRootLocalName.empty())

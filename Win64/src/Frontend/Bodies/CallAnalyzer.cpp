@@ -1071,10 +1071,13 @@ ProjectMethodBodyModel::analyzeNamespaceFunctionArguments(
             locals_[name->semanticOrdinal].passedToCall = true;
     }
     if (arrayArgumentEscapes)
-        for (MethodLocalSymbol& local : locals_)
+        for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
+        {
+            MethodLocalSymbol& local = locals_[localIdx];
             if (local.methodMemberOrdinal == callerCallableOrdinal &&
                 ProjectTypeConversion::isNativeArray(local.typeKey))
                 local.mayAliasUnknownReference = true;
+        }
     activePrefixArgumentOwnerLocals_.resize(prefixBorrowBase);
     activeArgumentOwnedFields_.resize(fieldBorrowBase);
     activeArgumentParameterOwnedFields_.resize(parameterFieldBorrowBase);
@@ -2480,10 +2483,13 @@ void ProjectMethodBodyModel::recordViewOutputOrigins(
     {
         const std::size_t callable = scopeOrdinal < scopes_.size()
             ? scopes_[scopeOrdinal].methodMemberOrdinal : std::numeric_limits<std::size_t>::max();
-        for (MethodLocalSymbol& possible : locals_)
+        for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
+        {
+            MethodLocalSymbol& possible = locals_[localIdx];
             if (possible.methodMemberOrdinal == callable && scopeContains(possible.scopeOrdinal, scopeOrdinal) &&
                 (typeKeyIsViewLike(possible.typeKey) || tupleTypeKeyContainsView(possible.typeKey)))
                 recordUnknownOutput(possible, false);
+        }
     }
     for (std::size_t i = 0; i < resolvedArguments.size() &&
          i < selected.argumentParameterOrdinals.size() && i < argumentSyntaxes.size(); ++i)
@@ -2813,10 +2819,7 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::completeNamespa
         site.callableOrdinal = callerCallableOrdinal;
         site.targetTypeKey = factory.declaredTypeKey;
         site.targetTypeOrdinal = nameLookup_->typeOrdinalForIdentity(std::string_view(factory.declaredTypeKey).substr(5));
-        for (std::size_t ordinal = 0; ordinal < memberModel_->members().size(); ++ordinal)
-            if (memberModel_->members()[ordinal].cppFactoryConstructor &&
-                memberModel_->members()[ordinal].cppExternalSymbol == factory.mangledName)
-                site.factoryConstructorMemberOrdinal = ordinal;
+        site.factoryConstructorMemberOrdinal = memberModel_->cppFactoryConstructorForSymbol(factory.mangledName);
         site.argumentsTyped = true;
         for (const auto* argument : argumentSyntaxes)
         {
@@ -6006,10 +6009,13 @@ void ProjectMethodBodyModel::analyzeCallArguments(
         local.passedToCall = true;
     }
     if (arrayArgumentEscapes)
-        for (MethodLocalSymbol& local : locals_)
+        for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
+        {
+            MethodLocalSymbol& local = locals_[localIdx];
             if (local.methodMemberOrdinal == methodMemberOrdinal &&
                 ProjectTypeConversion::isNativeArray(local.typeKey))
                 local.mayAliasUnknownReference = true;
+        }
     activePrefixArgumentOwnerLocals_.resize(prefixBorrowBase);
     activeArgumentOwnedFields_.resize(fieldBorrowBase);
     activeArgumentParameterOwnedFields_.resize(parameterFieldBorrowBase);
@@ -6409,8 +6415,9 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                         if (original != nullptr && (original->localOrdinal.has_value() ||
                                                     original->parameterOrdinal.has_value()))
                         {
-                            for (const MethodLocalSymbol& view : locals_)
+                            for (std::size_t viewIdx = currentCallableLocalBase_; viewIdx < locals_.size(); ++viewIdx)
                             {
+                                const MethodLocalSymbol& view = locals_[viewIdx];
                                 if (view.methodMemberOrdinal != methodMemberOrdinal ||
                                     !scopeContains(view.scopeOrdinal, scopeOrdinal)) continue;
                                 for (const std::string& field : view.viewSourceFields)

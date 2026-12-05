@@ -587,10 +587,14 @@ void ProjectMethodBodyModel::LoopFrame::validateViewOutputBackEdge(
     const auto captureOrigins = [&]
     {
         std::vector<ViewOrigins> result;
-        result.reserve(model.locals_.size());
-        for (const MethodLocalSymbol& local : model.locals_)
+        const std::size_t base = model.currentCallableLocalBase_;
+        if (base < model.locals_.size()) result.reserve(model.locals_.size() - base);
+        for (std::size_t localIdx = base; localIdx < model.locals_.size(); ++localIdx)
+        {
+            const MethodLocalSymbol& local = model.locals_[localIdx];
             result.push_back({local.viewSourceFields, local.viewSourceIdentities,
                               local.viewUnknownOrigins, local.viewRootLocalName});
+        }
         return result;
     };
     // Sources are accumulated conservatively. Replaying until they stop

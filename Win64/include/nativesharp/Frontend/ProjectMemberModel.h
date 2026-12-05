@@ -97,6 +97,7 @@ public:
     std::span<const ModuleInitializationRecord> moduleInitializers() const noexcept;
     std::span<const MemberBodyBinding> bodyBindings() const noexcept;
     std::span<const std::size_t> membersOfType(std::size_t typeOrdinal) const noexcept;
+    std::optional<std::size_t> cppFactoryConstructorForSymbol(std::string_view externalSymbol) const noexcept;
     // EN: BM1. A method declared with `;` instead of a body, for which no declaration of the same method in the
     //     type supplied a body. It has no code: it is not lowered, not published, and any use of it is an error.
     static bool isUndefinedMethodDeclaration(const ClassMemberSymbol& member) noexcept;
@@ -680,6 +681,11 @@ private:
         std::size_t,
         TransparentStringHash,
         std::equal_to<>> typeOrdinalByKey_;
+    std::unordered_map<
+        std::string,
+        std::size_t,
+        TransparentStringHash,
+        std::equal_to<>> cppFactoryConstructorByExternalSymbol_;
     std::vector<std::uint8_t> transitiveOwnershipCache_;
     // EI1: 0 not collected, 1 being collected (a cycle of initializers), 2 collected. / Estado por enum.
     std::vector<std::uint8_t> enumCollectionState_;
