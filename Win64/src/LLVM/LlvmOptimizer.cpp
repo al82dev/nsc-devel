@@ -23,9 +23,6 @@
 #include "llvm/IR/Comdat.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Module.h"
-#include "llvm/IR/PassManager.h"
-#include "llvm/Transforms/IPO/GlobalDCE.h"
-#include "llvm/Transforms/IPO/StripDeadPrototypes.h"
 #endif
 
 #if !defined(_WIN32)
@@ -465,14 +462,35 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
         }
     }
 
-    llvm::ModuleAnalysisManager mam;
-    llvm::ModulePassManager mpm;
-    mpm.addPass(llvm::GlobalDCEPass());
-    mpm.addPass(llvm::StripDeadPrototypesPass());
-    mpm.run(*llvmModule, mam);
 #else
     (void)preservedSymbols;
 #endif
+    llvm_api::LLVMPassBuilderOptionsRef options = llvm_api::LLVMCreatePassBuilderOptions();
+    if (options == nullptr)
+    {
+        error = "LLVMCreatePassBuilderOptions failed before pre-optimization pruning";
+        return false;
+    }
+    llvm_api::LLVMErrorRef llvmError = llvm_api::LLVMRunPasses(
+        static_cast<llvm_api::LLVMModuleRef>(module.module_),
+        "globaldce,strip-dead-prototypes",
+        nullptr,
+        options);
+    llvm_api::LLVMDisposePassBuilderOptions(options);
+    if (llvmError != nullptr)
+    {
+        char* message = llvm_api::LLVMGetErrorMessage(llvmError);
+        if (message != nullptr)
+        {
+            error.assign(message);
+            llvm_api::LLVMDisposeErrorMessage(message);
+        }
+        else
+        {
+            error = "LLVMRunPasses(globaldce,strip-dead-prototypes) failed";
+        }
+        return false;
+    }
     return true;
 }
 
