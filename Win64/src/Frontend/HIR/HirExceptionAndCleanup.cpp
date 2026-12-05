@@ -50,6 +50,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapFullExpressionCleanup
 {
     if (!hasOwnedTemporary) return value;
     auto fullExpression = makeNode(ProjectOopHirNodeKind::FullExpressionCleanup, syntax, value->typeKey);
+    fullExpression->referenceResult = value->referenceResult;
     fullExpression->children.push_back(std::move(value));
     return fullExpression;
 }
@@ -285,16 +286,26 @@ void ProjectOopHirModel::ownCppTemporaries()
             pending.pop_back();
             for (auto& child : node->children) if (child) pending.push_back(child.get());
             if (node->kind != ProjectOopHirNodeKind::ExpressionStatement || node->children.size() != 1 ||
-                !node->children[0] || node->children[0]->kind != ProjectOopHirNodeKind::PointerLoad ||
-                node->children[0]->children.size() != 1 || !node->children[0]->children[0] ||
-                !node->children[0]->children[0]->referenceResult ||
-                !node->children[0]->typeKey.starts_with("type:")) continue;
+                !node->children[0]) continue;
+            std::vector<ProjectOopHirNode*> cleanupWrappers;
+            std::unique_ptr<ProjectOopHirNode>* slot = &node->children[0];
+            while (*slot && (*slot)->kind == ProjectOopHirNodeKind::FullExpressionCleanup &&
+                   (*slot)->children.size() == 1 && (*slot)->children[0])
+            {
+                cleanupWrappers.push_back(slot->get());
+                slot = &(*slot)->children[0];
+            }
+            if (!(*slot) || (*slot)->kind != ProjectOopHirNodeKind::PointerLoad ||
+                (*slot)->children.size() != 1 || !(*slot)->children[0] ||
+                !(*slot)->children[0]->referenceResult ||
+                !(*slot)->typeKey.starts_with("type:")) continue;
             const auto ordinal = nameLookup_->typeOrdinalForIdentity(
-                std::string_view(node->children[0]->typeKey).substr(5));
+                std::string_view((*slot)->typeKey).substr(5));
             const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
             if (imported == nullptr || imported->origin != CppImportedTypeOrigin::CppRecord) continue;
-            auto call = std::move(node->children[0]->children[0]);
-            node->children[0] = std::move(call);
+            auto call = std::move((*slot)->children[0]);
+            *slot = std::move(call);
+            for (ProjectOopHirNode* wrapper : cleanupWrappers) wrapper->referenceResult = true;
         }
     }
     // X2-05: NativeSharp functions whose result is a non-trivial C++ record construct it in the caller's storage.
@@ -616,7 +627,13 @@ void ProjectOopHirModel::ownCppTemporaries()
             {
                 const auto up = parents.find(expressionRoot);
                 if (up == parents.end()) break;
-                if (up->second->kind == ProjectOopHirNodeKind::FullExpressionCleanup) { closed = true; break; }
+                if (up->second->kind == ProjectOopHirNodeKind::FullExpressionCleanup)
+                {
+                    if (up->second->children.size() == 1 && up->second->children[0])
+                        up->second->referenceResult = up->second->children[0]->referenceResult;
+                    closed = true;
+                    break;
+                }
                 if (hirStatementKind(up->second->kind)) break;
                 expressionRoot = up->second;
             }
