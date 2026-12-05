@@ -1,6 +1,7 @@
 #include "nativesharp/Frontend/ProjectCompilation.h"
 
 #include "Internal/ProjectPhaseTimer.h"
+#include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "Snapshot/PrecompiledSnapshotValidation.h"
 
 #include "nativesharp/Compilation/PrecompiledSemanticSnapshotCodec.h"
@@ -275,41 +276,47 @@ bool ProjectCompilation::loadPrecompiledSnapshot(
 bool ProjectCompilation::buildMemberModel(std::string& error)
 {
     memberModel_ = std::make_unique<ProjectMemberModel>(lifetime_->indexes());
-    if (experimentalCppLifetimeMethodProvider_)
     {
-        std::vector<CppImportedLifetimeMethod> methods;
-        if (!experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
-            !memberModel_->setExperimentalCppLifetimeMethods(std::move(methods), error)) return false;
-    }
-    if (experimentalCppInstanceMethodProvider_)
-    {
-        std::vector<CppImportedInstanceMethod> methods;
-        if (!experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
-            !memberModel_->setExperimentalCppInstanceMethods(std::move(methods), error)) return false;
-    }
-    if (experimentalCppInstanceFieldProvider_)
-    {
-        std::vector<CppImportedInstanceField> fields;
-        if (!experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, fields, error) ||
-            !memberModel_->setExperimentalCppInstanceFields(std::move(fields), error)) return false;
-    }
-    if (experimentalCppStaticMethodProvider_)
-    {
-        std::vector<CppImportedStaticMethod> methods;
-        if (!experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
-            !memberModel_->setExperimentalCppStaticMethods(std::move(methods), error)) return false;
-    }
-    if (experimentalCppStaticFieldProvider_)
-    {
-        std::vector<CppImportedStaticField> fields;
-        if (!experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, fields, error) ||
-            !memberModel_->setExperimentalCppStaticFields(std::move(fields), error)) return false;
+        const basic::ScopedSubPhaseTimer providersTimer(phaseTimingSink_, "members.cpp-providers");
+        if (experimentalCppLifetimeMethodProvider_)
+        {
+            std::vector<CppImportedLifetimeMethod> methods;
+            if (!experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
+                !memberModel_->setExperimentalCppLifetimeMethods(std::move(methods), error)) return false;
+        }
+        if (experimentalCppInstanceMethodProvider_)
+        {
+            std::vector<CppImportedInstanceMethod> methods;
+            if (!experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
+                !memberModel_->setExperimentalCppInstanceMethods(std::move(methods), error)) return false;
+        }
+        if (experimentalCppInstanceFieldProvider_)
+        {
+            std::vector<CppImportedInstanceField> fields;
+            if (!experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, fields, error) ||
+                !memberModel_->setExperimentalCppInstanceFields(std::move(fields), error)) return false;
+        }
+        if (experimentalCppStaticMethodProvider_)
+        {
+            std::vector<CppImportedStaticMethod> methods;
+            if (!experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
+                !memberModel_->setExperimentalCppStaticMethods(std::move(methods), error)) return false;
+        }
+        if (experimentalCppStaticFieldProvider_)
+        {
+            std::vector<CppImportedStaticField> fields;
+            if (!experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, fields, error) ||
+                !memberModel_->setExperimentalCppStaticFields(std::move(fields), error)) return false;
+        }
     }
     if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_)
         memberModel_->setPrecompiledSnapshots(precompiledSnapshots_);
     if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_ && precompiledSnapshotCapture_.has_value())
         memberModel_->setPrecompiledSnapshotCaptureFile(units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
-    if (!memberModel_->build(*nameLookup_, units_, diagnostics_, genericModel_.get())) return false;
+    {
+        const basic::ScopedSubPhaseTimer buildTimer(phaseTimingSink_, "members.member-model-build");
+        if (!memberModel_->build(*nameLookup_, units_, diagnostics_, genericModel_.get())) return false;
+    }
     if (reportSink_ && !precompiledSnapshots_.empty())
     {
         reportSink_("precompiled-snapshot-install: members=" +
@@ -337,7 +344,12 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             observer.setPrecompiledSnapshotCaptureFile(
                 units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
         diagnostics::DiagnosticEngine observerDiagnostics;
-        if (!observer.build(*nameLookup_, *memberModel_, units_, observerDiagnostics, genericModel_.get()))
+        bool observerBuilt = false;
+        {
+            const basic::ScopedSubPhaseTimer observerTimer(phaseTimingSink_, "members.ns-observer");
+            observerBuilt = observer.build(*nameLookup_, *memberModel_, units_, observerDiagnostics, genericModel_.get());
+        }
+        if (!observerBuilt)
         {
             namespaceFunctionModel_->setPrecompiledSnapshots(precompiledSnapshots_);
             if (precompiledSnapshotCapture_.has_value())
@@ -469,6 +481,7 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         namespaceFunctionModel_->setCppMemberTemplateSelections(cppMemberTemplateSelections_);
         if (cppFunctionProvider_)
         {
+        const basic::ScopedSubPhaseTimer funcsTimer(phaseTimingSink_, "members.cpp-functions-provider");
         std::vector<NamespaceFunctionSymbol> functions;
         std::vector<interop::CppDeferredFunctionCandidate> deferred;
         if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
@@ -554,6 +567,7 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                  !namespaceFunctionModel_->setCppImportedFunctions(cppImportedFunctions_, error)) return false;
         if (cppGlobalProvider_)
         {
+            const basic::ScopedSubPhaseTimer globalsTimer(phaseTimingSink_, "members.cpp-globals-provider");
             std::vector<NamespaceStateSymbol> globals;
             if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands,
                                     globals, error)) return false;
@@ -573,8 +587,11 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         namespaceFunctionModel_->setPrecompiledSnapshotCaptureFile(
             units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
     }
-    if (!namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_, genericModel_.get()))
-        return false;
+    {
+        const basic::ScopedSubPhaseTimer nsBuildTimer(phaseTimingSink_, "members.ns-model-build");
+        if (!namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_, genericModel_.get()))
+            return false;
+    }
     namespaceDiagnosticsEnd_ = diagnostics_.diagnostics().size();
     if (reportSink_ && !precompiledSnapshots_.empty())
     {

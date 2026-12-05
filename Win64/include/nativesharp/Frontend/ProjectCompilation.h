@@ -166,6 +166,10 @@ public:
     void setSourceBufferProvider(SourceBufferProvider provider);
     void setPhaseTimingSink(
         std::function<void(std::string_view, std::chrono::nanoseconds)> sink);
+    const std::function<void(std::string_view, std::chrono::nanoseconds)>& phaseTimingSink() const noexcept
+    {
+        return phaseTimingSink_;
+    }
     void setProgressSink(std::function<void(const basic::CompilationEvent&)> sink);
     // EN: Receives the report lines of --time that are not phase timings (for example the
     //     precompiled snapshot counts). Unset, nothing is reported.

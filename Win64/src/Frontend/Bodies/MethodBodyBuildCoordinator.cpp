@@ -2,6 +2,8 @@
 
 #include "MethodBodyInternals.h"
 
+#include "nativesharp/Basic/ScopedSubPhaseTimer.h"
+
 #include "nativesharp/Diagnostics/DiagnosticEngine.h"
 #include "nativesharp/Diagnostics/DiagnosticId.h"
 #include "nativesharp/Diagnostics/DiagnosticSeverity.h"
@@ -922,94 +924,124 @@ bool ProjectMethodBodyModel::build(
         built_ = true;
         return false;
     }
-    initializeNamespaceCallableAdapters(nameLookup, memberModel, namespaceFunctionModel);
-    inheritanceModel_ = &inheritanceModel;
-    interfaceModel_ = &interfaceModel;
-    initializeKnownCoreTypes();
-    validateDeclaredErrorTypes(nameLookup, memberModel, diagnostics);
-    initializeParameterEscapeSummaries(memberModel);
+    struct ActiveTimingSinkGuard final
+    {
+        const std::function<void(std::string_view, std::chrono::nanoseconds)>*& slot;
+        const std::function<void(std::string_view, std::chrono::nanoseconds)>* previous;
+        ~ActiveTimingSinkGuard() { slot = previous; }
+    };
+    const ActiveTimingSinkGuard timingSinkGuard{
+        activePhaseTimingSink_, activePhaseTimingSink_};
+    activePhaseTimingSink_ = options.phaseTimingSink ? &options.phaseTimingSink : nullptr;
 
-    // NSC-LIMIT-018. A closed generic type materializes all of its member SIGNATURES so normal
-    // lookup and overload resolution can see the complete API. Its ordinary method BODIES remain
-    // deferred for executables until a real call selects them. A library has external callers,
-    // however, so its public/protected closed surface is seeded explicitly below. Destructors are
-    // lifetime machinery and virtual methods can be referenced by a vtable without a syntactic call,
-    // so those remain eager for every product.
-    // EN: Freeze (item 130a): instance constructors of a closed generic type are deferred too; a
-    //     construction, this(...) or base(...) that selects one demands it (collectConstructorDemands).
-    // ES: Congelamiento (elemento 130a): los constructores de instancia de un tipo generico cerrado
-    //     tambien se difieren; una construccion, this(...) o base(...) que elige uno lo demanda
-    //     (collectConstructorDemands).
     std::unordered_set<std::size_t> demandedGenericMethods;
-    seedDemandedGenericMethods(
-        nameLookup, memberModel, interfaceModel,
-        publicSurfaceProjectOrdinal, demandedGenericMethods);
-    seedImplicitChainConstructors(
-        options.constructorDemandResolver, nameLookup, memberModel, demandedGenericMethods);
-    std::vector<std::size_t> callableWorklist = createCallableWorklist(
-        nameLookup, memberModel, demandedGenericMethods);
-    callableAnalysisStatistics_.callablesQueued = callableWorklist.size();
+    std::vector<std::size_t> callableWorklist;
+    {
+        const basic::ScopedSubPhaseTimer setupTimer(activePhaseTimingSink_, "method-bodies.setup");
+        initializeNamespaceCallableAdapters(nameLookup, memberModel, namespaceFunctionModel);
+        inheritanceModel_ = &inheritanceModel;
+        interfaceModel_ = &interfaceModel;
+        initializeKnownCoreTypes();
+        validateDeclaredErrorTypes(nameLookup, memberModel, diagnostics);
+        initializeParameterEscapeSummaries(memberModel);
+
+        // NSC-LIMIT-018. A closed generic type materializes all of its member SIGNATURES so normal
+        // lookup and overload resolution can see the complete API. Its ordinary method BODIES remain
+        // deferred for executables until a real call selects them. A library has external callers,
+        // however, so its public/protected closed surface is seeded explicitly below. Destructors are
+        // lifetime machinery and virtual methods can be referenced by a vtable without a syntactic call,
+        // so those remain eager for every product.
+        // EN: Freeze (item 130a): instance constructors of a closed generic type are deferred too; a
+        //     construction, this(...) or base(...) that selects one demands it (collectConstructorDemands).
+        // ES: Congelamiento (elemento 130a): los constructores de instancia de un tipo generico cerrado
+        //     tambien se difieren; una construccion, this(...) o base(...) que elige uno lo demanda
+        //     (collectConstructorDemands).
+        seedDemandedGenericMethods(
+            nameLookup, memberModel, interfaceModel,
+            publicSurfaceProjectOrdinal, demandedGenericMethods);
+        seedImplicitChainConstructors(
+            options.constructorDemandResolver, nameLookup, memberModel, demandedGenericMethods);
+        callableWorklist = createCallableWorklist(
+            nameLookup, memberModel, demandedGenericMethods);
+        callableAnalysisStatistics_.callablesQueued = callableWorklist.size();
+    }
     writeMethodBodyTrace(
         "WORKLIST-READY", "callables=" + std::to_string(callableWorklist.size()));
-    if (!analyzeCallableWaves(
-            nameLookup, memberModel, namespaceFunctionModel, inheritanceModel, interfaceModel,
-            genericModel, genericConstraintModel, options,
-            demandedGenericMethods, callableWorklist, diagnostics))
     {
-        return false;
+        const basic::ScopedSubPhaseTimer wavesTimer(activePhaseTimingSink_, "method-bodies.waves-total");
+        if (!analyzeCallableWaves(
+                nameLookup, memberModel, namespaceFunctionModel, inheritanceModel, interfaceModel,
+                genericModel, genericConstraintModel, options,
+                demandedGenericMethods, callableWorklist, diagnostics))
+        {
+            return false;
+        }
     }
 
     writeMethodBodyTrace("FIELD-INITIALIZERS-BEGIN");
-    analyzeFieldInitializers(memberModel, diagnostics);
-    // EN: Freeze (item 130a): a field initializer can construct a closed generic type too; its
-    //     constructor, and whatever that one demands, is analyzed in further waves.
-    // ES: Congelamiento (elemento 130a): un inicializador de campo tambien puede construir un tipo
-    //     generico cerrado; su constructor, y lo que ese demande, se analiza en olas adicionales.
-    std::vector<std::size_t> fieldInitializerDemands;
-    collectConstructorDemands(
-        options.constructorDemandResolver, {}, true, nameLookup, memberModel,
-        demandedGenericMethods, fieldInitializerDemands);
-    if (!fieldInitializerDemands.empty() &&
-        !analyzeCallableWaves(
-            nameLookup, memberModel, namespaceFunctionModel, inheritanceModel, interfaceModel,
-            genericModel, genericConstraintModel, options,
-            demandedGenericMethods, fieldInitializerDemands, diagnostics))
-        return false;
-    writeMethodBodyTrace("FIELD-INITIALIZERS-END");
-    validateConstantFieldInitializers(memberModel, diagnostics);
-    writeMethodBodyTrace("POST-ANALYSIS-BEGIN");
-    verifyOutParameterAssignments(diagnostics);
-    verifyIncompleteCValueSignatures(diagnostics);
-    verifyRequiredFieldAssignments(diagnostics);
-    verifySynchronousAwaits(diagnostics);
-    validateRequiredInliningCycles(memberModel, diagnostics);
-    finalizeStorageViewCalls(options.constructorDemandResolver, diagnostics);
-    writeMethodBodyTrace("ESCAPE-SUMMARIES-BEGIN");
-    finalizeEscapeSummaries(diagnostics);
-    std::unordered_map<std::size_t, std::vector<std::size_t>> implicitClassLocals;
-    for (std::size_t i = 0; i < locals_.size(); ++i)
     {
-        const MethodLocalSymbol& local = locals_[i];
-        if (local.isScope && local.syntax != nullptr && local.syntax->first() == nullptr &&
-            constructionSiteIndex_.latest(local.syntax, local.methodMemberOrdinal).has_value())
-            implicitClassLocals[local.methodMemberOrdinal].push_back(i);
+        const basic::ScopedSubPhaseTimer fieldInitTimer(activePhaseTimingSink_, "method-bodies.field-initializers");
+        analyzeFieldInitializers(memberModel, diagnostics);
+        // EN: Freeze (item 130a): a field initializer can construct a closed generic type too; its
+        //     constructor, and whatever that one demands, is analyzed in further waves.
+        // ES: Congelamiento (elemento 130a): un inicializador de campo tambien puede construir un tipo
+        //     generico cerrado; su constructor, y lo que ese demande, se analiza en olas adicionales.
+        std::vector<std::size_t> fieldInitializerDemands;
+        collectConstructorDemands(
+            options.constructorDemandResolver, {}, true, nameLookup, memberModel,
+            demandedGenericMethods, fieldInitializerDemands);
+        if (!fieldInitializerDemands.empty() &&
+            !analyzeCallableWaves(
+                nameLookup, memberModel, namespaceFunctionModel, inheritanceModel, interfaceModel,
+                genericModel, genericConstraintModel, options,
+                demandedGenericMethods, fieldInitializerDemands, diagnostics))
+            return false;
     }
-    if (!implicitClassLocals.empty() && classReceiverEffectSummaries_.empty())
-        classReceiverEffectSummaries_.resize(parameterEscapeSummaries_.size());
-    if (!implicitClassLocals.empty()) finalizeClassReceiverEffects();
-    for (const auto& [callable, ordinals] : implicitClassLocals)
+    writeMethodBodyTrace("FIELD-INITIALIZERS-END");
     {
-        (void)callable;
-        const std::vector<bool> safe = classLocalUsesAreProvenSafe(ordinals, nullptr, true);
-        for (std::size_t i = 0; i < ordinals.size(); ++i)
-            if (!safe[i]) diagnostics.report(
-                diagnostics::DiagnosticId::InvalidOperand,
-                diagnostics::DiagnosticSeverity::Error, locals_[ordinals[i]].range,
-                "local class object has an unproven use or receiver effect");
+        const basic::ScopedSubPhaseTimer postChecksTimer(activePhaseTimingSink_, "method-bodies.post-checks");
+        validateConstantFieldInitializers(memberModel, diagnostics);
+        writeMethodBodyTrace("POST-ANALYSIS-BEGIN");
+        verifyOutParameterAssignments(diagnostics);
+        verifyIncompleteCValueSignatures(diagnostics);
+        verifyRequiredFieldAssignments(diagnostics);
+        verifySynchronousAwaits(diagnostics);
+        validateRequiredInliningCycles(memberModel, diagnostics);
+        finalizeStorageViewCalls(options.constructorDemandResolver, diagnostics);
+    }
+    writeMethodBodyTrace("ESCAPE-SUMMARIES-BEGIN");
+    {
+        const basic::ScopedSubPhaseTimer escapeTimer(activePhaseTimingSink_, "method-bodies.escape-summaries");
+        finalizeEscapeSummaries(diagnostics);
+    }
+    {
+        const basic::ScopedSubPhaseTimer receiverTimer(activePhaseTimingSink_, "method-bodies.class-receiver-effects");
+        std::unordered_map<std::size_t, std::vector<std::size_t>> implicitClassLocals;
+        for (std::size_t i = 0; i < locals_.size(); ++i)
+        {
+            const MethodLocalSymbol& local = locals_[i];
+            if (local.isScope && local.syntax != nullptr && local.syntax->first() == nullptr &&
+                constructionSiteIndex_.latest(local.syntax, local.methodMemberOrdinal).has_value())
+                implicitClassLocals[local.methodMemberOrdinal].push_back(i);
+        }
+        if (!implicitClassLocals.empty() && classReceiverEffectSummaries_.empty())
+            classReceiverEffectSummaries_.resize(parameterEscapeSummaries_.size());
+        if (!implicitClassLocals.empty()) finalizeClassReceiverEffects();
+        for (const auto& [callable, ordinals] : implicitClassLocals)
+        {
+            (void)callable;
+            const std::vector<bool> safe = classLocalUsesAreProvenSafe(ordinals, nullptr, true);
+            for (std::size_t i = 0; i < ordinals.size(); ++i)
+                if (!safe[i]) diagnostics.report(
+                    diagnostics::DiagnosticId::InvalidOperand,
+                    diagnostics::DiagnosticSeverity::Error, locals_[ordinals[i]].range,
+                    "local class object has an unproven use or receiver effect");
+        }
     }
     if (!diagnostics.hasErrors() &&
         (options.experimentalArrayReferenceReplay || options.checkArrayReferenceDeadReceivers))
     {
+        const basic::ScopedSubPhaseTimer arrayRefTimer(activePhaseTimingSink_, "method-bodies.array-ref-replay");
         replayArrayReferenceFlow(!options.experimentalArrayReferenceReplay);
         if (options.checkArrayReferenceDeadReceivers)
             diagnoseDeadArrayReferenceReceivers(diagnostics);

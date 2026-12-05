@@ -2,6 +2,7 @@
 #include "nativesharp/Interop/CppSemanticRecord.h"
 #include "nativesharp/Interop/CppCRecordAbiReplay.h"
 #include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/Interop/CppSemanticEnumType.h"
 #include "nativesharp/Frontend/CppAliasArrayType.h"
@@ -5052,13 +5053,20 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
 {
     const auto* graph = compilation.projectGraph();
     if (!graph) return CppRecordObservationFailure{"project syntax has not been prepared"};
-    auto collected = collectCppSemanticRecords(*graph, compilation.cppProjectSessions());
+    const auto& timingSink = compilation.phaseTimingSink();
+    CppSemanticRecordsResult collected = [&] {
+        const basic::ScopedSubPhaseTimer collectTimer(timingSink, "names.cpp-records-collect");
+        return collectCppSemanticRecords(*graph, compilation.cppProjectSessions());
+    }();
     if (const auto* failure = std::get_if<CppSemanticRecordFailure>(&collected))
         return CppRecordObservationFailure{failure->message};
     CppRecordObservation result;
     result.inventory = std::move(std::get<std::vector<CppSemanticRecordEntry>>(collected));
     result.groups = groupCppSemanticRecords(result.inventory);
-    auto refined = refineCppRecordGroupsForPointerTransport(result.inventory, result.groups, compilation.cppProjectSessions());
+    CppRecordRefinementResult refined = [&] {
+        const basic::ScopedSubPhaseTimer refineTimer(timingSink, "names.cpp-records-refine");
+        return refineCppRecordGroupsForPointerTransport(result.inventory, result.groups, compilation.cppProjectSessions());
+    }();
     if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
         return CppRecordObservationFailure{failure->message};
     result.groups = std::move(std::get<CppRecordGroups>(refined));
@@ -5105,7 +5113,10 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
     nativeLookup.setPrecompiledSnapshots(nativeSnapshots);
     if (!nativeLookup.setImportedNamespaces(namespaces) || !nativeLookup.setCppImportedTypes(precompiledTypes))
         return CppRecordObservationFailure{"cannot configure native observation lookup"};
-    nativeLookup.build(*graph, units, diagnostics);
+    {
+        const basic::ScopedSubPhaseTimer lookup1Timer(timingSink, "names.cpp-observe-lookup1");
+        nativeLookup.build(*graph, units, diagnostics);
+    }
     if (!nativeLookup.hasTypeIndex())
         return CppRecordObservationFailure{"cannot index NativeSharp declarations for observation"};
     if (!collectVisibleCRecordReconciliations(compilation, nativeLookup, result, result.reconciliations, error))
@@ -5177,7 +5188,12 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
         !lookup.setCppImportedTypes(std::move(filteredTypes)) ||
         !lookup.setCppImportedTypeAliases(std::move(aliases)))
         return CppRecordObservationFailure{"cannot configure observation lookup"};
-    if (!lookup.build(*graph, units, finalDiagnostics))
+    bool lookupBuilt = false;
+    {
+        const basic::ScopedSubPhaseTimer lookup2Timer(timingSink, "names.cpp-observe-lookup2");
+        lookupBuilt = lookup.build(*graph, units, finalDiagnostics);
+    }
+    if (!lookupBuilt)
     {
         error = "record observation name lookup failed";
         // EN: T19-025. The first diagnostic with its source location, so the failing declaration can be found.
@@ -5325,6 +5341,7 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
     });
     if (!enumDependencies.empty() || hasEnumGlobals || hasCppEnums)
     {
+        const basic::ScopedSubPhaseTimer demandsTimer(timingSink, "names.cpp-observe-members-demands");
         frontend::ProjectMemberModel members;
         members.setPrecompiledSnapshots(finalSnapshots);
         diagnostics::DiagnosticEngine demandDiagnostics;
@@ -5471,11 +5488,13 @@ bool selectExperimentalCppRecordTypesForCompilation(
     }
     output = std::move(std::get<CppRecordObservationInputs>(selected).types);
     const auto& observation = std::get<CppRecordObservation>(observed);
-    for (auto& type : output)
     {
-        const auto reconciled = std::find_if(observation.reconciliations.begin(), observation.reconciliations.end(),
-            [&](const auto& item) { return item.projectOrdinal == type.projectOrdinal &&
-                                          item.liveIdentityKey == type.identity.key(); });
+        const basic::ScopedSubPhaseTimer valueOpsTimer(compilation.phaseTimingSink(), "names.cpp-value-ops");
+        for (auto& type : output)
+        {
+            const auto reconciled = std::find_if(observation.reconciliations.begin(), observation.reconciliations.end(),
+                [&](const auto& item) { return item.projectOrdinal == type.projectOrdinal &&
+                                              item.liveIdentityKey == type.identity.key(); });
         if (reconciled != observation.reconciliations.end())
             type.reconciledIdentityKey = reconciled->precompiledIdentityKey;
         if (type.origin != frontend::CppImportedTypeOrigin::CppRecord || !type.objectLayout ||
@@ -5568,6 +5587,7 @@ bool selectExperimentalCppRecordTypesForCompilation(
         if (!value) continue;
         type.cppValueTraits = std::make_shared<const CppRecordValueTraits>(value->traits);
         type.cppValueOperations = std::make_shared<const CppRecordValueOperations>(value->operations);
+        }
     }
     std::vector<frontend::CppImportedTypeDeclaration> enumCandidates;
     const auto* graph = compilation.projectGraph();

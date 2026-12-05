@@ -492,9 +492,18 @@ bool configurePrecompiledModules(
         if (activeExecutionScope->expired()) cancellation.cancel();
         auto environment = *activeExecutionScope->cppSessionEnvironment;
         environment.capturePreprocessingFingerprint = captureCppInputs;
+        const auto openSessionsStart = activeExecutionScope->reportTiming
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
         auto opened = interop::openCppGraphSessions(
             manifest.projectGraph(), environment,
             *activeExecutionScope->cppSessionFactory, cancellation);
+        if (activeExecutionScope->reportTiming)
+        {
+            activeExecutionScope->recordPhase(
+                "precompiled-metadata.open-cpp-sessions",
+                std::chrono::steady_clock::now() - openSessionsStart);
+        }
         if (auto* failure = std::get_if<interop::CppGraphSessionFailure>(&opened))
         {
             error = "C/C++ session failed for project '" + pathToUtf8(failure->projectFile) +
@@ -669,9 +678,20 @@ bool configurePrecompiledModules(
             bool& skipMaterialization,
             std::string& gateError)
         {
-            return lookupCompilationBundle(
+            const bool recordBundle = activeExecutionScope != nullptr && activeExecutionScope->reportTiming;
+            const auto bundleStart = recordBundle
+                ? std::chrono::steady_clock::now()
+                : std::chrono::steady_clock::time_point{};
+            const bool ok = lookupCompilationBundle(
                 manifest, compilation, closedGraph, deferrable, cppInputsComplete, cppSessionOwners,
                 skipMaterialization, gateError);
+            if (recordBundle)
+            {
+                activeExecutionScope->recordPhase(
+                    "precompiled-metadata.bundle-lookup",
+                    std::chrono::steady_clock::now() - bundleStart);
+            }
+            return ok;
         };
     // Sources the manifest hashed for the bundle identity are served from memory; the others are
     // read from disk.

@@ -1,5 +1,6 @@
 #include "nativesharp/Frontend/ProjectMethodBodyModel.h"
 #include "nativesharp/Frontend/ArrayReferenceLatePathProof.h"
+#include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 
 #include "MethodBodyInternals.h"
 
@@ -639,19 +640,21 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
         }
         return changed;
     };
-    bool pointerOriginsChanged;
-    do
     {
-        pointerOriginsChanged = false;
-        for (const PointerFieldSource& field : pointerFieldSources)
+        const basic::ScopedSubPhaseTimer fixpointTimer(activePhaseTimingSink_, "method-bodies.escape-fixpoint");
+        bool pointerOriginsChanged;
+        do
         {
-            const MethodEscapeOrigin origin = pointerValueEscapeOriginOfExpression(field.value, field.scope);
-            if (originUnsafeRank(origin.kind) > originUnsafeRank(objectPointerOrigins[field.objectLocal].kind))
+            pointerOriginsChanged = false;
+            for (const PointerFieldSource& field : pointerFieldSources)
             {
-                objectPointerOrigins[field.objectLocal] = origin;
-                pointerOriginsChanged = true;
+                const MethodEscapeOrigin origin = pointerValueEscapeOriginOfExpression(field.value, field.scope);
+                if (originUnsafeRank(origin.kind) > originUnsafeRank(objectPointerOrigins[field.objectLocal].kind))
+                {
+                    objectPointerOrigins[field.objectLocal] = origin;
+                    pointerOriginsChanged = true;
+                }
             }
-        }
         // A constructor can retain a pointer supplied by the caller. Keep its
         // origin on the created object before following allocator results.
         for (const ProjectConstructionSite& site : constructionSites_)
@@ -762,7 +765,8 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
                 pointerOriginsChanged |= propagateRefPointerOrigins(call.scopeOrdinal, namespaceCallableBase_ + *call.selectedFunctionOrdinal,
                     methodSymbol(namespaceCallableBase_ + *call.selectedFunctionOrdinal),
                     call.selectedArgumentParameterOrdinals, call.selectedArgumentSyntaxes);
-    } while (pointerOriginsChanged);
+        } while (pointerOriginsChanged);
+    }
     pointerOutputObjectOrigins_ = std::move(outObjectParameters);
     noteCapturedParameterEscapes();
     std::vector<std::size_t> callableCellOffsets;
@@ -1671,7 +1675,10 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
         arrayReferencePrivateDefaultConstruction_.clear();
         arrayReferenceLinearPublicationCoverage_.clear();
     }
-    validateEscapeCalls(diagnostics);
+    {
+        const basic::ScopedSubPhaseTimer validateTimer(activePhaseTimingSink_, "method-bodies.escape-validate");
+        validateEscapeCalls(diagnostics);
+    }
 }
 
 void ProjectMethodBodyModel::finalizeArrayReferenceWriteSummaries()

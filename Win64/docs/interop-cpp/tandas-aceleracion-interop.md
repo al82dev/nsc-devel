@@ -38,8 +38,8 @@
 
 | Tanda | Nombre | Depende de | Ítems | Estado de Tanda | Compuerta (`Release -O3`) |
 |---|---|---|---:|---|---|
-| **T01** | Telemetría fina (`--time`) en frontend, interop y codegen | — | 7 | `Pendiente` | Cerrada |
-| **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `Pendiente` | Bloqueada por T01 |
+| **T01** | Telemetría fina (`--time`) en frontend, interop y codegen | — | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T02** | Deduplicación y compartición de `ScopedKnownTypeNames` (`syntax-parse`) | T01 | 7 | `En progreso` | Desbloqueada |
 | **T03** | Indexación $O(1)$ de `cppImportedTypeAliases_` y `cppImportedTypes_` (`names`) | T02 | 8 | `Pendiente` | Bloqueada por T02 |
 | **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Pendiente` | Bloqueada por T03 |
 | **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Pendiente` | Bloqueada por T04 |
@@ -65,37 +65,37 @@
 **Objetivo:** Instrumentar todas las subfases hoy sin medición en `--time` para que la futura validación con NSC Builder reporte el desglose exacto.  
 **Depende de:** Ninguna.
 
-- [ ] **`T01-01`** · Estado: `Pendiente`
+- [x] **`T01-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:2310-2399` (`ProjectCompilation::compileProjectMethodBodies`)
   - **Cambio:** Agregar `ProjectPhaseTimer` silenciosos (solo `phaseTimingSink_`, sin ruido en `progressSink_`) para `method-bodies.deduce-cpp-calls` (`:2383`), `method-bodies.incorporate-cpp-ctors` (`:2388`) y `method-bodies.rebuild-ns-functions` (`:2390`).
   - **Verificación estática:** Comprobar tipos de `phaseTimingSink_`, sobrecarga/constructor de `ProjectPhaseTimer` y alcance RAII exacto de cada bloque.
 
-- [ ] **`T01-02`** · Estado: `Pendiente`
+- [x] **`T01-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/MethodBodyBuildCoordinator.cpp:890-1021` (`ProjectMethodBodyModel::build`)
   - **Cambio:** Medir con `options.phaseTimingSink` los 7 bloques secuenciales: `method-bodies.setup`, `method-bodies.waves-total`, `method-bodies.field-initializers`, `method-bodies.post-checks`, `method-bodies.escape-summaries`, `method-bodies.class-receiver-effects`, `method-bodies.array-ref-replay`.
   - **Verificación estática:** Comprobar null-safety de `options.phaseTimingSink`, firma del sink y que todos los early-returns cierran correctamente los timers.
 
-- [ ] **`T01-03`** · Estado: `Pendiente`
+- [x] **`T01-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/EscapeAnalyzer.cpp:341-1675, 2930-2957` (`finalizeEscapeSummaries`, `validateEscapeCalls`)
   - **Cambio:** Propagar `phaseTimingSink` (si aplica) y emitir sub-timers `method-bodies.escape-fixpoint` y `method-bodies.escape-validate`.
   - **Verificación estática:** Comprobar firma en `ProjectMethodBodyModel.h` y todos los call-sites de `finalizeEscapeSummaries` / `validateEscapeCalls`.
 
-- [ ] **`T01-04`** · Estado: `Pendiente`
+- [x] **`T01-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:5051-5843` (`observeCppRecords`, `selectExperimentalCppRecordTypesForCompilation`)
   - **Cambio:** Emitir sub-timers usando `compilation.phaseTimingSink()` (o callback equivalente): `names.cpp-records-collect`, `names.cpp-records-refine`, `names.cpp-observe-lookup1`, `names.cpp-observe-lookup2`, `names.cpp-observe-members-demands`, `names.cpp-value-ops`.
   - **Verificación estática:** Comprobar acceso a `phaseTimingSink` desde `ProjectCompilation` y ausencia de dependencias circulares de headers.
 
-- [ ] **`T01-05`** · Estado: `Pendiente`
+- [x] **`T01-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilationSnapshots.cpp:275-586` (`buildMemberModel`, `buildNamespaceFunctionModel`)
   - **Cambio:** Emitir sub-timers `members.cpp-providers`, `members.member-model-build`, `members.ns-observer`, `members.cpp-functions-provider`, `members.cpp-globals-provider`, `members.ns-model-build`.
   - **Verificación estática:** Comprobar que cada bloque RAII cubre exactamente la llamada esperada y no cambia valores de retorno.
 
-- [ ] **`T01-06`** · Estado: `Pendiente`
+- [x] **`T01-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Driver/PrecompiledModuleConfiguration.cpp:478-688` (`configurePrecompiledModules`) y `src/Driver/DriverArtifactGeneration.cpp:674-728` (`generateProjectObjects`)
   - **Cambio:** Emitir sub-timers `precompiled-metadata.open-cpp-sessions`, `precompiled-metadata.bundle-lookup`, `codegen.cpp-inline-ir`, `codegen.cpp-thunk-ir`, `codegen.cpp-inline-opt`.
   - **Verificación estática:** Comprobar que `DriverExecutionScope` / `phaseTimingSink` está disponible en ambos puntos y maneja `nullptr`.
 
-- [ ] **`T01-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 01**
+- [x] **`T01-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 01**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T02.**
 
 ---
