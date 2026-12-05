@@ -169,12 +169,14 @@ using CppRecordStructuralComparisonResult =
 // Evidence only: structural equivalence is not a proof of ODR or complete ABI equivalence.
 CppRecordStructuralComparisonResult compareCppRecordDefinitions(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroups& groups,
-    std::span<const CppProjectSessions> projects);
+    std::span<const CppProjectSessions> projects,
+    std::span<const std::size_t> groupFilter = {});
 using CppRecordRefinementResult = std::variant<CppRecordGroups, CppRecordStructuralComparisonFailure>;
 // Experimental evidence permits pointer transport only; it does not establish ODR or value ABI.
 CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroups& groups,
-    std::span<const CppProjectSessions> projects);
+    std::span<const CppProjectSessions> projects,
+    std::span<const std::size_t> groupFilter = {});
 
 struct CppRecordInventoryCache
 {
@@ -190,7 +192,9 @@ struct CppRecordInventoryCache
     std::vector<std::size_t> sessionCountsByGroup;
     std::vector<SessionKey> sessionGenerations;
     std::vector<CppSemanticRecordEntry> inventory;
-    CppRecordGroups groups;
+    mutable CppRecordGroups groups;
+    mutable std::vector<std::uint8_t> groupRefined;
+    mutable bool allGroupsRefined = false;
     std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>>
         groupIndexByIdentityKey;
     std::unordered_map<std::string, std::vector<std::size_t>, basic::TransparentStringHash, std::equal_to<>>
@@ -200,7 +204,13 @@ using CppRecordInventoryCacheResult = std::variant<std::shared_ptr<const CppReco
 CppRecordInventoryCacheResult getOrBuildCppRecordInventoryCache(
     const compilation::ProjectGraph& graph,
     std::span<const CppProjectSessions> projects,
-    const frontend::ProjectCompilation* compilation = nullptr);
+    const frontend::ProjectCompilation* compilation = nullptr,
+    bool deferRefinement = false);
+bool ensureCppRecordGroupsRefined(
+    const CppRecordInventoryCache& cache,
+    std::span<const CppProjectSessions> projects,
+    std::span<const std::size_t> groupIndices,
+    std::string& error);
 // Only chooses a repeated definition when its source and captured member contracts agree.
 std::optional<std::size_t> selectCppRecordMemberDefinition(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroup& group);

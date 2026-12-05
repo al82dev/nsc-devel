@@ -11,6 +11,7 @@
 #include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "nativesharp/Frontend/QualifiedNameLadder.h"
 #include "nativesharp/Frontend/ProjectCompilation.h"
+#include "nativesharp/Frontend/CppReferenceDemandScanner.h"
 #include "nativesharp/Frontend/PrecompiledSyntaxModule.h"
 #include "nativesharp/Frontend/ProjectGenericModel.h"
 #include "nativesharp/Interop/CppNamespaceInventory.h"
@@ -28,6 +29,7 @@
 #include "nativesharp/Diagnostics/DiagnosticRenderer.h"
 #include <algorithm>
 #include <cctype>
+#include <deque>
 #include <sstream>
 #include <functional>
 #include <iterator>
@@ -1155,20 +1157,33 @@ bool provideExperimentalCppStaticFields(
     const frontend::ProjectNameLookup& lookup,
     std::vector<frontend::CppImportedStaticField>& output, std::string& error)
 {
-    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects, nullptr, true);
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    std::vector<std::size_t> selectedGroups;
+    const auto importedTypes = lookup.cppImportedTypes();
+    selectedGroups.reserve(importedTypes.size());
+    for (const auto& imported : importedTypes)
+    {
+        if (imported.kind == frontend::NamedTypeDeclarationKind::Enum) continue;
+        const auto found = cache.groupIndexByIdentityKey.find(imported.identity.key());
+        if (found != cache.groupIndexByIdentityKey.end() &&
+            found->second < cache.groups.groups.size() &&
+            cache.groups.groups[found->second].projectOrdinal == imported.projectOrdinal)
+            selectedGroups.push_back(found->second);
+    }
+    std::sort(selectedGroups.begin(), selectedGroups.end());
+    selectedGroups.erase(std::unique(selectedGroups.begin(), selectedGroups.end()), selectedGroups.end());
+    if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
     std::vector<frontend::CppImportedStaticField> result;
-    for (const auto& group : groups.groups)
+    for (const std::size_t groupIndex : selectedGroups)
     {
+        const auto& group = groups.groups[groupIndex];
         const auto selected = selectCppRecordMemberDefinition(entries, group);
         if (!selected || group.projectOrdinal >= graph.projects().size()) continue;
-        const auto ordinal = lookup.typeOrdinalForIdentity(group.identity.key());
-        const auto* owner = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-        if (!owner || owner->projectOrdinal != group.projectOrdinal) continue;
         for (const auto index : {*selected})
         {
             const auto& entry = entries[index];
@@ -1189,21 +1204,34 @@ bool provideExperimentalCppInstanceFields(
     const frontend::ProjectNameLookup& lookup,
     std::vector<frontend::CppImportedInstanceField>& output, std::string& error)
 {
-    auto cached = getOrBuildCppRecordInventoryCache(graph, projects);
+    auto cached = getOrBuildCppRecordInventoryCache(graph, projects, nullptr, true);
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
+    std::vector<std::size_t> selectedGroups;
+    const auto importedTypes = lookup.cppImportedTypes();
+    selectedGroups.reserve(importedTypes.size());
+    for (const auto& imported : importedTypes)
+    {
+        if (imported.kind == frontend::NamedTypeDeclarationKind::Enum ||
+            (!imported.objectLayout && !imported.memberAccessLayout)) continue;
+        const auto found = cache.groupIndexByIdentityKey.find(imported.identity.key());
+        if (found != cache.groupIndexByIdentityKey.end() &&
+            found->second < cache.groups.groups.size() &&
+            cache.groups.groups[found->second].projectOrdinal == imported.projectOrdinal)
+            selectedGroups.push_back(found->second);
+    }
+    std::sort(selectedGroups.begin(), selectedGroups.end());
+    selectedGroups.erase(std::unique(selectedGroups.begin(), selectedGroups.end()), selectedGroups.end());
+    if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
     std::vector<frontend::CppImportedInstanceField> result;
-    for (const auto& group : groups.groups)
+    for (const std::size_t groupIndex : selectedGroups)
     {
+        const auto& group = groups.groups[groupIndex];
         const auto selected = selectCppRecordMemberDefinition(entries, group);
         if (!selected || group.projectOrdinal >= graph.projects().size()) continue;
-        const auto ordinal = lookup.typeOrdinalForIdentity(group.identity.key());
-        const auto* owner = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-        if (!owner || owner->projectOrdinal != group.projectOrdinal ||
-            (!owner->objectLayout && !owner->memberAccessLayout)) continue;
         auto volatileMode = entries[*selected].microsoftVolatileSemantics;
         for (const auto observed : group.inventoryIndices)
             if (entries[observed].microsoftVolatileSemantics != volatileMode)
@@ -1528,7 +1556,8 @@ static std::string describeCppRecordEntry(const CppSemanticRecordEntry& entry)
 
 CppRecordStructuralComparisonResult compareCppRecordDefinitions(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroups& groups,
-    std::span<const CppProjectSessions> projects)
+    std::span<const CppProjectSessions> projects,
+    std::span<const std::size_t> groupFilter)
 {
     CanonicalPathCache pathCache;
     struct SessionMeta
@@ -1565,8 +1594,21 @@ CppRecordStructuralComparisonResult compareCppRecordDefinitions(
     std::vector<CppRecordStructuralComparison> result;
     std::vector<bool> claimed(inventory.size());
     std::set<std::pair<std::size_t, std::string>> identities;
-    for (std::size_t groupIndex = 0; groupIndex < groups.groups.size(); ++groupIndex)
+    std::vector<std::size_t> targetIndices;
+    if (groupFilter.empty())
     {
+        targetIndices.resize(groups.groups.size());
+        std::iota(targetIndices.begin(), targetIndices.end(), std::size_t{0});
+    }
+    else
+    {
+        targetIndices.assign(groupFilter.begin(), groupFilter.end());
+        std::sort(targetIndices.begin(), targetIndices.end());
+        targetIndices.erase(std::unique(targetIndices.begin(), targetIndices.end()), targetIndices.end());
+    }
+    for (const std::size_t groupIndex : targetIndices)
+    {
+        if (groupIndex >= groups.groups.size()) continue;
         const auto& group = groups.groups[groupIndex];
         if (!group.identity.isValid() || group.inventoryIndices.empty() ||
             !identities.emplace(group.projectOrdinal, group.identity.key()).second)
@@ -4319,12 +4361,25 @@ bool provideCppValuesWithPrecompiledCatalogs(const compilation::ProjectGraph& gr
 
 CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     std::span<const CppSemanticRecordEntry> inventory, const CppRecordGroups& groups,
-    std::span<const CppProjectSessions> projects)
+    std::span<const CppProjectSessions> projects,
+    std::span<const std::size_t> groupFilter)
 {
-    auto compared = compareCppRecordDefinitions(inventory, groups, projects);
+    auto compared = compareCppRecordDefinitions(inventory, groups, projects, groupFilter);
     if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&compared)) return *failure;
     auto result = groups;
     CanonicalPathCache pathCache;
+    std::vector<std::size_t> targetIndices;
+    if (groupFilter.empty())
+    {
+        targetIndices.resize(result.groups.size());
+        std::iota(targetIndices.begin(), targetIndices.end(), std::size_t{0});
+    }
+    else
+    {
+        targetIndices.assign(groupFilter.begin(), groupFilter.end());
+        std::sort(targetIndices.begin(), targetIndices.end());
+        targetIndices.erase(std::unique(targetIndices.begin(), targetIndices.end()), targetIndices.end());
+    }
     for (const auto& item : std::get<std::vector<CppRecordStructuralComparison>>(compared))
     {
         auto& group = result.groups[item.groupIndex];
@@ -4348,8 +4403,10 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     // Some instantiated C++ records have no Clang ODR hash or lookupable
     // specialization name. A plain data-only record can still be reconciled
     // when its complete captured layout and provenance agree in every session.
-    for (auto& group : result.groups)
+    for (const std::size_t groupIndex : targetIndices)
     {
+        if (groupIndex >= result.groups.size()) continue;
+        auto& group = result.groups[groupIndex];
         if (group.status != CppRecordGroupStatus::MultipleDefinitionsUnverified) continue;
         const CppSemanticRecordEntry* first = nullptr;
         bool matching = true;
@@ -4387,8 +4444,10 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     // ES: MC2. Un struct C con nombre de un encabezado que leen sesiones C y C++ del proyecto es una sola definicion
     //     si toda observacion tiene la misma identidad de Clang, viene de los mismos bytes en el mismo offset del
     //     mismo archivo y captura el mismo tamano, alineacion y miembros, sin bases, metodos ni campos estaticos.
-    for (auto& group : result.groups)
+    for (const std::size_t groupIndex : targetIndices)
     {
+        if (groupIndex >= result.groups.size()) continue;
+        auto& group = result.groups[groupIndex];
         if (group.status != CppRecordGroupStatus::MultipleDefinitionsUnverified) continue;
         const CppSemanticRecordEntry* first = nullptr;
         bool matching = true;
@@ -4421,8 +4480,10 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     // Clang cannot look up the internal names we synthesize for C anonymous
     // aggregates. Compare the captured contract only when every observation
     // has the same known Clang identity and comes from the same parsed file.
-    for (auto& group : result.groups)
+    for (const std::size_t groupIndex : targetIndices)
     {
+        if (groupIndex >= result.groups.size()) continue;
+        auto& group = result.groups[groupIndex];
         if (group.status != CppRecordGroupStatus::MultipleDefinitionsUnverified) continue;
         const CppRecordDeclaration* first = nullptr;
         bool matching = true;
@@ -4457,8 +4518,10 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     //     importaba. Es un solo record cuando cada observacion es la misma definicion: mismo USR de Clang, tamano y
     //     alineacion en el mismo desplazamiento del mismo archivo (mismo contenido), un hash ODR por lenguaje y los
     //     mismos campos, sin miembros exclusivos de C++ en las observaciones C++.
-    for (auto& group : result.groups)
+    for (const std::size_t groupIndex : targetIndices)
     {
+        if (groupIndex >= result.groups.size()) continue;
+        auto& group = result.groups[groupIndex];
         if (group.status != CppRecordGroupStatus::MultipleDefinitionsUnverified) continue;
         const CppRecordDeclaration* firstC = nullptr;
         const CppRecordDeclaration* firstCxx = nullptr;
@@ -4500,10 +4563,62 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
     return result;
 }
 
+bool ensureCppRecordGroupsRefined(
+    const CppRecordInventoryCache& cache,
+    std::span<const CppProjectSessions> projects,
+    std::span<const std::size_t> groupIndices,
+    std::string& error)
+{
+    if (cache.allGroupsRefined) { error.clear(); return true; }
+    if (cache.groupRefined.size() != cache.groups.groups.size())
+        cache.groupRefined.assign(cache.groups.groups.size(), 0);
+
+    std::vector<std::size_t> pending;
+    if (groupIndices.empty())
+    {
+        for (std::size_t g = 0; g < cache.groups.groups.size(); ++g)
+            if (!cache.groupRefined[g]) pending.push_back(g);
+        if (pending.empty())
+        {
+            cache.allGroupsRefined = true;
+            error.clear();
+            return true;
+        }
+    }
+    else
+    {
+        for (const std::size_t g : groupIndices)
+            if (g < cache.groupRefined.size() && !cache.groupRefined[g]) pending.push_back(g);
+        if (pending.empty()) { error.clear(); return true; }
+        std::sort(pending.begin(), pending.end());
+        pending.erase(std::unique(pending.begin(), pending.end()), pending.end());
+    }
+
+    auto refined = refineCppRecordGroupsForPointerTransport(cache.inventory, cache.groups, projects, pending);
+    if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
+    {
+        error = failure->message;
+        return false;
+    }
+    const auto& updated = std::get<CppRecordGroups>(refined);
+    for (const std::size_t g : pending)
+    {
+        if (g < updated.groups.size() && g < cache.groups.groups.size())
+        {
+            cache.groups.groups[g].status = updated.groups[g].status;
+            cache.groupRefined[g] = 1;
+        }
+    }
+    if (groupIndices.empty()) cache.allGroupsRefined = true;
+    error.clear();
+    return true;
+}
+
 CppRecordInventoryCacheResult getOrBuildCppRecordInventoryCache(
     const compilation::ProjectGraph& graph,
     std::span<const CppProjectSessions> projects,
-    const frontend::ProjectCompilation* compilation)
+    const frontend::ProjectCompilation* compilation,
+    bool deferRefinement)
 {
     std::vector<std::size_t> sessionCounts;
     sessionCounts.reserve(projects.size());
@@ -4537,7 +4652,15 @@ CppRecordInventoryCacheResult getOrBuildCppRecordInventoryCache(
             existing->projectGroupCount == projects.size() &&
             existing->sessionCountsByGroup == sessionCounts &&
             existing->sessionGenerations == generations)
+        {
+            if (!deferRefinement && !existing->allGroupsRefined)
+            {
+                std::string refineError;
+                if (!ensureCppRecordGroupsRefined(*existing, projects, {}, refineError))
+                    return refineError;
+            }
             return existing;
+        }
     }
 
     auto cache = std::make_shared<CppRecordInventoryCache>();
@@ -4557,18 +4680,24 @@ CppRecordInventoryCacheResult getOrBuildCppRecordInventoryCache(
     if (const auto* failure = std::get_if<CppSemanticRecordFailure>(&collected))
         return failure->message;
     cache->inventory = std::move(std::get<std::vector<CppSemanticRecordEntry>>(collected));
-    auto grouped = groupCppSemanticRecords(cache->inventory);
-    CppRecordRefinementResult refined = [&] {
+    cache->groups = groupCppSemanticRecords(cache->inventory);
+    cache->groupRefined.assign(cache->groups.groups.size(), 0);
+    cache->allGroupsRefined = false;
+    if (!deferRefinement)
+    {
+        std::string refineError;
+        bool ok = false;
         if (compilation)
         {
             const basic::ScopedSubPhaseTimer refineTimer(compilation->phaseTimingSink(), "names.cpp-records-refine");
-            return refineCppRecordGroupsForPointerTransport(cache->inventory, grouped, projects);
+            ok = ensureCppRecordGroupsRefined(*cache, projects, {}, refineError);
         }
-        return refineCppRecordGroupsForPointerTransport(cache->inventory, grouped, projects);
-    }();
-    if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
-        return failure->message;
-    cache->groups = std::move(std::get<CppRecordGroups>(refined));
+        else
+        {
+            ok = ensureCppRecordGroupsRefined(*cache, projects, {}, refineError);
+        }
+        if (!ok) return refineError;
+    }
     cache->groupIndexByIdentityKey.reserve(cache->groups.groups.size());
     for (std::size_t groupIndex = 0; groupIndex < cache->groups.groups.size(); ++groupIndex)
     {
@@ -5085,7 +5214,8 @@ CppRecordObservationResult selectExperimentalCppRecordTypes(const CppRecordObser
 }
 
 static bool collectVisibleCRecordReconciliations(
-    const frontend::ProjectCompilation& compilation, const frontend::ProjectNameLookup& lookup,
+    const frontend::ProjectCompilation& compilation,
+    const std::vector<std::vector<std::size_t>>& visibleProjectsByProject,
     const CppRecordObservation& observation, std::vector<CppRecordObservation::Reconciliation>& output,
     std::string& error)
 {
@@ -5124,7 +5254,7 @@ static bool collectVisibleCRecordReconciliations(
     std::map<std::pair<std::size_t, std::string>, std::set<std::string>> enumMatches;
     for (const auto& group : observation.groups.groups)
     {
-        if (group.projectOrdinal >= lookup.modules().size() || !lookup.modules()[group.projectOrdinal] ||
+        if (group.projectOrdinal >= visibleProjectsByProject.size() ||
             group.inventoryIndices.empty() || group.projectOrdinal >= graph->projects().size()) continue;
         const auto first = group.inventoryIndices.front();
         if (first >= observation.inventory.size() || observation.inventory[first].declaration.isCxx) continue;
@@ -5137,7 +5267,7 @@ static bool collectVisibleCRecordReconciliations(
             graph->projects()[group.projectOrdinal].moduleName(), closure->enumIdentityKeys);
         const auto* liveEnums = std::get_if<std::vector<CppCEnumSnapshot>>(&enumCapture);
         if (!liveEnums) continue;
-        const auto visible = lookup.modules()[group.projectOrdinal]->visibleProjectOrdinals();
+        const auto& visible = visibleProjectsByProject[group.projectOrdinal];
         std::set<std::string> matches;
         for (const auto& catalog : catalogs)
             for (const auto& candidate : catalog.records)
@@ -5191,7 +5321,7 @@ static bool collectVisibleCRecordReconciliations(
     {
         if (entry.declaration.isCxx || entry.declaration.name.empty() ||
             entry.projectOrdinal >= graph->projects().size() ||
-            entry.projectOrdinal >= lookup.modules().size() || !lookup.modules()[entry.projectOrdinal] ||
+            entry.projectOrdinal >= visibleProjectsByProject.size() ||
             !observedEnums.emplace(entry.projectOrdinal, entry.declaration.name).second) continue;
         const auto& project = graph->projects()[entry.projectOrdinal];
         const compilation::TypeIdentity identity(project.moduleName(), {}, {}, entry.declaration.name);
@@ -5201,7 +5331,7 @@ static bool collectVisibleCRecordReconciliations(
         const auto* live = std::get_if<std::vector<CppCEnumSnapshot>>(&captured);
         if (!live || live->size() != 1 || !live->front().declaration.clangUsr ||
             live->front().declaration.clangUsr->empty()) continue;
-        const auto visible = lookup.modules()[entry.projectOrdinal]->visibleProjectOrdinals();
+        const auto& visible = visibleProjectsByProject[entry.projectOrdinal];
         for (const auto& catalog : catalogs)
             for (const auto& candidate : catalog.enums)
             {
@@ -5229,12 +5359,439 @@ static bool collectVisibleCRecordReconciliations(
     output = std::move(reconciliations); error.clear(); return true;
 }
 
+namespace
+{
+struct ProjectKeyHash
+{
+    std::size_t operator()(const std::pair<std::size_t, std::string>& key) const noexcept
+    {
+        std::size_t h = std::hash<std::size_t>{}(key.first);
+        h ^= std::hash<std::string>{}(key.second) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+        return h;
+    }
+};
+
+struct LazyDemandClosureResult
+{
+    std::vector<std::size_t> demandedGroups;
+    std::vector<std::size_t> referencedCollidingGroups;
+    std::vector<std::size_t> expressionCollidingGroups;
+    std::vector<frontend::CppImportedTypeDeclaration> demandedEnums;
+    std::vector<std::string> collidingEnumIdentities;
+};
+
+// T10-02: lazy selection with transitive closure over CppRecordInventoryCache, driven by
+// CppReferenceDemandScanner (zero AST cloning and zero shadow frontend builds).
+bool selectDemandedCppRecordTypes(
+    const frontend::ProjectCompilation& compilation,
+    const compilation::ProjectGraph& graph,
+    const CppRecordInventoryCache& cache,
+    const CppRecordObservationInputs& preparedInputs,
+    const frontend::CppGraphReferenceDemands& demands,
+    const std::unordered_set<std::string>& precompiledTypeKeys,
+    const std::unordered_set<std::size_t>& collidingGroupSet,
+    const std::vector<CppRecordObservation::Reconciliation>& reconciliations,
+    LazyDemandClosureResult& out,
+    std::string& error)
+{
+    (void)preparedInputs;
+    const auto& groups = cache.groups.groups;
+    const auto& inventory = cache.inventory;
+    const std::size_t projectCount = graph.projects().size();
+
+    // 1. Collect live enum declarations and enum inventory for enumerator name seeding.
+    std::vector<frontend::CppImportedTypeDeclaration> liveEnums;
+    if (!provideCppEnumTypes(graph, compilation.cppProjectSessions(), liveEnums, error))
+        return false;
+    auto enumInvResult = collectCppSemanticEnums(graph, compilation.cppProjectSessions());
+    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&enumInvResult))
+    { error = failure->message; return false; }
+    const auto& enumEntries = std::get<std::vector<CppSemanticEnumEntry>>(enumInvResult);
+
+    // Build set of live non-colliding record keys to detect enum/record collisions.
+    std::unordered_set<std::string> liveRecordKeys;
+    liveRecordKeys.reserve(groups.size() + precompiledTypeKeys.size());
+    for (std::size_t gi = 0; gi < groups.size(); ++gi)
+        if (!collidingGroupSet.contains(gi))
+            liveRecordKeys.insert(groups[gi].identity.key());
+    for (const auto& key : precompiledTypeKeys)
+        liveRecordKeys.insert(key);
+
+    // Check enum collisions with native types, precompiled types, and records.
+    std::set<std::string> collidingEnumSet;
+    for (const auto& enumeration : liveEnums)
+    {
+        if (precompiledTypeKeys.contains(enumeration.identity.key()))
+        {
+            error = "live and precompiled C/C++ type identity requires reconciliation: " + enumeration.identity.key();
+            return false;
+        }
+        const bool nativeCollision = enumeration.projectOrdinal < demands.projects.size() &&
+            demands.projects[enumeration.projectOrdinal].declaredNativeTypeKeys.contains(enumeration.identity.key());
+        if (nativeCollision || liveRecordKeys.contains(enumeration.identity.key()))
+            collidingEnumSet.insert(enumeration.identity.key());
+    }
+    out.collidingEnumIdentities.assign(collidingEnumSet.begin(), collidingEnumSet.end());
+
+    // 2. Build O(1) indexes over record groups, enums, aliases, free functions, and globals.
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        groupsByProjectAndName;
+    std::unordered_map<std::pair<std::size_t, std::string>, std::size_t, ProjectKeyHash>
+        groupByProjectAndKey;
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        groupsByProjectAndUsr;
+    groupsByProjectAndName.reserve(groups.size());
+    groupByProjectAndKey.reserve(groups.size());
+    for (std::size_t gi = 0; gi < groups.size(); ++gi)
+    {
+        const auto& group = groups[gi];
+        groupByProjectAndKey.try_emplace({group.projectOrdinal, group.identity.key()}, gi);
+        groupsByProjectAndName[{group.projectOrdinal, group.identity.name()}].push_back(gi);
+        const auto& simpleName = group.identity.name();
+        if (const auto sep = simpleName.find("__"); sep != std::string::npos && sep > 0)
+            groupsByProjectAndName[{group.projectOrdinal, simpleName.substr(0, sep)}].push_back(gi);
+        if (group.clangUsr && !group.clangUsr->empty())
+            groupsByProjectAndUsr[{group.projectOrdinal, *group.clangUsr}].push_back(gi);
+        for (const std::size_t invIdx : group.inventoryIndices)
+        {
+            if (invIdx >= inventory.size()) continue;
+            const auto& usr = inventory[invIdx].declaration.clangUsr;
+            if (usr && !usr->empty())
+                groupsByProjectAndUsr[{group.projectOrdinal, *usr}].push_back(gi);
+        }
+    }
+
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        enumsByProjectAndName;
+    std::unordered_map<std::pair<std::size_t, std::string>, std::size_t, ProjectKeyHash>
+        enumByProjectAndKey;
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        enumsByProjectAndEnumerator;
+    enumByProjectAndKey.reserve(liveEnums.size());
+    for (std::size_t ei = 0; ei < liveEnums.size(); ++ei)
+    {
+        const auto& e = liveEnums[ei];
+        enumByProjectAndKey.try_emplace({e.projectOrdinal, e.identity.key()}, ei);
+        enumsByProjectAndName[{e.projectOrdinal, e.identity.name()}].push_back(ei);
+    }
+    for (const auto& entry : enumEntries)
+    {
+        if (entry.projectOrdinal >= projectCount || entry.declaration.name.empty()) continue;
+        std::optional<compilation::TypeIdentity> enumId;
+        if (entry.declaration.isCxx)
+            enumId = projectCppEnumDeclarationIdentity(entry.declaration, graph.projects()[entry.projectOrdinal].moduleName());
+        else
+            enumId = compilation::TypeIdentity(graph.projects()[entry.projectOrdinal].moduleName(), {}, {}, entry.declaration.name);
+        if (!enumId || !enumId->isValid()) continue;
+        const auto eiIt = enumByProjectAndKey.find({entry.projectOrdinal, enumId->key()});
+        if (eiIt == enumByProjectAndKey.end()) continue;
+        for (const auto& enumerator : entry.declaration.enumerators)
+            if (!enumerator.name.empty())
+                enumsByProjectAndEnumerator[{entry.projectOrdinal, enumerator.name}].push_back(eiIt->second);
+    }
+
+    // Selection state and BFS worklist.
+    std::vector<std::uint8_t> selectedGroup(groups.size(), 0);
+    std::deque<std::size_t> worklist;
+    std::vector<std::uint8_t> selectedEnum(liveEnums.size(), 0);
+
+    const auto enqueueGroup = [&](std::size_t gi) {
+        if (gi >= groups.size() || collidingGroupSet.contains(gi) || selectedGroup[gi]) return;
+        selectedGroup[gi] = 1;
+        worklist.push_back(gi);
+    };
+    const auto selectEnumIndex = [&](std::size_t ei) {
+        if (ei >= liveEnums.size()) return;
+        const auto& candidate = liveEnums[ei];
+        if (collidingEnumSet.contains(candidate.identity.key())) return;
+        selectedEnum[ei] = 1;
+    };
+
+    const auto seedFromCppType = [&](auto&& self, const CppType& root, std::size_t projectOrdinal, unsigned depth) -> void {
+        if (depth > 32 || projectOrdinal >= projectCount) return;
+        const CppType* type = &root;
+        unsigned unwrap = 0;
+        while (type != nullptr && unwrap < 64 &&
+               (type->kind == CppTypeKind::Pointer || type->kind == CppTypeKind::Array ||
+                type->kind == CppTypeKind::LValueReference || type->kind == CppTypeKind::RValueReference ||
+                type->kind == CppTypeKind::Atomic || type->kind == CppTypeKind::FixedVector))
+        {
+            type = type->element.get();
+            ++unwrap;
+        }
+        if (type == nullptr) return;
+        const auto moduleName = graph.projects()[projectOrdinal].moduleName();
+        if (type->kind == CppTypeKind::Record)
+        {
+            if (type->recordIdentity && type->recordIdentity->clangUsr && !type->recordIdentity->clangUsr->empty())
+            {
+                if (const auto it = groupsByProjectAndUsr.find({projectOrdinal, *type->recordIdentity->clangUsr});
+                    it != groupsByProjectAndUsr.end())
+                {
+                    for (const std::size_t gi : it->second) enqueueGroup(gi);
+                }
+            }
+            if (const auto id = projectCppRecordTypeIdentity(*type, moduleName))
+            {
+                if (const auto it = groupByProjectAndKey.find({projectOrdinal, id->key()});
+                    it != groupByProjectAndKey.end())
+                    enqueueGroup(it->second);
+            }
+            if (type->transparentUnionMembers)
+            {
+                for (const auto& member : *type->transparentUnionMembers)
+                    self(self, member, projectOrdinal, depth + 1);
+            }
+            return;
+        }
+        if (type->kind == CppTypeKind::Enumeration && type->enumIdentity &&
+            !type->enumIdentity->anonymousContext && !type->enumIdentity->name.empty())
+        {
+            CppType unqualified = *type;
+            unqualified.isConst = false;
+            unqualified.isVolatile = false;
+            const bool globalNsEnum = type->enumIdentity->qualifiedName == type->enumIdentity->name;
+            const auto id = globalNsEnum
+                ? std::optional<compilation::TypeIdentity>(
+                      compilation::TypeIdentity(moduleName, {}, {}, type->enumIdentity->name))
+                : projectCppEnumTypeIdentity(unqualified, moduleName);
+            if (id && id->isValid())
+            {
+                if (const auto it = enumByProjectAndKey.find({projectOrdinal, id->key()});
+                    it != enumByProjectAndKey.end())
+                    selectEnumIndex(it->second);
+            }
+            return;
+        }
+        if (type->kind == CppTypeKind::Function && type->function)
+        {
+            self(self, type->function->returnType, projectOrdinal, depth + 1);
+            for (const auto& param : type->function->parameterTypes)
+                self(self, param, projectOrdinal, depth + 1);
+        }
+    };
+
+    // Index C++ type aliases by (project, name).
+    const auto allAliases = compilation.cppImportedTypeAliases();
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        aliasesByProjectAndName;
+    aliasesByProjectAndName.reserve(allAliases.size());
+    for (std::size_t ai = 0; ai < allAliases.size(); ++ai)
+    {
+        const auto& alias = allAliases[ai];
+        if (!alias.declaration.name.empty())
+            aliasesByProjectAndName[{alias.projectOrdinal, alias.declaration.name}].push_back(ai);
+    }
+
+    // Index free functions and globals by (project, name) for signature seeding.
+    auto funcInvResult = collectCppSemanticFunctions(graph, compilation.cppProjectSessions());
+    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&funcInvResult))
+    { error = failure->message; return false; }
+    const auto& functions = std::get<std::vector<CppSemanticInventoryEntry>>(funcInvResult);
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        functionsByProjectAndName;
+    functionsByProjectAndName.reserve(functions.size());
+    for (std::size_t fi = 0; fi < functions.size(); ++fi)
+    {
+        if (!functions[fi].declaration.name.empty())
+            functionsByProjectAndName[{functions[fi].projectOrdinal, functions[fi].declaration.name}].push_back(fi);
+    }
+
+    auto globalInvResult = collectCppSemanticGlobals(graph, compilation.cppProjectSessions());
+    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&globalInvResult))
+    { error = failure->message; return false; }
+    const auto& globals = std::get<std::vector<CppSemanticGlobalEntry>>(globalInvResult);
+    std::unordered_map<std::pair<std::size_t, std::string>, std::vector<std::size_t>, ProjectKeyHash>
+        globalsByProjectAndName;
+    globalsByProjectAndName.reserve(globals.size());
+    for (std::size_t gi = 0; gi < globals.size(); ++gi)
+    {
+        if (!globals[gi].declaration.name.empty())
+            globalsByProjectAndName[{globals[gi].projectOrdinal, globals[gi].declaration.name}].push_back(gi);
+    }
+
+    // 3. Seed directly demanded records, enums, aliases, functions, and globals per project.
+    for (std::size_t p = 0; p < demands.projects.size() && p < demands.visibleProjectsByProject.size(); ++p)
+    {
+        const auto& projDemands = demands.projects[p];
+        const auto& visibleProjects = demands.visibleProjectsByProject[p];
+
+        const auto seedName = [&](std::size_t visibleProj, const std::string& name, bool isTypePos) {
+            if (const auto git = groupsByProjectAndName.find({visibleProj, name});
+                git != groupsByProjectAndName.end())
+            {
+                for (const std::size_t gi : git->second)
+                {
+                    if (collidingGroupSet.contains(gi))
+                    {
+                        if (isTypePos) out.referencedCollidingGroups.push_back(gi);
+                        else out.expressionCollidingGroups.push_back(gi);
+                    }
+                    else
+                    {
+                        enqueueGroup(gi);
+                    }
+                }
+            }
+            if (const auto eit = enumsByProjectAndName.find({visibleProj, name});
+                eit != enumsByProjectAndName.end())
+            {
+                for (const std::size_t ei : eit->second) selectEnumIndex(ei);
+            }
+            if (const auto ait = aliasesByProjectAndName.find({visibleProj, name});
+                ait != aliasesByProjectAndName.end())
+            {
+                for (const std::size_t ai : ait->second)
+                    seedFromCppType(seedFromCppType, allAliases[ai].declaration.underlyingType,
+                                    allAliases[ai].projectOrdinal, 0);
+            }
+        };
+
+        for (const std::size_t v : visibleProjects)
+        {
+            for (const auto& name : projDemands.demandedTypeNames)
+                seedName(v, name, true);
+            for (const auto& name : projDemands.demandedMemberReceivers)
+                seedName(v, name, false);
+            for (const auto& name : projDemands.demandedUnqualifiedIds)
+            {
+                seedName(v, name, false);
+                if (const auto enIt = enumsByProjectAndEnumerator.find({v, name});
+                    enIt != enumsByProjectAndEnumerator.end())
+                {
+                    for (const std::size_t ei : enIt->second) selectEnumIndex(ei);
+                }
+                if (const auto fIt = functionsByProjectAndName.find({v, name});
+                    fIt != functionsByProjectAndName.end())
+                {
+                    for (const std::size_t fi : fIt->second)
+                    {
+                        const auto& decl = functions[fi].declaration;
+                        seedFromCppType(seedFromCppType, decl.returnType, functions[fi].projectOrdinal, 0);
+                        for (const auto& param : decl.parameters)
+                            seedFromCppType(seedFromCppType, param.type, functions[fi].projectOrdinal, 0);
+                    }
+                }
+                if (const auto gIt = globalsByProjectAndName.find({v, name});
+                    gIt != globalsByProjectAndName.end())
+                {
+                    for (const std::size_t gi : gIt->second)
+                        seedFromCppType(seedFromCppType, globals[gi].declaration.type, globals[gi].projectOrdinal, 0);
+                }
+            }
+            for (const auto& opName : projDemands.demandedOperators)
+            {
+                if (const auto fIt = functionsByProjectAndName.find({v, opName});
+                    fIt != functionsByProjectAndName.end())
+                {
+                    for (const std::size_t fi : fIt->second)
+                    {
+                        const auto& decl = functions[fi].declaration;
+                        seedFromCppType(seedFromCppType, decl.returnType, functions[fi].projectOrdinal, 0);
+                        for (const auto& param : decl.parameters)
+                            seedFromCppType(seedFromCppType, param.type, functions[fi].projectOrdinal, 0);
+                    }
+                }
+            }
+        }
+    }
+
+    // Seed reconciled live records/enums so precompiled catalog boundaries always stay consistent.
+    for (const auto& rec : reconciliations)
+    {
+        if (const auto it = groupByProjectAndKey.find({rec.projectOrdinal, rec.liveIdentityKey});
+            it != groupByProjectAndKey.end())
+            enqueueGroup(it->second);
+        if (const auto it = enumByProjectAndKey.find({rec.projectOrdinal, rec.liveIdentityKey});
+            it != enumByProjectAndKey.end())
+            selectEnumIndex(it->second);
+    }
+
+    // 4. Transitive closure BFS: enclosing records, base classes, fields, methods, anonymous C records.
+    while (!worklist.empty())
+    {
+        const std::size_t gi = worklist.front();
+        worklist.pop_front();
+        const auto& group = groups[gi];
+        if (group.projectOrdinal >= projectCount) continue;
+
+        if (!group.identity.containingTypes().empty())
+        {
+            auto containing = group.identity.containingTypes();
+            while (!containing.empty())
+            {
+                const auto ownerName = containing.back().name;
+                containing.pop_back();
+                const compilation::TypeIdentity enclosing(
+                    group.identity.moduleName(), group.identity.namespaceSegments(), containing, ownerName);
+                if (enclosing.isValid())
+                {
+                    if (const auto it = groupByProjectAndKey.find({group.projectOrdinal, enclosing.key()});
+                        it != groupByProjectAndKey.end())
+                        enqueueGroup(it->second);
+                }
+            }
+        }
+
+        for (const std::size_t invIdx : group.inventoryIndices)
+        {
+            if (invIdx >= inventory.size()) continue;
+            const auto& decl = inventory[invIdx].declaration;
+            for (const auto& base : decl.bases)
+                seedFromCppType(seedFromCppType, base.type, group.projectOrdinal, 0);
+            for (const auto& upcast : decl.upcasts)
+            {
+                if (const auto it = groupsByProjectAndUsr.find({group.projectOrdinal, upcast.baseClangUsr});
+                    it != groupsByProjectAndUsr.end())
+                {
+                    for (const std::size_t baseGi : it->second) enqueueGroup(baseGi);
+                }
+            }
+            for (const auto& field : decl.fields)
+                seedFromCppType(seedFromCppType, field.type, group.projectOrdinal, 0);
+            for (const auto& field : decl.staticFields)
+                seedFromCppType(seedFromCppType, field.type, group.projectOrdinal, 0);
+            for (const auto& method : decl.methods)
+            {
+                seedFromCppType(seedFromCppType, method.returnType, group.projectOrdinal, 0);
+                for (const auto& param : method.parameters)
+                    seedFromCppType(seedFromCppType, param.type, group.projectOrdinal, 0);
+            }
+            for (const auto& ctor : decl.deducedConstructors)
+            {
+                seedFromCppType(seedFromCppType, ctor.returnType, group.projectOrdinal, 0);
+                for (const auto& param : ctor.parameters)
+                    seedFromCppType(seedFromCppType, param.type, group.projectOrdinal, 0);
+            }
+            for (const auto& anon : decl.anonymousCRecords)
+                for (const auto& field : anon.fields)
+                    seedFromCppType(seedFromCppType, field.type, group.projectOrdinal, 0);
+        }
+    }
+
+    for (std::size_t gi = 0; gi < groups.size(); ++gi)
+        if (selectedGroup[gi]) out.demandedGroups.push_back(gi);
+    for (std::size_t ei = 0; ei < liveEnums.size(); ++ei)
+        if (selectedEnum[ei]) out.demandedEnums.push_back(liveEnums[ei]);
+
+    const auto dedup = [](std::vector<std::size_t>& v) {
+        std::sort(v.begin(), v.end());
+        v.erase(std::unique(v.begin(), v.end()), v.end());
+    };
+    dedup(out.referencedCollidingGroups);
+    dedup(out.expressionCollidingGroups);
+    error.clear();
+    return true;
+}
+}
+
 CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilation& compilation)
 {
     const auto* graph = compilation.projectGraph();
     if (!graph) return CppRecordObservationFailure{"project syntax has not been prepared"};
     const auto& timingSink = compilation.phaseTimingSink();
-    auto cached = getOrBuildCppRecordInventoryCache(*graph, compilation.cppProjectSessions(), &compilation);
+    // T10-06: defer pointer-transport refinement until after demand scanning selects the used groups.
+    auto cached = getOrBuildCppRecordInventoryCache(*graph, compilation.cppProjectSessions(), &compilation, true);
     if (const auto* failure = std::get_if<std::string>(&cached))
         return CppRecordObservationFailure{*failure};
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
@@ -5245,427 +5802,70 @@ CppRecordObservationRunResult observeCppRecords(const frontend::ProjectCompilati
     if (const auto* failure = std::get_if<CppRecordObservationFailure>(&prepared)) return *failure;
     auto inputs = std::move(std::get<CppRecordObservationInputs>(prepared));
     result.deferredGroups = inputs.deferredGroups;
-    auto namespaceInventory = collectCppNamespaces(*graph, compilation.cppProjectSessions());
-    if (const auto* failure = std::get_if<CppNamespaceInventoryFailure>(&namespaceInventory))
-        return CppRecordObservationFailure{failure->message};
-    auto visible = visibleCppNamespaces(std::get<std::vector<CppNamespaceInventoryEntry>>(namespaceInventory));
-    if (const auto* failure = std::get_if<CppNamespaceInventoryFailure>(&visible))
-        return CppRecordObservationFailure{failure->message};
-    diagnostics::DiagnosticEngine diagnostics;
-    std::vector<std::unique_ptr<frontend::ProjectSyntaxUnit>> units;
+
+    // T10-01/T10-03: parallel read-only AST demand scan replaces both cloneSyntaxForObservation calls
+    // and all 4 shadow frontend model builds (nativeLookup, lookup, members, demands).
+    frontend::CppGraphReferenceDemands demands;
+    {
+        const basic::ScopedSubPhaseTimer scanTimer(timingSink, "names.cpp-observe-demand-scan");
+        demands = frontend::scanCppReferenceDemands(
+            *graph, compilation.units(), compilation.lifetime().workerPoolIfCreated());
+    }
+
     std::string error;
-    if (!compilation.cloneSyntaxForObservation(units, diagnostics, error))
-        return CppRecordObservationFailure{error};
-    auto copySnapshots = [&](std::vector<frontend::PrecompiledSnapshotUnit>& snapshots) {
-        for (const auto& original : compilation.precompiledSnapshots())
-        {
-            if (original.unitOrdinal >= units.size() || !units[original.unitOrdinal] ||
-                units[original.unitOrdinal]->fileId() != original.fileId)
-                return false;
-            auto copy = original;
-            copy.index.build(units[original.unitOrdinal]->syntaxTree());
-            if (copy.index.nodes().size() != original.index.nodes().size() ||
-                copy.index.types().size() != original.index.types().size() ||
-                copy.index.kindDigest() != original.index.kindDigest())
-                return false;
-            snapshots.push_back(std::move(copy));
-        }
-        return true;
-    };
-    std::vector<frontend::PrecompiledSnapshotUnit> nativeSnapshots;
-    if (!copySnapshots(nativeSnapshots))
-        return CppRecordObservationFailure{"precompiled snapshot does not match observation syntax"};
-    const auto& namespaces = std::get<std::vector<std::pair<std::size_t, std::string>>>(visible);
     std::vector<frontend::CppImportedTypeDeclaration> precompiledTypes;
     if (!metadata_detail::reconstructPrecompiledCImportedTypes(compilation.precompiledModules(), *graph,
             "x86_64-pc-windows-msvc", precompiledTypes, error))
         return CppRecordObservationFailure{std::move(error)};
-    frontend::ProjectNameLookup nativeLookup;
-    nativeLookup.setPrecompiledSnapshots(nativeSnapshots);
-    if (!nativeLookup.setImportedNamespaces(namespaces) || !nativeLookup.setCppImportedTypes(precompiledTypes))
-        return CppRecordObservationFailure{"cannot configure native observation lookup"};
-    {
-        const basic::ScopedSubPhaseTimer lookup1Timer(timingSink, "names.cpp-observe-lookup1");
-        nativeLookup.build(*graph, units, diagnostics);
-    }
-    if (!nativeLookup.hasTypeIndex())
-        return CppRecordObservationFailure{"cannot index NativeSharp declarations for observation"};
-    if (!collectVisibleCRecordReconciliations(compilation, nativeLookup, result, result.reconciliations, error))
+    if (!collectVisibleCRecordReconciliations(
+            compilation, demands.visibleProjectsByProject, result, result.reconciliations, error))
         return CppRecordObservationFailure{std::move(error)};
-    struct ProjectKeyHash
-    {
-        std::size_t operator()(const std::pair<std::size_t, std::string>& key) const noexcept
-        {
-            std::size_t h = std::hash<std::size_t>{}(key.first);
-            h ^= std::hash<std::string>{}(key.second) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
-            return h;
-        }
-    };
-    std::unordered_map<std::pair<std::size_t, std::string>, std::string, ProjectKeyHash> reconciledByProjectAndLiveKey;
-    reconciledByProjectAndLiveKey.reserve(result.reconciliations.size());
-    for (const auto& item : result.reconciliations)
-        reconciledByProjectAndLiveKey.try_emplace({item.projectOrdinal, item.liveIdentityKey},
-                                                  item.precompiledIdentityKey);
-    std::vector<frontend::CppImportedTypeDeclaration> filteredTypes;
-    std::vector<std::size_t> filteredGroups;
-    std::unordered_set<std::string> filteredTypeKeys;
-    filteredTypes.reserve(inputs.types.size() + precompiledTypes.size());
-    filteredTypeKeys.reserve(inputs.types.size() + precompiledTypes.size());
+
+    std::unordered_set<std::string> precompiledTypeKeys;
+    precompiledTypeKeys.reserve(precompiledTypes.size());
+    for (const auto& precompiled : precompiledTypes)
+        precompiledTypeKeys.insert(precompiled.identity.key());
+
+    std::unordered_set<std::size_t> collidingGroupSet;
     for (std::size_t index = 0; index < inputs.types.size(); ++index)
     {
         const auto& imported = inputs.types[index];
-        const auto nativeOrdinal = nativeLookup.typeOrdinalForIdentity(imported.identity.key());
-        const auto* native = nativeOrdinal ? nativeLookup.typeForOrdinal(*nativeOrdinal) : nullptr;
-        if (nativeOrdinal && nativeLookup.cppImportedType(*nativeOrdinal))
+        if (precompiledTypeKeys.contains(imported.identity.key()))
             return CppRecordObservationFailure{"live and precompiled C/C++ type identity requires reconciliation: " + imported.identity.key()};
-        if (native && native->projectOrdinal == imported.projectOrdinal)
-            result.collidingGroups.push_back(inputs.groupByImportedType[index]);
-        else
+        if (imported.projectOrdinal < demands.projects.size() &&
+            demands.projects[imported.projectOrdinal].declaredNativeTypeKeys.contains(imported.identity.key()))
         {
-            auto projected = imported;
-            if (const auto reconciled = reconciledByProjectAndLiveKey.find({imported.projectOrdinal, imported.identity.key()});
-                reconciled != reconciledByProjectAndLiveKey.end())
-                projected.reconciledIdentityKey = reconciled->second;
-            filteredTypeKeys.insert(projected.identity.key());
-            filteredTypes.push_back(std::move(projected));
-            filteredGroups.push_back(inputs.groupByImportedType[index]);
+            const std::size_t gi = inputs.groupByImportedType[index];
+            result.collidingGroups.push_back(gi);
+            collidingGroupSet.insert(gi);
         }
     }
-    units.clear();
-    diagnostics::DiagnosticEngine finalDiagnostics;
-    if (!compilation.cloneSyntaxForObservation(units, finalDiagnostics, error))
-        return CppRecordObservationFailure{error};
-    std::vector<frontend::PrecompiledSnapshotUnit> finalSnapshots;
-    if (!copySnapshots(finalSnapshots))
-        return CppRecordObservationFailure{"precompiled snapshot does not match observation syntax"};
-    frontend::ProjectNameLookup lookup;
-    lookup.setPrecompiledSnapshots(finalSnapshots);
-    // T13: the value traits of the live records are observed after this pass (selection for compilation).
-    lookup.setCppValueTraitsPending(true);
-    // EN: T19-025. The aliases of the main lookup, including those of the precompiled catalogs: the copied trees hold
-    //     the specializations of precompiled templates, whose bodies may name a producer's C/C++ alias.
-    // ES: T19-025. Los alias de la busqueda principal, incluidos los de los catalogos precompilados: los arboles
-    //     copiados tienen las especializaciones de plantillas precompiladas, cuyos cuerpos pueden nombrar un alias
-    //     C/C++ del productor.
-    const auto mainAliases = compilation.cppImportedTypeAliases();
-    std::vector<frontend::CppImportedTypeAlias> aliases(mainAliases.begin(), mainAliases.end());
-    std::vector<frontend::CppImportedTypeDeclaration> enums;
-    if (!provideCppEnumTypes(*graph, compilation.cppProjectSessions(), enums, error))
-        return CppRecordObservationFailure{std::move(error)};
-    for (const auto& precompiled : precompiledTypes)
-        filteredTypeKeys.insert(precompiled.identity.key());
-    filteredTypes.insert(filteredTypes.end(), precompiledTypes.begin(), precompiledTypes.end());
-    std::set<std::string> collidingEnumIdentities;
-    for (auto& enumeration : enums)
+
+    LazyDemandClosureResult closure;
     {
-        if (const auto reconciled = reconciledByProjectAndLiveKey.find({enumeration.projectOrdinal, enumeration.identity.key()});
-            reconciled != reconciledByProjectAndLiveKey.end())
-            enumeration.reconciledIdentityKey = reconciled->second;
-        const auto ordinal = nativeLookup.typeOrdinalForIdentity(enumeration.identity.key());
-        const auto* native = ordinal ? nativeLookup.typeForOrdinal(*ordinal) : nullptr;
-        if (ordinal && nativeLookup.cppImportedType(*ordinal))
-            return CppRecordObservationFailure{"live and precompiled C/C++ type identity requires reconciliation: " + enumeration.identity.key()};
-        const bool collidesWithRecord = filteredTypeKeys.contains(enumeration.identity.key());
-        if (native || collidesWithRecord) collidingEnumIdentities.insert(enumeration.identity.key());
-        else
-        {
-            filteredTypeKeys.insert(enumeration.identity.key());
-            filteredTypes.push_back(std::move(enumeration));
-        }
+        const basic::ScopedSubPhaseTimer closureTimer(timingSink, "names.cpp-observe-members-demands");
+        if (!selectDemandedCppRecordTypes(
+                compilation, *graph, cache, inputs, demands, precompiledTypeKeys,
+                collidingGroupSet, result.reconciliations, closure, error))
+            return CppRecordObservationFailure{std::move(error)};
     }
-    result.collidingEnumIdentities.assign(collidingEnumIdentities.begin(), collidingEnumIdentities.end());
-    if (!lookup.setImportedNamespaces(std::move(std::get<std::vector<std::pair<std::size_t, std::string>>>(visible))) ||
-        !lookup.setCppImportedTypes(std::move(filteredTypes)) ||
-        !lookup.setCppImportedTypeAliases(std::move(aliases)))
-        return CppRecordObservationFailure{"cannot configure observation lookup"};
-    bool lookupBuilt = false;
+
+    // T10-06: refine ONLY the demanded + transitively-closed record groups.
+    if (!closure.demandedGroups.empty())
     {
-        const basic::ScopedSubPhaseTimer lookup2Timer(timingSink, "names.cpp-observe-lookup2");
-        lookupBuilt = lookup.build(*graph, units, finalDiagnostics);
+        const basic::ScopedSubPhaseTimer refineTimer(timingSink, "names.cpp-records-refine");
+        if (!ensureCppRecordGroupsRefined(cache, compilation.cppProjectSessions(), closure.demandedGroups, error))
+            return CppRecordObservationFailure{std::move(error)};
+        for (const std::size_t gi : closure.demandedGroups)
+            if (gi < cache.groups.groups.size() && gi < result.groups.groups.size())
+                result.groups.groups[gi].status = cache.groups.groups[gi].status;
     }
-    if (!lookupBuilt)
-    {
-        error = "record observation name lookup failed";
-        // EN: T19-025. The first diagnostic with its source location, so the failing declaration can be found.
-        // ES: T19-025. El primer diagnostico con su ubicacion, para encontrar la declaracion que falla.
-        if (!finalDiagnostics.diagnostics().empty())
-        {
-            std::ostringstream rendered;
-            diagnostics::DiagnosticRenderer(compilation.sourceManager())
-                .render(finalDiagnostics.diagnostics().front(), rendered);
-            error += ": " + rendered.str();
-        }
-        return CppRecordObservationFailure{std::move(error)};
-    }
-    const auto enumCollision = [&](std::size_t ordinal) {
-        return ordinal < lookup.namedTypes().size() &&
-            collidingEnumIdentities.contains(lookup.namedTypes()[ordinal].identity.key());
-    };
-    for (const auto& binding : lookup.bindings())
-        if (binding.targetTypeOrdinal && enumCollision(*binding.targetTypeOrdinal))
-            return CppRecordObservationFailure{"C enum conflicts with another used type: " + binding.writtenName};
-    for (const auto& binding : lookup.expressionTypeBindings())
-        for (const auto ordinal : binding.candidateTypeOrdinals)
-            if (enumCollision(ordinal))
-                return CppRecordObservationFailure{"C enum conflicts with another used expression type"};
-    std::unordered_map<std::size_t, std::size_t> collisionByOrdinal;
-    for (const auto groupIndex : result.collidingGroups)
-    {
-        const auto ordinal = lookup.typeOrdinalForIdentity(result.groups.groups[groupIndex].identity.key());
-        if (!ordinal || !collisionByOrdinal.emplace(*ordinal, groupIndex).second)
-            return CppRecordObservationFailure{"colliding NativeSharp type is missing or maps to multiple groups"};
-    }
-    for (const auto& binding : lookup.bindings())
-        if (binding.kind == frontend::TypeNameBindingKind::Resolved && binding.targetTypeOrdinal)
-            if (const auto found = collisionByOrdinal.find(*binding.targetTypeOrdinal); found != collisionByOrdinal.end())
-                result.referencedCollidingGroups.push_back(found->second);
-    for (const auto& binding : lookup.expressionTypeBindings())
-        for (const auto ordinal : binding.candidateTypeOrdinals)
-            if (const auto found = collisionByOrdinal.find(ordinal); found != collisionByOrdinal.end())
-                result.expressionCollidingGroups.push_back(found->second);
-    auto deduplicate = [](std::vector<std::size_t>& values) {
-        std::sort(values.begin(), values.end());
-        values.erase(std::unique(values.begin(), values.end()), values.end());
-    };
-    deduplicate(result.referencedCollidingGroups);
-    deduplicate(result.expressionCollidingGroups);
-    auto selected = selectCppRecordBindingsWithCatalogs(lookup, result.groups, filteredGroups, precompiledTypes);
-    if (const auto* failure = std::get_if<CppRecordBindingFailure>(&selected))
-        return CppRecordObservationFailure{failure->message};
-    result.selection = std::move(std::get<CppRecordBindingSelection>(selected));
-    std::set<std::string> enumIdentities;
-    const auto addEnum = [&](std::size_t ordinal) {
-        const auto* type = lookup.cppImportedType(ordinal);
-        const auto index = lookup.cppImportedTypeIndex(ordinal);
-        if (index && *index >= filteredGroups.size() && *index < filteredGroups.size() + precompiledTypes.size()) return;
-        if (type && type->kind == frontend::NamedTypeDeclarationKind::Enum &&
-            enumIdentities.insert(type->identity.key()).second)
-            result.referencedEnumTypes.push_back(*type);
-    };
-    for (const auto& binding : lookup.bindings())
-        if (binding.targetTypeOrdinal) addEnum(*binding.targetTypeOrdinal);
-    for (const auto& binding : lookup.expressionTypeBindings())
-        for (const auto ordinal : binding.candidateTypeOrdinals) addEnum(ordinal);
-    std::vector<frontend::CppImportedTypeDeclaration> signatureEnums;
-    if (!provideCppEnumTypes(*graph, compilation.cppProjectSessions(), signatureEnums, error))
-        return CppRecordObservationFailure{std::move(error)};
-    std::unordered_map<std::pair<std::size_t, std::string>, std::size_t, ProjectKeyHash> signatureEnumByProjectAndKey;
-    std::unordered_map<std::pair<std::size_t, std::string>, std::size_t, ProjectKeyHash> cppSignatureEnumByProjectAndKey;
-    signatureEnumByProjectAndKey.reserve(signatureEnums.size());
-    for (std::size_t idx = 0; idx < signatureEnums.size(); ++idx)
-    {
-        const auto& se = signatureEnums[idx];
-        signatureEnumByProjectAndKey.try_emplace({se.projectOrdinal, se.identity.key()}, idx);
-        if (se.origin == frontend::CppImportedTypeOrigin::CppEnum)
-            cppSignatureEnumByProjectAndKey.try_emplace({se.projectOrdinal, se.identity.key()}, idx);
-    }
-    // T17: the enums named by the method signatures and the fields of the records the program uses are imported,
-    //     as the enums of a C function signature are, so a member whose signature uses an enum the program does
-    //     not name itself (a pointer to an enum output parameter, an enum result) can be projected.
-    std::vector<std::size_t> memberEnumGroups = result.selection.referencedGroups;
-    memberEnumGroups.insert(memberEnumGroups.end(), result.selection.expressionCandidateGroups.begin(),
-                            result.selection.expressionCandidateGroups.end());
-    for (const std::size_t groupIndex : memberEnumGroups)
-    {
-        if (groupIndex >= result.groups.groups.size()) continue;
-        const auto& group = result.groups.groups[groupIndex];
-        if (group.projectOrdinal >= graph->projects().size()) continue;
-        const std::string moduleName(graph->projects()[group.projectOrdinal].moduleName());
-        for (const std::size_t inventoryIndex : group.inventoryIndices)
-        {
-            if (inventoryIndex >= result.inventory.size()) continue;
-            const auto& declaration = result.inventory[inventoryIndex].declaration;
-            std::vector<const CppType*> roots;
-            for (const auto& method : declaration.methods)
-            {
-                roots.push_back(&method.returnType);
-                for (const auto& parameter : method.parameters) roots.push_back(&parameter.type);
-            }
-            for (const auto& field : declaration.fields) roots.push_back(&field.type);
-            for (const CppType* root : roots)
-            {
-                const CppType* type = root;
-                std::size_t depth = 0;
-                while (type != nullptr && depth < 64 &&
-                       (type->kind == CppTypeKind::Pointer || type->kind == CppTypeKind::Array ||
-                        type->kind == CppTypeKind::LValueReference || type->kind == CppTypeKind::RValueReference))
-                {
-                    type = type->element.get();
-                    ++depth;
-                }
-                if (type == nullptr || type->kind != CppTypeKind::Enumeration || !type->enumIdentity ||
-                    type->enumIdentity->anonymousContext || type->enumIdentity->name.empty())
-                    continue;
-                CppType unqualified = *type;
-                unqualified.isConst = false;
-                unqualified.isVolatile = false;
-                const auto identity = projectCppEnumTypeIdentity(unqualified, moduleName);
-                if (!identity) continue;
-                const std::string key = identity->key();
-                if (const auto found = signatureEnumByProjectAndKey.find({group.projectOrdinal, key});
-                    found != signatureEnumByProjectAndKey.end())
-                {
-                    const auto& candidate = signatureEnums[found->second];
-                    if (candidate.deferredImportError.empty() && !collidingEnumIdentities.contains(key) &&
-                        enumIdentities.insert(key).second)
-                        result.referencedEnumTypes.push_back(candidate);
-                }
-            }
-        }
-    }
-    auto functionInventory = collectCppSemanticFunctions(*graph, compilation.cppProjectSessions());
-    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&functionInventory))
-        return CppRecordObservationFailure{failure->message};
-    const auto& functions = std::get<std::vector<CppSemanticInventoryEntry>>(functionInventory);
-    auto dependencies = collectCppSignatureEnumDependencies(*graph, functions, signatureEnums);
-    if (const auto* failure = std::get_if<CppSignatureEnumFailure>(&dependencies))
-        return CppRecordObservationFailure{failure->message};
-    const auto& enumDependencies = std::get<std::vector<CppSignatureEnumDependency>>(dependencies);
-    auto globalInventory = collectCppSemanticGlobals(*graph, compilation.cppProjectSessions());
-    if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&globalInventory))
-        return CppRecordObservationFailure{failure->message};
-    const auto& globals = std::get<std::vector<CppSemanticGlobalEntry>>(globalInventory);
-    const auto globalEnum = [](const CppType& root) -> const CppType* {
-        const CppType* type = &root;
-        std::size_t depth = 0;
-        while (type && (type->kind == CppTypeKind::Pointer || type->kind == CppTypeKind::Array ||
-                        type->kind == CppTypeKind::Atomic) && depth++ < 64)
-            type = type->element.get();
-        return type && type->kind == CppTypeKind::Enumeration ? type : nullptr;
-    };
-    const bool hasEnumGlobals = std::any_of(globals.begin(), globals.end(), [&](const auto& entry) {
-        return (entry.declaration.externalLinkage || entry.cLanguage) && globalEnum(entry.declaration.type);
-    });
-    const bool hasCppEnums = std::any_of(signatureEnums.begin(), signatureEnums.end(), [](const auto& type) {
-        return type.origin == frontend::CppImportedTypeOrigin::CppEnum;
-    });
-    if (!enumDependencies.empty() || hasEnumGlobals || hasCppEnums)
-    {
-        const basic::ScopedSubPhaseTimer demandsTimer(timingSink, "names.cpp-observe-members-demands");
-        frontend::ProjectMemberModel members;
-        members.setPrecompiledSnapshots(finalSnapshots);
-        diagnostics::DiagnosticEngine demandDiagnostics;
-        if (!members.build(lookup, units, demandDiagnostics, compilation.genericModel()))
-        {
-            // EN: The member declarations of the program are invalid; report the first diagnostic with its location
-            //     (as T19-025 does for the name lookup) instead of an internal message without one.
-            // ES: Las declaraciones de miembros del programa son invalidas; se informa el primer diagnostico con su
-            //     ubicacion en lugar de un mensaje interno sin ella.
-            std::string failure = "cannot build preliminary members for C enum function demands";
-            if (!demandDiagnostics.diagnostics().empty())
-            {
-                std::ostringstream rendered;
-                diagnostics::DiagnosticRenderer(compilation.sourceManager())
-                    .render(demandDiagnostics.diagnostics().front(), rendered);
-                failure += ": " + rendered.str();
-            }
-            return CppRecordObservationFailure{std::move(failure)};
-        }
-        frontend::ProjectNamespaceFunctionModel demands;
-        demands.setCaptureCppFunctionDemands(true);
-        demands.setPrecompiledSnapshots(finalSnapshots);
-        diagnostics::DiagnosticEngine functionDemandDiagnostics;
-        if (!demands.build(lookup, members, units, functionDemandDiagnostics, compilation.genericModel()))
-        {
-            std::string failure = "cannot observe C enum function demands";
-            if (!functionDemandDiagnostics.diagnostics().empty())
-            {
-                std::ostringstream rendered;
-                diagnostics::DiagnosticRenderer(compilation.sourceManager())
-                    .render(functionDemandDiagnostics.diagnostics().front(), rendered);
-                failure += ": " + rendered.str();
-            }
-            return CppRecordObservationFailure{std::move(failure)};
-        }
-        if (hasCppEnums)
-        {
-            std::vector<frontend::NamespaceStateSymbol> enumValues;
-            if (!provideCppSemanticEnumConstants(*graph, compilation.cppProjectSessions(),
-                    demands.cppFunctionDemands(), enumValues, error))
-                return CppRecordObservationFailure{std::move(error)};
-            for (const auto& value : enumValues)
-            {
-                if (!value.isCppEnumConstant || !value.declaredTypeKey.starts_with("type:")) continue;
-                const auto found = cppSignatureEnumByProjectAndKey.find(
-                    {value.projectOrdinal, value.declaredTypeKey.substr(5)});
-                if (found == cppSignatureEnumByProjectAndKey.end()) continue;
-                const auto& candidate = signatureEnums[found->second];
-                if (!candidate.deferredImportError.empty() ||
-                    collidingEnumIdentities.contains(candidate.identity.key())) continue;
-                if (enumIdentities.insert(candidate.identity.key()).second)
-                    result.referencedEnumTypes.push_back(candidate);
-            }
-        }
-        auto selections = selectCppSemanticDemands(functions, demands.cppFunctionDemands(), true);
-        if (const auto* failure = std::get_if<CppSemanticDemandFailure>(&selections))
-            return CppRecordObservationFailure{failure->conflict.message};
-        auto selectedEnums = selectCppDemandedEnumCandidates(enumDependencies,
-            std::get<std::vector<CppSemanticDemandCandidates>>(selections), functions.size(), signatureEnums.size());
-        if (const auto* failure = std::get_if<CppSignatureEnumFailure>(&selectedEnums))
-            return CppRecordObservationFailure{failure->message};
-        for (const auto index : std::get<std::vector<std::size_t>>(selectedEnums))
-        {
-            const auto& type = signatureEnums[index];
-            if (!type.deferredImportError.empty()) return CppRecordObservationFailure{type.deferredImportError};
-            if (collidingEnumIdentities.contains(type.identity.key()))
-                return CppRecordObservationFailure{"C enum function signature conflicts with another type: " + type.identity.name()};
-            if (enumIdentities.insert(type.identity.key()).second) result.referencedEnumTypes.push_back(type);
-        }
-        // PF1: The globals a demand can name are indexed once by qualified name, in inventory order: only those
-        //     with external or C linkage whose type is a named enum. Scanning every global of every session for each
-        //     demand, visible project and namespace made this step quadratic in the size of the headers.
-        std::unordered_map<std::string, std::vector<const CppSemanticGlobalEntry*>> enumGlobalsByName;
-        for (const auto& entry : globals)
-        {
-            const auto* enumType = globalEnum(entry.declaration.type);
-            if ((!entry.declaration.externalLinkage && !entry.cLanguage) || !enumType || !enumType->enumIdentity ||
-                enumType->enumIdentity->anonymousContext || enumType->enumIdentity->name.empty()) continue;
-            enumGlobalsByName[entry.declaration.qualifiedName].push_back(&entry);
-        }
-        for (const auto& demand : demands.cppFunctionDemands())
-            for (const auto owner : demand.visibleProjects)
-                for (const auto& ns : demand.lookupNamespaces)
-                {
-                    if (owner >= graph->projects().size() || demand.lookupName.empty()) continue;
-                    std::string qualified;
-                    for (const char c : ns) qualified += c == '.' ? "::" : std::string(1, c);
-                    if (!qualified.empty()) qualified += "::";
-                    qualified += demand.lookupName;
-                    const auto named = enumGlobalsByName.find(qualified);
-                    if (named == enumGlobalsByName.end()) continue;
-                    for (const auto* namedEntry : named->second)
-                    {
-                        const auto& entry = *namedEntry;
-                        const auto& global = entry.declaration;
-                        const auto* enumType = globalEnum(global.type);
-                        if (entry.projectOrdinal != owner || (!global.externalLinkage && !entry.cLanguage) ||
-                            global.qualifiedName != qualified || !enumType ||
-                            !enumType->enumIdentity || enumType->enumIdentity->anonymousContext ||
-                            enumType->enumIdentity->name.empty()) continue;
-                        // EN: T19-005. A C++ enum of a namespace (`T::Level`) has the identity of its namespace path;
-                        //     a C or global-namespace enum keeps the identity of its name.
-                        // ES: T19-005. Un enum C++ de un namespace (`T::Level`) tiene la identidad de su ruta de
-                        //     namespaces; uno C o del namespace global conserva la identidad de su nombre.
-                        const bool globalNamespaceEnum =
-                            enumType->enumIdentity->qualifiedName == enumType->enumIdentity->name;
-                        const auto projected = globalNamespaceEnum
-                            ? std::optional<compilation::TypeIdentity>(compilation::TypeIdentity(
-                                  graph->projects()[owner].moduleName(), {}, {}, enumType->enumIdentity->name))
-                            : projectCppEnumTypeIdentity(*enumType, graph->projects()[owner].moduleName());
-                        if (!projected) continue;
-                        const compilation::TypeIdentity& identity = *projected;
-                        const auto found = signatureEnumByProjectAndKey.find({owner, identity.key()});
-                        if (found == signatureEnumByProjectAndKey.end()) continue;
-                        const auto& candidate = signatureEnums[found->second];
-                        // A captured name may resolve to a NativeSharp local or parameter. Do not
-                        // diagnose an unused imported global during this speculative observation.
-                        if (!candidate.deferredImportError.empty() ||
-                            collidingEnumIdentities.contains(candidate.identity.key())) continue;
-                        if (enumIdentities.insert(candidate.identity.key()).second)
-                            result.referencedEnumTypes.push_back(candidate);
-                    }
-                }
-    }
+
+    result.selection.referencedGroups = std::move(closure.demandedGroups);
+    result.referencedCollidingGroups = std::move(closure.referencedCollidingGroups);
+    result.expressionCollidingGroups = std::move(closure.expressionCollidingGroups);
+    result.referencedEnumTypes = std::move(closure.demandedEnums);
+    result.collidingEnumIdentities = std::move(closure.collidingEnumIdentities);
     return result;
 }
 
@@ -5679,23 +5879,31 @@ bool selectExperimentalCppRecordTypesForCompilation(
         error = failure->message;
         return false;
     }
-    auto selected = selectExperimentalCppRecordTypes(std::get<CppRecordObservation>(observed));
+    const auto& observation = std::get<CppRecordObservation>(observed);
+    auto selected = selectExperimentalCppRecordTypes(observation);
     if (const auto* failure = std::get_if<CppRecordObservationFailure>(&selected))
     {
         error = failure->message;
         return false;
     }
-    output = std::move(std::get<CppRecordObservationInputs>(selected).types);
-    const auto& observation = std::get<CppRecordObservation>(observed);
-    struct ProjectKeyHash
+    auto& selectedInputs = std::get<CppRecordObservationInputs>(selected);
+    // T10-02: retain ONLY the demanded + transitively-closed record groups so observeCppRecordValueForEntry
+    // and all downstream frontend phases operate only on used C++ records instead of entire headers.
+    std::unordered_set<std::size_t> demandedGroupSet;
+    demandedGroupSet.reserve(
+        observation.selection.referencedGroups.size() + observation.selection.expressionCandidateGroups.size());
+    for (const std::size_t gi : observation.selection.referencedGroups) demandedGroupSet.insert(gi);
+    for (const std::size_t gi : observation.selection.expressionCandidateGroups) demandedGroupSet.insert(gi);
+    output.clear();
+    output.reserve(demandedGroupSet.size());
+    for (std::size_t i = 0; i < selectedInputs.types.size(); ++i)
     {
-        std::size_t operator()(const std::pair<std::size_t, std::string>& key) const noexcept
+        if (i < selectedInputs.groupByImportedType.size() &&
+            demandedGroupSet.contains(selectedInputs.groupByImportedType[i]))
         {
-            std::size_t h = std::hash<std::size_t>{}(key.first);
-            h ^= std::hash<std::string>{}(key.second) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
-            return h;
+            output.push_back(std::move(selectedInputs.types[i]));
         }
-    };
+    }
     std::unordered_map<std::pair<std::size_t, std::string>, std::string, ProjectKeyHash> reconciledByProjectAndLiveKey;
     reconciledByProjectAndLiveKey.reserve(observation.reconciliations.size());
     for (const auto& item : observation.reconciliations)

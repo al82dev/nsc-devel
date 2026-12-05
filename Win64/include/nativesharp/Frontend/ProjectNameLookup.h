@@ -224,6 +224,8 @@ public:
     std::vector<std::pair<std::string, std::string>> reconciledCppTypeKeys() const;
     std::optional<std::size_t> cppImportedTypeIndex(std::size_t typeOrdinal) const noexcept;
     const CppImportedTypeDeclaration* cppImportedType(std::size_t typeOrdinal) const noexcept;
+    std::span<const CppImportedTypeDeclaration> cppImportedTypes() const noexcept { return cppImportedTypes_; }
+    std::span<const std::pair<std::size_t, std::string>> importedNamespaces() const noexcept { return importedNamespaces_; }
     // This conservative live observation does not provide an NSMeta contract.
     bool cppTrivialValueEligible(std::size_t typeOrdinal) const noexcept;
     // Item 10.1: a value NativeSharp may pass, return and copy (its default constructor may be non-trivial).

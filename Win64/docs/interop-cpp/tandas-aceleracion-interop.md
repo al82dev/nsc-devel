@@ -47,8 +47,8 @@
 | **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `En progreso` | Desbloqueada |
-| **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Pendiente` | Bloqueada por T10 |
+| **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `En progreso` | Desbloqueada |
 | **T12** | Particionamiento, `GlobalDCE` pre-O3 y streaming de módulos LLVM C++ (`-O3` < 2 GB) | T11 | 9 | `Pendiente` | Bloqueada por T11 |
 | **T13** | Reordenamiento de `compilation-bundle-cache` (0 ms de Clang en cache hit) | T12 | 4 | `Pendiente` | Bloqueada por T12 |
 | **T14** | Formato binario `.nscppidx` (especificación, escritor atómico, lector `mmap`, frescura) | T13 | 7 | `Pendiente` | Bloqueada por T13 |
@@ -446,12 +446,12 @@
 **Objetivo:** Eliminar las 2 clonaciones de AST + los builds sombra de `ProjectNameLookup`/`ProjectMemberModel`/`ProjectNamespaceFunctionModel` en `names`, e importar únicamente los records, enums y miembros C++ realmente demandados por el código `.ns`.  
 **Depende de:** T09 cerrada.
 
-- [ ] **`T10-01`** · Estado: `Pendiente`
+- [x] **`T10-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/CppReferenceDemandScanner.h`, `src/Frontend/CppReferenceDemandScanner.cpp` *(nuevos)* y `CMakeLists.txt`
   - **Cambio:** Implementar escáner paralelo y de solo lectura sobre los ASTs ya parseados de `units_` (sin clonar ASTs ni tokens) que recolecta por `projectOrdinal`: `demandedTypeNames` (`TypeSyntax`, bases, casts, `sizeof`, `new`, argumentos genéricos), `demandedMemberReceivers` (`Foo.Bar`) y `demandedUnqualifiedIds`, marcando además si la referencia aparece en superficie `public`/`protected` (para `.lib`/`.dll`).
   - **Verificación estática:** Revisar todos los `AstNodeKind` relevantes en `include/nativesharp/AST/` para asegurar cero omisiones (incluyendo `PointerType`, `ArrayType`, `GenericType`, `DelegateDeclaration`, `UsingDirective`, `ObjectCreationExpression`, `SizeOfExpression`, `CastExpression`).
 
-- [ ] **`T10-02`** · Estado: `Pendiente`
+- [x] **`T10-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp` (`selectDemandedCppRecordTypes`)
   - **Cambio:** Implementar selección *lazy* con clausura transitiva sobre `CppRecordInventoryCache`:
     1. Sembrar solo records/enums/aliases cuyos nombres/aliases aparezcan en `CppReferenceDemandScanner` (y toda referencia en superficie pública para `.lib`/`.dll`).
@@ -459,27 +459,27 @@
     3. Invocar `observeCppRecordValueForEntry` (`recordValueOperations`) únicamente sobre los records seleccionados.
   - **Verificación estática:** Trazar casos borde: punteros forward-declared (`btCollisionShape*`), herencia múltiple/profunda, typedefs a structs anónimos, enums anidados en clases.
 
-- [ ] **`T10-03`** · Estado: `Pendiente`
+- [x] **`T10-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:5051-5843` (`observeCppRecords`, `selectExperimentalCppRecordTypesForCompilation`)
   - **Cambio:** Reemplazar las 2 llamadas a `cloneSyntaxForObservation`, los 2 `ProjectNameLookup::build` mono-hilo (`:5108, 5180`), el `ProjectMemberModel::build` sombra (`:5331`) y el `ProjectNamespaceFunctionModel::build` sombra (`:5351`) por `CppReferenceDemandScanner` + `selectDemandedCppRecordTypes`.
   - **Verificación estática:** Comprobar que todos los diagnósticos de colisiones/conflictos sobre records efectivamente demandados y las reconciliaciones de punteros se conservan.
 
-- [ ] **`T10-04`** · Estado: `Pendiente`
+- [x] **`T10-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticFunction.cpp:1813-2050, 2318-2475, 2795-2890` y `src/Interop/Cpp/CppSemanticRecord.cpp:1110-1207`
   - **Cambio:** Restringir los 5 providers de miembros C++ (`LifetimeMethods`, `InstanceMethods`, `InstanceFields`, `StaticMethods`, `StaticFields`) para proyectar únicamente los records presentes en `nameLookup_->cppImportedTypes()` (ya filtrados por demanda), evitando llamar `implicitLifetimeDeclarations` sobre records no usados.
   - **Verificación estática:** Verificar que las clases base de un record demandado siempre están en `nameLookup_->cppImportedTypes()` gracias a la clausura de `T10-02`.
 
-- [ ] **`T10-05`** · Estado: `Pendiente`
+- [x] **`T10-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/ProjectCompilation.cpp:1356-1358, 3466` y `src/Frontend/ProjectCompilationSnapshots.cpp:308-311`
   - **Cambio:** Rehabilitar el uso de snapshots precompilados `.nsmeta` (como `NativeSharp.Core`) cuando las librerías C++ no inyectan símbolos en los namespaces de esos módulos precompilados.
   - **Verificación estática:** Comprobar la condición exacta de seguridad para no ocultar un tipo C++ que sí viva en un namespace compartido con un módulo precompilado.
 
-- [ ] **`T10-06`** · Estado: `Pendiente`
+- [x] **`T10-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Interop/Cpp/CppSemanticRecord.cpp:4223-4407` (`refineCppRecordGroupsForPointerTransport`)
   - **Cambio:** Aceptar filtro opcional de grupos demandados para ejecutar `compareCppRecordDefinitions` / refinamiento únicamente sobre grupos efectivamente seleccionados por `T10-02`.
   - **Verificación estática:** Comprobar que `CppRecordInventoryCache` puede almacenar refinamiento incremental por grupo si un grupo nuevo se demanda en una ronda posterior.
 
-- [ ] **`T10-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 10**
+- [x] **`T10-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 10**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T11.**
 
 ---

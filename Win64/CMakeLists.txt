@@ -477,6 +477,7 @@ add_library(nsc_frontend STATIC
     src/Frontend/Snapshot/SnapshotTypeEligibility.cpp
     src/Frontend/Snapshot/TypeModelSnapshotCapture.cpp
     src/Frontend/ProjectSyntaxUnit.cpp
+    src/Frontend/CppReferenceDemandScanner.cpp
     src/Frontend/NamespaceSymbol.cpp
     src/Frontend/QualifiedNameLadder.cpp
     src/Frontend/ProjectGenericConstraintModel.cpp

@@ -15,6 +15,7 @@
 #include <system_error>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -316,8 +317,44 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
                 !memberModel_->setExperimentalCppStaticFields(std::move(fields), error)) return false;
         }
     }
-    if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_)
-        memberModel_->setPrecompiledSnapshots(precompiledSnapshots_);
+    // T10-05: re-enable .nsmeta member snapshots for precompiled modules whose project/namespaces
+    // receive no C++ imported types or C++ namespaces (such as NativeSharp.Core).
+    if (!precompiledSnapshots_.empty())
+    {
+        const bool hasAnyCppMemberProvider =
+            static_cast<bool>(experimentalCppLifetimeMethodProvider_) ||
+            static_cast<bool>(experimentalCppInstanceMethodProvider_) ||
+            static_cast<bool>(experimentalCppInstanceFieldProvider_) ||
+            static_cast<bool>(experimentalCppStaticMethodProvider_) ||
+            static_cast<bool>(experimentalCppStaticFieldProvider_);
+        if (!hasAnyCppMemberProvider)
+        {
+            memberModel_->setPrecompiledSnapshots(precompiledSnapshots_);
+        }
+        else
+        {
+            std::unordered_set<std::size_t> projectsWithCppTypes;
+            for (const auto& imported : nameLookup_->cppImportedTypes())
+                projectsWithCppTypes.insert(imported.projectOrdinal);
+            std::unordered_set<std::size_t> projectsWithCppNamespaces;
+            for (const auto& [projOrdinal, ns] : nameLookup_->importedNamespaces())
+                if (!ns.empty()) projectsWithCppNamespaces.insert(projOrdinal);
+            std::vector<PrecompiledSnapshotUnit> safeSnapshots;
+            safeSnapshots.reserve(precompiledSnapshots_.size());
+            for (const auto& snap : precompiledSnapshots_)
+            {
+                if (snap.unitOrdinal >= units_.size() || !units_[snap.unitOrdinal]) continue;
+                const std::size_t projOrdinal = units_[snap.unitOrdinal]->projectOrdinal();
+                if (!projectsWithCppTypes.contains(projOrdinal) &&
+                    !projectsWithCppNamespaces.contains(projOrdinal))
+                {
+                    safeSnapshots.push_back(snap);
+                }
+            }
+            if (!safeSnapshots.empty())
+                memberModel_->setPrecompiledSnapshots(safeSnapshots);
+        }
+    }
     if (!experimentalCppLifetimeMethodProvider_ && !experimentalCppInstanceMethodProvider_ && !experimentalCppInstanceFieldProvider_ && !experimentalCppStaticMethodProvider_ && !experimentalCppStaticFieldProvider_ && precompiledSnapshotCapture_.has_value())
         memberModel_->setPrecompiledSnapshotCaptureFile(units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
     {
