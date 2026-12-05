@@ -2051,17 +2051,20 @@ void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFuncti
 //     the members of a class template specialization, inline functions, also an inline function defined outside
 //     its class) are offered to the code generator after the adapter's own functions: Clang defers them and
 //     emits only those the adapter reaches, which Sema instantiated without this generator attached.
-bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context)
+bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context,
+                                  const clang::Decl* alreadyOffered = nullptr)
 {
     std::vector<clang::Decl*> closure;
     std::set<const clang::Decl*> offered;
+    if (alreadyOffered != nullptr) offered.insert(alreadyOffered);
     const auto offer = [&](const clang::FunctionDecl* function) {
         const auto* definition = function ? function->getDefinition() : nullptr;
         if (!definition || !definition->doesThisDeclarationHaveABody() || definition->isDependentContext() ||
             definition->isDeleted() || definition->isInvalidDecl() ||
             definition->hasAttr<clang::DLLImportAttr>() ||
             definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplate) return;
-        if ((definition->isInlined() || definition->isTemplateInstantiation()) &&
+        if ((definition->isInlined() || !definition->isExternallyVisible() ||
+             definition->isTemplateInstantiation()) &&
             offered.insert(definition).second)
             closure.push_back(const_cast<clang::FunctionDecl*>(definition));
     };
@@ -2096,7 +2099,8 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
                      record && record->hasDefinition() && !record->isDependentContext())
                 walk(*record, depth + 1);
             else if (llvm::isa<clang::NamespaceDecl>(declaration) ||
-                     llvm::isa<clang::LinkageSpecDecl>(declaration))
+                     llvm::isa<clang::LinkageSpecDecl>(declaration) ||
+                     llvm::isa<clang::ExportDecl>(declaration))
                 walk(*llvm::cast<clang::DeclContext>(declaration), depth + 1);
         }
     };
@@ -5082,6 +5086,7 @@ public:
                 sema.DefineImplicitDefaultConstructor(selected->getLocation(), ctor);
             else
                 sema.DefineImplicitDestructor(selected->getLocation(), llvm::cast<clang::CXXDestructorDecl>(selected));
+            sema.PerformPendingInstantiations();
         }
         if (selected->isInvalidDecl() || !selected->doesThisDeclarationHaveABody()) return std::nullopt;
         llvm::LLVMContext llvmContext;
@@ -5108,6 +5113,9 @@ public:
             requestedSymbol = generator->GetMangledName(declaration).str();
             generator->GetAddrOfGlobal(declaration, false);
         }
+        // Offer vague-linkage inline/template definitions reached by the implicit ctor/dtor body
+        // (e.g. MSVC STL helpers like std::_Destroy_in_place, std::_Deallocate, std::exchange).
+        if (!offerVagueLinkageDefinitions(*generator, context, selected)) return std::nullopt;
         generator->HandleTranslationUnit(context);
         auto module = generator->ReleaseModule();
         if (!module || requestedSymbol.empty()) return std::nullopt;
@@ -7864,6 +7872,7 @@ public:
                     else if (ctor->isCopyConstructor()) sema.DefineImplicitCopyConstructor(ctor->getLocation(), ctor);
                     else if (ctor->isMoveConstructor()) sema.DefineImplicitMoveConstructor(ctor->getLocation(), ctor);
                 }
+                sema.PerformPendingInstantiations();
                 if (method->isInvalidDecl() || !method->doesThisDeclarationHaveABody()) continue;
             }
             if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return nullptr;
