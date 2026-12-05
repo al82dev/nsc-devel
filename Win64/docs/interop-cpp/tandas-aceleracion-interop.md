@@ -44,8 +44,8 @@
 | **T04** | Índices AST $O(1)$ y caché de snapshots por generación en `ClangSession` | T03 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T05** | `CppRecordInventoryCache` y fast-path de equivalencia estructural (8× → 1×) | T04 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
 | **T06** | Cortocircuito en `deduceCppTemplateCalls` y batching de `expandCFunctionMacroCall` | T05 | 7 | `Implementado` | Cerrada (`Release -O3` OK) |
-| **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `En progreso` | Desbloqueada |
-| **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `Pendiente` | Bloqueada por T07 |
+| **T07** | Eliminación de loops cuadráticos en `EscapeAnalyzer` y post-wave de `method-bodies` | T06 | 9 | `Implementado` | Cerrada (`Release -O3` OK) |
+| **T08** | Eliminación de scans cuadráticos en `members` (funciones, enums, globales, extensiones) | T07 | 8 | `En progreso` | Desbloqueada |
 | **T09** | Optimización de `ClangSession::initialize()`, reemplazo de `setTokenWatcher` y sesiones paralelas | T08 | 7 | `Pendiente` | Bloqueada por T08 |
 | **T10** | Eliminación del shadow frontend en `observeCppRecords` y carga *lazy* de tipos/miembros C++ | T09 | 7 | `Pendiente` | Bloqueada por T09 |
 | **T11** | Poda de alcanzabilidad en ejecutables y liberación temprana de memoria en codegen | T10 | 7 | `Pendiente` | Bloqueada por T10 |
@@ -314,47 +314,47 @@
 **Objetivo:** Eliminar el scan completo de `memberModel_->members()` en `valueTypeCarriesNoAddress` y todos los bucles $O(N^2)$ / seriales dentro de `ProjectMethodBodyModel::build()`.  
 **Depende de:** T06 cerrada.
 
-- [ ] **`T07-01`** · Estado: `Pendiente`
+- [x] **`T07-01`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/ProjectMethodBodyModel.h` y `src/Frontend/Bodies/EscapeAnalyzer.cpp:176-216` (`valueTypeCarriesNoAddress`)
   - **Cambio:** Reemplazar el bucle sobre `memberModel_->members()` (`:207-213`) por `memberModel_->membersOfType(*ordinal)` y agregar caché memoizada tri-valuada (`InProgress / False / True`) en `mutable std::unordered_map<std::string, uint8_t> valueTypeNoAddressCache_`.
   - **Verificación estática:** Revisar manejo de tipos recursivos/cíclicos y limpieza del caché si `ProjectMethodBodyModel` se reinicializa.
 
-- [ ] **`T07-02`** · Estado: `Pendiente`
+- [x] **`T07-02`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/EscapeAnalyzer.cpp:341-1675` (`finalizeEscapeSummaries`)
   - **Cambio:** Construir en 1 pase lineal al inicio de `finalizeEscapeSummaries` los índices locales: `callsByCallerCallable`, `nsCallsByCallerCallable`, `constructionSitesByCallable`, `nameBindingsByCallable`, `localsByCallable`, `interfacePlansByTypeOrdinal`.
   - **Verificación estática:** Confirmar que ninguno de los vectores base (`calls_`, `namespaceFunctionCalls_`, `locals_`, `constructionSites_`, `nameBindings_`) cambia de tamaño durante `finalizeEscapeSummaries`.
 
-- [ ] **`T07-03`** · Estado: `Pendiente`
+- [x] **`T07-03`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/EscapeAnalyzer.cpp:1023-1108, 1371-1615` (ref-pointer slot scan, `exactBinaryReceiverDoesNotEscape`, `singlePointerObjectHoldsStaticAddress`)
   - **Cambio:** Reemplazar todos los scans lineales globales por consultas a los índices creados en `T07-02`.
   - **Verificación estática:** Revisar cada filtro (por `methodMemberOrdinal`, `localOrdinal` y `typeOrdinal`) para garantizar equivalencia exacta con el bucle original.
 
-- [ ] **`T07-04`** · Estado: `Pendiente`
+- [x] **`T07-04`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `include/nativesharp/Frontend/ProjectMemberModel.h`, `src/Frontend/ProjectMemberModel.cpp` y `src/Frontend/Bodies/CallAnalyzer.cpp:2816`
   - **Cambio:** Construir `cppFactoryConstructorsByKey_` en `ProjectMemberModel::build` y reemplazar el scan lineal de `memberModel_->members()` en `CallAnalyzer.cpp:2816` por lookup $O(1)$.
   - **Verificación estática:** Verificar que la clave del índice coincide 100% con el predicado original de `CallAnalyzer.cpp:2816`.
 
-- [ ] **`T07-05`** · Estado: `Pendiente`
+- [x] **`T07-05`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/AssignmentAnalyzer.cpp:1205,3054,3270,3391,3409`, `CallAnalyzer.cpp:1074,2483,6009,6412`, `OwnershipAnalyzer.cpp:1235,1436,1492`, `StatementAnalyzer.cpp:591`
   - **Cambio:** Cambiar los 13 bucles que recorren `locals_` desde `0` para empezar en `currentCallableLocalBase_` (evitando escanear todos los locales de callables anteriores durante `analyzeFieldInitializers`).
   - **Verificación estática:** Inspeccionar cada uno de los 13 bucles para confirmar que `locals_[i].methodMemberOrdinal` solo busca locales del callable actual (`>= currentCallableLocalBase_`).
 
-- [ ] **`T07-06`** · Estado: `Pendiente`
+- [x] **`T07-06`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/MethodBodyBuildCoordinator.cpp:412-441, 831-888` (`collectConstructorDemands`, `validateRequiredInliningCycles`)
   - **Cambio:** Mantener cursor `lastScannedConstructionSiteIndex_` para que `collectConstructorDemands` procese solo los `constructionSites_` nuevos por wave. En `validateRequiredInliningCycles`, reutilizar un único `std::vector<uint32_t> visitStamp(M, 0)` con contador `++stamp`.
   - **Verificación estática:** Confirmar que la llamada con `everySite = true` (`:969`) reinicia o escanea los sitios de inicializadores de campo correctamente.
 
-- [ ] **`T07-07`** · Estado: `Pendiente`
+- [x] **`T07-07`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/MethodBodyCallableLifecycle.cpp:778-806, 1085-1267` (`arrayReferenceTypeInitializationStops`, `replayArrayReferenceFlow`)
   - **Cambio:** Memoizar `arrayReferenceTypeInitializationStops` por `typeOrdinal`. Paralelizar los `shard->analyzeCallable(context, ignored)` en `replayArrayReferenceFlow` usando `options.workerPool` (cuando `workerCount > 1`), aplicando resultados en orden determinista por índice de callable.
   - **Verificación estática:** Revisar que `shard->analyzeCallable` no muta estado compartido de `*this` (igual que en `analyzeCallableIsolated`).
 
-- [ ] **`T07-08`** · Estado: `Pendiente`
+- [x] **`T07-08`** · Estado: `Implementado`
   - **Archivo / Símbolo:** `src/Frontend/Bodies/ClassReceiverEffectAnalysis.cpp:532` (`classLocalUsesAreProvenSafe`)
   - **Cambio:** Construir índice `localsByCallable` una vez antes del bucle de `implicitClassLocals` (`MethodBodyBuildCoordinator.cpp:1000-1009`) en lugar de escanear todo `locals_` por callable.
   - **Verificación estática:** Comprobar firmas internas y que no se invalida el orden de diagnósticos.
 
-- [ ] **`T07-GATE`** · Estado: `Pendiente` — **Compuerta de Cierre de Tanda 07**
+- [x] **`T07-GATE`** · Estado: `Implementado` — **Compuerta de Cierre de Tanda 07**
   - **Criterio:** Compilación limpia de `nsc` en modo **Release (`-O3`)** con `0 errores` (sin correr pruebas ni baselines). **Solo al marcar `[x]` se abre T08.**
 
 ---

@@ -423,11 +423,14 @@ void ProjectMethodBodyModel::collectConstructorDemands(
     if (resolver == nullptr) return;
     const std::unordered_set<std::size_t> analyzed(analyzedCallables.begin(), analyzedCallables.end());
     std::vector<std::optional<std::size_t>> targets;
-    for (const ProjectConstructionSite& site : constructionSites_)
+    const std::size_t startIndex = std::min(lastScannedConstructionSiteIndex_, constructionSites_.size());
+    for (std::size_t idx = startIndex; idx < constructionSites_.size(); ++idx)
     {
+        const ProjectConstructionSite& site = constructionSites_[idx];
         if (everySite || analyzed.contains(site.callableOrdinal))
             targets.push_back(resolver->previewConstructionConstructor(site));
     }
+    lastScannedConstructionSiteIndex_ = constructionSites_.size();
     for (const std::size_t callable : analyzedCallables)
     {
         if (callable < memberModel.members().size() &&
@@ -854,13 +857,21 @@ void ProjectMethodBodyModel::validateRequiredInliningCycles(
             requiredCallGraph[call.callerMethodMemberOrdinal].push_back(*call.selectedMemberOrdinal);
         }
     }
+    std::vector<std::uint32_t> visitStamp(memberModel.members().size(), 0);
+    std::uint32_t currentStamp = 0;
+    std::vector<std::size_t> pending;
     for (std::size_t memberOrdinal = 0; memberOrdinal < memberModel.members().size(); ++memberOrdinal)
     {
         const ClassMemberSymbol& member = memberModel.members()[memberOrdinal];
         if (member.inliningPolicy != InliningPolicy::Required || member.syntax == nullptr) continue;
-        std::vector<std::size_t> pending(
-            requiredCallGraph[memberOrdinal].begin(), requiredCallGraph[memberOrdinal].end());
-        std::vector<bool> visited(memberModel.members().size(), false);
+        if (requiredCallGraph[memberOrdinal].empty()) continue;
+        ++currentStamp;
+        if (currentStamp == 0)
+        {
+            std::fill(visitStamp.begin(), visitStamp.end(), 0);
+            currentStamp = 1;
+        }
+        pending.assign(requiredCallGraph[memberOrdinal].begin(), requiredCallGraph[memberOrdinal].end());
         bool recursive = false;
         while (!pending.empty() && !recursive)
         {
@@ -871,8 +882,8 @@ void ProjectMethodBodyModel::validateRequiredInliningCycles(
                 recursive = true;
                 break;
             }
-            if (candidate >= visited.size() || visited[candidate]) continue;
-            visited[candidate] = true;
+            if (candidate >= visitStamp.size() || visitStamp[candidate] == currentStamp) continue;
+            visitStamp[candidate] = currentStamp;
             pending.insert(
                 pending.end(), requiredCallGraph[candidate].begin(), requiredCallGraph[candidate].end());
         }
@@ -913,6 +924,9 @@ bool ProjectMethodBodyModel::build(
     ownershipFlowStatistics_ = {};
     escapePropagationStatistics_ = {};
     callableAnalysisStatistics_ = {};
+    valueTypeNoAddressCache_.clear();
+    lastScannedConstructionSiteIndex_ = 0;
+    arrayReferenceTypeInitStopsCache_.clear();
     if (!nameLookup.isBuilt() || !memberModel.isBuilt() || !inheritanceModel.isBuilt() ||
         !interfaceModel.isBuilt())
     {
@@ -1017,6 +1031,7 @@ bool ProjectMethodBodyModel::build(
     {
         const basic::ScopedSubPhaseTimer receiverTimer(activePhaseTimingSink_, "method-bodies.class-receiver-effects");
         std::unordered_map<std::size_t, std::vector<std::size_t>> implicitClassLocals;
+        std::unordered_map<std::size_t, std::vector<std::size_t>> localsByCallable;
         for (std::size_t i = 0; i < locals_.size(); ++i)
         {
             const MethodLocalSymbol& local = locals_[i];
@@ -1024,25 +1039,32 @@ bool ProjectMethodBodyModel::build(
                 constructionSiteIndex_.latest(local.syntax, local.methodMemberOrdinal).has_value())
                 implicitClassLocals[local.methodMemberOrdinal].push_back(i);
         }
-        if (!implicitClassLocals.empty() && classReceiverEffectSummaries_.empty())
-            classReceiverEffectSummaries_.resize(parameterEscapeSummaries_.size());
-        if (!implicitClassLocals.empty()) finalizeClassReceiverEffects();
-        for (const auto& [callable, ordinals] : implicitClassLocals)
+        if (!implicitClassLocals.empty())
         {
-            (void)callable;
-            const std::vector<bool> safe = classLocalUsesAreProvenSafe(ordinals, nullptr, true);
-            for (std::size_t i = 0; i < ordinals.size(); ++i)
-                if (!safe[i]) diagnostics.report(
-                    diagnostics::DiagnosticId::InvalidOperand,
-                    diagnostics::DiagnosticSeverity::Error, locals_[ordinals[i]].range,
-                    "local class object has an unproven use or receiver effect");
+            for (std::size_t i = 0; i < locals_.size(); ++i)
+                if (implicitClassLocals.contains(locals_[i].methodMemberOrdinal))
+                    localsByCallable[locals_[i].methodMemberOrdinal].push_back(i);
+            if (classReceiverEffectSummaries_.empty())
+                classReceiverEffectSummaries_.resize(parameterEscapeSummaries_.size());
+            finalizeClassReceiverEffects();
+            for (const auto& [callable, ordinals] : implicitClassLocals)
+            {
+                (void)callable;
+                const std::vector<bool> safe =
+                    classLocalUsesAreProvenSafe(ordinals, nullptr, true, nullptr, &localsByCallable);
+                for (std::size_t i = 0; i < ordinals.size(); ++i)
+                    if (!safe[i]) diagnostics.report(
+                        diagnostics::DiagnosticId::InvalidOperand,
+                        diagnostics::DiagnosticSeverity::Error, locals_[ordinals[i]].range,
+                        "local class object has an unproven use or receiver effect");
+            }
         }
     }
     if (!diagnostics.hasErrors() &&
         (options.experimentalArrayReferenceReplay || options.checkArrayReferenceDeadReceivers))
     {
         const basic::ScopedSubPhaseTimer arrayRefTimer(activePhaseTimingSink_, "method-bodies.array-ref-replay");
-        replayArrayReferenceFlow(!options.experimentalArrayReferenceReplay);
+        replayArrayReferenceFlow(!options.experimentalArrayReferenceReplay, options.workerPool, options.workerCount);
         if (options.checkArrayReferenceDeadReceivers)
             diagnoseDeadArrayReferenceReceivers(diagnostics);
     }

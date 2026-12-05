@@ -176,44 +176,79 @@ MethodEscapeOrigin ProjectMethodBodyModel::pointerValueEscapeOriginOfExpression(
 
 bool ProjectMethodBodyModel::valueTypeCarriesNoAddress(std::string_view typeKey) const
 {
-    std::vector<std::string> pending{std::string(typeKey)};
-    std::unordered_set<std::string> visited;
-    while (!pending.empty())
-    {
-        const std::string key = std::move(pending.back());
-        pending.pop_back();
-        if (!visited.insert(key).second) continue;
+    // T07-01: Tri-state memoization (1 = InProgress, 2 = False, 3 = True) using membersOfType(*ordinal)
+    // instead of scanning the entire memberModel_->members() vector on every struct field.
+    std::function<bool(std::string_view)> check = [&](std::string_view key) -> bool {
+        if (const auto found = valueTypeNoAddressCache_.find(std::string(key));
+            found != valueTypeNoAddressCache_.end())
+        {
+            if (found->second == 1U) return true; // Cycle treated as non-address-carrying (matches prior BFS visited).
+            return found->second == 3U;
+        }
         // A fixed-size array `T[N]` is N inline values of T (item 326's `byte[4] Bytes`).
         if (key.ends_with(']'))
         {
             const std::size_t open = key.rfind('[');
-            const std::string_view extent = std::string_view(key).substr(open + 1U, key.size() - open - 2U);
-            if (open == std::string::npos || extent.empty() ||
-                !std::ranges::all_of(extent, [](char c) { return c >= '0' && c <= '9'; })) return false;
-            pending.push_back(key.substr(0, open));
-            continue;
+            const std::string_view extent = open == std::string_view::npos
+                ? std::string_view{} : key.substr(open + 1U, key.size() - open - 2U);
+            if (open == std::string_view::npos || extent.empty() ||
+                !std::ranges::all_of(extent, [](char c) { return c >= '0' && c <= '9'; }))
+            {
+                valueTypeNoAddressCache_.emplace(std::string(key), 2U);
+                return false;
+            }
+            const bool elemOk = check(key.substr(0, open));
+            valueTypeNoAddressCache_[std::string(key)] = elemOk ? 3U : 2U;
+            return elemOk;
         }
         if (key.starts_with("builtin:"))
         {
-            if (key == "builtin:string" || key.find_first_of("*[]") != std::string::npos) return false;
-            continue;
+            const bool ok = key != "builtin:string" && key.find_first_of("*[]") == std::string_view::npos;
+            valueTypeNoAddressCache_.emplace(std::string(key), ok ? 3U : 2U);
+            return ok;
         }
-        if (!key.starts_with("type:") || key.find_first_of("*[]<") != std::string::npos ||
-            memberModel_ == nullptr || nameLookup_ == nullptr) return false;
-        const std::optional<std::size_t> ordinal = nameLookup_->typeOrdinalForIdentity(key.substr(5));
-        if (!ordinal.has_value() || *ordinal >= nameLookup_->namedTypes().size()) return false;
-        const NamedTypeDeclarationKind kind = nameLookup_->namedTypes()[*ordinal].kind;
-        if (kind == NamedTypeDeclarationKind::Enum) continue;
-        if (kind != NamedTypeDeclarationKind::Struct) return false;
-        for (std::size_t member = 0; member < memberModel_->members().size(); ++member)
+        if (!key.starts_with("type:") || key.find_first_of("*[]<") != std::string_view::npos ||
+            memberModel_ == nullptr || nameLookup_ == nullptr)
         {
+            valueTypeNoAddressCache_.emplace(std::string(key), 2U);
+            return false;
+        }
+        const std::optional<std::size_t> ordinal = nameLookup_->typeOrdinalForIdentity(key.substr(5));
+        if (!ordinal.has_value() || *ordinal >= nameLookup_->namedTypes().size())
+        {
+            valueTypeNoAddressCache_.emplace(std::string(key), 2U);
+            return false;
+        }
+        const NamedTypeDeclarationKind kind = nameLookup_->namedTypes()[*ordinal].kind;
+        if (kind == NamedTypeDeclarationKind::Enum)
+        {
+            valueTypeNoAddressCache_.emplace(std::string(key), 3U);
+            return true;
+        }
+        if (kind != NamedTypeDeclarationKind::Struct)
+        {
+            valueTypeNoAddressCache_.emplace(std::string(key), 2U);
+            return false;
+        }
+        const std::string ownedKey(key);
+        valueTypeNoAddressCache_[ownedKey] = 1U; // InProgress
+        bool allOk = true;
+        for (const std::size_t member : memberModel_->membersOfType(*ordinal))
+        {
+            if (member >= memberModel_->members().size()) continue;
             const ClassMemberSymbol& field = memberModel_->members()[member];
             if (field.declaringTypeOrdinal != *ordinal || field.kind != ClassMemberKind::Field || field.isStatic)
                 continue;
-            pending.push_back(field.declaredTypeKey);
+            if (!check(field.declaredTypeKey))
+            {
+                allOk = false;
+                break;
+            }
         }
-    }
-    return true;
+        valueTypeNoAddressCache_[ownedKey] = allOk ? 3U : 2U;
+        return allOk;
+    };
+    return check(typeKey);
 }
 
 // LKF-017/LKF-020: whether a pointer-typed expression evaluates to an address in the current frame:
@@ -343,6 +378,41 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
     diagnostics::DiagnosticEngine& diagnostics)
 {
     verifiedNoEscapeOutImplementations_.clear();
+    // T07-02: Build per-callable/per-local/per-type indexes in one linear pass so post-fixpoint
+    // checks do not repeatedly scan calls_, namespaceFunctionCalls_, constructionSites_,
+    // nameBindings_, locals_, delegateBindings_, eventBindings_, or interfaceModel_->tablePlans().
+    std::unordered_map<std::size_t, std::vector<std::size_t>> callsByCallerCallable;
+    callsByCallerCallable.reserve(parameterEscapeSummaries_.size());
+    for (std::size_t i = 0; i < calls_.size(); ++i)
+        callsByCallerCallable[calls_[i].callerMethodMemberOrdinal].push_back(i);
+    std::unordered_map<std::size_t, std::vector<std::size_t>> nsCallsByCallerCallable;
+    for (std::size_t i = 0; i < namespaceFunctionCalls_.size(); ++i)
+        nsCallsByCallerCallable[namespaceFunctionCalls_[i].callerCallableOrdinal].push_back(i);
+    std::unordered_map<std::size_t, std::vector<std::size_t>> constructionSitesByCallable;
+    for (std::size_t i = 0; i < constructionSites_.size(); ++i)
+        constructionSitesByCallable[constructionSites_[i].callableOrdinal].push_back(i);
+    std::unordered_map<std::size_t, std::vector<std::size_t>> localNameBindingsByLocal;
+    for (std::size_t i = 0; i < nameBindings_.size(); ++i)
+    {
+        const auto& b = nameBindings_[i];
+        if (b.kind == MethodNameBindingKind::Local && b.localOrdinal.has_value())
+            localNameBindingsByLocal[*b.localOrdinal].push_back(i);
+    }
+    std::unordered_set<std::size_t> callablesWithReferenceLocal;
+    for (const MethodLocalSymbol& local : locals_)
+        if (local.isReference) callablesWithReferenceLocal.insert(local.methodMemberOrdinal);
+    std::unordered_set<std::size_t> callablesWithDelegateInvoke;
+    for (const MethodDelegateBinding& binding : delegateBindings_)
+        if (binding.kind == MethodDelegateOperationKind::Invoke)
+            callablesWithDelegateInvoke.insert(binding.methodMemberOrdinal);
+    std::unordered_set<std::size_t> callablesWithEventInvoke;
+    for (const MethodEventBinding& binding : eventBindings_)
+        if (binding.kind == MethodEventOperationKind::Invoke)
+            callablesWithEventInvoke.insert(binding.methodMemberOrdinal);
+    std::unordered_map<std::size_t, std::vector<const ClassInterfaceTablePlan*>> interfacePlansByTypeOrdinal;
+    if (interfaceModel_ != nullptr)
+        for (const ClassInterfaceTablePlan& table : interfaceModel_->tablePlans())
+            interfacePlansByTypeOrdinal[table.classTypeOrdinal].push_back(&table);
     struct PointerFieldSource final
     {
         std::size_t objectLocal;
@@ -1037,14 +1107,10 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
         if (std::ranges::none_of(member->parameters, [](const MethodParameterSymbol& item)
             { return item.passKind == ParameterPassKind::Ref && item.pointeeTypeKey.ends_with("*"); }))
             continue;
-        if (std::ranges::any_of(locals_, [&](const MethodLocalSymbol& local)
-            { return local.methodMemberOrdinal == callable && local.isReference; }) ||
-            std::ranges::any_of(constructionSites_, [&](const ProjectConstructionSite& site)
-            { return site.callableOrdinal == callable; }) ||
-            std::ranges::any_of(delegateBindings_, [&](const MethodDelegateBinding& binding)
-            { return binding.methodMemberOrdinal == callable && binding.kind == MethodDelegateOperationKind::Invoke; }) ||
-            std::ranges::any_of(eventBindings_, [&](const MethodEventBinding& binding)
-            { return binding.methodMemberOrdinal == callable && binding.kind == MethodEventOperationKind::Invoke; }))
+        if (callablesWithReferenceLocal.contains(callable) ||
+            constructionSitesByCallable.contains(callable) ||
+            callablesWithDelegateInvoke.contains(callable) ||
+            callablesWithEventInvoke.contains(callable))
             continue;
         for (std::size_t parameter = 0; parameter < member->parameters.size() &&
              parameter < parameterEscapeSummaries_[callable].size(); ++parameter)
@@ -1096,16 +1162,22 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
                          containsParameter(args[i]))) return false;
                 return true;
             };
-            for (const MethodCallBinding& call : calls_)
-                if (call.callerMethodMemberOrdinal == callable &&
-                    (call.resolution != MethodCallResolutionKind::Resolved || !call.selectedMemberOrdinal.has_value() ||
-                     !safeArguments(methodSymbol(*call.selectedMemberOrdinal),
-                         call.selectedArgumentParameterOrdinals, call.selectedArgumentSyntaxes))) proven = false;
-            for (const NamespaceFunctionCallBinding& call : namespaceFunctionCalls_)
-                if (call.callerCallableOrdinal == callable &&
-                    (call.resolution != MethodCallResolutionKind::Resolved || !call.selectedFunctionOrdinal.has_value() ||
-                     !safeArguments(methodSymbol(namespaceCallableBase_ + *call.selectedFunctionOrdinal),
-                         call.selectedArgumentParameterOrdinals, call.selectedArgumentSyntaxes))) proven = false;
+            if (const auto callIt = callsByCallerCallable.find(callable); callIt != callsByCallerCallable.end())
+                for (const std::size_t callIdx : callIt->second)
+                {
+                    const MethodCallBinding& call = calls_[callIdx];
+                    if (call.resolution != MethodCallResolutionKind::Resolved || !call.selectedMemberOrdinal.has_value() ||
+                        !safeArguments(methodSymbol(*call.selectedMemberOrdinal),
+                            call.selectedArgumentParameterOrdinals, call.selectedArgumentSyntaxes)) proven = false;
+                }
+            if (const auto nsIt = nsCallsByCallerCallable.find(callable); nsIt != nsCallsByCallerCallable.end())
+                for (const std::size_t callIdx : nsIt->second)
+                {
+                    const NamespaceFunctionCallBinding& call = namespaceFunctionCalls_[callIdx];
+                    if (call.resolution != MethodCallResolutionKind::Resolved || !call.selectedFunctionOrdinal.has_value() ||
+                        !safeArguments(methodSymbol(namespaceCallableBase_ + *call.selectedFunctionOrdinal),
+                            call.selectedArgumentParameterOrdinals, call.selectedArgumentSyntaxes)) proven = false;
+                }
             if (proven && parameterEscapeSummaries_[callable][parameter] != language::EscapeClass::NoEscape)
                 parameterEscapeSummaries_[callable][parameter] = language::EscapeClass::RefSlotNoEscape;
         }
@@ -1397,12 +1469,17 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
         const auto exact = namedTypeOrdinalForTypeKey(local.typeKey);
         if (!exact.has_value()) return false;
         std::size_t exactConstructions = 0;
-        for (const ProjectConstructionSite& site : constructionSites_)
-            if (site.syntax == local.syntax->first() && site.callableOrdinal == local.methodMemberOrdinal)
+        if (const auto siteIt = constructionSitesByCallable.find(local.methodMemberOrdinal);
+            siteIt != constructionSitesByCallable.end())
+            for (const std::size_t siteIdx : siteIt->second)
             {
-                if (site.kind != ProjectConstructionSiteKind::Object || site.targetTypeOrdinal != exact ||
-                    (!site.argumentTypes.empty() && !identitySafeLifecycle)) return false;
-                ++exactConstructions;
+                const ProjectConstructionSite& site = constructionSites_[siteIdx];
+                if (site.syntax == local.syntax->first())
+                {
+                    if (site.kind != ProjectConstructionSiteKind::Object || site.targetTypeOrdinal != exact ||
+                        (!site.argumentTypes.empty() && !identitySafeLifecycle)) return false;
+                    ++exactConstructions;
+                }
             }
         if (exactConstructions != 1U) return false;
         struct Visit { const ast::AstNode* node; const ast::AstNode* parent; const ast::AstNode* grand; };
@@ -1431,10 +1508,12 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
                 callerPending.push_back({child, visit.node, visit.parent});
         }
         bool currentUseSeen = false;
-        for (const MethodNameBinding& binding : nameBindings_)
-            if (binding.kind == MethodNameBindingKind::Local && binding.localOrdinal == localOrdinal &&
-                binding.methodMemberOrdinal == local.methodMemberOrdinal)
+        if (const auto bindIt = localNameBindingsByLocal.find(localOrdinal);
+            bindIt != localNameBindingsByLocal.end())
+            for (const std::size_t bindIdx : bindIt->second)
             {
+                const MethodNameBinding& binding = nameBindings_[bindIdx];
+                if (binding.methodMemberOrdinal != local.methodMemberOrdinal) continue;
                 if (binding.syntax == argument) { currentUseSeen = true; continue; }
                 const auto found = callerNodes.find(binding.syntax);
                 if (found == callerNodes.end()) return false;
@@ -1487,17 +1566,19 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
                 if (call == nullptr || !call->interfaceCall || call->resolution != MethodCallResolutionKind::Resolved ||
                     !call->selectedMemberOrdinal.has_value()) return false;
                 std::optional<std::size_t> implementation;
-                for (const ClassInterfaceTablePlan& table : interfaceModel_->tablePlans())
-                {
-                    if (table.classTypeOrdinal != *exact) continue;
-                    for (std::size_t i = 0; i < table.interfaceMethodMemberOrdinals.size() &&
-                         i < table.implementationMemberOrdinals.size(); ++i)
-                        if (table.interfaceMethodMemberOrdinals[i] == *call->selectedMemberOrdinal)
-                        {
-                            if (implementation.has_value() || !table.implementationMemberOrdinals[i].has_value()) return false;
-                            implementation = *table.implementationMemberOrdinals[i];
-                        }
-                }
+                if (const auto planIt = interfacePlansByTypeOrdinal.find(*exact);
+                    planIt != interfacePlansByTypeOrdinal.end())
+                    for (const ClassInterfaceTablePlan* tablePtr : planIt->second)
+                    {
+                        const ClassInterfaceTablePlan& table = *tablePtr;
+                        for (std::size_t i = 0; i < table.interfaceMethodMemberOrdinals.size() &&
+                             i < table.implementationMemberOrdinals.size(); ++i)
+                            if (table.interfaceMethodMemberOrdinals[i] == *call->selectedMemberOrdinal)
+                            {
+                                if (implementation.has_value() || !table.implementationMemberOrdinals[i].has_value()) return false;
+                                implementation = *table.implementationMemberOrdinals[i];
+                            }
+                    }
                 const ClassMemberSymbol* target = implementation.has_value() ? methodSymbol(*implementation) : nullptr;
                 if (target == nullptr || !target->isPrecompiled || target->isAbstract || target->isUnsafe ||
                     target->isReferenceReturn || !target->receiverNoReferenceFieldEffects) return false;
@@ -1547,12 +1628,17 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
             caller->effects.contains(sema::Effect::Async) || caller->effects.contains(sema::Effect::Generator))
             return false;
         std::size_t matchingConstructions = 0;
-        for (const auto& site : constructionSites_)
-            if (site.syntax == local.syntax->first() && site.callableOrdinal == local.methodMemberOrdinal)
+        if (const auto siteIt = constructionSitesByCallable.find(local.methodMemberOrdinal);
+            siteIt != constructionSitesByCallable.end())
+            for (const std::size_t siteIdx : siteIt->second)
             {
-                if (site.kind != ProjectConstructionSiteKind::Object || site.targetTypeOrdinal != type ||
-                    !site.argumentTypes.empty()) return false;
-                ++matchingConstructions;
+                const auto& site = constructionSites_[siteIdx];
+                if (site.syntax == local.syntax->first())
+                {
+                    if (site.kind != ProjectConstructionSiteKind::Object || site.targetTypeOrdinal != type ||
+                        !site.argumentTypes.empty()) return false;
+                    ++matchingConstructions;
+                }
             }
         if (matchingConstructions != 1U) return false;
         std::optional<std::size_t> fieldOrdinal;
@@ -1608,10 +1694,12 @@ void ProjectMethodBodyModel::finalizeEscapeSummaries(
         }
         if (!declared || !assigned || !called || fieldBase == nullptr) return false;
         std::size_t uses = 0;
-        for (const MethodNameBinding& binding : nameBindings_)
-            if (binding.kind == MethodNameBindingKind::Local && binding.localOrdinal == localOrdinal &&
-                binding.methodMemberOrdinal == local.methodMemberOrdinal)
+        if (const auto bindIt = localNameBindingsByLocal.find(localOrdinal);
+            bindIt != localNameBindingsByLocal.end())
+            for (const std::size_t bindIdx : bindIt->second)
             {
+                const MethodNameBinding& binding = nameBindings_[bindIdx];
+                if (binding.methodMemberOrdinal != local.methodMemberOrdinal) continue;
                 if (binding.syntax != fieldBase && binding.syntax != argument) return false;
                 ++uses;
             }

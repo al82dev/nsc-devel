@@ -1202,10 +1202,13 @@ bool ProjectMethodBodyModel::recordViewAssignmentRoot(
         {
             const std::size_t callable = scopeOrdinal < scopes_.size()
                 ? scopes_[scopeOrdinal].methodMemberOrdinal : std::numeric_limits<std::size_t>::max();
-            for (MethodLocalSymbol& possible : locals_)
+            for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
+            {
+                MethodLocalSymbol& possible = locals_[localIdx];
                 if (possible.methodMemberOrdinal == callable && scopeContains(possible.scopeOrdinal, scopeOrdinal) &&
                     (typeKeyIsViewLike(possible.typeKey) || tupleTypeKeyContainsView(possible.typeKey)))
                     mergeUnknown(possible, false);
+            }
         }
     }
     const std::optional<std::string> root =
@@ -3051,8 +3054,9 @@ bool ProjectMethodBodyModel::hasActiveViewOfStorage(
                         other.possibleReferenceSourceLocals.end();
                 });
         }
-        for (const auto& view : locals_)
+        for (std::size_t viewIdx = currentCallableLocalBase_; viewIdx < locals_.size(); ++viewIdx)
         {
+            const auto& view = locals_[viewIdx];
             // A field view and its unreassigned aliases denote the field value,
             // rather than the enclosing container whose field is protected.
             if (anyField && targetName.has_value() && targetName->kind == ScopeNameKind::Local &&
@@ -3267,8 +3271,9 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
                 owner.methodMemberOrdinal == methodMemberOrdinal &&
                 scopeContains(owner.scopeOrdinal, scopeOrdinal))
             {
-                for (const MethodLocalSymbol& view : locals_)
+                for (std::size_t viewIdx = currentCallableLocalBase_; viewIdx < locals_.size(); ++viewIdx)
                 {
+                    const MethodLocalSymbol& view = locals_[viewIdx];
                     if (view.methodMemberOrdinal != methodMemberOrdinal ||
                         !scopeContains(view.scopeOrdinal, scopeOrdinal)) continue;
                     const bool matches = std::ranges::any_of(view.viewSourceIdentities,
@@ -3388,10 +3393,13 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
             const ast::AstNode* initial = storage.syntax != nullptr ? storage.syntax->first() : nullptr;
             if (initial != nullptr && initial->kind() == ast::AstNodeKind::IdentifierExpression &&
                 expression->second()->kind() != ast::AstNodeKind::ObjectCreationExpression)
-                for (MethodLocalSymbol& local : locals_)
+                for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
+                {
+                    MethodLocalSymbol& local = locals_[localIdx];
                     if (local.methodMemberOrdinal == methodMemberOrdinal &&
                         ProjectTypeConversion::isNativeArray(local.typeKey))
                         local.mayAliasUnknownReference = true;
+                }
         }
     }
     // A published array may later be filled through a field without being
@@ -3406,10 +3414,13 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
                                   target->kind == MethodNameBindingKind::ImplicitField ||
                                   target->kind == MethodNameBindingKind::ExplicitThisField ||
                                   target->kind == MethodNameBindingKind::ExplicitObjectField))
-            for (MethodLocalSymbol& local : locals_)
+            for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
+            {
+                MethodLocalSymbol& local = locals_[localIdx];
                 if (local.methodMemberOrdinal == methodMemberOrdinal &&
                     ProjectTypeConversion::isNativeArray(local.typeKey))
                     local.mayAliasUnknownReference = true;
+            }
     }
     if (assignmentTargetLocal.has_value() && *assignmentTargetLocal < locals_.size() &&
         (isReferenceTypeKey(locals_[*assignmentTargetLocal].typeKey) ||

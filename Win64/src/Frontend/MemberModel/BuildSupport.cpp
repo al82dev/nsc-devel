@@ -55,6 +55,7 @@ void ProjectMemberModel::initializeBuildState(
     membersByName_.resize(nameLookup.namedTypes().size());
     transitiveOwnershipCache_.assign(nameLookup.namedTypes().size(), 0);
     enumCollectionState_.assign(nameLookup.namedTypes().size(), 0);
+    cppFactoryConstructorByExternalSymbol_.clear();
     typeOrdinalByKey_.reserve(nameLookup.namedTypes().size());
     for (std::size_t typeOrdinal = 0; typeOrdinal < nameLookup.namedTypes().size(); ++typeOrdinal)
         typeOrdinalByKey_.emplace(
