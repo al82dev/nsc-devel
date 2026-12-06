@@ -1,5 +1,6 @@
 #include "nativesharp/Interop/CppCachedSessionFactory.h"
 #include "CppPathTokens.h"
+#include "CppBasePrecompiledHeader.h"
 #include "../../Basic/PhaseCounters.h"
 #include "../../Basic/PhaseTraceLog.h"
 #include "nativesharp/Basic/Version.h"
@@ -113,7 +114,27 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
         if (!std::filesystem::is_regular_file(pchPath, ec) || ec)
         {
             std::string pchError;
-            if (emitClangPrecompiledHeader(options, pchPath, pchError))
+            // EN: AB0 S8 (T211-T214), only with NSC_CPP_BASE_PCH: the group's .pch is stacked on the base .pch of
+            //     its leading angle includes, built once and published in the same cache directory. When the
+            //     buffer has no base, or building or stacking fails, the complete .pch is built as before.
+            // ES: AB0 S8 (T211-T214), solo con NSC_CPP_BASE_PCH: el .pch del grupo se apila sobre el base.
+            bool stacked = false;
+            if (cppBasePchEnabled())
+            {
+                if (const auto plan = planCppBasePch(options, buildId, clangVer))
+                {
+                    const auto basePath = cppBasePchPath(outDir, *plan);
+                    bool baseBuilt = false;
+                    std::string stackError;
+                    stacked = ensureCppBasePch(options, *plan, basePath, baseBuilt, stackError) &&
+                        emitStackedCppGroupPch(options, *plan, basePath, pchPath, stackError);
+                    // T214: the fallback below, counted.
+                    if (!stacked) basic::PhaseCounters::add("cpp.base-pch.fallback");
+                }
+                else basic::PhaseCounters::add("cpp.base-pch.no-base");
+            }
+            if (stacked) outEmittedPch = true;
+            else if (emitClangPrecompiledHeader(options, pchPath, pchError))
                 outEmittedPch = true;
             // PCH is a pure load accelerator; non-fatal if Clang declines PCH for a synthetic input.
         }
