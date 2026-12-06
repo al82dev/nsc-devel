@@ -97,7 +97,9 @@ public:
     bool hasTemplatesOrInlineCode() const noexcept;
 
     // Verifies every entry in DependencyTable: fast stat (size + mtime) first; SHA-256 fallback only if mtime differs.
-    bool verifyDependenciesFresh(std::string& reason) const;
+    // AB0 I3 (T151): a symbolic dependency (`<name>/rest`, T150) is resolved against `tokens`, the reading
+    //     machine's table; without a table, or with a name the table does not have, the entry is not fresh.
+    bool verifyDependenciesFresh(std::string& reason, const CppPathTokens* tokens = nullptr) const;
 
     std::vector<CppSourceFileContent> readDependencies() const;
     // AB0 S3 (T055): SHA-256 over the dependency table (path, size and SHA-256 of every dependency, in order).

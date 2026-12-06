@@ -9,7 +9,8 @@
 namespace nativesharp::interop
 {
 inline constexpr char kCppHeaderIndexMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'D', 'X'};
-inline constexpr std::uint32_t kCppHeaderIndexVersion = 1;
+// AB0 I3 (T150): 2, the dependency table stores symbolic paths (CppPathTokens).
+inline constexpr std::uint32_t kCppHeaderIndexVersion = 2;
 inline constexpr std::size_t kCppHeaderIndexSectionCount = 11;
 inline constexpr std::uint32_t kCppHeaderIndexInvalidString = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kCppHeaderIndexInvalidIndex = 0xFFFFFFFFU;
