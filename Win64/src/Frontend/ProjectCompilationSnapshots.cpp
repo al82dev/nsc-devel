@@ -427,28 +427,48 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
     std::vector<NamespaceStateSymbol> importedStates = experimentalCppImportedStates_;
     if (cppFunctionProvider_ || cppGlobalProvider_)
     {
-        ProjectNamespaceFunctionModel observer;
-        observer.setCaptureCppFunctionDemands(true);
-        observer.setPrecompiledSnapshots(precompiledSnapshots_);
-        if (precompiledSnapshotCapture_.has_value())
-            observer.setPrecompiledSnapshotCaptureFile(
-                units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
-        diagnostics::DiagnosticEngine observerDiagnostics;
-        bool observerBuilt = false;
+        // AB0 S3b (T088): the observer pass walks every unit; between deduction rounds its inputs are the same
+        // unless the member model or the generic model grew, so its demands are reused (cppObserverDemands_).
+        const std::vector<std::uintptr_t> observerKey{
+            reinterpret_cast<std::uintptr_t>(nameLookup_.get()), reinterpret_cast<std::uintptr_t>(memberModel_.get()),
+            memberModel_ ? memberModel_->members().size() : 0, reinterpret_cast<std::uintptr_t>(genericModel_.get()),
+            genericModel_ ? genericModel_->templates().size() : 0,
+            genericModel_ ? genericModel_->specializations().size() : 0, units_.size(), precompiledSnapshots_.size(),
+            precompiledSnapshotCapture_ ? precompiledSnapshotCapture_->unitOrdinal + 1 : 0};
+        const bool observerReused = cppObserverDemands_ && cppObserverDemands_->key == observerKey;
+        if (observerReused) basic::PhaseCounters::add("cpp.ns-model.observer-reused");
+        else
         {
-            const basic::ScopedSubPhaseTimer observerTimer(phaseTimingSink_, "members.ns-observer");
-            observerBuilt = observer.build(*nameLookup_, *memberModel_, units_, observerDiagnostics, genericModel_.get());
-        }
-        if (!observerBuilt)
-        {
-            namespaceFunctionModel_->setPrecompiledSnapshots(precompiledSnapshots_);
+            ProjectNamespaceFunctionModel observer;
+            observer.setCaptureCppFunctionDemands(true);
+            observer.setPrecompiledSnapshots(precompiledSnapshots_);
             if (precompiledSnapshotCapture_.has_value())
-                namespaceFunctionModel_->setPrecompiledSnapshotCaptureFile(
+                observer.setPrecompiledSnapshotCaptureFile(
                     units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
-            namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_, genericModel_.get());
-            return false;
+            diagnostics::DiagnosticEngine observerDiagnostics;
+            bool observerBuilt = false;
+            {
+                const basic::ScopedSubPhaseTimer observerTimer(phaseTimingSink_, "members.ns-observer");
+                observerBuilt = observer.build(*nameLookup_, *memberModel_, units_, observerDiagnostics,
+                                               genericModel_.get());
+            }
+            if (!observerBuilt)
+            {
+                cppObserverDemands_.reset();
+                namespaceFunctionModel_->setPrecompiledSnapshots(precompiledSnapshots_);
+                if (precompiledSnapshotCapture_.has_value())
+                    namespaceFunctionModel_->setPrecompiledSnapshotCaptureFile(
+                        units_[precompiledSnapshotCapture_->unitOrdinal]->fileId());
+                namespaceFunctionModel_->build(*nameLookup_, *memberModel_, units_, diagnostics_,
+                                               genericModel_.get());
+                return false;
+            }
+            cppObserverDemands_.emplace();
+            cppObserverDemands_->key = observerKey;
+            const auto captured = observer.cppFunctionDemands();
+            cppObserverDemands_->demands.assign(captured.begin(), captured.end());
         }
-        const auto observedDemands = observer.cppFunctionDemands();
+        const std::span<const CppFunctionDemand> observedDemands = cppObserverDemands_->demands;
         std::vector<CppFunctionDemand> effectiveDemands(observedDemands.begin(), observedDemands.end());
         // X2: the deduced member function template specializations. / Las especializaciones deducidas.
         effectiveDemands.insert(effectiveDemands.end(), cppMemberTemplateDemands_.begin(),
