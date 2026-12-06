@@ -2105,6 +2105,7 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
                 walk(*llvm::cast<clang::DeclContext>(declaration), depth + 1);
         }
     };
+    basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
     walk(*context.getTranslationUnitDecl(), 0);
     // AB0 S0 (T022): how often the deferred definitions are offered, and how many definitions in total.
     basic::PhaseCounters::add("cpp.offer.calls");
@@ -4376,6 +4377,7 @@ public:
         auto& context = ast_->getASTContext();
         if (context.getLangOpts().CPlusPlus) return std::nullopt;
         const clang::FunctionDecl* match = nullptr;
+        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
         for (const auto* declaration : context.getTranslationUnitDecl()->decls())
         {
             const auto* candidate = llvm::dyn_cast<clang::FunctionDecl>(declaration);
@@ -4412,6 +4414,7 @@ public:
         auto& context = ast_->getASTContext();
         if (context.getLangOpts().CPlusPlus) return std::nullopt;
         const clang::TypedefNameDecl* match = nullptr;
+        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
         for (const auto* declaration : context.getTranslationUnitDecl()->decls())
         {
             const auto* candidate = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
@@ -5934,6 +5937,7 @@ public:
                 unit->getCodeGenOpts(), llvmContext);
             if (!generator) return false;
             generator->Initialize(thunkContext);
+            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
             for (const auto* declaration : thunkContext.getTranslationUnitDecl()->decls())
             {
                 // T19-006: the placement new of the constructor adapters. / El placement new de los adaptadores.
@@ -6245,6 +6249,7 @@ public:
             unit->getCodeGenOpts(), llvmContext);
         if (!generator) { error = "Clang has no code generator"; return nullptr; }
         generator->Initialize(adapterContext);
+        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
         for (const auto* declaration : adapterContext.getTranslationUnitDecl()->decls())
         {
             if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(declaration);
@@ -7909,6 +7914,7 @@ public:
                         if (record->isThisDeclarationADefinition() && !record->isDependentContext()) walk(*record);
                 }
             };
+            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
             walk(*context.getTranslationUnitDecl());
             std::set<const clang::Decl*> streamed;
             for (const auto& [declaration, name] : selected) streamed.insert(declaration.getDecl());
@@ -8083,6 +8089,7 @@ public:
                     {
                         macroGenerator->Initialize(macroContext);
                         std::vector<std::pair<const clang::FunctionDecl*, std::string>> macroSelected;
+                        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
                         for (const auto* declaration : macroContext.getTranslationUnitDecl()->decls())
                         {
                             const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
@@ -8150,6 +8157,7 @@ public:
         if (!generator) return std::nullopt;
         generator->Initialize(context);
         const auto& sources = ast_->getSourceManager();
+        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
         for (auto* declaration : context.getTranslationUnitDecl()->decls())
         {
             // Only the library's own definitions: system headers and NSC's synthetic helpers stay out.
@@ -8182,6 +8190,7 @@ public:
         //     directo al generador, asi que ese paso se hace aqui, una vez por definicion efectiva; sin el, los
         //     objetos quedaban sin definir al enlazar.
         std::set<const clang::VarDecl*> tentative;
+        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
         for (auto* declaration : context.getTranslationUnitDecl()->decls())
             if (auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
                 variable && !sources.isInSystemHeader(variable->getLocation()) && variable->isFileVarDecl() &&
@@ -8234,6 +8243,7 @@ public:
                 !names.insert(request.name).second || !symbols.insert(request.symbol).second)
                 return std::nullopt;
             const clang::FunctionDecl* match = nullptr;
+            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
             for (const auto* declaration : context.getTranslationUnitDecl()->decls())
             {
                 const auto* candidate = llvm::dyn_cast<clang::FunctionDecl>(declaration);
@@ -8254,6 +8264,7 @@ public:
                 !names.insert(request.name).second || !symbols.insert(request.symbol).second)
                 return std::nullopt;
             const clang::VarDecl* match = nullptr;
+            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
             for (const auto* declaration : context.getTranslationUnitDecl()->decls())
             {
                 const auto* candidate = llvm::dyn_cast<clang::VarDecl>(declaration);
@@ -8276,6 +8287,7 @@ public:
         generator->Initialize(context);
         // Register internal definitions so a selected inline body can refer to
         // another static helper or file-scope static without exporting them.
+        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
         for (const auto* declaration : context.getTranslationUnitDecl()->decls())
         {
             if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration))
