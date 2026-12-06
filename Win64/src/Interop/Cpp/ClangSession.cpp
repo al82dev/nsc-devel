@@ -8191,6 +8191,7 @@ public:
             if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
             {
                 macroWrapperDiagnostics_.clear();
+                noteSnippetSiteLocked("macro-wrappers"); // AB0 S6 (T107)
                 auto macroUnit = detail::runClangSessionAction(macroCode, detail::buildClangInvocationArguments(options_),
                     inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
                     CppCancellationToken{});
