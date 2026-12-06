@@ -1,5 +1,6 @@
 #include "nativesharp/Interop/CppHeaderCacheKey.h"
 #include "nativesharp/Interop/CppHeaderIndexFormat.h"
+#include "CppPathTokens.h"
 
 #include <clang/Basic/Version.h>
 

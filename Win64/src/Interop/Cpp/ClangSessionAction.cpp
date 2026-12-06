@@ -1,4 +1,5 @@
 #include "ClangSessionSupport.h"
+#include "CppPathTokens.h"
 #include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Interop/CppPrecompiledHeader.h"
 
@@ -18,7 +19,9 @@
 #include <llvm/Support/SHA256.h>
 #include <llvm/Support/raw_ostream.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <fstream>

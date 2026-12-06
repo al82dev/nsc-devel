@@ -895,6 +895,7 @@ if(LLVM_FOUND)
             src/Interop/Cpp/CppIncrementalTemplateCache.cpp src/Interop/Cpp/IndexedCppSession.cpp
             src/Interop/Cpp/CppCachedSessionFactory.cpp
             src/Interop/Cpp/CppVagueLinkageIndex.cpp
+            src/Interop/Cpp/CppPathTokens.cpp
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
             src/Interop/Cpp/CppSemanticInventory.cpp src/Interop/Cpp/CppSemanticFunctionGroups.cpp
             src/Interop/Cpp/CppNamespaceInventory.cpp)

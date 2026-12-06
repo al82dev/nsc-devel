@@ -1,6 +1,7 @@
 #include "nativesharp/Interop/CppHeaderIndexWriter.h"
 #include "nativesharp/Interop/CppHeaderCacheKey.h"
 #include "nativesharp/Basic/TransparentStringHash.h"
+#include "CppPathTokens.h"
 
 #include <algorithm>
 #include <atomic>

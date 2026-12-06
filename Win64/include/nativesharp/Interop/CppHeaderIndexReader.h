@@ -18,6 +18,7 @@
 
 namespace nativesharp::interop
 {
+class CppPathTokens;
 struct CppHeaderIndexValidation
 {
     std::optional<basic::Sha256Digest> expectedCompilerBuildHash;

@@ -1,4 +1,5 @@
 #include "Internal/DriverInternal.h"
+#include "Internal/ProjectCommandSupport.h"
 #include "../Basic/PhaseTraceLog.h"
 #include "nativesharp/Target/TargetInfo.h"
 #if defined(NSC_ENABLE_CPP_INTEROP)
