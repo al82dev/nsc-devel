@@ -2521,6 +2521,7 @@ bool ProjectCompilation::compileProjectMethodBodies(
             ++cppTemplateDeductionRound_;
             // AB0 S0 (T018): one more C++ template deduction round (each one rebuilds and re-analyzes).
             basic::PhaseCounters::add("cpp.deduction.rounds");
+            // AB0 S3c (T090, bounded option): the callables whose bodies hold the calls deduced in this round
             //     (CppTemplateDeductionRequest::callableSyntax, T089). Every body is still analyzed again and the
             //     diagnostic ranges below are unchanged; this is the set a bounded re-analysis would start from.
             {
