@@ -1,4 +1,5 @@
 #include "ClangSessionSupport.h"
+#include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Interop/CppPrecompiledHeader.h"
 
 #include <clang/Basic/FileManager.h>
@@ -18,6 +19,8 @@
 #include <llvm/Support/raw_ostream.h>
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <utility>
@@ -252,7 +255,14 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     clang::tooling::ToolInvocation invocation(std::move(args), &action, files.get(),
         std::make_shared<clang::PCHContainerOperations>());
     invocation.setDiagnosticConsumer(consumer);
-    if (!invocation.run()) return nullptr;
+    // AB0 S0 (T025): every Clang parse of a source (a session or a snippet appended to it), and its wall time.
+    const auto actionStarted = std::chrono::steady_clock::now();
+    const bool ran = invocation.run();
+    const auto actionMicros = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - actionStarted).count();
+    basic::PhaseCounters::add("cpp.snippet.actions");
+    basic::PhaseCounters::add("cpp.snippet.us", static_cast<std::uint64_t>(actionMicros));
+    if (!ran) return nullptr;
     if (trace && !trace->hasUnstableBuiltin) *preprocessingFingerprint = trace->hash.result();
     return ast;
 }
