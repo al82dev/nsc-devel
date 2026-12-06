@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/IndexedCppSession.h"
+#include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 
 #include <utility>
@@ -119,6 +120,9 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked() const
         materializationFailed_ = true;
         return nullptr;
     }
+
+    // AB0 S0 (T017): the indexed session had to bring up a live Clang session (from the .pch or directly).
+    basic::PhaseCounters::add("cpp.session.pch-materialize");
 
     // Advance generation and invalidate cached index-only snapshots so live Clang mutations
     // (such as newly instantiated templates) become immediately visible.
