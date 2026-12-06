@@ -258,6 +258,14 @@ Reglas:
   los agrega quien los conoce. Cablearlos en cada llamador es un punto de la tanda 16.
 - Implementación: `src\Interop\Cpp\CppPathTokens.h/.cpp` (T145, T146).
 
+real de cada prefijo de la sesión (`CppHeaderCacheKey.cpp`). Hecho (T181): con el sysroot copiado a otra ruta, la
+entrada servía el índice (6 aciertos) y la compilación fallaba con `C/C++ record alias cannot yet be resolved
+safely: 'FILE'`; la misma copia sin caché compila con salida 0. Inferencia: las dependencias son simbólicas
+(T151), pero las ubicaciones de las declaraciones del índice y el `.pch` guardan las rutas absolutas del SDK con
+que se hicieron, y la sesión mezcló las dos copias. Mientras no se cablee el sysroot canónico (T15x,
+`CppCanonicalSysroot`), mover el SDK es otra clave (fallo limpio, reparseo). Mover el directorio de la caché sigue
+siendo acierto: su ruta no entra en la clave.
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces

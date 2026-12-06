@@ -152,6 +152,15 @@ basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options)
         appendString(bytes, normalizePathForCppCacheKey(buffer.virtualPath));
         appendString(bytes, buffer.contents);
     }
+    //     moved SDK, the session mixed both copies (T181: "record alias cannot yet be resolved safely: 'FILE'").
+    //     Until the canonical sysroot (T15x, CppCanonicalSysroot) is wired, a moved SDK is a different key; a moved
+    //     cache directory still hits, since the cache's own path is not part of the key.
+    const CppPathTokens tokens = CppPathTokens::fromSessionOptions(options);
+    for (const auto& [name, root] : tokens.prefixes())
+    {
+        appendString(bytes, name);
+        appendString(bytes, root);
+    }
     return basic::sha256(bytes);
 }
 
