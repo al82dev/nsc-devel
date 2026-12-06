@@ -186,9 +186,20 @@ ExitCode executeCompilerSession(const Driver &driver, std::span<const std::strin
             return ExitCode::CommandLineError;
         }
         const auto& root = *invocation.cppClangRoot;
+        // AB0 I3 (T140): the driver reference is only recorded now (the driver runs as "clang", T142), but the
+        //     .cppdeps record and the build manifest still list it as an input file. A root without bin\clang.exe
+        //     (the nsc installation, T140) records nsc.exe instead, a file that exists and that the build id
+        //     already identifies.
+        std::filesystem::path driverReference = root / "bin" / "clang.exe";
+        std::error_code driverError;
+        if (!std::filesystem::is_regular_file(driverReference, driverError) || driverError)
+        {
+            const std::filesystem::path compiler = compilerExecutablePath();
+            if (!compiler.empty()) driverReference = compiler;
+        }
         executionScope.cppSessionEnvironment = interop::CppProjectSessionEnvironment{
             std::string(target::TargetInfo::WindowsX64().llvmTriple()),
-            root / "bin" / "clang.exe", root / "lib" / "clang" / "23",
+            std::move(driverReference), root / "lib" / "clang" / "23",
             std::move(workingDirectory), invocation.cppSystemIncludes};
         if (cpuLevel != target::CpuFeatureLevel::Baseline)
             executionScope.cppSessionEnvironment->targetCpu =
