@@ -7966,25 +7966,11 @@ public:
         //     cuerpos emitidos, reunidas despues de que Sema instancio los miembros pedidos y lo que usan.
         {
             closure.clear();
-            std::function<void(const clang::DeclContext&)> walk = [&](const clang::DeclContext& scope) {
-                for (const auto* declaration : scope.decls())
-                {
-                    offer(declaration);
-                    if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
-                        for (const auto* specialization : functionTemplate->specializations()) offer(specialization);
-                    if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
-                        for (const auto* specialization : classTemplate->specializations())
-                            if (specialization->isCompleteDefinition() && !specialization->isInvalidDecl())
-                                walk(*specialization);
-                    if (llvm::isa<clang::NamespaceDecl>(declaration) || llvm::isa<clang::LinkageSpecDecl>(declaration) ||
-                        llvm::isa<clang::ExportDecl>(declaration))
-                        walk(*llvm::cast<clang::DeclContext>(declaration));
-                    else if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration))
-                        if (record->isThisDeclarationADefinition() && !record->isDependentContext()) walk(*record);
-                }
-            };
-            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-            walk(*context.getTranslationUnitDecl());
+            // AB0 S4 (T096): the walk that was here (scopes, function template specializations, complete class
+            //     template specializations, namespaces, linkage specifications, export declarations, defined
+            //     non-dependent records) is CppVagueLinkageIndex::memberClosureVisitSequence, kept by the session
+            //     while the AST does not change; `offer` applies the same selection to the same sequence.
+            for (const auto* declaration : vagueLinkageIndexLocked().memberClosureVisitSequence()) offer(declaration);
             std::set<const clang::Decl*> streamed;
             for (const auto& [declaration, name] : selected) streamed.insert(declaration.getDecl());
             traceCppEmission("closure of " + std::to_string(closure.size()) + " deferred definitions");
