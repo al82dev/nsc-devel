@@ -100,6 +100,18 @@ bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineS
                         type = LLVMArrayType2(LLVMInt8TypeInContext(context_), imported->objectLayout->sizeBytes);
                         cppRecordAlignment = static_cast<unsigned>(imported->objectLayout->alignmentBytes);
                     }
+            // VORONOI-ALIGN: a trivially copyable C++ record (btVector3) takes its ordinary value type above, which
+            //     carries no alignment of its own; the global must still have the record's alignment, because the
+            //     C++ code that reads it assumes it (btVector3 is `__declspec(align(16))` and is read with movaps).
+            //     Before, `internal static btVector3 curVoronoiPoint` landed at an odd address and
+            //     VoronoiFractureDemo faulted. / Un record C++ trivial también lleva la alineación del record.
+            if (type == nullptr && cppRecordAlignment == 0 && !field.isCppExternal &&
+                field.typeKey.starts_with("type:"))
+                if (const auto ordinal = nameLookup_.typeOrdinalForIdentity(std::string_view(field.typeKey).substr(5)))
+                    if (const auto* imported = nameLookup_.cppImportedType(*ordinal);
+                        imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                        imported->objectLayout && imported->objectLayout->alignmentBytes > 1)
+                        cppRecordAlignment = static_cast<unsigned>(imported->objectLayout->alignmentBytes);
             if (type == nullptr) type = llvmType(field.typeKey, error);
             if (type == nullptr || type == LLVMVoidTypeInContext(context_))
             {
