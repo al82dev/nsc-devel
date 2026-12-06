@@ -8356,6 +8356,7 @@ public:
                 llvm::vfs::createPhysicalFileSystem().release());
             if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
             macroWrapperDiagnostics_.clear();
+            noteSnippetSiteLocked("macro-batches"); // AB0 S6 (T108)
             macroUnit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_),
                 inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
                 CppCancellationToken{});
