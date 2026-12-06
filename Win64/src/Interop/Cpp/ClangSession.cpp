@@ -4116,6 +4116,49 @@ public:
     // AB0 S6 (T103): the .pch the snippets of this session can be compiled over, or nullopt. A session opened over
     //     a .pch (options_.precompiledHeaderPath: the indexed materialization) already compiles every snippet as
     //     `-include-pch <pch>` + source_ (the small consumer buffer plus accepted wrappers) + snippet, so that .pch
+    //     counts. Otherwise only a .pch built from the current source_ at the current generation (T104) counts.
+    std::optional<std::filesystem::path> snippetPchLocked() const
+    {
+        std::error_code ec;
+        if (options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty() &&
+            std::filesystem::is_regular_file(*options_.precompiledHeaderPath, ec) && !ec)
+            return *options_.precompiledHeaderPath;
+        if (!snippetPch_ || snippetPch_->generation != astGeneration_) return std::nullopt;
+        const auto digest = basic::sha256(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(source_.data()), source_.size()));
+        if (digest != snippetPch_->sourceDigest || !std::filesystem::is_regular_file(snippetPch_->path, ec) || ec)
+            return std::nullopt;
+        return snippetPch_->path;
+    }
+    // AB0 S6 (T104): builds the missing .pch from source_ with emitClangPrecompiledHeader (ClangSessionAction.cpp:
+    //     copy of the options without a .pch, `-x c-header`/`c++-header`, temporary file and atomic rename) into
+    //     `directory` (the index directory of the session), named after the digest of source_. On failure the
+    //     snippet keeps the current path and `cpp.snippet.fallback` counts it. Not called by the snippet sites yet
+    //     (bounded option, AB0-results.md T104-T112).
+    bool ensureSnippetPchLocked(const std::filesystem::path& directory) const
+    {
+        if (snippetPchLocked()) return true;
+        if (directory.empty() || source_.empty())
+        {
+            basic::PhaseCounters::add("cpp.snippet.fallback");
+            return false;
+        }
+        const auto digest = basic::sha256(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(source_.data()), source_.size()));
+        const auto path = directory / ("snippet-" + basic::sha256Hex(digest).substr(0, 16) + ".pch");
+        CppSessionOptions pchOptions = options_;
+        pchOptions.precompiledHeaderPath.reset();
+        pchOptions.input = CppBufferInput{std::filesystem::path(std::u8string(inputPath_.begin(), inputPath_.end())),
+                                         source_};
+        std::string error;
+        if (!emitClangPrecompiledHeader(pchOptions, path, error))
+        {
+            basic::PhaseCounters::add("cpp.snippet.fallback");
+            return false;
+        }
+        snippetPch_ = SnippetPch{path, digest, astGeneration_};
+        return true;
+    }
     // AB0 S4 (T094): the index of ast_'s context, current for its state now (rebuilt only when the key changed).
     CppVagueLinkageIndex& vagueLinkageIndexLocked() const
     {
