@@ -3,6 +3,7 @@
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
+#include "CppVagueLinkageIndex.h"
 #include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Basic/TransparentStringHash.h"
