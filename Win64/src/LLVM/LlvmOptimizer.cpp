@@ -1,4 +1,5 @@
 #include "nativesharp/LLVM/LlvmOptimizer.h"
+#include "../Basic/PhaseCounters.h"
 
 #include "LlvmCApi.h"
 #include "Internal/StandardErrorCapture.h"
@@ -375,6 +376,15 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
     std::span<const std::string> preservedSymbols,
     std::string& error) const
 {
+    return internalizeAndPruneBeforeOptimization(module, preservedSymbols, {}, error);
+}
+
+bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
+    LlvmModule& module,
+    std::span<const std::string> preservedSymbols,
+    std::span<const std::string> sharedVagueSymbols,
+    std::string& error) const
+{
     error.clear();
     if (module.module_ == nullptr)
     {
@@ -439,6 +449,18 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
             }
         }
 
+        // AB0 S7 (T113): the linkonce_odr definitions that another block defines too (criterion in the header).
+        std::unordered_set<std::string_view> shared;
+        shared.reserve(sharedVagueSymbols.size());
+        for (const std::string& symbol : sharedVagueSymbols) shared.insert(symbol);
+        const auto keepsSharedComdat = [&](const llvm::GlobalValue& gv) -> bool
+        {
+            const auto* obj = llvm::dyn_cast<llvm::GlobalObject>(&gv);
+            if (obj == nullptr || obj->isDeclaration() || !obj->hasLinkOnceODRLinkage()) return false;
+            const llvm::Comdat* comdat = obj->getComdat();
+            if (comdat == nullptr || comdat->getName() != obj->getName()) return false;
+            return shared.contains(std::string_view(obj->getName().data(), obj->getName().size()));
+        };
         const auto shouldInternalize = [&](const llvm::GlobalValue& gv) -> bool
         {
             if (gv.isDeclaration() || gv.hasLocalLinkage() || gv.hasAppendingLinkage() ||
@@ -449,6 +471,13 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
             if (name.starts_with("llvm.")) return false;
             const std::string_view nameView(name.data(), name.size());
             if (preserved.contains(nameView) || pinned.contains(&gv)) return false;
+            if (keepsSharedComdat(gv))
+            {
+                basic::PhaseCounters::add("cpp.inline.linkonce-shared-kept");
+                return false;
+            }
+            // AB0 S7 (T113): a linkonce_odr definition made internal here: a duplicate if another block has it too.
+            if (gv.hasLinkOnceODRLinkage()) basic::PhaseCounters::add("cpp.inline.linkonce-internalized");
             if (const auto* obj = llvm::dyn_cast<llvm::GlobalObject>(&gv))
             {
                 if (const llvm::Comdat* comdat = obj->getComdat())
