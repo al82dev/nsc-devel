@@ -154,6 +154,8 @@ private:
         const std::filesystem::path& outCacheDirectory,
         std::ostream& output,
         std::ostream& error);
+    // AB0 S9 (T050): `--dump-cpp-index <file>` prints the contents of a .nscppidx (CppIndexDump.cpp).
+    static ExitCode runDumpCppIndex(std::string_view inputPath, std::ostream& output, std::ostream& error);
     // EN: Freeze C-05: a file action (`nsc <file.ns>`, `--check`, the file dumps) runs on the
     //     implicit project of the file: the file plus a reference to NativeSharp.Core.
     // ES: Congelamiento C-05: una accion de archivo (`nsc <file.ns>`, `--check`, los dumps de

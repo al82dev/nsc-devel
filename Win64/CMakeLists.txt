@@ -1260,6 +1260,7 @@ add_library(nsc_driver STATIC
     src/Driver/CompilationTelemetry.cpp
     src/Driver/CompilationInputManifestFactory.cpp
     src/Driver/CompilerActionDispatcher.cpp
+    src/Driver/CppIndexDump.cpp
     src/Driver/CompilerConsole.cpp
     src/Driver/CompilerInvocation.cpp
     src/Driver/CompilerOptionParser.cpp
