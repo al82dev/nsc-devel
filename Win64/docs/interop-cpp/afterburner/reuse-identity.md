@@ -149,6 +149,32 @@ llamadas en el mismo renglón con argumentos de texto distinto no chocan: la cla
 renglón con el mismo texto y los mismos tipos comparten clave, y su resultado es el mismo salvo por macros
 sensibles a la ubicación (D-MACRO, T057).
 
+## D-MACRO (T057): la exclusión de macros sensibles a la ubicación
+
+`macroLocationSensitivity` (`src\Interop\Cpp\ClangSession.cpp:9184-9205`) recorre los tokens de la macro y,
+recursivamente, de las macros no predefinidas que nombra (sin seguir parámetros). Marca:
+
+- `site` con `__FILE__`, `__LINE__`, `__builtin_FILE`, `__builtin_LINE`;
+- `function` con `__func__`, `__FUNCTION__`, `__builtin_FUNCTION`.
+
+Llamadores:
+
+| Renglón | Función | Camino | Qué hace con la marca |
+|---|---|---|---|
+| `:8473` | `evaluateObjectMacroConstant` | importación como valor | `site` o `function`: no se importa |
+| `:8549` | `evaluateObjectMacroConstantsBatch` | importación como valor | ídem |
+| `:9515` | `macroConstantsLocked` | importación como valor (inventario) | ídem (Item 16.8) |
+| `:10642` | `expandCFunctionMacroCallsBatchLocked` | **deducción de llamadas** (`deduceFunctionMacroCall` `:6995` y `deduceFunctionMacroCallsBatch` `:7006`) | `function`: diagnóstico; `site` sin sitio: diagnóstico; `site` con sitio: envoltorio propio del sitio |
+
+**Respuesta:** la exclusión **sí cubre** el camino de deducción de llamadas, además de la importación como
+valor. **No cubre** `__COUNTER__`, `__DATE__`, `__TIME__` ni `__TIMESTAMP__`: ninguno marca nada, así que una
+macro que los use se importa como valor y se deduce como una llamada cualquiera. Lo cubre T058.
+
+Límite que queda después de T058: tratar esas macros como `__FILE__` las saca de la importación como valor y
+les da un envoltorio por sitio, pero su valor depende del momento (`__DATE__`, `__TIME__`, `__TIMESTAMP__`) o
+del orden de expansión (`__COUNTER__`), no del sitio. Por eso ningún acierto de caché de S10 puede servir el
+resultado de una llamada a macro con la marca `site`: se registra para T059/T060.
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
