@@ -1,3 +1,10 @@
+# AB0 I2 (T136): links the CrtInit probe twice, with lld-link (NSC_LINKER unset) and with NSLink (NSC_LINKER set),
+# runs both executables, and records their exit codes and the link line of each.
+#
+# Written during the tandas and NOT run there: it runs in the final phase (T176 and following), with the nsc of
+# the private prefix and an NSLink built from A:\nslink-devel with the tanda 14 changes. It works on a copy of
+# bench\CrtInit under afterburner\probe-work\crtinit-<stamp>; nothing is deleted. Every nsc run goes through
+# Invoke-AbNsc (shared lock, TEMP and TMP in Z:\temp\afterburner). The link line is the response file nsc hands to
 # the linker, kept by NSC_KEEP_LINK_RESPONSE (T132).
 #
 # Usage: probe-crtinit.ps1 -NsLink <path to nslink.exe>
