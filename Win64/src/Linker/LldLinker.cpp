@@ -555,6 +555,43 @@ bool runPortableLinkerProcess(
 #endif
 }
 
+namespace
+{
+// EN: AB0 I2 (T131, T132). Without NSC_KEEP_LINK_TEMPS nsc removes the response file after the link (keepLinkTemporaries), so the
+//     exact link line is lost. NSC_KEEP_LINK_RESPONSE=<directory> copies every response file nsc hands to the
+//     linker into that directory before the linker runs, as `<name>`, or `<name>.<n>` when that name is taken.
+//     Unset: nothing changes. A copy that fails fails the link, naming the directory: the copy was asked for.
+// ES: AB0 I2 (T131, T132). NSC_KEEP_LINK_RESPONSE=<carpeta> copia ahi cada archivo de respuesta antes del enlace.
+bool copyLinkResponse(const std::filesystem::path& responsePath, std::string& error)
+{
+    const std::string directoryText = getEnvironmentVariable("NSC_KEEP_LINK_RESPONSE");
+    if (directoryText.empty()) return true;
+    const std::filesystem::path directory = std::filesystem::path(
+        std::u8string(directoryText.begin(), directoryText.end()));
+    std::error_code filesystemError;
+    std::filesystem::create_directories(directory, filesystemError);
+    if (filesystemError)
+    {
+        error = "NSC_KEEP_LINK_RESPONSE: cannot create '" + utf8Path(directory) + "': " + filesystemError.message();
+        return false;
+    }
+    std::filesystem::path target = directory / responsePath.filename();
+    for (unsigned suffix = 1; std::filesystem::exists(target, filesystemError) && suffix < 10000; ++suffix)
+    {
+        target = directory / responsePath.filename();
+        target += "." + std::to_string(suffix);
+    }
+    std::filesystem::copy_file(
+        responsePath, target, std::filesystem::copy_options::overwrite_existing, filesystemError);
+    if (filesystemError)
+    {
+        error = "NSC_KEEP_LINK_RESPONSE: cannot copy '" + utf8Path(responsePath) + "' to '" + utf8Path(target) +
+            "': " + filesystemError.message();
+        return false;
+    }
+    return true;
+}
+
 // AB0 I2 (T127): the lines `<linker> --nsc-capabilities` prints; false when it cannot start or does not exit 0.
 bool readLinkerCapabilities(const std::filesystem::path& executable, std::vector<std::string>& lines)
 {
