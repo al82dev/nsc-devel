@@ -6,7 +6,7 @@ root=A:/nsc-devel/Win64/docs/interop-cpp/afterburner
 export TEMP='Z:\temp\afterburner' TMP='Z:\temp\afterburner'
 powershell -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/ab-lock.ps1" || exit 2
 start=$(date +%s)
-cd /z/nsc-tutorials/Bullet3-Samples && python -I build_tutorials.py
+cd /z/nsc-tutorials/Bullet3-Samples && python -I build_tutorials.py "$@"
 code=$?
 echo "build_tutorials exit=$code seconds=$(( $(date +%s) - start ))"
 powershell -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/ab-unlock.ps1"
