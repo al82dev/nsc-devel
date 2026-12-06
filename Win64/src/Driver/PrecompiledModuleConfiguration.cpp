@@ -450,6 +450,8 @@ struct ExpectedCppSessionEntry final
     std::size_t referenceIndex = 0;
     std::string optionsIdentity;
     std::string virtualInputPathKey;
+    // AB0 I3 (T152): this machine's prefixes for the session, to resolve the symbolic sources of its record.
+    interop::CppPathTokens tokens;
 };
 
 // AB0 S2 (T042): the options identity stored in and checked against .cppdeps. It is the session configuration
@@ -519,7 +521,8 @@ std::string computeCppDepsOptionsKey(
             material.push_back('\t');
             material += identity;
             material.push_back('\n');
-            expected.push_back({owner, index, identity, std::move(virtualInputPathKey)});
+            expected.push_back({owner, index, identity, std::move(virtualInputPathKey),
+                                interop::CppPathTokens::fromSessionOptions(options)});
         }
     }
     if (expected.empty()) return {};
@@ -633,10 +636,24 @@ bool tryResolveCachedCppInputs(
             }
             const std::uintmax_t checkSize = source.diskSha256Hex.empty() ? source.size : source.diskSize;
             const std::string& checkSha256 = source.diskSha256Hex.empty() ? source.sha256Hex : source.diskSha256Hex;
+            // AB0 I3 (T152): a symbolic source (`<name>/rest`) resolves against this machine's prefixes; a name
+            // this machine does not have is a miss.
+            std::filesystem::path sourcePath = pathFromUtf8(source.utf8Path);
+            if (!source.utf8Path.empty() && source.utf8Path.front() == '<')
+            {
+                const auto resolved = expected[recIdx].tokens.toReal(source.utf8Path);
+                if (!resolved)
+                {
+                    traceCppDeps("cppdeps-miss", "unknown-prefix",
+                                 "record=" + std::to_string(recIdx) + " path=" + source.utf8Path);
+                    return false;
+                }
+                sourcePath = *resolved;
+            }
             const auto [it, inserted] = seenPaths.emplace(source.utf8Path, uniqueSources.size());
             if (inserted)
             {
-                uniqueSources.push_back({pathFromUtf8(source.utf8Path), checkSize, checkSha256});
+                uniqueSources.push_back({std::move(sourcePath), checkSize, checkSha256});
             }
             else if (uniqueSources[it->second].expectedSize != checkSize ||
                      uniqueSources[it->second].expectedSha256 != checkSha256)
@@ -881,10 +898,12 @@ bool configurePrecompiledModules(
                     depRecord.preprocessingHex = preprocessingHex;
                     depRecord.driverReferencePathUtf8 = pathToUtf8(options.driverReferencePath);
                     depRecord.sources.reserve(sources->size());
+                    // AB0 I3 (T152): sources under a prefix of the session are recorded as `<name>/rest`, with
+                    // their spelling (CppPathTokens); others as the absolute path, as before.
+                    const interop::CppPathTokens sourceTokens = interop::CppPathTokens::fromSessionOptions(options);
                     for (const auto& source : *sources)
                     {
-                        const auto encoded = source.path.generic_u8string();
-                        const std::string path(reinterpret_cast<const char*>(encoded.data()), encoded.size());
+                        const std::string path = sourceTokens.toSymbolic(source.path, true);
                         const std::string digestHex = basic::sha256Hex(source.digest);
                         if (recordManifestInputs)
                             manifest.addIdentityField(key + ":source:" + path,
