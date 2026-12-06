@@ -131,6 +131,19 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         if (!reader.verifyDependenciesFresh(freshReason))
             return nullptr;
 
+        // AB0 S1 (T039): the cache key normalizes the capture flag away (CppHeaderCacheKey.cpp), so an entry
+        // written by a session without capture looks like a hit here. Such an entry has no preprocessing
+        // fingerprint and possibly no dependencies, and serving it would leave the .cppdeps sidecar incomplete.
+        // It is treated as a miss: the miss path below opens the session with capture and republishes the entry
+        // over it (atomic temporary file and rename in CppHeaderIndexWriter).
+        if (options.capturePreprocessingFingerprint)
+        {
+            CppHeaderIndexSessionMetadata metadata;
+            const bool hasMetadata = reader.readSessionMetadata(metadata);
+            if (!hasMetadata || !metadata.preprocessingFingerprint.has_value() || reader.readDependencies().empty())
+                return nullptr;
+        }
+
         std::optional<std::filesystem::path> pchPath;
         const auto candidatePch = dir / (key + ".pch");
         if (std::filesystem::is_regular_file(candidatePch, ec) && !ec)
