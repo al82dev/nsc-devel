@@ -8155,8 +8155,11 @@ public:
                     {
                         macroGenerator->Initialize(macroContext);
                         std::vector<std::pair<const clang::FunctionDecl*, std::string>> macroSelected;
-                        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-                        for (const auto* declaration : macroContext.getTranslationUnitDecl()->decls())
+                        // AB0 S4 (T099): the macro unit's declarations from an index of that unit, reused by the
+                        //     offer below; same order, same selection.
+                        CppVagueLinkageIndex macroIndex;
+                        macroIndex.refresh(macroContext, 0);
+                        for (const auto* declaration : macroIndex.topLevelDeclarations())
                         {
                             const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration);
                             if (!function || !function->getIdentifier() || !function->hasBody()) continue;
@@ -8170,7 +8173,8 @@ public:
                         }
                         if (!macroSelected.empty())
                         {
-                            offerVagueLinkageDefinitions(*macroGenerator, macroContext);
+                            macroIndex.refresh(macroContext, 0);
+                            offerVagueLinkageDefinitions(*macroGenerator, macroContext, nullptr, &macroIndex);
                             macroGenerator->HandleTranslationUnit(macroContext);
                             if (auto macroModule = macroGenerator->ReleaseModule())
                             {
@@ -8223,8 +8227,8 @@ public:
         if (!generator) return std::nullopt;
         generator->Initialize(context);
         const auto& sources = ast_->getSourceManager();
-        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-        for (auto* declaration : context.getTranslationUnitDecl()->decls())
+        // AB0 S4 (T099): the top-level declarations from the session index, in order.
+        for (auto* declaration : vagueLinkageIndexLocked().topLevelDeclarations())
         {
             // Only the library's own definitions: system headers and NSC's synthetic helpers stay out.
             // Solo las definiciones de la biblioteca: los encabezados de sistema y los auxiliares de NSC quedan fuera.
@@ -8256,8 +8260,8 @@ public:
         //     directo al generador, asi que ese paso se hace aqui, una vez por definicion efectiva; sin el, los
         //     objetos quedaban sin definir al enlazar.
         std::set<const clang::VarDecl*> tentative;
-        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-        for (auto* declaration : context.getTranslationUnitDecl()->decls())
+        // AB0 S4 (T099): from the session index again (refreshed: the generator may have changed the AST).
+        for (auto* declaration : vagueLinkageIndexLocked().topLevelDeclarations())
             if (auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
                 variable && !sources.isInSystemHeader(variable->getLocation()) && variable->isFileVarDecl() &&
                 !variable->getDefinition())
