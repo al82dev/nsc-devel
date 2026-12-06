@@ -71,6 +71,51 @@ ExitCode Driver::runDumpCppIndex(std::string_view inputPath, std::ostream& outpu
                << " odrHash=" << optionalNumber(summary->odrHash) << " fields=" << summary->fieldCount
                << " methods=" << summary->methodCount << " complete=" << (summary->complete ? 1 : 0) << '\n';
     }
+    // AB0 S9 (T051): template and macro names, member templates and provenances.
+    const std::vector<interop::CppTemplateName> templates = reader.readAllTemplates();
+    output << "templates " << templates.size() << '\n';
+    for (const interop::CppTemplateName& name : templates)
+    {
+        output << "template " << (name.function ? "function" : "type") << ' ' << name.qualifiedName << '\n';
+    }
+    const std::vector<interop::CppMacroName> macros = reader.readAllMacros();
+    output << "macros " << macros.size() << '\n';
+    for (const interop::CppMacroName& macro : macros)
+    {
+        output << "macro " << macro.name << " functionLike=" << (macro.functionLike ? 1 : 0)
+               << " constant=" << (macro.constant ? 1 : 0) << '\n';
+    }
+    interop::CppHeaderIndexSessionMetadata metadata;
+    if (!reader.readSessionMetadata(metadata))
+    {
+        output << "metadata unreadable\n";
+        return ExitCode::Success;
+    }
+    output << "member-templates " << metadata.memberTemplateNames.size() << '\n';
+    for (const std::string& name : metadata.memberTemplateNames)
+    {
+        output << "member-template " << name << '\n';
+    }
+    output << "records-with-member-templates " << metadata.recordsWithMemberTemplates.size() << '\n';
+    for (const std::string& usr : metadata.recordsWithMemberTemplates)
+    {
+        output << "record-with-member-templates " << usr << '\n';
+    }
+    output << "identifier-macro-expansions " << metadata.identifierMacroExpansions.size() << '\n';
+    for (const auto& [name, expansion] : metadata.identifierMacroExpansions)
+    {
+        output << "identifier-macro-expansion " << name << " = " << expansion << '\n';
+    }
+    output << "macro-provenances " << metadata.macroProvenances.size() << '\n';
+    for (const auto& [name, provenance] : metadata.macroProvenances)
+    {
+        output << "macro-provenance " << name << " = " << provenance << '\n';
+    }
+    output << "function-template-provenances " << metadata.functionTemplateProvenances.size() << '\n';
+    for (const auto& [name, provenance] : metadata.functionTemplateProvenances)
+    {
+        output << "function-template-provenance " << name << " = " << provenance << '\n';
+    }
     return ExitCode::Success;
 #endif
 }
