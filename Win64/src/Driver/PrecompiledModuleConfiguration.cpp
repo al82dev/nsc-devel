@@ -561,7 +561,11 @@ bool tryResolveCachedCppInputs(
         if (recordDiffers)
             return false;
         if (records[i].sources.empty())
+        {
+            // AB0 S2 (T030): a record without sources cannot prove its headers are unchanged.
+            traceCppDeps("cppdeps-miss", "empty-sources", recordTag + " owner=" + records[i].ownerKey);
             return false;
+        }
     }
 
     struct UniqueSourceCheck
