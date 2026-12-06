@@ -6008,29 +6008,33 @@ public:
                 unit->getCodeGenOpts(), llvmContext);
             if (!generator) return false;
             generator->Initialize(thunkContext);
-            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-            for (const auto* declaration : thunkContext.getTranslationUnitDecl()->decls())
+            // AB0 S4 (T098): the top-level functions and the functions of the top-level linkage specifications of
+            //     the thunk unit, in unit order, from a CppVagueLinkageIndex of that unit (built once here and
+            //     reused by the offer below); the selection is unchanged.
+            CppVagueLinkageIndex thunkIndex;
+            thunkIndex.refresh(thunkContext, 0);
+            for (const auto& entry : thunkIndex.topLevelAndLinkageFunctions())
             {
-                // T19-006: the placement new of the constructor adapters. / El placement new de los adaptadores.
-                if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(declaration);
-                    place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
-                    // X2-05: also the result tag of the in-place return adapters. / Tambien la de retorno en sitio.
-                    (place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_place_t") != std::string::npos ||
-                     place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_result_place_t") !=
-                         std::string::npos) &&
-                    !generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place))))
-                    return false;
-                const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration);
-                if (!linkage) continue;
-                for (const auto* inner : linkage->decls())
+                if (!entry.insideLinkageSpecification)
                 {
-                    const auto* function = llvm::dyn_cast<clang::FunctionDecl>(inner);
-                    if (!function || !function->getIdentifier() || !names.contains(function->getName().str()) ||
-                        !function->hasBody()) continue;
-                    if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function))))
+                    // T19-006: the placement new of the constructor adapters. / El placement new de los adaptadores.
+                    if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                        place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
+                        // X2-05: also the result tag of the in-place return adapters. / Tambien la de retorno en sitio.
+                        (place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_place_t") !=
+                             std::string::npos ||
+                         place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_result_place_t") !=
+                             std::string::npos) &&
+                        !generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place))))
                         return false;
-                    generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
+                    continue;
                 }
+                const auto* function = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                if (!function || !function->getIdentifier() || !names.contains(function->getName().str()) ||
+                    !function->hasBody()) continue;
+                if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function))))
+                    return false;
+                generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
             }
             // EN: X2-05. As T15-014 does for the inline definitions, the vague-linkage definitions an adapter may
             //     reach (a function template specialization such as `wrap<int>`, the members of a class template
@@ -6038,7 +6042,8 @@ public:
             //     only those the adapters reach, which Sema instantiated without this generator attached.
             // ES: X2-05. Como T15-014 con las definiciones inline, se ofrecen tras los adaptadores las definiciones
             //     de enlace vago que un adaptador puede alcanzar; Clang las difiere y emite solo las alcanzadas.
-            if (!offerVagueLinkageDefinitions(*generator, thunkContext)) return false;
+            thunkIndex.refresh(thunkContext, 0);
+            if (!offerVagueLinkageDefinitions(*generator, thunkContext, nullptr, &thunkIndex)) return false;
             generator->HandleTranslationUnit(thunkContext);
             auto module = generator->ReleaseModule();
             if (!module) return false;
@@ -6320,28 +6325,32 @@ public:
             unit->getCodeGenOpts(), llvmContext);
         if (!generator) { error = "Clang has no code generator"; return nullptr; }
         generator->Initialize(adapterContext);
-        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-        for (const auto* declaration : adapterContext.getTranslationUnitDecl()->decls())
+        // AB0 S4 (T098): as the thunk unit, the functions in unit order from an index of the adapter unit.
+        CppVagueLinkageIndex adapterIndex;
+        adapterIndex.refresh(adapterContext, 0);
+        for (const auto& entry : adapterIndex.topLevelAndLinkageFunctions())
         {
-            if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(declaration);
-                place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
-                place->getParamDecl(2)->getType().getAsString().find("__nsc_iface_place_t") != std::string::npos)
-                generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place)));
-            const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration);
-            if (!linkage) continue;
-            for (const auto* inner : linkage->decls())
-                if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(inner);
-                    function && function->getIdentifier() && function->hasBody() &&
-                    (function->getName() == bind || function->getName() == request.adapterName + "_destroy" ||
-                     constructorEntries.contains(function->getName().str())))
-                {
-                    generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function)));
-                    generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
-                }
+            if (!entry.insideLinkageSpecification)
+            {
+                if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                    place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
+                    place->getParamDecl(2)->getType().getAsString().find("__nsc_iface_place_t") != std::string::npos)
+                    generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place)));
+                continue;
+            }
+            if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                function && function->getIdentifier() && function->hasBody() &&
+                (function->getName() == bind || function->getName() == request.adapterName + "_destroy" ||
+                 constructorEntries.contains(function->getName().str())))
+            {
+                generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function)));
+                generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
+            }
         }
         // EN: EK1. The inline definitions the adapter reaches, as for a member adapter (X2-05): the destructor of a
         //     base defined `inline` outside its class is emitted with the adapter whose destructor calls it.
-        if (!offerVagueLinkageDefinitions(*generator, adapterContext))
+        adapterIndex.refresh(adapterContext, 0);
+        if (!offerVagueLinkageDefinitions(*generator, adapterContext, nullptr, &adapterIndex))
         {
             error = "Clang rejects an inline definition the adapter reaches";
             return nullptr;
