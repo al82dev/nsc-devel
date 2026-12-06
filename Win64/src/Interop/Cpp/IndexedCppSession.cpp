@@ -29,6 +29,31 @@ void traceIndexMiss(std::string_view operation, std::string_view key, std::strin
     line += name;
     basic::PhaseTraceLog::record(line);
 }
+
+// AB0 S10 (T069-T072): the stored result of a deduction that may be served without Clang, or nothing.
+// Only a NEGATIVE result (instantiated == false) qualifies: its consumers read `instantiated` and `diagnostics`
+// alone, and a failed deduction creates nothing in the session. A positive one is not served, because the
+// deduction is what creates, inside the Clang session, the specialization or the C wrapper that later snapshots
+// and emission use (afterburner\reuse-identity.md, D-S10 T060). Each outcome is traced for the audit.
+std::optional<CppTemplateInstantiation> servableDeduction(const CppIncrementalTemplateCache& cache,
+                                                          std::string_view operation, std::string_view key,
+                                                          std::string_view name)
+{
+    const auto cached = cache.findInstantiation(key);
+    if (!cached)
+    {
+        traceIndexMiss(operation, key, "ausente", name);
+        return std::nullopt;
+    }
+    if (cached->instantiated)
+    {
+        // Stored, but a positive result needs the session's own deduction (see above).
+        traceIndexMiss(operation, key, "incompleta", name);
+        return std::nullopt;
+    }
+    basic::PhaseCounters::add("cpp.incremental.negative-hit");
+    return cached;
+}
 } // namespace
 
 IndexedCppSession::IndexedCppSession(CppSessionOptions options,
@@ -821,21 +846,18 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     std::string_view name, std::span<const CppTemplateArgument> arguments) const
 {
     std::lock_guard lock(mutex_);
-    if (basic::PhaseTraceLog::enabled())
-    {
-        // AB0 S9 (T047): this operation writes the incremental cache but never reads it.
-        traceIndexMiss("deduceFunctionTemplateCall",
-                       CppIncrementalTemplateCache::makeTemplateKey("fn", name, true, arguments), "no-consultada",
-                       name);
-    }
+    if (state_ != CppSessionState::Ready) return std::nullopt;
+    // AB0 S10 (T069): the key is built before Clang and the cache is consulted first (the T047 trace
+    // "no-consultada" is replaced by the outcome of the lookup). Only a stored negative result is served.
+    const auto key = CppIncrementalTemplateCache::makeTemplateKey("fn", name, true, arguments);
+    if (auto served = servableDeduction(incrementalCache_, "deduceFunctionTemplateCall", key, name))
+        return served;
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCall");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionTemplateCall(name, arguments);
-    if (result && result->instantiated)
-    {
-        const auto key = CppIncrementalTemplateCache::makeTemplateKey("fn", name, true, arguments);
+    // AB0 S10 (T069): negative results are recorded too, so a later build can serve them.
+    if (result)
         incrementalCache_.recordInstantiation(key, *result);
-    }
     return result;
 }
 
