@@ -64,6 +64,10 @@ public:
     // specializations, complete class template specializations, namespaces, linkage specifications, export
     // declarations, defined non-dependent records), in its order; the caller applies its own selection.
     const std::vector<const clang::Decl*>& memberClosureVisitSequence();
+    // AB0 T201: the function templates declared in the translation unit, its namespaces, linkage specifications
+    // and export declarations, in the order of the X2 walk of emitCppInlineModuleLocked, which reads their
+    // specializations itself (those change with every instantiation).
+    const std::vector<const clang::Decl*>& namespaceFunctionTemplates();
     // T101: the deferred definition with this mangled name (any of its manglings), or null.
     clang::Decl* findByMangledName(std::string_view mangled);
 
@@ -100,6 +104,7 @@ private:
     std::optional<std::unordered_map<std::string, std::vector<clang::Decl*>>> named_;
     std::optional<std::vector<LinkageEntry>> linkage_;
     std::optional<std::vector<const clang::Decl*>> memberVisit_;
+    std::optional<std::vector<const clang::Decl*>> functionTemplates_;
     std::optional<std::unordered_map<std::string, clang::Decl*>> mangled_;
 };
 }
