@@ -2,6 +2,7 @@
 
 #include "Internal/ProjectPhaseTimer.h"
 #include "../Basic/PhaseCounters.h"
+#include "CppProviderMemo.h"
 #include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "Snapshot/PrecompiledSnapshotValidation.h"
 
@@ -142,6 +143,49 @@ bool provenLocal(const TemplateParents& parents, const CppFunctionDemand& demand
         if (current == parents.end()) break;
     }
     return false;
+}
+
+// AB0 S3a (T084): the memo keys of the demands of one provider call (CppProviderMemo.h). The sessions of each
+// project are found as deduceCppTemplateCalls finds them (equivalent project files), once per call.
+std::vector<CppProviderMemoDemandKey> cppProviderMemoKeys(const compilation::ProjectGraph& graph,
+    std::span<const interop::CppProjectSessions> sessions, std::span<const CppFunctionDemand> demands,
+    const std::set<const ast::AstNode*>& deducedCalls)
+{
+    std::vector<std::vector<std::pair<const void*, std::uint64_t>>> generations(graph.projects().size());
+    for (std::size_t project = 0; project < graph.projects().size(); ++project)
+        for (const auto& group : sessions)
+        {
+            std::error_code equivalentError;
+            if (!std::filesystem::equivalent(group.projectFile, graph.projects()[project].projectFile(),
+                    equivalentError) || equivalentError) continue;
+            for (const auto& session : group.sessions)
+                generations[project].emplace_back(session.get(), session ? session->astGeneration() : 0);
+        }
+    std::vector<CppProviderMemoDemandKey> keys;
+    keys.reserve(demands.size());
+    for (const auto& demand : demands)
+    {
+        CppProviderMemoDemandKey key;
+        key.projectOrdinal = demand.projectOrdinal;
+        key.syntax = demand.syntax;
+        key.writtenName = demand.writtenName;
+        key.lookupName = demand.lookupName;
+        key.lookupNamespaces = demand.lookupNamespaces;
+        key.lexicalNamespace = demand.lexicalNamespace;
+        key.importedNamespaces = demand.importedNamespaces;
+        key.aliases.assign(demand.aliases.begin(), demand.aliases.end());
+        std::sort(key.aliases.begin(), key.aliases.end());
+        key.visibleProjects = demand.visibleProjects;
+        key.directCall = demand.directCall;
+        key.deduced = deducedCalls.contains(demand.syntax);
+        key.fileId = demand.fileId.value();
+        for (const auto project : demand.visibleProjects)
+            if (project < generations.size())
+                key.sessionGenerations.insert(key.sessionGenerations.end(), generations[project].begin(),
+                                              generations[project].end());
+        keys.push_back(std::move(key));
+    }
+    return keys;
 }
 }
 
@@ -532,9 +576,23 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         basic::PhaseCounters::add("cpp.ns-model.function-provider", effectiveDemands.size());
         std::vector<NamespaceFunctionSymbol> functions;
         std::vector<interop::CppDeferredFunctionCandidate> deferred;
-        if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
-                                  effectiveDemands, functions, deferred, error))
-            return false;
+        // AB0 S3a (T084): the previous round's answer for exactly these demands and session generations is
+        // served from the memo; otherwise the provider runs and its complete answer is stored.
+        if (!cppProviderMemo_) cppProviderMemo_ = std::make_shared<CppProviderMemo>();
+        const auto functionKey = CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_, cppProjectSessions_,
+            effectiveDemands, cppDeducedTemplateCalls_));
+        if (const auto* memo = cppProviderMemo_->findFunctions(functionKey))
+        {
+            functions = memo->functions;
+            deferred = memo->deferred;
+        }
+        else
+        {
+            if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
+                                      effectiveDemands, functions, deferred, error))
+                return false;
+            cppProviderMemo_->storeFunctions(functionKey, CppProviderMemo::FunctionResult{functions, deferred});
+        }
         // PF2: There is a deferred candidate per call site. Each one is checked against the demands of its own
         //     call syntax, and each declaring reference is checked once, instead of scanning every demand and
         //     querying the file system again for every candidate.

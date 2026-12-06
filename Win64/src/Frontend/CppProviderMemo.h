@@ -41,6 +41,7 @@ struct CppFunctionDemand;
 struct CppProviderMemoDemandKey
 {
     std::size_t projectOrdinal = 0;
+    std::uint32_t fileId = 0;
     const ast::AstNode* syntax = nullptr;
     // The demand syntax as written and the qualified name it looks up.
     std::string writtenName;

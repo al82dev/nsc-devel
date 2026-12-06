@@ -26,6 +26,7 @@ void CppProviderMemoDemandKey::appendTo(std::string& out) const
 {
     out += '{';
     appendNumber(out, projectOrdinal);
+    appendNumber(out, fileId);
     appendNumber(out, reinterpret_cast<std::uintptr_t>(syntax));
     appendField(out, writtenName);
     appendField(out, lookupName);
