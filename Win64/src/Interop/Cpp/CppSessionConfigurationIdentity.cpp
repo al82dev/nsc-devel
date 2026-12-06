@@ -30,7 +30,8 @@ std::string cppSessionConfigurationIdentity(const CppSessionOptions& options)
     if (cppSessionUsesMsvcDllRuntime(options)) text("ms-runtime-lib=dll");
     text(options.languageStandard);
     text(options.targetTriple);
-    path(options.driverReferencePath);
+    // AB0 I3 (T143): driverReferencePath is no longer part of the identity: it was only the in-process driver's
+    //     argv[0], which is now a fixed name (T142), so it never changes what a session parses.
     path(options.resourceDirectory);
     path(options.workingDirectory);
     number(options.includePaths.size());

@@ -8986,10 +8986,11 @@ public:
         if (cancellation.cancelled()) return failure("cancel", "C/C++ session opening was cancelled");
         std::error_code ec;
         // AB0 I3 (T141): the driver reference is no longer required: the in-process driver runs under a fixed name
+        //     (kInProcessClangDriverName, T142), and the only thing a Clang root must provide is the resource
+        //     include directory checked below. No bin\clang.exe is required (none was opened before either).
         if (options_.languageStandard.empty() || options_.targetTriple.empty() ||
-            options_.driverReferencePath.empty() || !options_.workingDirectory.is_absolute() ||
-            !options_.resourceDirectory.is_absolute())
-            return failure("options", "language standard, target, driver reference and absolute directories are required");
+            !options_.workingDirectory.is_absolute() || !options_.resourceDirectory.is_absolute())
+            return failure("options", "language standard, target and absolute directories are required");
         if (options_.volatileMode != CppVolatileMode::Default &&
             options_.volatileMode != CppVolatileMode::Microsoft &&
             options_.volatileMode != CppVolatileMode::Iso)
