@@ -310,6 +310,9 @@ ExitCode parseCompilerInvocation(
             compiler.parent_path().parent_path() / "packages";
         invocation.projectLoadOptions.standardPackageOptimization =
             std::string(llvm_backend::llvmOptimizationLevelName(invocation.optimizationLevel));
+        //     bin), when it carries Clang's resource headers (installed by CMake, T138): Clang is linked into nsc,
+        //     and those headers are all the interop needs from a Clang root. An installation without them keeps
+        //     today's behavior (no root, so the C/C++ interop asks for --cpp-clang-root).
     }
     // ThinLTO runs its summaries, imports and backends at -O1 to -O3 (optimization part 2, item 44).
     // At -O0 it would only add cost, so the build stays partitioned; say so instead of letting the
