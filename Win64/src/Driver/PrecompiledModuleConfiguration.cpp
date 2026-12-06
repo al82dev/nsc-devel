@@ -610,6 +610,10 @@ bool tryResolveCachedCppInputs(
     compilation::FileDigestCache digestCache;
     digestCache.setRoot(artifactCache.root() / "input-digests");
     std::atomic_bool allFresh = true;
+    // AB0 S2 (T032): verifyOne may run on worker threads, so a failure is collected here as (reason, detail)
+    // and traced from this thread once every check has finished.
+    std::mutex missTracesMutex;
+    std::vector<std::pair<std::string, std::string>> missTraces;
     const auto verifyOne = [&](std::size_t index)
     {
         if (!allFresh.load(std::memory_order_acquire)) return;
@@ -618,6 +622,8 @@ bool tryResolveCachedCppInputs(
         if (!std::filesystem::is_regular_file(check.path, ec) || ec)
         {
             allFresh.store(false, std::memory_order_release);
+            const std::lock_guard<std::mutex> lock(missTracesMutex);
+            missTraces.emplace_back("missing-file", "path=" + pathToUtf8(check.path));
             return;
         }
         basic::Sha256Digest digest{};
@@ -640,6 +646,10 @@ bool tryResolveCachedCppInputs(
     {
         for (std::size_t i = 0; i < uniqueSources.size(); ++i)
             verifyOne(i);
+    }
+    for (const auto& [reason, detail] : missTraces)
+    {
+        traceCppDeps("cppdeps-miss", reason, detail);
     }
     if (!allFresh.load(std::memory_order_acquire)) return false;
 
