@@ -18,6 +18,13 @@ public:
 
     static std::unique_ptr<LldLinker> discover(std::string& error);
     static std::unique_ptr<LldLinker> discoverSelected(std::string_view selection, std::string& error);
+    // EN: AB0 I2 (T127-T129). True when NSC_LINKER names a linker that is not lld-link and that linker answers
+    //     `--nsc-capabilities` (exit 0) with a line equal to `capability` (`crt-startup`, `tls`, `load-config`).
+    //     False when NSC_LINKER is unset, names lld-link, cannot be resolved or started, or does not list it: an
+    //     NSLink without the option fails as an unknown switch and stays refused. One query per process and path.
+    // ES: AB0 I2 (T127-T129). True si NSC_LINKER nombra un enlazador que no es lld-link y que declara `capability`
+    //     en `--nsc-capabilities`.
+    static bool configuredLinkerDeclares(std::string_view capability);
     static bool validateAddressSanitizerRuntime(
         const std::filesystem::path& clang,
         const std::filesystem::path& runtime,

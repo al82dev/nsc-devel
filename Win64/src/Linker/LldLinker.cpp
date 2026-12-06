@@ -555,6 +555,99 @@ bool runPortableLinkerProcess(
 #endif
 }
 
+// AB0 I2 (T127): the lines `<linker> --nsc-capabilities` prints; false when it cannot start or does not exit 0.
+bool readLinkerCapabilities(const std::filesystem::path& executable, std::vector<std::string>& lines)
+{
+    lines.clear();
+#ifdef _WIN32
+    SECURITY_ATTRIBUTES securityAttributes{};
+    securityAttributes.nLength = sizeof(securityAttributes);
+    securityAttributes.bInheritHandle = TRUE;
+    HANDLE readHandle = nullptr;
+    HANDLE writeHandle = nullptr;
+    if (!CreatePipe(&readHandle, &writeHandle, &securityAttributes, 0)) return false;
+    SetHandleInformation(readHandle, HANDLE_FLAG_INHERIT, 0);
+    HANDLE inputHandle = CreateFileW(
+        L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &securityAttributes,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (inputHandle == INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(readHandle);
+        CloseHandle(writeHandle);
+        return false;
+    }
+    STARTUPINFOW startupInfo{};
+    startupInfo.cb = sizeof(startupInfo);
+    startupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startupInfo.hStdInput = inputHandle;
+    startupInfo.hStdOutput = writeHandle;
+    startupInfo.hStdError = writeHandle;
+    std::wstring commandLine = L"\"" + executable.wstring() + L"\" --nsc-capabilities";
+    std::vector<wchar_t> mutableCommandLine(commandLine.begin(), commandLine.end());
+    mutableCommandLine.push_back(L'\0');
+    PROCESS_INFORMATION processInfo{};
+    const BOOL created = CreateProcessW(
+        executable.c_str(), mutableCommandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+        nullptr, nullptr, &startupInfo, &processInfo);
+    CloseHandle(inputHandle);
+    CloseHandle(writeHandle);
+    if (!created)
+    {
+        CloseHandle(readHandle);
+        return false;
+    }
+    std::string output;
+    char buffer[512];
+    DWORD read = 0;
+    // The output is three short lines; the cap keeps a misbehaving executable from growing it without end.
+    while (output.size() < 65536 && ReadFile(readHandle, buffer, sizeof(buffer), &read, nullptr) && read != 0)
+        output.append(buffer, read);
+    CloseHandle(readHandle);
+    DWORD exitCode = 1;
+    const bool finished = WaitForSingleObject(processInfo.hProcess, 10000) == WAIT_OBJECT_0;
+    if (!finished) TerminateProcess(processInfo.hProcess, 1);
+    else if (!GetExitCodeProcess(processInfo.hProcess, &exitCode)) exitCode = 1;
+    CloseHandle(processInfo.hThread);
+    CloseHandle(processInfo.hProcess);
+    if (!finished || exitCode != 0) return false;
+    std::istringstream stream(output);
+    std::string line;
+    while (std::getline(stream, line))
+    {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        if (!line.empty()) lines.push_back(line);
+    }
+    return true;
+#else
+    (void)executable;
+    return false;
+#endif
+}
+}
+
+bool LldLinker::configuredLinkerDeclares(std::string_view capability)
+{
+    const std::string configured = getEnvironmentVariable("NSC_LINKER");
+    if (configured.empty()) return false;
+    std::string resolveError;
+    const std::filesystem::path executable = resolveConfiguredNsLink(configured, resolveError);
+    if (executable.empty() || isLldLinkExecutable(executable)) return false;
+    static std::mutex cacheMutex;
+    static std::map<std::filesystem::path, std::vector<std::string>> cache;
+    std::vector<std::string> lines;
+    {
+        std::lock_guard<std::mutex> lock(cacheMutex);
+        const auto known = cache.find(executable);
+        if (known != cache.end()) lines = known->second;
+        else
+        {
+            readLinkerCapabilities(executable, lines);
+            cache.emplace(executable, lines);
+        }
+    }
+    return std::find(lines.begin(), lines.end(), capability) != lines.end();
+}
+
 LldLinker::LldLinker(std::filesystem::path executablePath) noexcept
     : executablePath_(std::move(executablePath))
 {
