@@ -789,6 +789,9 @@ bool configurePrecompiledModules(
         {
             std::vector<compilation::CppSessionDependencyRecord> depsRecords;
             bool depsComplete = true;
+            // AB0 S2 (T041): same digest store as tryResolveCachedCppInputs.
+            compilation::FileDigestCache captureDigests;
+            captureDigests.setRoot(artifactCache->root() / "input-digests");
             for (const auto& group : std::get<interop::CppGraphSessions>(opened).projects)
             {
                 const auto owner = foldedPathKey(group.projectFile);
@@ -853,17 +856,21 @@ bool configurePrecompiledModules(
                         std::string diskSha256Hex;
                         if (!mtimeEc)
                         {
-                            std::error_code sizeEc;
-                            const auto rawSize = std::filesystem::file_size(source.path, sizeEc);
-                            if (!sizeEc && rawSize != source.size)
+                            // AB0 S2 (T041): the disk contents are recorded whenever they differ from the buffer
+                            // Clang read (a virtual input or a remapped header), not only when the size differs:
+                            // a remapped header of the same size but other bytes used to fail verification on
+                            // every build. The digest goes through the same FileDigestCache the verification uses
+                            // (input-digests), so the warm verification finds it cached.
+                            basic::Sha256Digest rawDigest{};
+                            std::uintmax_t hashedSize = 0;
+                            std::string hashErr;
+                            if (captureDigests.digest(source.path, rawDigest, hashedSize, hashErr))
                             {
-                                basic::Sha256Digest rawDigest{};
-                                std::uintmax_t hashedSize = 0;
-                                std::string hashErr;
-                                if (basic::sha256File(source.path, rawDigest, hashedSize, hashErr))
+                                std::string rawHex = basic::sha256Hex(rawDigest);
+                                if (hashedSize != source.size || rawHex != digestHex)
                                 {
                                     diskSize = hashedSize;
-                                    diskSha256Hex = basic::sha256Hex(rawDigest);
+                                    diskSha256Hex = std::move(rawHex);
                                 }
                             }
                         }
