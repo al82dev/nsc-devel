@@ -19,6 +19,7 @@
 #include "nativesharp/Interop/CppSemanticRecord.h"
 #include "nativesharp/Interop/CppVariadicAbiReconciliation.h"
 #include "../Interop/Internal/CppCRecordMetadataCodec.h"
+#include "../Interop/Cpp/CppPathTokens.h"
 #endif
 
 #include <algorithm>

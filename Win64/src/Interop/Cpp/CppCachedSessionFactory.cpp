@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/CppCachedSessionFactory.h"
+#include "CppPathTokens.h"
 #include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/Version.h"
 #include "nativesharp/Interop/CppHeaderCacheKey.h"

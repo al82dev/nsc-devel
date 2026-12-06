@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/CppHeaderIndexReader.h"
+#include "CppPathTokens.h"
 
 #include <cstring>
 #include <fstream>
@@ -991,7 +992,7 @@ bool CppHeaderIndexReader::validateImage(const CppHeaderIndexValidation& validat
     return true;
 }
 
-bool CppHeaderIndexReader::verifyDependenciesFresh(std::string& reason) const
+bool CppHeaderIndexReader::verifyDependenciesFresh(std::string& reason, const CppPathTokens* tokens) const
 {
     reason.clear();
     const auto* hdr = header();

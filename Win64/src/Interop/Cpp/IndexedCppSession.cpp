@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/IndexedCppSession.h"
+#include "CppPathTokens.h"
 #include "../../Basic/PhaseCounters.h"
 #include "../../Basic/PhaseTraceLog.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
