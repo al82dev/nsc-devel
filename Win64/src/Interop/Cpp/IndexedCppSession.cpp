@@ -7,6 +7,30 @@
 
 namespace nativesharp::interop
 {
+namespace
+{
+// AB0 S9 (T047): "trace cpp-index-miss <operation> <key> <reason> name=<name>". The reason is one of
+// "no-consultada" (the operation never looks at the cache), "ausente" (looked up, not there) or "incompleta"
+// (there, but without what was asked); the plan names them that way and the final-phase audit greps for them.
+void traceIndexMiss(std::string_view operation, std::string_view key, std::string_view reason,
+                    std::string_view name)
+{
+    if (!basic::PhaseTraceLog::enabled())
+    {
+        return;
+    }
+    std::string line = "cpp-index-miss ";
+    line += operation;
+    line += ' ';
+    line += key;
+    line += ' ';
+    line += reason;
+    line += " name=";
+    line += name;
+    basic::PhaseTraceLog::record(line);
+}
+} // namespace
+
 IndexedCppSession::IndexedCppSession(CppSessionOptions options,
                                      CppHeaderIndexReader reader,
                                      std::filesystem::path indexPath,
@@ -740,6 +764,13 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     std::string_view name, std::span<const CppTemplateArgument> arguments) const
 {
     std::lock_guard lock(mutex_);
+    if (basic::PhaseTraceLog::enabled())
+    {
+        // AB0 S9 (T047): this operation writes the incremental cache but never reads it.
+        traceIndexMiss("deduceFunctionTemplateCall",
+                       CppIncrementalTemplateCache::makeTemplateKey("fn", name, true, arguments), "no-consultada",
+                       name);
+    }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCall");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionTemplateCall(name, arguments);
@@ -756,6 +787,13 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     std::span<const CppTemplateArgument> explicitArguments) const
 {
     std::lock_guard lock(mutex_);
+    if (basic::PhaseTraceLog::enabled())
+    {
+        // AB0 S9 (T047): this operation writes the incremental cache but never reads it.
+        traceIndexMiss("deduceFunctionTemplateCallWithExplicit",
+                       CppIncrementalTemplateCache::makeTemplateKey("fn-exp", name, true, arguments, explicitArguments),
+                       "no-consultada", name);
+    }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCallWithExplicit");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionTemplateCallWithExplicit(name, arguments, explicitArguments);
@@ -773,6 +811,13 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
     const CppMacroCallSite& site) const
 {
     std::lock_guard lock(mutex_);
+    if (basic::PhaseTraceLog::enabled())
+    {
+        // AB0 S9 (T047): this operation writes the incremental cache but never reads it.
+        traceIndexMiss("deduceFunctionMacroCall",
+                       CppIncrementalTemplateCache::makeTemplateKey("macro", name, true, arguments, {}, &site),
+                       "no-consultada", name);
+    }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCall");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionMacroCall(name, arguments, site);
@@ -789,6 +834,17 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
 {
     std::lock_guard lock(mutex_);
     if (requests.empty()) return {};
+    if (basic::PhaseTraceLog::enabled())
+    {
+        // AB0 S9 (T047): this operation writes the incremental cache but never reads it; one trace per element.
+        for (const auto& request : requests)
+        {
+            traceIndexMiss("deduceFunctionMacroCallsBatch",
+                           CppIncrementalTemplateCache::makeTemplateKey(
+                               "macro", request.name, true, request.arguments, {}, &request.site),
+                           "no-consultada", request.name);
+        }
+    }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCallsBatch");
     if (!clang) return std::vector<std::optional<CppTemplateInstantiation>>(requests.size(), std::nullopt);
     auto results = clang->deduceFunctionMacroCallsBatch(requests);
