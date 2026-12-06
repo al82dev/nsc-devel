@@ -641,6 +641,15 @@ bool tryResolveCachedCppInputs(
                 }
                 sourcePath = *resolved;
             }
+            // disk as a missing file (T161, cppdeps-miss missing-file).
+            if (source.mtimeTicks == 0 && !virtualInputKey.empty() && foldedPathKey(sourcePath) == virtualInputKey)
+            {
+                std::error_code existEc;
+                if (!std::filesystem::exists(sourcePath, existEc) && !existEc)
+                    continue;
+            }
+            const std::uintmax_t checkSize = source.diskSha256Hex.empty() ? source.size : source.diskSize;
+            const std::string& checkSha256 = source.diskSha256Hex.empty() ? source.sha256Hex : source.diskSha256Hex;
             const auto [it, inserted] = seenPaths.emplace(source.utf8Path, uniqueSources.size());
             if (inserted)
             {

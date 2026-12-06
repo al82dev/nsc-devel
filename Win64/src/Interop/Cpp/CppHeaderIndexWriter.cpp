@@ -569,6 +569,23 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         else if (queryFileMtimeUtc100ns(dep.path, item.mtimeUtc100ns))
         {
             item.flags |= kCppIndexDepFlagHasMtime;
+            // against the disk, so such an entry was stale on every build (T161: glew.h, stb_truetype.h,
+            // stb_image_write.h, "dependency size changed"). As .cppdeps does (T041), the disk contents are
+            // recorded when the size differs; the appended text is a function of the session options, which the
+            // key already holds.
+            std::error_code sizeEc;
+            const auto diskSize = std::filesystem::file_size(dep.path, sizeEc);
+            if (!sizeEc && diskSize != dep.size)
+            {
+                basic::Sha256Digest diskDigest{};
+                std::uintmax_t hashedSize = 0;
+                std::string hashError;
+                if (basic::sha256File(dep.path, diskDigest, hashedSize, hashError))
+                {
+                    item.content.size = hashedSize;
+                    item.content.digest = diskDigest;
+                }
+            }
         }
         sortedDeps.push_back(std::move(item));
     }
