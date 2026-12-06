@@ -5,6 +5,8 @@
 #   3. Cache moved: copy cache-a to <work>\moved\cache-b and build again with --cpp-header-cache=<cache-b>
 #   4. Sysroot moved: copy A:\vc2026-runtime to <work>\sysroot-copy, rewrite the copy of the project to include
 #      from there, and build again with --cpp-header-cache=<cache-b>
+#   5. T229: verdict lines: step 3 must hit; step 4 must be a clean miss (exit 0, named misses, no index hit, no
+#      "record alias cannot yet be resolved" from a session that mixed both SDK copies).
 #
 # Each build runs with --time; the report keeps its exit code, wall time and the cache counter and trace lines
 # (cpp.*, cpp-index-*, cppdeps-*), so step 3 and 4 show whether the prepared cache was used (a hit) or ignored.
@@ -140,5 +142,36 @@ $text = $text.Replace($sysrootForward, $copyForward).Replace($sysroot, $sysrootC
 Set-Content -LiteralPath $projectFile3 -Value $text -Encoding utf8 -NoNewline
 "[sysroot-moved] $sysroot -> $sysrootCopy (project copy rewritten)" | Add-Content -LiteralPath $report -Encoding utf8
 Invoke-AbProbeBuild -Label 'sysroot-moved' -ProjectDir $projectCopy3 -ProjectFile $projectFile3 -CacheDir $cacheB
+
+# T229: the verdict of the sysroot case. A moved cache must still hit (step 3); a moved sysroot must be a clean
+#   miss (step 4): exit 0, every session a miss with a named reason (cpp-session-index-miss), no index hit, and
+#   none of the errors of a session that mixed the two SDK copies (T181: "record alias cannot yet be resolved").
+#   With format 3 (T226-T228) the declarations' source paths are symbolic, so the PASS line also states which
+#   SDK copy the step-4 log names: only the copy's paths are expected there.
+function Get-AbLogText
+{
+    param([string]$Label)
+    $log = Join-Path $work "$Label.log"
+    if (Test-Path -LiteralPath $log) { return (Get-Content -LiteralPath $log -Raw) }
+    return ''
+}
+
+$movedCacheText = Get-AbLogText -Label 'cache-moved'
+$movedSysrootText = Get-AbLogText -Label 'sysroot-moved'
+$movedCacheHit = $movedCacheText -match 'index-hit'
+$sysrootMisses = ([regex]::Matches($movedSysrootText, 'cpp-session-index-miss (\S+)') |
+    ForEach-Object { $_.Groups[1].Value }) -join ','
+$sysrootHit = $movedSysrootText -match 'cpp\.index-hit|index-hit [1-9]'
+$sysrootMixed = $movedSysrootText -match 'record alias cannot yet be resolved'
+$sysrootExit = [string](Get-Content -LiteralPath $report |
+    Where-Object { $_.StartsWith('[sysroot-moved] exit=') } | Select-Object -First 1)
+$originalNamed = $movedSysrootText.Contains($sysroot) -or $movedSysrootText.Contains($sysroot.Replace([char]92, [char]47))
+$cleanMiss = ($sysrootExit -like '*exit=0*') -and $sysrootMisses -ne '' -and -not $sysrootHit -and -not $sysrootMixed
+@(
+    "[T229] cache-moved hit=$movedCacheHit",
+    "[T229] sysroot-moved $sysrootExit misses=$sysrootMisses hit=$sysrootHit mixed=$sysrootMixed",
+    "[T229] sysroot-moved log names the original SDK path: $originalNamed",
+    "[T229] verdict: $(if ($movedCacheHit -and $cleanMiss) { 'PASS' } else { 'FAIL' })"
+) | Add-Content -LiteralPath $report -Encoding utf8
 
 Write-Host "probe-sdk-cache: report=$report"

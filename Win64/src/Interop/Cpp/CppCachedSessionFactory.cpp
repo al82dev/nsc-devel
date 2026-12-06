@@ -213,6 +213,9 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
             traceSessionMiss("stale", dir, freshReason);
             return nullptr;
         }
+        // AB0 T227: the declarations' symbolic source paths (T226) resolve against the same local table that
+        //     just verified the dependencies.
+        reader.setPathTokens(dependencyTokens);
 
         // AB0 S1 (T039): the cache key normalizes the capture flag away (CppHeaderCacheKey.cpp), so an entry
         // written by a session without capture looks like a hit here. Such an entry has no preprocessing
