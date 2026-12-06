@@ -4149,6 +4149,12 @@ public:
         std::lock_guard lock(mutex_);
         return astGeneration_;
     }
+    // AB0 S4 (T094): the index of ast_'s context, current for its state now (rebuilt only when the key changed).
+    CppVagueLinkageIndex& vagueLinkageIndexLocked() const
+    {
+        vagueLinkageIndex_.refresh(ast_->getASTContext(), astGeneration_);
+        return vagueLinkageIndex_;
+    }
     CppSessionOptions optionsSnapshot() const override
     {
         std::lock_guard lock(mutex_);
@@ -12031,6 +12037,9 @@ private:
     // T19-005: los nombres que dan a las plantillas las declaraciones y directivas using y los alias de namespace.
     mutable std::optional<std::multimap<const clang::Decl*, std::string>> templateAlternates_;
     mutable std::uint64_t astGeneration_ = 0;
+    // AB0 S4 (T094): the deferred-definition index of ast_'s context, kept while its key holds (generation, AST
+    //     allocations, errors; CppVagueLinkageIndex.h). Reached through vagueLinkageIndexLocked().
+    mutable CppVagueLinkageIndex vagueLinkageIndex_;
     mutable CachedSnapshots cache_;
     CppSessionState state_ = CppSessionState::Closed;
 };
