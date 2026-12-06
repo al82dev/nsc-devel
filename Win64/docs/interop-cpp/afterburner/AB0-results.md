@@ -186,6 +186,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T166 | 2026-12-06 02:56 | Sonda de invalidación (mismo tamaño, contenido distinto). Arreglo del arnés: `probe-common.ps1` `Invoke-AbNsc` manda la salida del candado a `Out-Host` (contaminaba el código de salida). | `logs\probe-invalidation-20261206-025325.txt`, `runs\T166-T172-probes-r2.out`: PASS. | OK | Nada. |
 | T167 | 2026-12-06 02:56 | Sonda `configHash` distinto. | `logs\probe-badhash-20261206-025352.txt`: PASS. | OK | Nada. |
 | T168 | 2026-12-06 02:56 | Sonda magia/versión malas. | `logs\probe-badmagic-20261206-025418.txt`: PASS. | OK | Nada. |
+| T169 | 2026-12-06 02:58 | Sonda fichero truncado. Arreglo del arnés: siembra tibia con `-NoArtifactCache` antes de truncar (sin ella no había índice que truncar). | `logs\probe-truncated-20261206-025820.txt`: PASS con `-SourceDir Z:/temp/b3port/probe/iostream`. | OK | Con `x3` no aplica: no produce `.nscppinc`. |
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
