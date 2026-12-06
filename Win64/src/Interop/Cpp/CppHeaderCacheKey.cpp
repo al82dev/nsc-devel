@@ -69,7 +69,8 @@ CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions&
         return norm.empty() ? std::filesystem::path{}
                             : std::filesystem::path(reinterpret_cast<const char8_t*>(norm.c_str()));
     };
-    normalized.driverReferencePath = toPath(options.driverReferencePath);
+    // AB0 I3 (T143): not part of the key (see cppSessionConfigurationIdentity).
+    normalized.driverReferencePath.clear();
     normalized.resourceDirectory = toPath(options.resourceDirectory);
     normalized.workingDirectory = toPath(options.workingDirectory);
 
