@@ -586,6 +586,24 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             }
             namespaceFunctionModel_->setCppTemplateCallSites(std::move(sites));
         }
+        // AB0 T204: the demands the providers project against the distinct ones among them (same project,
+        //     call kind, visible projects, lookup namespaces and name): the repeats within one round.
+        {
+            std::unordered_set<std::string> distinctDemands;
+            std::string demandKey;
+            for (const auto& demand : effectiveDemands)
+            {
+                demandKey = std::to_string(demand.projectOrdinal) + (demand.directCall ? "|d|" : "|n|");
+                for (const auto project : demand.visibleProjects) demandKey += std::to_string(project) + ",";
+                demandKey += '';
+                for (const auto& ns : demand.lookupNamespaces) demandKey += ns + '';
+                demandKey += '';
+                demandKey += demand.lookupName;
+                distinctDemands.insert(demandKey);
+            }
+            basic::PhaseCounters::add("cpp.demands.projected", effectiveDemands.size());
+            basic::PhaseCounters::add("cpp.demands.distinct", distinctDemands.size());
+        }
         // T19-040: the calls that call their own macro wrapper. / Las llamadas que llaman su propio envoltorio.
         namespaceFunctionModel_->setCppMacroCallWrappers(cppMacroCallWrappers_);
         namespaceFunctionModel_->setCppMemberTemplateSelections(cppMemberTemplateSelections_);

@@ -1,5 +1,6 @@
 #include "../Internal/CAtomicPointee.h"
 #include "nativesharp/Interop/CppSemanticInventory.h"
+#include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/Interop/CppRegCallAbiValidation.h"
@@ -1039,6 +1040,10 @@ static bool provideGlobalsWithLookup(
     std::vector<frontend::NamespaceStateSymbol>& states, std::string& error,
     const frontend::ProjectNameLookup* lookup)
 {
+    // AB0 T207: every pass below reads only the visible projects, lookup namespaces and name of a demand, into sets
+    //     and first-occurrence lists; the first demand of each distinct triple gives the same sets and order.
+    const auto distinctDemands = distinctCppDemandsByLookup(demands);
+    demands = distinctDemands;
     // Pre-build demanded qualified names and global-namespace names per project owner
     // before touching session snapshots so we only copy and project demanded globals once.
     std::unordered_map<std::size_t, std::unordered_set<std::string>> demandedQualifiedByOwner;
@@ -2792,6 +2797,36 @@ CppSemanticInventoryResult collectCppSemanticFunctions(
         }
     }
     return result;
+}
+
+std::vector<frontend::CppFunctionDemand> distinctCppDemandsByLookup(
+    std::span<const frontend::CppFunctionDemand> demands)
+{
+    std::vector<frontend::CppFunctionDemand> distinct;
+    std::unordered_set<std::string> seen;
+    std::string key;
+    for (const auto& demand : demands)
+    {
+        key.clear();
+        for (const auto project : demand.visibleProjects)
+        {
+            key += std::to_string(project);
+            key += ',';
+        }
+        key += '\x1f';
+        for (const auto& ns : demand.lookupNamespaces)
+        {
+            key += ns;
+            key += '\x1e';
+        }
+        key += '\x1f';
+        key += demand.lookupName;
+        if (seen.insert(key).second) distinct.push_back(demand);
+    }
+    // AB0 T204: how many demands each provider pass reads after this reduction.
+    basic::PhaseCounters::add("cpp.demands.lookup-input", demands.size());
+    basic::PhaseCounters::add("cpp.demands.lookup-distinct", distinct.size());
+    return distinct;
 }
 
 CppSemanticInventoryResult collectDemandedCppSemanticFunctions(
