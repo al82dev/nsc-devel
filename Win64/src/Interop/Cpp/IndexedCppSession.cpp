@@ -604,6 +604,15 @@ std::optional<std::string> IndexedCppSession::emitImplicitLifetimeIR(
     return clang ? clang->emitImplicitLifetimeIR(name, kind) : std::nullopt;
 }
 
+std::optional<std::string> IndexedCppSession::emitImplicitLifetimeIRBatch(
+    std::span<const CppImplicitLifetimeIRRequest> requests) const
+{
+    std::lock_guard lock(mutex_);
+    if (requests.empty()) return std::nullopt;
+    auto* clang = ensureClangMaterializedLocked("emitImplicitLifetimeIRBatch");
+    return clang ? clang->emitImplicitLifetimeIRBatch(requests) : std::nullopt;
+}
+
 std::optional<std::string> IndexedCppSession::emitCTranslationUnitIR() const
 {
     std::lock_guard lock(mutex_);
