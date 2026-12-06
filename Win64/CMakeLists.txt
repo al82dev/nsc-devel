@@ -1526,6 +1526,32 @@ endif()
 foreach(_nsc_install_file IN LISTS NSC_INSTALLATION_LIBRARY_FILES)
     list(APPEND NSC_INSTALLATION_EXPECTED_PATHS "lib/${_nsc_install_file}")
 endforeach()
+# EN: AB0 I3 (T138, T139). The C/C++ interop needs only Clang's resource headers (stddef.h, stdarg.h, the
+#     intrinsics): Clang itself is linked into nsc. They are installed as <prefix>/lib/clang/<major>/include, so the
+#     default --cpp-clang-root is the installation itself (CompilerSession). On the build machine they come from
+#     the Clang installation nsc is linked against (NSC_CPP_CLANG_PREFIX, from find_package(Clang 23.1.0 EXACT)
+#     above): the headers always match the Clang inside nsc, and no fixed path such as C:\clang-llvm is named.
+#     Every file is listed in the installation inventory, as the other installed trees are.
+# ES: AB0 I3 (T138, T139). Las cabeceras de recursos de Clang se instalan en <prefijo>/lib/clang/<mayor>/include,
+#     tomadas de la instalacion de Clang contra la que se enlaza nsc.
+set(NSC_CLANG_RESOURCE_INCLUDE_SOURCE)
+if(NSC_ENABLE_CPP_INTEROP AND DEFINED NSC_CPP_CLANG_PREFIX)
+    set(NSC_CLANG_RESOURCE_INCLUDE_SOURCE "${NSC_CPP_CLANG_PREFIX}/lib/clang/${LLVM_VERSION_MAJOR}/include")
+    if(NOT IS_DIRECTORY "${NSC_CLANG_RESOURCE_INCLUDE_SOURCE}")
+        message(FATAL_ERROR
+            "C/C++ interoperability installs Clang's resource headers, but "
+            "${NSC_CLANG_RESOURCE_INCLUDE_SOURCE} does not exist")
+    endif()
+    file(GLOB_RECURSE _nsc_clang_resource_files
+        CONFIGURE_DEPENDS
+        LIST_DIRECTORIES false
+        RELATIVE "${NSC_CLANG_RESOURCE_INCLUDE_SOURCE}"
+        "${NSC_CLANG_RESOURCE_INCLUDE_SOURCE}/*")
+    foreach(_nsc_clang_resource_file IN LISTS _nsc_clang_resource_files)
+        list(APPEND NSC_INSTALLATION_EXPECTED_PATHS
+            "lib/clang/${LLVM_VERSION_MAJOR}/include/${_nsc_clang_resource_file}")
+    endforeach()
+endif()
 list(SORT NSC_INSTALLATION_EXPECTED_PATHS)
 set(NSC_INSTALLATION_FILE_LIST
     "${CMAKE_CURRENT_BINARY_DIR}/generated/NativeSharpInstallation.files")
@@ -1583,6 +1609,12 @@ foreach(_nsc_library_directory IN LISTS NSC_DISTRIBUTION_LIBRARY_DIRECTORIES)
         PATTERN "*.nsproducts"
         PATTERN "obj" EXCLUDE)
 endforeach()
+# EN: AB0 I3 (T138): Clang's resource headers (see NSC_CLANG_RESOURCE_INCLUDE_SOURCE above).
+# ES: AB0 I3 (T138): las cabeceras de recursos de Clang.
+if(NSC_CLANG_RESOURCE_INCLUDE_SOURCE)
+    install(DIRECTORY "${NSC_CLANG_RESOURCE_INCLUDE_SOURCE}/"
+        DESTINATION "lib/clang/${LLVM_VERSION_MAJOR}/include")
+endif()
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/sdk/win64/nativesharp-runtime.nsimports"
     DESTINATION sdk/win64)
 if(WIN32)

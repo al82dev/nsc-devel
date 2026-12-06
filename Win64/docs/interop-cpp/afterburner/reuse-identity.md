@@ -232,6 +232,19 @@ deducir, cosa que hoy no existe (H11).
   ida y vuelta. Si la sección no cuadra, queda vacía (nunca parcial).
 - **Servir**: siempre, con o sin Clang vivo (`IndexedCppSession.cpp`, `evaluateObjectMacroConstant` y su lote).
 
+| `<clang>` | `c:/clang-llvm/lib/clang/23`, o `<prefijo de nsc>/lib/clang/23` (T138, T140) | `resourceDirectory` de la sesión |
+| `<nsc>` | `a:/nsc-devel/win64/build-clang/afterburner-prefix` (instalación privada); `c:/native-sharp` (pública) | el padre de `bin` de `nsc.exe` |
+| `<project>` | el directorio del `.nsproj` | el proyecto que abre la sesión |
+
+Reglas:
+
+- Gana el prefijo más largo que contiene la ruta: `<clang>` dentro de `<nsc>` se escribe `<clang>/...`.
+- Una ruta que no está bajo ningún prefijo se queda absoluta y normalizada. Esa entrada sigue dependiendo de la
+  máquina, y se ve.
+- Al leer, `<nombre>` se reemplaza por la ruta real de la tabla **local**. Un nombre que la tabla local no
+  tiene es un fallo de la entrada, nunca una coincidencia.
+- La tabla se arma por sesión con lo que la sesión trae (`<vc>`, `<winsdk>`, `<clang>`). `<nsc>` y `<project>`
+  los agrega quien los conoce. Cablearlos en cada llamador es un punto de la tanda 16.
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
