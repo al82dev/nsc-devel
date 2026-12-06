@@ -72,7 +72,9 @@ bool IndexedCppSession::usrExistsInIndexLocked(std::string_view usr) const
     return reader_.findUniqueRecordIndex(usr).has_value();
 }
 
-CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked() const
+// AB0 S9 (T044): operation is the name of the IndexedCppSession method that needs Clang, so the audit can say
+// which operation forced the slow path.
+CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked([[maybe_unused]] std::string_view operation) const
 {
     if (state_ != CppSessionState::Ready) return nullptr;
     if (clangSession_) return clangSession_.get();
@@ -141,7 +143,7 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked() const
 CppInteropSession* IndexedCppSession::materializeForExternalComparison() const
 {
     std::lock_guard lock(mutex_);
-    return ensureClangMaterializedLocked();
+    return ensureClangMaterializedLocked("materializeForExternalComparison");
 }
 
 CppSessionState IndexedCppSession::state() const noexcept
@@ -466,7 +468,7 @@ std::optional<abi_plan::Plan> IndexedCppSession::cFunctionAbiPlan(
     std::string_view name, std::string_view canonicalType) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("cFunctionAbiPlan");
     return clang ? clang->cFunctionAbiPlan(name, canonicalType) : std::nullopt;
 }
 
@@ -474,7 +476,7 @@ std::optional<abi_plan::Plan> IndexedCppSession::cFunctionPointerAbiPlan(
     std::string_view name, std::string_view canonicalType) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("cFunctionPointerAbiPlan");
     return clang ? clang->cFunctionPointerAbiPlan(name, canonicalType) : std::nullopt;
 }
 
@@ -482,7 +484,7 @@ std::optional<abi_plan::Plan> IndexedCppSession::cppFunctionPointerAbiPlan(
     std::string_view qualifiedName, std::string_view usr, std::string_view canonicalPointerType) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("cppFunctionPointerAbiPlan");
     return clang ? clang->cppFunctionPointerAbiPlan(qualifiedName, usr, canonicalPointerType) : std::nullopt;
 }
 
@@ -490,7 +492,7 @@ std::optional<abi_plan::VariadicCallPlan> IndexedCppSession::cVariadicCallAbiPla
     std::string_view name, std::string_view canonicalType, const std::vector<CppType>& promotedArgs) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("cVariadicCallAbiPlan");
     return clang ? clang->cVariadicCallAbiPlan(name, canonicalType, promotedArgs) : std::nullopt;
 }
 
@@ -498,7 +500,7 @@ std::optional<abi_plan::VariadicCallPlan> IndexedCppSession::cVariadicFunctionPo
     std::string_view name, std::string_view canonicalType, const std::vector<CppType>& promotedArgs) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("cVariadicFunctionPointerCallAbiPlan");
     return clang ? clang->cVariadicFunctionPointerCallAbiPlan(name, canonicalType, promotedArgs) : std::nullopt;
 }
 
@@ -506,14 +508,14 @@ std::optional<std::string> IndexedCppSession::emitImplicitLifetimeIR(
     std::string_view name, CppImplicitLifetimeKind kind) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitImplicitLifetimeIR");
     return clang ? clang->emitImplicitLifetimeIR(name, kind) : std::nullopt;
 }
 
 std::optional<std::string> IndexedCppSession::emitCTranslationUnitIR() const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCTranslationUnitIR");
     return clang ? clang->emitCTranslationUnitIR() : std::nullopt;
 }
 
@@ -522,7 +524,7 @@ std::optional<std::string> IndexedCppSession::emitCStaticInlineIR(
     const std::vector<CppCInlineIRExport>& globals) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCStaticInlineIR");
     return clang ? clang->emitCStaticInlineIR(functions, globals) : std::nullopt;
 }
 
@@ -532,7 +534,7 @@ std::optional<std::string> IndexedCppSession::emitCppInlineIR(
 {
     std::lock_guard lock(mutex_);
     if (symbols.empty()) { emitted.clear(); return std::nullopt; }
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCppInlineIR");
     if (!clang) { emitted.clear(); return std::nullopt; }
     return clang->emitCppInlineIR(symbols, emitted, debugInformation);
 }
@@ -544,7 +546,7 @@ bool IndexedCppSession::emitCppInlineBitcodeChunks(
 {
     std::lock_guard lock(mutex_);
     if (symbols.empty()) { emitted.clear(); error.clear(); return true; }
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCppInlineBitcodeChunks");
     if (!clang)
     {
         emitted.clear();
@@ -560,7 +562,7 @@ bool IndexedCppSession::emitCppMemberThunkBitcodeChunks(
 {
     std::lock_guard lock(mutex_);
     if (symbols.empty() && !allMembers) { emitted.clear(); error.clear(); return true; }
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCppMemberThunkBitcodeChunks");
     if (!clang)
     {
         emitted.clear();
@@ -581,7 +583,7 @@ std::vector<std::string> IndexedCppSession::emitCppMemberThunkIR(
 {
     std::lock_guard lock(mutex_);
     if (symbols.empty() && !allMembers) { emitted.clear(); return {}; }
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCppMemberThunkIR");
     if (!clang) { emitted.clear(); return {}; }
     return clang->emitCppMemberThunkIR(symbols, emitted, allMembers);
 }
@@ -590,7 +592,7 @@ std::optional<std::string> IndexedCppSession::emitCppInterfaceAdapterIR(
     const CppInterfaceAdapterRequest& request, std::string& error) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCppInterfaceAdapterIR");
     if (!clang)
     {
         error = "failed to materialize Clang session for C++ interface adapter";
@@ -603,7 +605,7 @@ std::optional<std::vector<std::uint8_t>> IndexedCppSession::emitCppInterfaceAdap
     const CppInterfaceAdapterRequest& request, std::string& error) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("emitCppInterfaceAdapterBitcode");
     if (!clang)
     {
         error = "failed to materialize Clang session for C++ interface adapter bitcode";
@@ -621,14 +623,14 @@ std::vector<CppNativeStructLayout> IndexedCppSession::nativeStructLayoutsSnapsho
 bool IndexedCppSession::functionTemplateHasUnboundPack(std::string_view name, std::size_t explicitCount) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("functionTemplateHasUnboundPack");
     return clang ? clang->functionTemplateHasUnboundPack(name, explicitCount) : false;
 }
 
 std::optional<CppGlobalDeclaration> IndexedCppSession::evaluateObjectMacroConstant(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("evaluateObjectMacroConstant");
     return clang ? clang->evaluateObjectMacroConstant(name) : std::nullopt;
 }
 
@@ -637,7 +639,7 @@ std::vector<std::optional<CppGlobalDeclaration>> IndexedCppSession::evaluateObje
 {
     std::lock_guard lock(mutex_);
     if (names.empty()) return {};
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("evaluateObjectMacroConstantsBatch");
     if (!clang) return std::vector<std::optional<CppGlobalDeclaration>>(names.size(), std::nullopt);
     return clang->evaluateObjectMacroConstantsBatch(names);
 }
@@ -649,7 +651,7 @@ std::optional<std::pair<std::uint64_t, bool>> IndexedCppSession::evaluateInteger
     if (state_ != CppSessionState::Ready) return std::nullopt;
     if (const auto cached = incrementalCache_.findIntegerConstExpr(expression))
         return *cached;
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("evaluateIntegerConstantExpression");
     if (!clang) return std::nullopt;
     auto result = clang->evaluateIntegerConstantExpression(expression);
     incrementalCache_.recordIntegerConstExpr(std::string(expression), result);
@@ -659,7 +661,7 @@ std::optional<std::pair<std::uint64_t, bool>> IndexedCppSession::evaluateInteger
 std::optional<std::string> IndexedCppSession::declareVariableTemplateAccessor(std::string_view expression) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("declareVariableTemplateAccessor");
     return clang ? clang->declareVariableTemplateAccessor(expression) : std::nullopt;
 }
 
@@ -678,7 +680,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
                 return cached;
         }
     }
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("instantiateTemplate");
     if (!clang) return std::nullopt;
     auto result = clang->instantiateTemplate(name, isFunction, arguments);
     if (result && result->instantiated)
@@ -689,7 +691,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
 bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("instantiateRecordAliasTarget");
     return clang ? clang->instantiateRecordAliasTarget(aliasName) : false;
 }
 
@@ -707,7 +709,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
                 return cached;
         }
     }
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("deduceClassTemplate");
     if (!clang) return std::nullopt;
     auto result = clang->deduceClassTemplate(name, arguments);
     if (result && result->instantiated)
@@ -718,7 +720,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
 std::optional<CppRecordSpecialization> IndexedCppSession::describeRecordSpecialization(std::string_view usr) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("describeRecordSpecialization");
     return clang ? clang->describeRecordSpecialization(usr) : std::nullopt;
 }
 
@@ -726,7 +728,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     std::string_view name, std::span<const CppTemplateArgument> arguments) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCall");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionTemplateCall(name, arguments);
     if (result && result->instantiated)
@@ -742,7 +744,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     std::span<const CppTemplateArgument> explicitArguments) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCallWithExplicit");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionTemplateCallWithExplicit(name, arguments, explicitArguments);
     if (result && result->instantiated)
@@ -759,7 +761,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
     const CppMacroCallSite& site) const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCall");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionMacroCall(name, arguments, site);
     if (result && result->instantiated)
@@ -775,7 +777,7 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
 {
     std::lock_guard lock(mutex_);
     if (requests.empty()) return {};
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCallsBatch");
     if (!clang) return std::vector<std::optional<CppTemplateInstantiation>>(requests.size(), std::nullopt);
     auto results = clang->deduceFunctionMacroCallsBatch(requests);
     for (std::size_t i = 0; i < requests.size() && i < results.size(); ++i)
@@ -839,7 +841,7 @@ std::optional<bool> IndexedCppSession::structurallyEquivalentRecord(
     CppInteropSession* selfClang = nullptr;
     {
         std::lock_guard lock(mutex_);
-        selfClang = ensureClangMaterializedLocked();
+        selfClang = ensureClangMaterializedLocked("structurallyEquivalentRecord");
     }
     if (!selfClang) return std::nullopt;
 
@@ -856,7 +858,7 @@ std::optional<bool> IndexedCppSession::structurallyEquivalentRecord(
 std::optional<std::string> IndexedCppSession::preprocessedSourceWithMacros() const
 {
     std::lock_guard lock(mutex_);
-    auto* clang = ensureClangMaterializedLocked();
+    auto* clang = ensureClangMaterializedLocked("preprocessedSourceWithMacros");
     return clang ? clang->preprocessedSourceWithMacros() : std::nullopt;
 }
 

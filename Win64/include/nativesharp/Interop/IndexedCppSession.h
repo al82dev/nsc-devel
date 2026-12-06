@@ -157,7 +157,8 @@ public:
 
 private:
     void ensureMetadataLoadedLocked() const;
-    CppInteropSession* ensureClangMaterializedLocked() const;
+    // AB0 S9 (T044): operation names the method that needs the live Clang session.
+    CppInteropSession* ensureClangMaterializedLocked(std::string_view operation) const;
     CppInteropSession* materializeForExternalComparison() const;
     void flushIncrementalCacheLocked() const;
     bool usrExistsInIndexLocked(std::string_view usr) const;
