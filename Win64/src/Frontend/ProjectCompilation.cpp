@@ -2036,10 +2036,27 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
 
     // T06-01: Pre-index project sessions, function-like macros, and function templates once per round.
     const std::size_t projectCount = projectGraph_ ? projectGraph_->projects().size() : 0;
-    std::vector<std::vector<interop::CppInteropSession*>> sessionsByProject(projectCount);
-    std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>> macroSessionsByProject(projectCount);
-    std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>> templateSessionsByProject(projectCount);
-    for (std::size_t proj = 0; proj < projectCount; ++proj)
+    // AB0 S3d (T086): the index is kept between rounds and rebuilt only when a session or its generation changed.
+    std::vector<std::pair<const void*, std::uint64_t>> indexKey;
+    for (const auto& group : cppProjectSessions_)
+        for (const auto& session : group.sessions)
+            indexKey.emplace_back(session.get(), session ? session->astGeneration() : 0);
+    const bool indexReused = cppDeductionSessionIndex_ && cppDeductionSessionIndex_->key == indexKey &&
+        cppDeductionSessionIndex_->projectCount == projectCount;
+    if (indexReused) basic::PhaseCounters::add("cpp.deduction.index-reused");
+    else
+    {
+        cppDeductionSessionIndex_.emplace();
+        cppDeductionSessionIndex_->key = std::move(indexKey);
+        cppDeductionSessionIndex_->projectCount = projectCount;
+        cppDeductionSessionIndex_->sessionsByProject.resize(projectCount);
+        cppDeductionSessionIndex_->macroSessionsByProject.resize(projectCount);
+        cppDeductionSessionIndex_->templateSessionsByProject.resize(projectCount);
+    }
+    auto& sessionsByProject = cppDeductionSessionIndex_->sessionsByProject;
+    auto& macroSessionsByProject = cppDeductionSessionIndex_->macroSessionsByProject;
+    auto& templateSessionsByProject = cppDeductionSessionIndex_->templateSessionsByProject;
+    for (std::size_t proj = 0; proj < projectCount && !indexReused; ++proj)
     {
         const auto& projectFile = projectGraph_->projects()[proj].projectFile();
         for (const auto& group : cppProjectSessions_)

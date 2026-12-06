@@ -32,6 +32,7 @@
 #include "nativesharp/Source/SourceManager.h"
 #include "Internal/ProjectSyntaxSourceRead.h"
 
+#include <unordered_map>
 #include <unordered_set>
 #include <chrono>
 #include <cstdint>
@@ -458,6 +459,19 @@ private:
     // AB0 S3a (T083): the C/C++ provider results kept between deduction rounds (src/Frontend/CppProviderMemo.h).
     //     Created on first use; shared_ptr so this header does not need the complete type to destroy it.
     std::shared_ptr<CppProviderMemo> cppProviderMemo_;
+    // AB0 S3d (T086): the per-project index of sessions, function-like macros and function templates that
+    //     deduceCppTemplateCalls builds, kept between rounds. `key` is (session, generation) of every session in
+    //     cppProjectSessions_ order plus the project count; the index is rebuilt only when it differs.
+    struct CppDeductionSessionIndex
+    {
+        std::vector<std::pair<const void*, std::uint64_t>> key;
+        std::size_t projectCount; // no initializer: optional<> must see this nested type as constructible
+        std::vector<std::vector<interop::CppInteropSession*>> sessionsByProject;
+        std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>> macroSessionsByProject;
+        std::vector<std::unordered_map<std::string, std::vector<interop::CppInteropSession*>>>
+            templateSessionsByProject;
+    };
+    std::optional<CppDeductionSessionIndex> cppDeductionSessionIndex_;
     std::unordered_map<const ast::AstNode*, std::string> cppMemberTemplateSelections_;
     // T19-040. / T19-040.
     std::string argumentSpelling(const ast::AstNode* argument) const;
