@@ -1120,7 +1120,12 @@ static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
             }
         // AB0 I2 (T127): accepted when that linker declares `crt-startup`; only NSC_LINKER is queried, so a
         //     selection without NSC_LINKER keeps the error.
-        if (!linkerName.empty() && selectedLinker.empty() && linker::LldLinker::configuredLinkerDeclares("crt-startup"))
+        // AB0 T184: `nsc build` always passes a selection ("NSLink" by default, ProjectCommands.cpp), so a
+        //     selection of NSLink is accepted too when NSC_LINKER names the NSLink that links it and it declares
+        //     `crt-startup` (T176: the CrtInit probe was rejected with NSC_LINKER set).
+        const bool nslinkSelection = selectedLinker.empty() ||
+            (selectedLinker == "NSLink" && environmentValue("NSC_LINKER").has_value());
+        if (!linkerName.empty() && nslinkSelection && linker::LldLinker::configuredLinkerDeclares("crt-startup"))
             configuredLinkerStartsCrt = true;
         else if (!linkerName.empty())
         {
