@@ -722,8 +722,20 @@ bool IndexedCppSession::functionTemplateHasUnboundPack(std::string_view name, st
 std::optional<CppGlobalDeclaration> IndexedCppSession::evaluateObjectMacroConstant(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
+    if (state_ != CppSessionState::Ready) return std::nullopt;
+    // AB0 S11 (T073): a constant (or "not a constant") Clang already gave for this macro in a build of the same
+    // headers (the .nscppinc identity carries the index's dependency digest, T055) is served without Clang.
+    if (const auto cached = incrementalCache_.findObjectMacroConstant(name))
+    {
+        basic::PhaseCounters::add("cpp.incremental.macro-constant-hit");
+        return *cached;
+    }
+    traceIndexMiss("evaluateObjectMacroConstant", name, "ausente", name);
     auto* clang = ensureClangMaterializedLocked("evaluateObjectMacroConstant");
-    return clang ? clang->evaluateObjectMacroConstant(name) : std::nullopt;
+    if (!clang) return std::nullopt;
+    auto result = clang->evaluateObjectMacroConstant(name);
+    incrementalCache_.recordObjectMacroConstant(std::string(name), result);
+    return result;
 }
 
 std::vector<std::optional<CppGlobalDeclaration>> IndexedCppSession::evaluateObjectMacroConstantsBatch(
@@ -731,9 +743,34 @@ std::vector<std::optional<CppGlobalDeclaration>> IndexedCppSession::evaluateObje
 {
     std::lock_guard lock(mutex_);
     if (names.empty()) return {};
+    std::vector<std::optional<CppGlobalDeclaration>> results(names.size(), std::nullopt);
+    if (state_ != CppSessionState::Ready) return results;
+    // AB0 S11 (T073): as evaluateObjectMacroConstant, per name; only the names not cached go to Clang, in one
+    // batch and in their original order.
+    std::vector<std::size_t> pending;
+    std::vector<std::string> pendingNames;
+    for (std::size_t i = 0; i < names.size(); ++i)
+    {
+        if (const auto cached = incrementalCache_.findObjectMacroConstant(names[i]))
+        {
+            basic::PhaseCounters::add("cpp.incremental.macro-constant-hit");
+            results[i] = *cached;
+            continue;
+        }
+        traceIndexMiss("evaluateObjectMacroConstantsBatch", names[i], "ausente", names[i]);
+        pending.push_back(i);
+        pendingNames.push_back(names[i]);
+    }
+    if (pending.empty()) return results;
     auto* clang = ensureClangMaterializedLocked("evaluateObjectMacroConstantsBatch");
-    if (!clang) return std::vector<std::optional<CppGlobalDeclaration>>(names.size(), std::nullopt);
-    return clang->evaluateObjectMacroConstantsBatch(names);
+    if (!clang) return results;
+    auto fresh = clang->evaluateObjectMacroConstantsBatch(pendingNames);
+    for (std::size_t j = 0; j < pending.size() && j < fresh.size(); ++j)
+    {
+        incrementalCache_.recordObjectMacroConstant(pendingNames[j], fresh[j]);
+        results[pending[j]] = std::move(fresh[j]);
+    }
+    return results;
 }
 
 std::optional<std::pair<std::uint64_t, bool>> IndexedCppSession::evaluateIntegerConstantExpression(

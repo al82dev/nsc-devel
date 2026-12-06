@@ -1,4 +1,6 @@
 #include "nativesharp/Interop/CppIncrementalTemplateCache.h"
+#include "nativesharp/Interop/CppHeaderIndexReader.h"
+#include "nativesharp/Interop/CppHeaderIndexWriter.h"
 
 #include <atomic>
 #include <cstring>
@@ -26,7 +28,8 @@ constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
 // AB0 S3 (T055): v2, because the hash in the header is now the index's configHash plus its dependency digest
 // (CppCachedSessionFactory.cpp, incrementalCacheIdentity): a v1 file carries the bare configHash and must be a
 // miss, not a hit with values from older headers.
-constexpr std::uint32_t kIncVersion = 2;
+// AB0 S11 (T073): v3, for the object-like macro constant section that follows the integer constants.
+constexpr std::uint32_t kIncVersion = 3;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
@@ -210,6 +213,7 @@ void CppIncrementalTemplateCache::reset(const basic::Sha256Digest& configHash)
     dirty_ = false;
     instantiations_.clear();
     intConstExprs_.clear();
+    macroConstants_.clear();
 }
 
 std::string CppIncrementalTemplateCache::makeTemplateKey(
@@ -268,6 +272,21 @@ void CppIncrementalTemplateCache::recordIntegerConstExpr(
     std::string expr, std::optional<std::pair<std::uint64_t, bool>> value)
 {
     intConstExprs_.insert_or_assign(std::move(expr), value);
+    dirty_ = true;
+}
+
+std::optional<std::optional<CppGlobalDeclaration>>
+CppIncrementalTemplateCache::findObjectMacroConstant(std::string_view name) const
+{
+    if (const auto it = macroConstants_.find(name); it != macroConstants_.end())
+        return it->second;
+    return std::nullopt;
+}
+
+void CppIncrementalTemplateCache::recordObjectMacroConstant(std::string name,
+                                                           std::optional<CppGlobalDeclaration> value)
+{
+    macroConstants_.insert_or_assign(std::move(name), std::move(value));
     dirty_ = true;
 }
 
@@ -402,6 +421,43 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
             intConstExprs_.emplace(std::move(expr), std::nullopt);
         }
     }
+
+    // AB0 S11 (T073): object-like macro constants: the names with a "has value" flag, then one header index image
+    // (CppHeaderIndexWriter::serialize) holding the declarations of the names that have one, in the same order.
+    // The image reuses the codec the header index uses for its globals, so a constant read back is exactly what
+    // an index-served session would give. Anything that does not add up leaves the section empty: never partial.
+    std::uint32_t macroCount = 0;
+    if (!r.u32(macroCount)) return false;
+    std::vector<std::pair<std::string, bool>> macroNames;
+    macroNames.reserve(macroCount);
+    std::size_t withValue = 0;
+    for (std::uint32_t i = 0; i < macroCount; ++i)
+    {
+        std::string name;
+        std::uint8_t hasValue = 0;
+        if (!r.str(name) || !r.u8(hasValue)) return false;
+        if (hasValue != 0) ++withValue;
+        macroNames.emplace_back(std::move(name), hasValue != 0);
+    }
+    std::uint32_t imageSize = 0;
+    if (!r.u32(imageSize)) return false;
+    std::vector<std::uint8_t> image(imageSize);
+    if (imageSize != 0 && !r.bytes(image.data(), imageSize)) return false;
+    std::vector<CppGlobalDeclaration> declarations;
+    if (imageSize != 0)
+    {
+        CppHeaderIndexReader imageReader;
+        std::string imageError;
+        if (!imageReader.openFromBytes(std::move(image), CppHeaderIndexValidation{}, imageError)) return false;
+        declarations = imageReader.readAllGlobals();
+    }
+    if (declarations.size() != withValue) return false;
+    std::size_t next = 0;
+    for (auto& [name, hasValue] : macroNames)
+    {
+        if (hasValue) macroConstants_.insert_or_assign(std::move(name), std::move(declarations[next++]));
+        else macroConstants_.insert_or_assign(std::move(name), std::nullopt);
+    }
     dirty_ = false;
     return true;
 }
@@ -472,6 +528,22 @@ bool CppIncrementalTemplateCache::saveAtomic(const std::filesystem::path& path, 
         }
         else appendU8(out, 0);
     }
+
+    // AB0 S11 (T073): object-like macro constants (layout in load()).
+    appendU32(out, static_cast<std::uint32_t>(macroConstants_.size()));
+    CppHeaderIndexInput image;
+    image.compilerBuildId = "nscppinc-macro-constants";
+    image.clangVersion = "nscppinc-macro-constants";
+    for (const auto& [name, value] : macroConstants_)
+    {
+        appendStr(out, name);
+        appendU8(out, value ? 1U : 0U);
+        if (value) image.globals.push_back(*value);
+    }
+    std::vector<std::uint8_t> imageBytes;
+    if (!image.globals.empty() && !CppHeaderIndexWriter::serialize(image, imageBytes, error)) return false;
+    appendU32(out, static_cast<std::uint32_t>(imageBytes.size()));
+    out.insert(out.end(), imageBytes.begin(), imageBytes.end());
 
     std::error_code ec;
     if (path.has_parent_path())
