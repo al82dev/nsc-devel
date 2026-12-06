@@ -175,6 +175,24 @@ les da un envoltorio por sitio, pero su valor depende del momento (`__DATE__`, `
 del orden de expansión (`__COUNTER__`), no del sitio. Por eso ningún acierto de caché de S10 puede servir el
 resultado de una llamada a macro con la marca `site`: se registra para T059/T060.
 
+## D-S10 (T059): consumidores de las cuatro operaciones que solo escriben
+
+Búsqueda de llamadores en `src` e `include` fuera de las dos implementaciones de sesión: solo hay tres, todos en
+`src\Frontend\ProjectCompilation.cpp`. `deduceFunctionTemplateCall` y `deduceFunctionMacroCall` no tienen
+llamador directo: se alcanzan por los valores por defecto de `CppInteropSession`
+(`include\nativesharp\Interop\CppInteropSession.h:628-655`: `...WithExplicit` sin explícitos llama a
+`deduceFunctionTemplateCall`; el lote por defecto llama a `deduceFunctionMacroCall` uno a uno) y dentro de
+`ClangSession`.
+
+| Operación | Consumidor | Campos de `CppTemplateInstantiation` que usa | Lo que usa además de la sesión |
+|---|---|---|---|
+| `deduceFunctionMacroCallsBatch` (y `deduceFunctionMacroCall` a través de él) | `ProjectCompilation.cpp:2314-2317` → `applyInstantiationResult` (`:2231-2269`) | `instantiated`, `cMacroWrapper`, `diagnostics` | `session->nativeStructLayoutsSnapshot()` (`:2238`); el envoltorio C que nombra `cMacroWrapper` está declarado **dentro de la sesión Clang** y se compila al emitir |
+| `deduceFunctionTemplateCallWithExplicit` (y `deduceFunctionTemplateCall` a través de él) | `ProjectCompilation.cpp:2347-2353` → `applyInstantiationResult` | `instantiated`, `name`, `clangUsr`, `memberNamespace`, `diagnostics` | `nativeStructLayoutsSnapshot()`; la sesión entra en `cppClassTemplateSessions_` (`:2244-2245`), que `CppSemanticRecord.cpp:3044-3070` recorre leyendo `templatesSnapshot()`; la especialización deducida aparece después en `freeFunctionsSnapshotShared()`, que con Clang vivo sale de Clang (`IndexedCppSession.cpp:233`) |
+| `deduceFunctionTemplateCallWithExplicit` | `ProjectCompilation.cpp:6104-6110` (`preDeduce` del reescritor de alias) | solo `instantiated`, para cortar el bucle | El valor no se usa: la llamada existe por su **efecto** (que la especialización quede instanciada en la sesión) |
+
+Campos que **ningún** consumidor lee del valor devuelto: `aliasTarget` y `nativeLayouts` (los layouts se leen
+de la sesión, no del resultado).
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
