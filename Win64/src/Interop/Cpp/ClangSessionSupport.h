@@ -55,4 +55,36 @@ public:
 private:
     std::vector<CppSessionDiagnostic>& diagnostics_;
 };
+// EN: AB0 I3 (T153-T155). The canonical sysroot: the session's <vc>, <winsdk> and <clang> roots (CppPathTokens)
+//     mounted at fixed virtual paths, /nsc-sysroot/vc/<version>, /nsc-sysroot/winsdk/<version> and
+//     /nsc-sysroot/clang/<version>, so that what Clang records (the cache key, the index dependencies, the paths
+//     inside a .pch) is the same on every machine and only the mount table changes. NOT WIRED (bounded option, rule
+//     3): with the session parsing canonical paths, __FILE__ in a system header, the file names of the debug
+//     information of the emitted C/C++ bodies and the paths of Clang's diagnostics change. The tanda 16 point is to
+//     call these from runClangSessionAction, preprocessClangSessionSource and emitClangPrecompiledHeader
+//     (ClangSessionAction.cpp) behind a measured switch.
+// ES: AB0 I3 (T153-T155). El sysroot canonico montado con una superposicion VFS; escrito y no cableado (regla 3).
+struct CppCanonicalSysroot
+{
+    struct Mount
+    {
+        // "/nsc-sysroot/<kind>/<version>".
+        std::string canonicalRoot;
+        std::filesystem::path realRoot;
+    };
+    std::vector<Mount> mounts;
+    bool empty() const noexcept { return mounts.empty(); }
+};
+
+// T153: the mounts for a session: one per prefix CppPathTokens::fromSessionOptions finds; <version> is the last
+// component of the real root (14.52.36815, 10.0.28000.0, 23).
+CppCanonicalSysroot canonicalSysrootFor(const CppSessionOptions& options);
+
+// T153: `physical` with the canonical roots overlaid (a RedirectingFileSystem whose 'directory-remap' entries
+// point at the real roots, without external names, falling through to `physical` for every other path). Null,
+// with `error`, when the overlay cannot be built.
+llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> mountCanonicalSysroot(
+    llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> physical, const CppCanonicalSysroot& sysroot,
+    std::string& error);
+
 }
