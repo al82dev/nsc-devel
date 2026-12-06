@@ -241,3 +241,28 @@ const std::vector<const clang::Decl*>& CppVagueLinkageIndex::memberClosureVisitS
     return *memberVisit_;
 }
 
+// AB0 S4b (T101): every mangling of every deferred definition (constructors and destructors have several),
+// built once per index state with clang::ASTNameGenerator; the first definition wins a shared name.
+clang::Decl* CppVagueLinkageIndex::findByMangledName(std::string_view mangled)
+{
+    if (!context_) return nullptr;
+    if (!mangled_)
+    {
+        const auto& definitions = vagueLinkageDefinitions();
+        const char* before = probe(*context_);
+        std::unordered_map<std::string, clang::Decl*> byName;
+        clang::ASTNameGenerator names(*context_);
+        for (auto* definition : definitions)
+        {
+            auto manglings = names.getAllManglings(definition);
+            if (manglings.empty()) manglings.push_back(names.getName(definition));
+            for (auto& name : manglings)
+                if (!name.empty()) byName.emplace(std::move(name), definition);
+        }
+        mangled_ = std::move(byName);
+        settleAfterBuild(before, PartMangled);
+    }
+    const auto found = mangled_->find(std::string(mangled));
+    return found == mangled_->end() ? nullptr : found->second;
+}
+
