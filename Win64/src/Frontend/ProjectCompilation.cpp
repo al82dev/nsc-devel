@@ -2423,6 +2423,8 @@ bool ProjectCompilation::compileProjectMethodBodies(
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "method-bodies");
     const auto bodiesDiagnosticsBegin = diagnostics_.diagnostics().size();
     const auto analyzeBodies = [&]() -> bool {
+        // AB0 S0 (T021): one full analysis of every method body (the first one plus one per deduction round).
+        basic::PhaseCounters::add("frontend.analyze-bodies");
         methodBodyModel_ = std::make_unique<ProjectMethodBodyModel>();
         if (experimentalCppLifetimeAnalysisForTests_ && experimentalCppLifetimeMethodProvider_)
             methodBodyModel_->enableCppLifetimeAnalysisForTests();
