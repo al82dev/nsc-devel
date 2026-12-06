@@ -1,4 +1,5 @@
 #include "nativesharp/Frontend/ProjectMethodBodyModel.h"
+#include "../../Basic/PhaseCounters.h"
 #include "Support/OwnershipArgumentClassification.h"
 #include "Support/OperatorClassification.h"
 #include "Support/IntegralConstantArithmetic.h"
@@ -140,11 +141,20 @@ bool ProjectMethodBodyModel::callableCanBeAnalyzed(
             names.namedTypes()[callable->declaringTypeOrdinal].syntax);
 }
 
+// AB0 S3c (T219): only counted; see ProjectMethodBodyBuildOptions::cppReanalysisSubset.
+void ProjectMethodBodyModel::noteCppReanalysisSubset() const
+{
+    if (cppReanalysisSubset_ == nullptr || currentCallableSyntax_ == nullptr) return;
+    basic::PhaseCounters::add(cppReanalysisSubset_->contains(currentCallableSyntax_) ? "cpp.deduction.subset-in"
+                                                                                     : "cpp.deduction.subset-out");
+}
+
 void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& callable)
 {
     currentCallableLocalBase_ = locals_.size();
     currentCallableParameterCount_ = callable.parameters.size();
     currentCallableSyntax_ = callable.syntax; // AB0 S3c (T089)
+    noteCppReanalysisSubset(); // AB0 S3c (T219)
     movedRaiiLocals_.clear();
     maybeMovedRaiiLocals_.clear();
     movedOwnedParameters_.clear();

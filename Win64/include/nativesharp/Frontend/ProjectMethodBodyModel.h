@@ -6151,6 +6151,10 @@ private:
     // AB0 S3c (T089): the syntax of the callable whose body is being analyzed (resetCallableScratch,
     //     analyzeFieldInitializer); recorded in every C++ template deduction request.
     const ast::AstNode* currentCallableSyntax_ = nullptr;
+    // AB0 S3c (T219): ProjectMethodBodyBuildOptions::cppReanalysisSubset of the current build, or null.
+    const std::unordered_set<const ast::AstNode*>* cppReanalysisSubset_ = nullptr;
+    // AB0 S3c (T219): counts the callable just entered as inside or outside the re-analysis subset.
+    void noteCppReanalysisSubset() const;
     void recordCppTemplateDeductionInCallable(CppTemplateDeductionRequest request) const
     {
         request.callableSyntax = currentCallableSyntax_;

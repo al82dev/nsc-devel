@@ -453,6 +453,13 @@ private:
     static constexpr std::size_t kCppTemplateDeductionRounds = 8;
     std::size_t cppTemplateDeductionRound_ = 0;
     std::set<const ast::AstNode*> cppDeducedTemplateCalls_;
+    // EN: AB0 S3c (T218). The call graph a bounded re-analysis starts from, accumulated over the deduction rounds
+    //     from CppTemplateDeductionRequest::callableSyntax (T089): each callable whose body holds deduced calls,
+    //     with those calls in round order, and the callable of each deduced call. The callers of a callable are
+    //     not here: the body model does not expose its call edges (written down in AB0-results.md).
+    // ES: AB0 S3c (T218). El grafo callable <-> llamadas deducidas, acumulado ronda a ronda.
+    std::unordered_map<const ast::AstNode*, std::vector<const ast::AstNode*>> cppDeductionCallsByCallable_;
+    std::unordered_map<const ast::AstNode*, const ast::AstNode*> cppDeductionCallableByCall_;
     // X2: the demands of the member function template specializations deduced so far. / Las demandas de las
     //     especializaciones de plantillas de funcion miembro deducidas hasta ahora.
     std::vector<CppFunctionDemand> cppMemberTemplateDemands_;

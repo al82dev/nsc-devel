@@ -793,6 +793,65 @@ void ProjectNamespaceFunctionModel::resetBuildState()
     built_ = false;
 }
 
+void ProjectNamespaceFunctionModel::indexImportedFunction(std::size_t ordinal)
+{
+    const NamespaceFunctionSymbol& function = functions_[ordinal];
+    // T10-002: the same ordinal is also indexed under each alternate C++ namespace.
+    std::vector<std::string> namespaces{function.namespaceName};
+    for (const auto& alternate : function.cppAlternateNamespaces)
+        if (std::find(namespaces.begin(), namespaces.end(), alternate) == namespaces.end())
+            namespaces.push_back(alternate);
+    for (const auto& namespaceName : namespaces)
+    {
+        functionsByName_[nameLookupKey(function.projectOrdinal, namespaceName, function.name)]
+            .push_back(ordinal);
+        functionsByNamespaceName_[namespaceName][function.name].push_back(ordinal);
+        std::size_t prefixEnd = 0;
+        while (prefixEnd < namespaceName.size())
+        {
+            prefixEnd = namespaceName.find('.', prefixEnd);
+            cppFunctionsByNamespacePrefix_[namespaceName.substr(0, prefixEnd)].push_back(ordinal);
+            if (prefixEnd == std::string::npos) break;
+            ++prefixEnd;
+        }
+    }
+}
+
+bool ProjectNamespaceFunctionModel::appendCppImportedFunctions(
+    std::vector<NamespaceFunctionSymbol> functions, const ProjectNameLookup& nameLookup, std::string& error)
+{
+    if (!built_)
+    {
+        error = "C/C++ functions can be appended only to a built namespace model";
+        return false;
+    }
+    // The checks of setCppImportedFunctions over the old and new imported functions together.
+    std::vector<NamespaceFunctionSymbol> combined = cppImportedFunctions_;
+    combined.insert(combined.end(), functions.begin(), functions.end());
+    built_ = false;
+    std::vector<NamespaceFunctionSymbol> previous = std::move(cppImportedFunctions_);
+    const bool valid = setCppImportedFunctions(std::move(combined), error);
+    built_ = true;
+    if (!valid)
+    {
+        cppImportedFunctions_ = std::move(previous);
+        return false;
+    }
+    const auto modules = nameLookup.modules();
+    for (const auto& function : functions)
+    {
+        // As build(): a function of an invalid project owner is not installed (build also reports it).
+        if (function.projectOrdinal >= modules.size() || !modules[function.projectOrdinal] ||
+            modules[function.projectOrdinal]->moduleName() != function.moduleName) continue;
+        const std::size_t ordinal = functions_.size();
+        functions_.push_back(function);
+        indexImportedFunction(ordinal);
+    }
+    buildExtensionFunctionIndex();
+    error.clear();
+    return true;
+}
+
 void ProjectNamespaceFunctionModel::buildExtensionFunctionIndex()
 {
     extensionFunctionsByName_.clear();
@@ -2473,25 +2532,7 @@ bool ProjectNamespaceFunctionModel::build(
         }
         const std::size_t ordinal = functions_.size();
         functions_.push_back(function);
-        // T10-002: the same ordinal is also indexed under each alternate C++ namespace.
-        std::vector<std::string> namespaces{function.namespaceName};
-        for (const auto& alternate : function.cppAlternateNamespaces)
-            if (std::find(namespaces.begin(), namespaces.end(), alternate) == namespaces.end())
-                namespaces.push_back(alternate);
-        for (const auto& namespaceName : namespaces)
-        {
-            functionsByName_[nameLookupKey(function.projectOrdinal, namespaceName, function.name)]
-                .push_back(ordinal);
-            functionsByNamespaceName_[namespaceName][function.name].push_back(ordinal);
-            std::size_t prefixEnd = 0;
-            while (prefixEnd < namespaceName.size())
-            {
-                prefixEnd = namespaceName.find('.', prefixEnd);
-                cppFunctionsByNamespacePrefix_[namespaceName.substr(0, prefixEnd)].push_back(ordinal);
-                if (prefixEnd == std::string::npos) break;
-                ++prefixEnd;
-            }
-        }
+        indexImportedFunction(ordinal); // AB0 S3b (T216): the loop that was here, unchanged.
     }
     // Derive source generator effects after declarations and their definition
     // are merged. Iterator-returning factories and imported declarations keep
