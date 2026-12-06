@@ -142,7 +142,7 @@ Comprobado leyendo: los dos caminos de macro pasan el sitio a `makeTemplateKey` 
 - `deduceFunctionMacroCall`: `&site` al grabar (`IndexedCppSession.cpp:883`) y en la traza (`:875`);
 - `deduceFunctionMacroCallsBatch`: `&requests[i].site` al grabar (`:913`) y en la traza (`:901`).
 
-`makeTemplateKey` añade fichero y renglón del sitio (`CppIncrementalTemplateCache.cpp:229-234`), que es todo lo
+`makeTemplateKey` añade fichero y renglón del sitio (`CppIncrementalTemplateCache.cpp:232-237`), que es todo lo
 que lleva `CppMacroCallSite` (`include\nativesharp\Interop\CppInteropSession.h:372-376`; no hay columna). Dos
 llamadas en el mismo renglón con argumentos de texto distinto no chocan: la clave de cada argumento lleva
 `sourceSpelling` y el bit `token` (`CppIncrementalTemplateCache.cpp:180`, `:186`). Dos llamadas en el mismo
