@@ -301,8 +301,13 @@ std::optional<basic::Sha256Digest> IndexedCppSession::preprocessingFingerprint()
 {
     std::lock_guard lock(mutex_);
     if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->preprocessingFingerprint();
+    // AB0 S1 (T043): the fingerprint of the header parse is the one stored in the index. A session materialized
+    // through the .pch parses an empty consumer buffer with -include-pch, so its own fingerprint describes that
+    // buffer, not the headers, and would change the .cppdeps sidecar depending on when materialization happened.
+    // The live session's value is used only when the index has none (an entry written without capture).
     ensureMetadataLoadedLocked();
+    if (metadata_.preprocessingFingerprint) return metadata_.preprocessingFingerprint;
+    if (clangSession_) return clangSession_->preprocessingFingerprint();
     return metadata_.preprocessingFingerprint;
 }
 
