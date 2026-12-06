@@ -1,6 +1,7 @@
 #include "nativesharp/Frontend/ProjectCompilation.h"
 
 #include "Internal/ProjectPhaseTimer.h"
+#include "../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "Snapshot/PrecompiledSnapshotValidation.h"
 
@@ -527,6 +528,8 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         if (cppFunctionProvider_)
         {
         const basic::ScopedSubPhaseTimer funcsTimer(phaseTimingSink_, "members.cpp-functions-provider");
+        // AB0 S0 (T019): one count per demand that goes through the C/C++ function provider in this build.
+        basic::PhaseCounters::add("cpp.ns-model.function-provider", effectiveDemands.size());
         std::vector<NamespaceFunctionSymbol> functions;
         std::vector<interop::CppDeferredFunctionCandidate> deferred;
         if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
