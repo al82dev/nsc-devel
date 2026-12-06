@@ -1,0 +1,7 @@
+// AB0 I2 (T134): exits 0 when the C runtime startup ran the constructor of crtinit.lib's global object, 1 when
+// it did not (crtinit_value() still 0).
+int Main()
+{
+    if (crtinit_value() == CRTINIT_EXPECTED) return 0;
+    return 1;
+}
