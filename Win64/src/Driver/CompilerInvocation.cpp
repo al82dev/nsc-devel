@@ -310,9 +310,21 @@ ExitCode parseCompilerInvocation(
             compiler.parent_path().parent_path() / "packages";
         invocation.projectLoadOptions.standardPackageOptimization =
             std::string(llvm_backend::llvmOptimizationLevelName(invocation.optimizationLevel));
+#if defined(NSC_ENABLE_CPP_INTEROP)
+        // EN: AB0 I3 (T140). Without --cpp-clang-root the root is the installation of nsc itself (the parent of
         //     bin), when it carries Clang's resource headers (installed by CMake, T138): Clang is linked into nsc,
         //     and those headers are all the interop needs from a Clang root. An installation without them keeps
         //     today's behavior (no root, so the C/C++ interop asks for --cpp-clang-root).
+        // ES: AB0 I3 (T140). Sin --cpp-clang-root la raiz es la propia instalacion de nsc, si trae las cabeceras.
+        if (!invocation.cppClangRoot.has_value())
+        {
+            const std::filesystem::path installation = compiler.parent_path().parent_path();
+            std::error_code installationError;
+            if (std::filesystem::is_directory(installation / "lib" / "clang" / "23" / "include", installationError) &&
+                !installationError)
+                invocation.cppClangRoot = installation.lexically_normal();
+        }
+#endif
     }
     // ThinLTO runs its summaries, imports and backends at -O1 to -O3 (optimization part 2, item 44).
     // At -O0 it would only add cost, so the build stays partitioned; say so instead of letting the
