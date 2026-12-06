@@ -534,10 +534,33 @@ bool tryResolveCachedCppInputs(
     }
     for (std::size_t i = 0; i < records.size(); ++i)
     {
-        if (records[i].ownerKey != expected[i].ownerKey ||
-            records[i].referenceIndex != expected[i].referenceIndex ||
-            records[i].optionsIdentity != expected[i].optionsIdentity ||
-            records[i].sources.empty())
+        // AB0 S2 (T029): one trace per field of the record that differs from what this build expects.
+        const std::string recordTag = "record=" + std::to_string(i);
+        bool recordDiffers = false;
+        if (records[i].ownerKey != expected[i].ownerKey)
+        {
+            traceCppDeps("cppdeps-miss", "owner",
+                         recordTag + " field=owner-key stored=" + records[i].ownerKey +
+                             " expected=" + expected[i].ownerKey);
+            recordDiffers = true;
+        }
+        if (records[i].referenceIndex != expected[i].referenceIndex)
+        {
+            traceCppDeps("cppdeps-miss", "owner",
+                         recordTag + " field=reference-index stored=" + std::to_string(records[i].referenceIndex) +
+                             " expected=" + std::to_string(expected[i].referenceIndex));
+            recordDiffers = true;
+        }
+        if (records[i].optionsIdentity != expected[i].optionsIdentity)
+        {
+            traceCppDeps("cppdeps-miss", "options-identity",
+                         recordTag + " owner=" + expected[i].ownerKey + " stored=" + records[i].optionsIdentity +
+                             " expected=" + expected[i].optionsIdentity);
+            recordDiffers = true;
+        }
+        if (recordDiffers)
+            return false;
+        if (records[i].sources.empty())
             return false;
     }
 
