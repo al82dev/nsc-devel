@@ -4356,8 +4356,9 @@ public:
         auto& context = ast_->getASTContext();
         if (context.getLangOpts().CPlusPlus) return std::nullopt;
         const clang::FunctionDecl* match = nullptr;
-        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-        for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+        // AB0 S4 (T097): only the top-level declarations named `name`, in order, from the session index; the
+        //     loop below still rejects every other name, so the match is the same.
+        for (const auto* declaration : vagueLinkageIndexLocked().topLevelNamed(name))
         {
             const auto* candidate = llvm::dyn_cast<clang::FunctionDecl>(declaration);
             // C3-08: also a `static inline` definition, whose plan its link wrapper keeps. / Tambien una definicion
@@ -4393,8 +4394,8 @@ public:
         auto& context = ast_->getASTContext();
         if (context.getLangOpts().CPlusPlus) return std::nullopt;
         const clang::TypedefNameDecl* match = nullptr;
-        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-        for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+        // AB0 S4 (T097): as cFunctionAbiPlan, the top-level declarations named `name` from the session index.
+        for (const auto* declaration : vagueLinkageIndexLocked().topLevelNamed(name))
         {
             const auto* candidate = llvm::dyn_cast<clang::TypedefNameDecl>(declaration);
             if (!candidate || candidate->isImplicit() || candidate->hasAttrs() ||
@@ -5132,7 +5133,8 @@ public:
                 symbols.push_back(requestImplicitLifetimeSymbol(*generator, context, member));
                 if (symbols.back().empty()) return nullptr;
             }
-            if (!offerVagueLinkageDefinitions(*generator, context, handled)) return nullptr;
+            if (!offerVagueLinkageDefinitions(*generator, context, handled, &vagueLinkageIndexLocked()))
+                return nullptr;
             generator->HandleTranslationUnit(context);
             std::unique_ptr<llvm::Module> module(generator->ReleaseModule());
             if (!module) return nullptr;
@@ -5195,7 +5197,7 @@ public:
         const std::string requestedSymbol = requestImplicitLifetimeSymbol(*generator, context, selected);
         // Offer vague-linkage inline/template definitions reached by the implicit ctor/dtor body
         // (e.g. MSVC STL helpers like std::_Destroy_in_place, std::_Deallocate, std::exchange).
-        if (!offerVagueLinkageDefinitions(*generator, context, selected)) return nullptr;
+        if (!offerVagueLinkageDefinitions(*generator, context, selected, &vagueLinkageIndexLocked())) return nullptr;
         generator->HandleTranslationUnit(context);
         std::unique_ptr<llvm::Module> module(generator->ReleaseModule());
         if (!module || requestedSymbol.empty()) return nullptr;
