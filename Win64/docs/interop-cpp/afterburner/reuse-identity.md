@@ -104,6 +104,30 @@ etiqueta `NativeSharp.CppHeaderCacheKey.v1` (`:145`), `kCppHeaderIndexVersion` (
   queda la validación interna de Clang del PCH (opciones y ficheros de entrada); si la apertura con PCH falla,
   `IndexedCppSession.cpp:131-142` abre Clang sin PCH.
 
+## D-IDENT (T054): contexto que cambia el resultado y no está en la identidad
+
+Contextos revisados para cada tipo: destino, ABI, nivel de CPU, versión y configuración del toolset, runtime,
+orden de inclusión, defines, estándar del lenguaje, opciones y, además, el **contenido de los headers**, que
+es el que más cambia entre builds.
+
+| Tipo | Hueco | ¿Bloqueante? | Razón |
+|---|---|---|---|
+| `.nscppidx` | Ninguno de los contextos de la lista: destino (`targetTriple`), ABI y runtime (triple + `ms-runtime-lib`), CPU (`targetCpu`), toolset (build id de nsc, versión de Clang, `resourceDirectory`, `driverReferencePath`), orden de includes y defines (en orden), estándar, RTTI, excepciones, volatile y entrada. El contenido de los headers leídos está en las dependencias. | — | — |
+| `.nscppidx` | Un fichero **nuevo** que, en un directorio de include anterior, sombrearía a uno ya leído. | No | Las dependencias solo registran ficheros leídos. Es el límite de cualquier caché por dependencias (no está en la lista de D-IDENT); se deja escrito. |
+| `.nscppinc` (instanciaciones) | **Contenido de los headers.** La clave del fichero y el `configHash` no cambian si un header cambia; el índice se republica con la misma clave y el `.nscppinc` viejo se carga contra él. | **Sí** | La comprobación del USR (`IndexedCppSession.cpp:744-749`, `:787-790`) solo prueba que existe un registro con ese USR, no que el nombre, el alias o `nativeLayouts` guardados sigan valiendo (gate 11). |
+| `.nscppinc` (constantes enteras) | **Contenido de los headers**, igual que arriba. | **Sí** | No hay ninguna comprobación al servir: un `#define` o un `constexpr` cambiado devuelve el valor viejo. |
+| `.cppdeps` | Build id de nsc y versión de Clang no están en la clave. | No | El sidecar solo dice qué fuentes leyó Clang y su contenido; lo que se reutiliza es el bundle, cuya identidad (`CompilationInputManifest.cpp:211-278`, `CompilationInputManifestFactory.cpp:8-34`) lleva `kCompilerVersion`, codegen, destino y ABI. El resto de contextos de la lista está en `cppDepsOptionsIdentity`. |
+| `.pch` | **Contenido de los headers.** Se nombra con la clave del índice, no se regenera al republicar el índice (`CppCachedSessionFactory.cpp:80-90`) y nsc no comprueba nada al cargarlo. | **Sí** | La única barrera es la validación interna de Clang del PCH, no verificada (gate 11). Además, un `.pch` viejo dejaría la materialización en el camino lento para siempre. |
+
+**Cierre (T055):** los tres huecos bloqueantes comparten causa: falta el contenido de los headers. Se cierran
+con un digest de la tabla de dependencias del índice (ruta, tamaño, SHA-256 de cada dependencia, leídos de
+`CppHeaderIndexReader::readDependencies`): entra en la identidad del `.nscppinc` (subiendo `kIncVersion` a 2) y
+en el nombre del `.pch`.
+
+Observado fuera del alcance de D-IDENT: la identidad del bundle usa `kCompilerVersion` y no el build id de nsc,
+así que dos builds de desarrollo con la misma versión comparten bundles. No lo pide ninguna tanda; se deja
+escrito.
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
