@@ -2052,12 +2052,13 @@ void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFuncti
 //     the members of a class template specialization, inline functions, also an inline function defined outside
 //     its class) are offered to the code generator after the adapter's own functions: Clang defers them and
 //     emits only those the adapter reaches, which Sema instantiated without this generator attached.
+// AB0 S5 (T075): the declarations in alreadyOffered were handed to the generator by the caller and are not offered
+// again; the single-declaration form below keeps the old signature.
 bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context,
-                                  const clang::Decl* alreadyOffered = nullptr)
+                                  const std::set<const clang::Decl*>& alreadyOffered)
 {
     std::vector<clang::Decl*> closure;
-    std::set<const clang::Decl*> offered;
-    if (alreadyOffered != nullptr) offered.insert(alreadyOffered);
+    std::set<const clang::Decl*> offered = alreadyOffered;
     const auto offer = [&](const clang::FunctionDecl* function) {
         const auto* definition = function ? function->getDefinition() : nullptr;
         if (!definition || !definition->doesThisDeclarationHaveABody() || definition->isDependentContext() ||
@@ -2113,6 +2114,14 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
     for (auto* declaration : closure)
         if (!generator.HandleTopLevelDecl(clang::DeclGroupRef(declaration))) return false;
     return true;
+}
+
+bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context,
+                                  const clang::Decl* alreadyOffered = nullptr)
+{
+    std::set<const clang::Decl*> offered;
+    if (alreadyOffered != nullptr) offered.insert(alreadyOffered);
+    return offerVagueLinkageDefinitions(generator, context, offered);
 }
 
 // EN: T13-005. The NativeSharp name of a function template specialization requested from NativeSharp, by its
@@ -5059,19 +5068,19 @@ public:
             select(clang::CXXSpecialMemberKind::CopyAssignment, true),
             select(clang::CXXSpecialMemberKind::CopyAssignment, false), declarationUsr(record)};
     }
-    std::optional<std::string> emitImplicitLifetimeIR(
-        std::string_view name, CppImplicitLifetimeKind requested) const override
+    // AB0 S5 (T075): the implicit member emitImplicitLifetimeIR emits for (name, requested), defined in the AST,
+    // or null. Extracted unchanged from emitImplicitLifetimeIR so the batch form selects exactly the same member.
+    clang::CXXMethodDecl* selectImplicitLifetimeMemberLocked(std::string_view name,
+                                                            CppImplicitLifetimeKind requested) const
     {
-        std::lock_guard lock(mutex_);
         if (!ast_ || !ast_->hasSema() || name.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus ||
             (requested != CppImplicitLifetimeKind::DefaultConstructor &&
-             requested != CppImplicitLifetimeKind::Destructor)) return std::nullopt;
-        auto& context = ast_->getASTContext();
+             requested != CppImplicitLifetimeKind::Destructor)) return nullptr;
         const auto& records = findComparableRecordsLocked(name);
-        if (records.size() != 1) return std::nullopt;
+        if (records.size() != 1) return nullptr;
         auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(const_cast<clang::RecordDecl*>(records.front()));
         if (!record || !record->isCompleteDefinition() || record->isDependentContext() ||
-            record->getNumVBases() != 0) return std::nullopt;
+            record->getNumVBases() != 0) return nullptr;
         auto& sema = postParseSema();
         sema.ForceDeclarationOfImplicitMembers(record);
         clang::CXXMethodDecl* selected = nullptr;
@@ -5083,10 +5092,10 @@ public:
             const bool matches = requested == CppImplicitLifetimeKind::DefaultConstructor
                 ? ctor && ctor->isDefaultConstructor() : llvm::isa<clang::CXXDestructorDecl>(method);
             if (!matches) continue;
-            if (selected) return std::nullopt;
+            if (selected) return nullptr;
             selected = method;
         }
-        if (!selected) return std::nullopt;
+        if (!selected) return nullptr;
         if (!selected->doesThisDeclarationHaveABody())
         {
             if (auto* ctor = llvm::dyn_cast<clang::CXXConstructorDecl>(selected))
@@ -5095,7 +5104,86 @@ public:
                 sema.DefineImplicitDestructor(selected->getLocation(), llvm::cast<clang::CXXDestructorDecl>(selected));
             sema.PerformPendingInstantiations();
         }
-        if (selected->isInvalidDecl() || !selected->doesThisDeclarationHaveABody()) return std::nullopt;
+        if (selected->isInvalidDecl() || !selected->doesThisDeclarationHaveABody()) return nullptr;
+        return selected;
+    }
+    // AB0 S5 (T075): the symbol emitImplicitLifetimeIR exports for a selected member (complete constructor; base
+    // destructor under the Microsoft ABI, complete otherwise), with its address requested from the generator.
+    static std::string requestImplicitLifetimeSymbol(clang::CodeGenerator& generator, clang::ASTContext& context,
+                                                     clang::CXXMethodDecl* selected)
+    {
+        if (auto* ctor = llvm::dyn_cast<clang::CXXConstructorDecl>(selected))
+        {
+            const clang::GlobalDecl declaration(ctor, clang::Ctor_Complete);
+            std::string symbol = generator.GetMangledName(declaration).str();
+            generator.GetAddrOfGlobal(declaration, false);
+            return symbol;
+        }
+        auto* dtor = llvm::cast<clang::CXXDestructorDecl>(selected);
+        const auto variant = context.getTargetInfo().getCXXABI().isMicrosoft()
+            ? clang::Dtor_Base : clang::Dtor_Complete;
+        const clang::GlobalDecl declaration(dtor, variant);
+        std::string symbol = generator.GetMangledName(declaration).str();
+        generator.GetAddrOfGlobal(declaration, false);
+        return symbol;
+    }
+    std::optional<std::string> emitImplicitLifetimeIRBatch(
+        std::span<const CppImplicitLifetimeIRRequest> requests) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (requests.empty()) return std::nullopt;
+        // AB0 S5 (T075): every member is selected exactly as emitImplicitLifetimeIR selects it; one failure
+        // fails the batch (the caller falls back to one by one).
+        std::vector<clang::CXXMethodDecl*> selected;
+        std::set<const clang::Decl*> handled;
+        for (const auto& request : requests)
+        {
+            auto* member = selectImplicitLifetimeMemberLocked(request.qualifiedType, request.kind);
+            if (!member) return std::nullopt;
+            if (handled.insert(member).second) selected.push_back(member);
+        }
+        auto& context = ast_->getASTContext();
+        llvm::LLVMContext llvmContext;
+        clearEarlierErrorsLocked(); // SE1
+        // One CodeGenerator, one offer, one HandleTranslationUnit for the whole batch.
+        auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
+            ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
+            ast_->getCodeGenOpts(), llvmContext);
+        if (!generator) return std::nullopt;
+        generator->Initialize(context);
+        for (auto* member : selected)
+            if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(member))) return std::nullopt;
+        std::vector<std::string> symbols;
+        symbols.reserve(selected.size());
+        for (auto* member : selected)
+        {
+            symbols.push_back(requestImplicitLifetimeSymbol(*generator, context, member));
+            if (symbols.back().empty()) return std::nullopt;
+        }
+        if (!offerVagueLinkageDefinitions(*generator, context, handled)) return std::nullopt;
+        generator->HandleTranslationUnit(context);
+        auto module = generator->ReleaseModule();
+        if (!module) return std::nullopt;
+        for (const auto& symbol : symbols)
+        {
+            auto* emitted = module->getFunction(symbol);
+            if (!emitted || emitted->isDeclaration()) return std::nullopt;
+            // Same treatment as emitImplicitLifetimeIR (ClangSession.cpp, linkonce_odr to weak_odr), per symbol.
+            if (emitted->hasLinkOnceODRLinkage()) emitted->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+        }
+        if (llvm::verifyModule(*module, &llvm::errs())) return std::nullopt;
+        std::string ir;
+        llvm::raw_string_ostream stream(ir);
+        module->print(stream, nullptr);
+        return ir;
+    }
+    std::optional<std::string> emitImplicitLifetimeIR(
+        std::string_view name, CppImplicitLifetimeKind requested) const override
+    {
+        std::lock_guard lock(mutex_);
+        auto* selected = selectImplicitLifetimeMemberLocked(name, requested);
+        if (!selected) return std::nullopt;
+        auto& context = ast_->getASTContext();
         llvm::LLVMContext llvmContext;
         clearEarlierErrorsLocked(); // SE1
         auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
