@@ -26,6 +26,9 @@ public:
                                                 basic::TransparentStringHash, std::equal_to<>>;
     using IntegerConstExprMap = std::unordered_map<std::string, std::optional<std::pair<std::uint64_t, bool>>,
                                                    basic::TransparentStringHash, std::equal_to<>>;
+    // AB0 S11 (T073): object-like macro name -> the constant Clang evaluated (nullopt: not a constant).
+    using ObjectMacroConstantMap = std::unordered_map<std::string, std::optional<CppGlobalDeclaration>,
+                                                      basic::TransparentStringHash, std::equal_to<>>;
 
     CppIncrementalTemplateCache() = default;
 
@@ -45,6 +48,7 @@ public:
     // AB0 S9 (T052): read-only views of what the cache holds.
     const InstantiationMap& instantiations() const noexcept { return instantiations_; }
     const IntegerConstExprMap& integerConstExprs() const noexcept { return intConstExprs_; }
+    const ObjectMacroConstantMap& objectMacroConstants() const noexcept { return macroConstants_; }
 
     bool isDirty() const noexcept { return dirty_; }
     void markClean() noexcept { dirty_ = false; }
@@ -65,10 +69,16 @@ public:
     std::optional<std::optional<std::pair<std::uint64_t, bool>>> findIntegerConstExpr(std::string_view expr) const;
     void recordIntegerConstExpr(std::string expr, std::optional<std::pair<std::uint64_t, bool>> value);
 
+    // AB0 S11 (T073): evaluateObjectMacroConstant results by macro name (outer nullopt = not cached; inner
+    // nullopt = Clang said it is not a constant).
+    std::optional<std::optional<CppGlobalDeclaration>> findObjectMacroConstant(std::string_view name) const;
+    void recordObjectMacroConstant(std::string name, std::optional<CppGlobalDeclaration> value);
+
 private:
     basic::Sha256Digest configHash_{};
     bool dirty_ = false;
     InstantiationMap instantiations_;
     IntegerConstExprMap intConstExprs_;
+    ObjectMacroConstantMap macroConstants_;
 };
 }
