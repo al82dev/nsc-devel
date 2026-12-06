@@ -200,6 +200,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T180 | 2026-12-06 03:24 | `SimpleOpenGL3` sin `--cpp-clang-root` (headers de recursos instalados en el prefijo, T138). | `runs\T180-SimpleOpenGL3-noroot.log`: exit=0, 53,9 s, 3410,8 MB, diagnósticos idénticos a T159, `.exe` del mismo tamaño (1.171.456); 136 bytes distintos. Los 295 headers del prefijo son los mismos 295 de `C:\clang-llvm`. | OK | Los 136 bytes no se clasificaron. Inferencia: sello de tiempo y rutas/identidades, no código. |
 | T181 | 2026-12-06 03:39 | `probe-sdk-cache.ps1`. Vuelta 1: todo fallo `no-fingerprint` (T184 r4). Arreglo del arnés: la copia del proyecto lleva las carpetas hermanas `../X` (nsc no acepta rutas absolutas) y `--no-artifact-cache`. Vuelta 2: sysroot movido falla con `record alias ... 'FILE'` (T184 r5, r6). | `probe-work\sdk-cache-20261206-033845\probe-sdk-cache.txt`: preparación 17,7 s, 24 ficheros, 227.682.252 bytes; consumo exit=0 `index-hit 6`, 52,8 s; caché movida exit=0 `index-hit 6`, 52,4 s; sysroot movido exit=0, 6 `no-entry` → `full-parse 6`, 65,0 s. `runs\T181-sysroot-moved-nocache.log`: la copia del sysroot sin caché compila (exit=0). | OK (sysroot movido: fallo limpio, escrito por qué) | Consumir la caché no ahorra tiempo de pared (52,8 s contra ~53 s en frío): ver T182. |
 | T182 | 2026-12-06 03:52 | Tabla de números con el binario final (`3562b286b36d26af`) y el congelado, cada uno sobre su copia fría (`scripts\ab-copy-project.py`, `scripts\ab-run-t182.sh`). | Ver la tabla "T182" abajo. | OK | El frío del congelado en Voronoi se cayó con `0xC0000374` (corrupción del heap, nsc anterior al plan); su "caliente" fue en realidad frío. |
+| T183 | 2026-12-06 03:58 | Sección 8, punto por punto. | Ver la lista "T183" abajo. | 14 cumplen (4 con reserva escrita) | Ver cada punto. |
 ### T182 — Números (binario final `3562b286b36d26af` contra el congelado `C:\native-sharp`)
 
 Misma máquina, misma línea (`--emit-project-oop-exe -O3 --cpp-clang-root=C:\clang-llvm --time`), cada nsc sobre
@@ -221,6 +222,9 @@ Inferencia: el tiempo que el índice ahorra se gasta en materializar las 7 sesio
 fases de miembros y C/C++; no se midió por fase de materialización. El frío del nsc nuevo es más lento que el del
 congelado en SimpleOpenGL3 (57,0 contra 50,1 s): no explicado.
 
+### T183 — Sección 8, punto por punto
+
+1. Cumple: las 157 tandas tienen renglón y build limpio; `state\done.txt` tenía 157 renglones al empezar la tanda 16.
 2. Cumple (tras r1 y r2): caliente sin cambios `full-parse 0` y ninguna `cppdeps-miss` (T182, ambas variantes).
 3. Cumple: frío `full-parse 7` con 7 sesiones (`index-publish 7`); SimpleOpenGL3 6/6.
 4. Cumple con reserva: `cpp.deduction.rounds 1`, así que ninguna demanda pasa por los providers en dos rondas;
