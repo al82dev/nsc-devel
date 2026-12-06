@@ -199,6 +199,35 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T179 | 2026-12-06 03:23 | `VoronoiFractureDemo` con NSLink. | `runs\T179-Voronoi-nslink.log`: exit=0, 70,4 s, 3812,1 MB. `.exe` 3.350.016 bytes (lld 2.596.352, +29 %). `executable-build` 0,537 s (lld 0,132 s). | OK | Ídem. |
 | T180 | 2026-12-06 03:24 | `SimpleOpenGL3` sin `--cpp-clang-root` (headers de recursos instalados en el prefijo, T138). | `runs\T180-SimpleOpenGL3-noroot.log`: exit=0, 53,9 s, 3410,8 MB, diagnósticos idénticos a T159, `.exe` del mismo tamaño (1.171.456); 136 bytes distintos. Los 295 headers del prefijo son los mismos 295 de `C:\clang-llvm`. | OK | Los 136 bytes no se clasificaron. Inferencia: sello de tiempo y rutas/identidades, no código. |
 | T181 | 2026-12-06 03:39 | `probe-sdk-cache.ps1`. Vuelta 1: todo fallo `no-fingerprint` (T184 r4). Arreglo del arnés: la copia del proyecto lleva las carpetas hermanas `../X` (nsc no acepta rutas absolutas) y `--no-artifact-cache`. Vuelta 2: sysroot movido falla con `record alias ... 'FILE'` (T184 r5, r6). | `probe-work\sdk-cache-20261206-033845\probe-sdk-cache.txt`: preparación 17,7 s, 24 ficheros, 227.682.252 bytes; consumo exit=0 `index-hit 6`, 52,8 s; caché movida exit=0 `index-hit 6`, 52,4 s; sysroot movido exit=0, 6 `no-entry` → `full-parse 6`, 65,0 s. `runs\T181-sysroot-moved-nocache.log`: la copia del sysroot sin caché compila (exit=0). | OK (sysroot movido: fallo limpio, escrito por qué) | Consumir la caché no ahorra tiempo de pared (52,8 s contra ~53 s en frío): ver T182. |
+| T182 | 2026-12-06 03:52 | Tabla de números con el binario final (`3562b286b36d26af`) y el congelado, cada uno sobre su copia fría (`scripts\ab-copy-project.py`, `scripts\ab-run-t182.sh`). | Ver la tabla "T182" abajo. | OK | El frío del congelado en Voronoi se cayó con `0xC0000374` (corrupción del heap, nsc anterior al plan); su "caliente" fue en realidad frío. |
+### T182 — Números (binario final `3562b286b36d26af` contra el congelado `C:\native-sharp`)
+
+Misma máquina, misma línea (`--emit-project-oop-exe -O3 --cpp-clang-root=C:\clang-llvm --time`), cada nsc sobre
+su propia copia fría (`probe-work\T182-<nuevo|before>-<proyecto>`), sin otras compilaciones en curso. Logs:
+`runs\T182-<variante>-<proyecto>-<corrida>.log(.summary)`.
+
+| Proyecto | Corrida | Nuevo: s / MB | Congelado: s / MB | Contadores (nuevo) |
+|---|---|---|---|---|
+| Voronoi | frío | 76,7 / 3819,4 | 49,7 / 2104,9 (**se cayó**, `0xC0000374`) | `full-parse 7`, `tu-walk 69`, providers 116464, `lifetime.objects 2`, 1 `cppdeps-miss no-entry` |
+| Voronoi | caliente | 1,17 / 20,9 (bundle `hit`) | 68,6 / 3715,1 (`not-found`: fue frío) | ninguna sesión |
+| Voronoi | caliente sin caché de artefactos | 76,7 / 3814,3 | 72,5 / 3719,2 | `index-hit 7`, `full-parse 0`, `pch-materialize 7`, `tu-walk 69`, 0 `cppdeps-miss` |
+| SimpleOpenGL3 | frío | 57,0 / 3413,8 | 50,1 / 3337,5 | `full-parse 6`, `tu-walk 57`, providers 97373, `lifetime.objects 2` |
+| SimpleOpenGL3 | caliente | 0,50 / 19,6 (bundle `hit`) | 1,15 / 21,5 (bundle `hit`) | ninguna sesión |
+| SimpleOpenGL3 | caliente sin caché de artefactos | 52,9 / 3414,9 | 53,0 / 3343,5 | `index-hit 6`, `full-parse 0`, `pch-materialize 6` |
+
+Hechos: en Voronoi, de frío a caliente sin caché de artefactos, `precompiled-metadata` baja de 18,6 s a 0,1 s, y
+el total no baja (76,7 s ambos). `members` (14,0 → 14,7 s) y `method-bodies` (10,3 → 10,1 s) no cambian.
+Inferencia: el tiempo que el índice ahorra se gasta en materializar las 7 sesiones (`pch-materialize 7`) en las
+fases de miembros y C/C++; no se midió por fase de materialización. El frío del nsc nuevo es más lento que el del
+congelado en SimpleOpenGL3 (57,0 contra 50,1 s): no explicado.
+
+2. Cumple (tras r1 y r2): caliente sin cambios `full-parse 0` y ninguna `cppdeps-miss` (T182, ambas variantes).
+3. Cumple: frío `full-parse 7` con 7 sesiones (`index-publish 7`); SimpleOpenGL3 6/6.
+4. Cumple con reserva: `cpp.deduction.rounds 1`, así que ninguna demanda pasa por los providers en dos rondas;
+   no hay contador de demandas distintas para ver repeticiones dentro de la ronda (providers 116464, ofertas 110892).
+5. Cumple: `lifetime.objects 2` ≤ 7 sesiones.
+6. Cumple: `tu-walk 69` = `vague-index.rebuild 69`, y el índice solo se reconstruye cuando cambia la generación:
+   un recorrido por (sesión, generación).
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
@@ -207,6 +236,8 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
     y la tabla D-S10 (T060) dice por operación si el acierto evita materializar o solo deducir.
 11. Cumple: T180.
 12. Cumple por la vía escrita: mover la caché sigue siendo acierto (6/6); mover el sysroot es fallo limpio, y el
+14. Cumple: T182 separa frío y caliente con las mismas fuentes y configuración; cada tanda dejó su "Sin verificar".
+
 - Medido: T159-T182. El caliente con caché de artefactos baja Voronoi de 76,7 s a 1,2 s y SimpleOpenGL3 de 57 s a
   los 136 bytes de T180, la causa del resultado nulo no guardado (T174), y repeticiones de demandas dentro de una
   ronda (criterio 4).
