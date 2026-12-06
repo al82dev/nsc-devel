@@ -193,6 +193,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T173 | 2026-12-06 03:00 | Volcar todas las cachés (`scripts\ab-dump-caches.sh`, `nsc --dump-cpp-index`). | `runs\T173-dumps\`: 44 volcados OK; 109 ficheros rechazados como versión vieja (`.nscppidx` v1 y `.nscppinc` del nsc congelado: "unsupported ... version"). | OK | **Desliz:** un `nsc --dump-cpp-index` se corrió una vez sin el candado (solo lectura; no coincidió con otra corrida). |
 | T174 | 2026-12-06 03:07 | Auditoría de fallos de la caché incremental en caliente (`--no-artifact-cache`, tres corridas). | Corrida 1: fallos `ausente` (el fichero no existía aún). Corrida 2: 94 aciertos de constantes de macro; 157 llamadas de macro "incompleta" (diseño T069); 31 deducciones explícitas y 1 `instantiateTemplate` "ausente". Corrida 3 (`runs\T174-*`, volcado previo `runs\T174-dumps-before-run3`): 4 claves están en el `.nscppinc` de las sesiones 499ecc33/ab0dabc4 y aun así se buscan como ausentes; la clave 7686b0e5 nunca se guarda. | Clasificado | Inferencia: solo se guardan resultados no nulos (`if (result)`), así que esas búsquedas vienen de sesiones donde Clang devuelve `nullopt`: "falta guardar el resultado nulo". La traza no lleva id de sesión: no confirmado. No se corrigió (no bloquea ningún criterio). |
 | T175 | 2026-12-06 03:07 | Contar materializaciones en caliente por operación. | Solo las corridas con `index-hit` materializan: `materializeForExternalComparison 4`, `instantiateTemplate 2`, `describeRecordSpecialization 1` (o `evaluateObjectMacroConstantsBatch 1` en la primera tibia): 7 en total, una por sesión. | OK | Nada. |
+| T176 | 2026-12-06 03:19 | `probe-crtinit.ps1` con lld y con NSLink. Arreglo de la prueba: `bench\CrtInit\crtinit.cpp` lee `getenv` en el constructor (con /O2 la inicialización se plegaba a constante y no había `.CRT$XCU`); `probe-crtinit.ps1` agrega `('/Fo' + ...)`, `-ExtraArguments` y `--linker LLD` en la variante lld. NSLink (A:\nslink-devel, T184): lee la `.drectve` de los miembros de archivo, toma el punto de entrada como raíz, `_load_config_used` como raíz opcional, `/MERGE` de miembros, y destinos CodeView COMMON. | lld: `/entry:mainCRTStartup`, exit=0 (corrió el constructor). NSLink con `-g0`: `runs\T176-crtinit-nslink-g0-r2.log` exit=0, el `.exe` sale con 0. NSLink con depuración: `NSL1061 procedure refers to an invalid function ID` en `msvcrt.lib(utility.obj)`. | OK sin PDB; brecha con PDB | La brecha NSL1061 (ver T183, criterio 13). |
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
@@ -201,6 +202,9 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
     y la tabla D-S10 (T060) dice por operación si el acierto evita materializar o solo deducir.
 - Medido: T159-T182. El caliente con caché de artefactos baja Voronoi de 76,7 s a 1,2 s y SimpleOpenGL3 de 57 s a
 - Desvíos de las reglas, escritos: un `nsc --dump-cpp-index` sin candado (T173); un script auxiliar en `/tmp`
+  (`C:\WINDOWS\TEMP`) durante T176, ya no usado; las corridas T159-T161 escribieron `obj\` en el proyecto original
+  de `Z:\nsc-tutorials`; el fichero vacío `A:\nsc-devel\Win64\CppCachedSessionFactory.cpp` (sin seguimiento) quedó
+  de una redirección equivocada y no se borró.
 
 ## Hechos / Inferencias / No verificado
 
