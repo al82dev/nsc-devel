@@ -486,6 +486,23 @@ std::string computeCppDepsOptionsKey(
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
+// AB0 S2 (T026): one "trace <kind> <reason> [<detail>]" line of the --time report, so a .cppdeps miss or an
+// incomplete capture says why instead of failing silently.
+void traceCppDeps(std::string_view kind, std::string_view reason, std::string_view detail)
+{
+    if (activeExecutionScope == nullptr || !activeExecutionScope->reportTiming)
+    {
+        return;
+    }
+    std::ostream& output = activeExecutionScope->output;
+    output << "trace " << kind << ' ' << reason;
+    if (!detail.empty())
+    {
+        output << ' ' << detail;
+    }
+    output << '\n';
+}
+
 bool tryResolveCachedCppInputs(
     compilation::CompilationInputManifest& manifest,
     const llvm_backend::CompilationArtifactCache& artifactCache,
@@ -495,7 +512,11 @@ bool tryResolveCachedCppInputs(
 {
     std::vector<ExpectedCppSessionEntry> expected;
     const std::string optionsKey = computeCppDepsOptionsKey(manifest.projectGraph(), environment, expected);
-    if (optionsKey.empty() || expected.empty()) return false;
+    if (optionsKey.empty() || expected.empty())
+    {
+        traceCppDeps("cppdeps-miss", "empty-key", "no-cpp-library-references");
+        return false;
+    }
 
     compilation::CompilationBundleCache bundleCache;
     bundleCache.setRoot(artifactCache.root() / "compilation-bundles");
