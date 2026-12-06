@@ -4159,6 +4159,14 @@ public:
         snippetPch_ = SnippetPch{path, digest, astGeneration_};
         return true;
     }
+    // AB0 S6 (T105-T112): one snippet compilation at `site`: counted, and counted as one that a .pch could serve
+    //     (`cpp.snippet.pch-ready`) or as one that has to keep parsing source_ (`cpp.snippet.fallback`).
+    void noteSnippetSiteLocked(std::string_view site) const
+    {
+        basic::PhaseCounters::add("cpp.snippet.sites");
+        basic::PhaseCounters::add("cpp.snippet.site." + std::string(site));
+        basic::PhaseCounters::add(snippetPchLocked() ? "cpp.snippet.pch-ready" : "cpp.snippet.fallback");
+    }
     // AB0 S4 (T094): the index of ast_'s context, current for its state now (rebuilt only when the key changed).
     CppVagueLinkageIndex& vagueLinkageIndexLocked() const
     {
@@ -6045,6 +6053,7 @@ public:
             llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
             if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
             detail::DiagnosticCollector collector(thunkDiagnostics);
+            noteSnippetSiteLocked("thunks"); // AB0 S6 (T105)
             auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
                 utf8(options_.driverReferencePath), &collector, std::move(filesystem), CppCancellationToken{});
             if (!unit || unit->getDiagnostics().hasErrorOccurred()) return false;
