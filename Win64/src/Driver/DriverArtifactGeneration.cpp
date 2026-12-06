@@ -1086,11 +1086,13 @@ static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
     const bool requested = activeExecutionScope != nullptr && activeExecutionScope->crtStartup;
     std::string input;
     std::string member;
+    // AB0 I2 (T127): the linker NSC_LINKER names links the C runtime startup itself.
+    bool configuredLinkerStartsCrt = false;
     if (!requested)
     {
         std::string inspectionError;
         if (!llvm_backend::ProjectOopObjectGenerator::findLinkedCrtInitializers(objects, linkLibraries, input, member,
-                                                                               inspectionError))
+                                                                               inspectionError, &trigger))
         {
             error << "nsc: error: C/C++ initializer inspection failed: " << inspectionError << '\n';
             return false;
@@ -1110,7 +1112,11 @@ static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
                                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
                 if (name != "lld-link" && name != "lld-link.exe") linkerName = *configured;
             }
-        if (!linkerName.empty())
+        // AB0 I2 (T127): accepted when that linker declares `crt-startup`; only NSC_LINKER is queried, so a
+        //     selection without NSC_LINKER keeps the error.
+        if (!linkerName.empty() && selectedLinker.empty() && linker::LldLinker::configuredLinkerDeclares("crt-startup"))
+            configuredLinkerStartsCrt = true;
+        else if (!linkerName.empty())
         {
             error << "nsc: error: C/C++ library '" << origin << "' has initializers that only the C runtime startup "
                   << "runs; the executable starts through the C runtime, which links with lld-link, but the linker "
