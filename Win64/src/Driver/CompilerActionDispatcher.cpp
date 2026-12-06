@@ -439,6 +439,8 @@ CompilerActionDispatcher::Result CompilerActionDispatcher::dispatchTwoArguments(
         }
         return Driver::runBuildCppCache(arguments_[1], *invocation_.buildCppCacheOutDir, output_, error_);
     }
+    // AB0 S9 (T050): read-only dump of a C/C++ header index.
+    if (action == "--dump-cpp-index") return Driver::runDumpCppIndex(arguments_[1], output_, error_);
     Result result = dispatchDeprecationSimulation();
     if (result.has_value()) return result;
     result = dispatchMigrationAnalysis(action);
