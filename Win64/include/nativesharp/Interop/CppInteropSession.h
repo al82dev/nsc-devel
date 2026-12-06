@@ -678,6 +678,10 @@ public:
     // A true result is not proof of full ODR or ABI equivalence.
     virtual std::optional<bool> structurallyEquivalentRecord(
         const CppInteropSession&, std::string_view) const { return std::nullopt; }
+    // AB0 T193-T196: the same comparison answered only from data the session already holds (the header index),
+    //     never materializing Clang; nullopt means it cannot decide and structurallyEquivalentRecord must be asked.
+    virtual std::optional<bool> structurallyEquivalentRecordFromIndex(
+        const CppInteropSession&, std::string_view) const { return std::nullopt; }
     // Named namespace/file variables; nullopt means closed.
     virtual std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const = 0;
     virtual std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const
@@ -719,4 +723,14 @@ struct CppSessionOpenFailure
 // A successful alternative must contain a non-null, ready session.
 using CppSessionOpenResult =
     std::variant<std::unique_ptr<CppInteropSession>, CppSessionOpenFailure>;
+// AB0 T193-T196: asks each side's index first (in both orders, so a live ClangSession compared with an indexed one
+// is still answered by the index) and only then the comparison that may materialize Clang.
+inline std::optional<bool> structurallyEquivalentRecordIndexFirst(
+    const CppInteropSession& self, const CppInteropSession& other, std::string_view name)
+{
+    if (const auto answer = self.structurallyEquivalentRecordFromIndex(other, name)) return answer;
+    if (const auto answer = other.structurallyEquivalentRecordFromIndex(self, name)) return answer;
+    return self.structurallyEquivalentRecord(other, name);
+}
+
 }

@@ -1684,8 +1684,9 @@ CppRecordStructuralComparisonResult compareCppRecordDefinitions(
                 pathCache.equivalent(firstDecl.sourceProvenance->sourcePath,
                                      otherDecl.sourceProvenance->sourcePath);
             if (fastEquivalent) continue;
-            const auto comparison = definitions.front().session->structurallyEquivalentRecord(
-                *definitions[i].session, qualifiedName);
+            // AB0 T193: the index of either side first, the comparison that materializes Clang last.
+            const auto comparison = structurallyEquivalentRecordIndexFirst(
+                *definitions.front().session, *definitions[i].session, qualifiedName);
             if (comparison && !*comparison) verdict = CppRecordStructuralVerdict::Different;
             else if (!comparison && verdict != CppRecordStructuralVerdict::Different)
                 verdict = CppRecordStructuralVerdict::Unavailable;
