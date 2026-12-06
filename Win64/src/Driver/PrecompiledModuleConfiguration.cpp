@@ -641,6 +641,8 @@ bool tryResolveCachedCppInputs(
                 }
                 sourcePath = *resolved;
             }
+            // AB0 T184: the virtual input is recognized on the resolved path; a symbolic record of the virtual
+            // header group (`<winsdk>/.../__nsc_header_group.h`) did not match the real key and was checked on
             // disk as a missing file (T161, cppdeps-miss missing-file).
             if (source.mtimeTicks == 0 && !virtualInputKey.empty() && foldedPathKey(sourcePath) == virtualInputKey)
             {

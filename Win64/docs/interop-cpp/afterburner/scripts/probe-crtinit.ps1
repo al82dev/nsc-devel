@@ -88,7 +88,8 @@ function Invoke-CrtInitLink
     }
 }
 
-Invoke-CrtInitLink -Label 'lld' -Linker ''
+# T184 (final phase): `nsc build` selects NSLink by default (ProjectCommands.cpp), so the lld-link link asks for it.
+Invoke-CrtInitLink -Label 'lld' -Linker '' -ExtraArguments @('--linker', 'LLD')
 Invoke-CrtInitLink -Label 'nslink' -Linker $NsLink
 
 Write-Host "probe-crtinit: report=$report"

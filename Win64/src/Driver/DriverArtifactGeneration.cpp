@@ -2696,6 +2696,8 @@ ExitCode Driver::runBuildCppCache(
             for (const auto& reference : project.cppLibraryReferences())
             {
                 auto options = interop::buildCppLibraryReferenceOptions(reference, environment);
+                // AB0 T184: a prepared entry carries the preprocessing fingerprint and the dependencies, as a
+                //     consuming session that captures them requires (CppCachedSessionFactory, T039); without it
                 //     every consumer took it as a miss (T181, cpp-session-index-miss no-fingerprint). The key
                 //     normalizes the flag away, so it is the key the consumer computes.
                 options.capturePreprocessingFingerprint = true;

@@ -569,6 +569,8 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         else if (queryFileMtimeUtc100ns(dep.path, item.mtimeUtc100ns))
         {
             item.flags |= kCppIndexDepFlagHasMtime;
+            // AB0 T184: the session's buffer of a file can be larger than the file (the initialize snippet
+            // reparses the main file with text appended, ClangSession), and verifyDependenciesFresh compares
             // against the disk, so such an entry was stale on every build (T161: glew.h, stb_truetype.h,
             // stb_image_write.h, "dependency size changed"). As .cppdeps does (T041), the disk contents are
             // recorded when the size differs; the appended text is a function of the session options, which the
