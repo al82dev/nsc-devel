@@ -197,13 +197,18 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T177 | 2026-12-06 03:20 | `llvm-readobj`/`llvm-objdump` sobre el CrtInit de NSLink. | Antes de `_load_config_used`/`/MERGE`: sin Load Config y `.CRT` como sección propia. Después: `LoadConfigTableRVA 0x6080`, tamaño `0x140` (lld: `0x6030`, `0x140`); `.CRT` fusionada en `.rdata` como en lld; `.pdata` 107 entradas ordenadas; TLS 0 en ambos (CrtInit no usa TLS). | OK | NSLink deja `.00cfg`, `.gehcont`, `.gfids`, `.xdata` como secciones propias (lld las fusiona); no se comparó el contenido de Load Config campo por campo. |
 | T178 | 2026-12-06 03:21 | `SimpleOpenGL3` con `NSC_LINKER=A:\nslink-devel\bin\release\nslink.exe`. | `runs\T178-SimpleOpenGL3-nslink.log`: exit=0, 51,8 s, 3402,7 MB. `.exe` 1.617.920 bytes (lld 1.171.456, +38 %). `executable-build` 0,252 s (lld 0,127 s). | OK | El `.exe` no se ejecutó. Por qué es más grande: no investigado. |
 | T179 | 2026-12-06 03:23 | `VoronoiFractureDemo` con NSLink. | `runs\T179-Voronoi-nslink.log`: exit=0, 70,4 s, 3812,1 MB. `.exe` 3.350.016 bytes (lld 2.596.352, +29 %). `executable-build` 0,537 s (lld 0,132 s). | OK | Ídem. |
+| T180 | 2026-12-06 03:24 | `SimpleOpenGL3` sin `--cpp-clang-root` (headers de recursos instalados en el prefijo, T138). | `runs\T180-SimpleOpenGL3-noroot.log`: exit=0, 53,9 s, 3410,8 MB, diagnósticos idénticos a T159, `.exe` del mismo tamaño (1.171.456); 136 bytes distintos. Los 295 headers del prefijo son los mismos 295 de `C:\clang-llvm`. | OK | Los 136 bytes no se clasificaron. Inferencia: sello de tiempo y rutas/identidades, no código. |
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
    las siete sondas idénticas; la suite da 8/10 con dos fallas anteriores al plan (T164).
 10. Cumple: `reuse-identity.md` tiene `.nscppidx`, `.nscppinc` (instanciaciones y constantes), `.cppdeps` y `.pch`,
     y la tabla D-S10 (T060) dice por operación si el acierto evita materializar o solo deducir.
+11. Cumple: T180.
+12. Cumple por la vía escrita: mover la caché sigue siendo acierto (6/6); mover el sysroot es fallo limpio, y el
 - Medido: T159-T182. El caliente con caché de artefactos baja Voronoi de 76,7 s a 1,2 s y SimpleOpenGL3 de 57 s a
+  los 136 bytes de T180, la causa del resultado nulo no guardado (T174), y repeticiones de demandas dentro de una
+  ronda (criterio 4).
 - Desvíos de las reglas, escritos: un `nsc --dump-cpp-index` sin candado (T173); un script auxiliar en `/tmp`
   (`C:\WINDOWS\TEMP`) durante T176, ya no usado; las corridas T159-T161 escribieron `obj\` en el proyecto original
   de `Z:\nsc-tutorials`; el fichero vacío `A:\nsc-devel\Win64\CppCachedSessionFactory.cpp` (sin seguimiento) quedó
