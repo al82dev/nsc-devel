@@ -6,6 +6,7 @@
 #include "nativesharp/Frontend/ProjectCompilation.h"
 #include "nativesharp/Interop/LibraryMetadata.h"
 #include "../Internal/CppCRecordMetadataCodec.h"
+#include "../../Basic/PhaseCounters.h"
 
 #include <map>
 #include <algorithm>
@@ -496,10 +497,69 @@ CppSemanticDemandSelection selectCppSemanticDemands(
     const auto noCandidates = std::make_shared<const CppSemanticFunctionGroups>();
     std::vector<CppSemanticDemandCandidates> result;
     std::vector<std::string> operatorNamespacesScratch;
+    // AB0 T205: the rows of a demand depend only on its visible projects, lookup namespaces and name (the operator
+    //     namespaces added below too); a demand with the same three gets the rows of the first one, under its own
+    //     index, instead of building every qualified name again.
+    struct DemandRow
+    {
+        std::size_t project = 0;
+        std::string namespaceName;
+        std::shared_ptr<const CppSemanticFunctionGroups> groups;
+        std::optional<CppSemanticFunctionGroupFailure> conflict;
+    };
+    std::unordered_map<std::string, std::vector<DemandRow>> rowsByLookup;
+    std::string lookupKey;
+    // AB0 T208: a qualified name the lookup builds is a namespace prefix, `::`, and the demand's name, or the name
+    //     alone; so a name that is no key of byName and no text after a `::` of one cannot select anything, and
+    //     its demand is cut before any qualified name is built. Built from the inventory of this call (the
+    //     .nscppidx name index is internal to IndexedCppSession).
+    std::unordered_set<std::string_view> nameTails;
+    for (const auto& [key, unused] : byName)
+    {
+        const auto qualified = key.second;
+        nameTails.insert(qualified);
+        for (auto separator = qualified.find("::"); separator != std::string_view::npos;
+             separator = qualified.find("::", separator + 1))
+            nameTails.insert(qualified.substr(separator + 2));
+    }
     for (std::size_t index = 0; index < demands.size(); ++index)
     {
         const auto& demand = demands[index];
         if (demand.lookupName.empty()) continue;
+        lookupKey.clear();
+        for (const auto project : demand.visibleProjects)
+        {
+            lookupKey += std::to_string(project);
+            lookupKey += ',';
+        }
+        lookupKey += '\x1f';
+        for (const auto& ns : demand.lookupNamespaces)
+        {
+            lookupKey += ns;
+            lookupKey += '\x1e';
+        }
+        lookupKey += '\x1f';
+        lookupKey += demand.lookupName;
+        if (const auto known = rowsByLookup.find(lookupKey); known != rowsByLookup.end())
+        {
+            basic::PhaseCounters::add("cpp.demands.select-replayed");
+            for (const auto& row : known->second)
+            {
+                if (row.conflict)
+                {
+                    if (!deferConflicts) return CppSemanticDemandFailure{index, *row.conflict};
+                    result.push_back({index, row.project, row.namespaceName, noCandidates, *row.conflict});
+                }
+                else result.push_back({index, row.project, row.namespaceName, row.groups, std::nullopt});
+            }
+            continue;
+        }
+        auto& rows = rowsByLookup[lookupKey];
+        if (!nameTails.contains(demand.lookupName))
+        {
+            basic::PhaseCounters::add("cpp.demands.name-absent");
+            continue;
+        }
         std::span<const std::string> namespaces = demand.lookupNamespaces;
         if (isCppOperatorDemandName(demand.lookupName))
         {
@@ -543,10 +603,14 @@ CppSemanticDemandSelection selectCppSemanticDemands(
                 {
                     if (!deferConflicts) return CppSemanticDemandFailure{index, *shared.conflict};
                     result.push_back({index, project, ns, noCandidates, *shared.conflict});
+                    rows.push_back({project, ns, nullptr, *shared.conflict});
                     continue;
                 }
                 if (!shared.groups->groups.empty() || !shared.groups->unprojectedIndices.empty())
+                {
                     result.push_back({index, project, ns, shared.groups, std::nullopt});
+                    rows.push_back({project, ns, shared.groups, std::nullopt});
+                }
             }
         }
     }
@@ -646,6 +710,9 @@ CppDeferredFunctionResult materializeCppDeferredFunctions(
 {
     std::map<std::size_t, std::shared_ptr<const CppFunctionDeclaration>> sharedDeclarations;
     std::vector<CppDeferredFunctionCandidate> result;
+    // AB0 T206: the entries by project and qualified name, in inventory order, built at the first conflict; each
+    //     conflict used to walk the whole inventory twice (the anchor, and every entry named like the demand).
+    std::optional<std::map<std::pair<std::size_t, std::string_view>, std::vector<std::size_t>>> entriesByName;
     for (std::size_t i = 0; i < selections.size(); ++i)
     {
         const auto& selection = selections[i];
@@ -670,14 +737,23 @@ CppDeferredFunctionResult materializeCppDeferredFunctions(
                 entries[conflict.conflictingIndex].projectOrdinal != selection.projectOrdinal ||
                 !selection.candidates->groups.empty() || !selection.candidates->unprojectedIndices.empty())
                 return CppDeferredFunctionFailure{i, "invalid deferred C/C++ conflict"};
-            const auto anchor = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) {
-                return entry.projectOrdinal == selection.projectOrdinal && entry.declaration.qualifiedName == qualified;
-            });
-            if (anchor == entries.end())
+            if (!entriesByName)
+            {
+                entriesByName.emplace();
+                for (std::size_t entryIndex = 0; entryIndex < entries.size(); ++entryIndex)
+                    (*entriesByName)[{entries[entryIndex].projectOrdinal,
+                                      entries[entryIndex].declaration.qualifiedName}].push_back(entryIndex);
+            }
+            static const std::vector<std::size_t> noEntries;
+            const auto namedIt = entriesByName->find({selection.projectOrdinal, std::string_view(qualified)});
+            const auto& namedEntries = namedIt != entriesByName->end() ? namedIt->second : noEntries;
+            if (namedEntries.empty())
                 return CppDeferredFunctionFailure{i, "conflict does not belong to the demand"};
+            const auto anchor = entries.begin() + static_cast<std::ptrdiff_t>(namedEntries.front());
             const auto relevant = [&](const CppSemanticInventoryEntry& source) {
                 if (source.declaration.qualifiedName == qualified) return true;
-                return std::any_of(entries.begin(), entries.end(), [&](const auto& named) {
+                return std::any_of(namedEntries.begin(), namedEntries.end(), [&](std::size_t namedIndex) {
+                    const auto& named = entries[namedIndex];
                     return named.projectOrdinal == selection.projectOrdinal &&
                         named.declaration.qualifiedName == qualified &&
                         ((source.declaration.externalSymbol && !source.declaration.externalSymbol->empty() &&
@@ -755,7 +831,10 @@ static bool provideCppSemanticFunctionsImpl(
         }
     }
 
-    auto inventory = collectDemandedCppSemanticFunctions(graph, projects, reducedDemands);
+    // AB0 T205: the inventory pass and the pre-filter below only build name sets from the demands: the first
+    //     demand of each distinct lookup gives the same sets (distinctCppDemandsByLookup).
+    const auto lookupDemands = distinctCppDemandsByLookup(reducedDemands);
+    auto inventory = collectDemandedCppSemanticFunctions(graph, projects, lookupDemands);
     if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&inventory))
     {
         error = "C/C++ function collection failed for project '" + failure->projectFile.generic_string() +
@@ -774,7 +853,7 @@ static bool provideCppSemanticFunctionsImpl(
         {
             std::unordered_map<std::size_t, std::unordered_set<std::string>> demandedQualifiedByProject;
             std::unordered_map<std::size_t, std::unordered_set<std::string_view>> demandedOperatorsByProject;
-            for (const auto& demand : reducedDemands)
+            for (const auto& demand : lookupDemands)
             {
                 if (demand.lookupName.empty()) continue;
                 const bool isOperator = isCppOperatorDemandName(demand.lookupName);

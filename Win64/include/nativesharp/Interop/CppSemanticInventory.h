@@ -57,6 +57,11 @@ std::string cppCInlineLinkSymbol(const std::filesystem::path& projectFile,
 // discarded or merged; an unsupported projection remains attached to its declaration.
 CppSemanticInventoryResult collectCppSemanticFunctions(
     const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects);
+// AB0 T205/T207: the first demand of each distinct (visible projects, lookup namespaces, lookup name), in order.
+// Those are the only fields the name-set passes of the C/C++ providers read, and a pass that only builds sets or
+// first-occurrence lists of names gets the same result from this shorter list.
+std::vector<frontend::CppFunctionDemand> distinctCppDemandsByLookup(
+    std::span<const frontend::CppFunctionDemand> demands);
 CppSemanticInventoryResult collectDemandedCppSemanticFunctions(
     const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects,
     std::span<const frontend::CppFunctionDemand> demands);
