@@ -189,6 +189,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T169 | 2026-12-06 02:58 | Sonda fichero truncado. Arreglo del arnés: siembra tibia con `-NoArtifactCache` antes de truncar (sin ella no había índice que truncar). | `logs\probe-truncated-20261206-025820.txt`: PASS con `-SourceDir Z:/temp/b3port/probe/iostream`. | OK | Con `x3` no aplica: no produce `.nscppinc`. |
 | T170 | 2026-12-06 02:56 | Sonda dos procesos a la vez. Arreglo del arnés: `$null = $processA.Handle` (y B) para que `ExitCode` se lea. | `logs\probe-concurrent-20261206-025456.txt`: PASS. | OK | Nada. |
 | T171 | 2026-12-06 02:56 | Sonda escritura interrumpida (tres puntos de corte). | `logs\probe-interrupted-20261206-0255{18,40}.txt`, `-025603.txt`: PASS las tres. | OK | Nada. |
+| T172 | 2026-12-06 02:56 | Sonda renombre sobre índice mapeado. Arreglo del arnés: `[NullString]::Value` como nombre del mapeo. | `logs\probe-mapped-rename-20261206-025622.txt`: PASS. | OK | Nada. |
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
