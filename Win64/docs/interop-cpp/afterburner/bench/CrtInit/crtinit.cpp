@@ -3,7 +3,12 @@
 // the executable with the C runtime startup (CR1, selectCrtStartup). Not compiled during the tandas: the probe
 // scripts\probe-crtinit.ps1 builds it in the final phase.
 
+// getenv without the MSVC deprecation warning: the probe stops on any clang-cl output on stderr.
+#define _CRT_SECURE_NO_WARNINGS
+
 #include "crtinit.h"
+
+#include <cstdlib>
 
 namespace
 {

@@ -2,7 +2,8 @@
 #
 # Written in T063, run in the final phase (T166). On a copy of the probe project (probe-common.ps1), with
 # --no-artifact-cache on every build so every build opens its C/C++ sessions:
-#   1. cold build (writes the .nscppinc files when the project deduces templates or macro calls);
+#   1. cold build, then a warm one (the warm one writes the .nscppinc files when the project deduces templates or
+#      macro calls);
 #   2. truncate every .nscppinc to half its size; `nsc --dump-cpp-index` on it must now fail;
 #   3. build again. PASS when: same exit code and same compiler diagnostics as the cold build, and every
 #      .nscppinc reads back whole afterwards (`--dump-cpp-index` exit 0), or is absent, never left truncated.

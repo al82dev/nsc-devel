@@ -45,7 +45,7 @@ try
     {
         $stream = [System.IO.FileStream]::new($file.FullName, 'Open', 'Read', 'ReadWrite, Delete')
         $map = [System.IO.MemoryMappedFiles.MemoryMappedFile]::CreateFromFile(
-            $stream, $null, 0, 'Read', 'None', $false)
+            $stream, [NullString]::Value, 0, 'Read', 'None', $false)
         $view = $map.CreateViewAccessor(0, 0, 'Read')
         $maps += , @($view, $map)
     }

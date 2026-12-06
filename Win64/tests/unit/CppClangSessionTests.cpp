@@ -5276,7 +5276,7 @@ int main(int argc, char** argv)
                                 return f.mangledName == *consume->externalSymbol;
                             });
                             const bool deferredConsume = std::any_of(deferred.begin(), deferred.end(), [](const auto& f) {
-                                return f.declaration.qualifiedName == "A::B::consume";
+                                return f.declaration->qualifiedName == "A::B::consume";
                             });
                             checkedNativeOnly = !projectedConsume && deferredConsume;
                             return true;
