@@ -8059,28 +8059,22 @@ public:
         // SE1: the declaration behind each such specialization, to explain a requested definition left out for it.
         std::map<std::string, std::string> undefinableDeclarations;
         {
-            std::function<void(const clang::DeclContext&)> scan = [&](const clang::DeclContext& scope) {
-                for (const auto* declaration : scope.decls())
-                {
-                    if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
+            // AB0 T201: the scopes of this walk (translation unit, namespaces, linkage specifications, export
+            //     declarations) come from the session's CppVagueLinkageIndex, which keeps the function templates in
+            //     walk order while the AST does not change; the specializations are still read here, live (the
+            //     recursive `scan` over the same scopes that was here walked the whole unit once per chunk).
+            for (const auto* listed : vagueLinkageIndexLocked().namespaceFunctionTemplates())
+            {
+                const auto* functionTemplate = llvm::cast<clang::FunctionTemplateDecl>(listed);
+                if (functionTemplate->getTemplatedDecl()->isDefined()) continue;
+                for (const auto* specialization : functionTemplate->specializations())
+                    if (!specialization->isDefined() && !specialization->isDependentContext())
                     {
-                        if (!functionTemplate->getTemplatedDecl()->isDefined())
-                            for (const auto* specialization : functionTemplate->specializations())
-                                if (!specialization->isDefined() && !specialization->isDependentContext())
-                                {
-                                    const auto mangled =
-                                        generator->GetMangledName(clang::GlobalDecl(specialization)).str();
-                                    undefinable.insert(mangled);
-                                    undefinableDeclarations.emplace(mangled,
-                                        declarationNameForDiagnostic(*specialization));
-                                }
+                        const auto mangled = generator->GetMangledName(clang::GlobalDecl(specialization)).str();
+                        undefinable.insert(mangled);
+                        undefinableDeclarations.emplace(mangled, declarationNameForDiagnostic(*specialization));
                     }
-                    else if (llvm::isa<clang::NamespaceDecl>(declaration) || llvm::isa<clang::LinkageSpecDecl>(declaration) ||
-                             llvm::isa<clang::ExportDecl>(declaration))
-                        scan(*llvm::cast<clang::DeclContext>(declaration));
-                }
-            };
-            scan(*context.getTranslationUnitDecl());
+            }
         }
         traceCppEmission("generate the translation unit");
         generator->HandleTranslationUnit(context);

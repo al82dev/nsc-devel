@@ -23,7 +23,8 @@ enum Part : int
     PartNamed,
     PartLinkage,
     PartMemberVisit,
-    PartMangled
+    PartMangled,
+    PartFunctionTemplates
 };
 }
 
@@ -40,6 +41,7 @@ void CppVagueLinkageIndex::clearParts()
     linkage_.reset();
     memberVisit_.reset();
     mangled_.reset();
+    functionTemplates_.reset();
 }
 
 bool CppVagueLinkageIndex::refresh(clang::ASTContext& context, std::uint64_t generation)
@@ -78,6 +80,7 @@ void CppVagueLinkageIndex::settleAfterBuild(const char* before, int keptPart)
         if (keptPart != PartLinkage) linkage_.reset();
         if (keptPart != PartMemberVisit) memberVisit_.reset();
         if (keptPart != PartMangled) mangled_.reset();
+        if (keptPart != PartFunctionTemplates) functionTemplates_.reset();
     }
     if (key_)
     {
@@ -239,6 +242,31 @@ const std::vector<const clang::Decl*>& CppVagueLinkageIndex::memberClosureVisitS
     memberVisit_ = std::move(sequence);
     settleAfterBuild(before, PartMemberVisit);
     return *memberVisit_;
+}
+
+// AB0 T201: the X2 walk of emitCppInlineModuleLocked (ClangSession.cpp) without its per-specialization work: the
+//     same scopes in the same order, keeping each function template it meets.
+const std::vector<const clang::Decl*>& CppVagueLinkageIndex::namespaceFunctionTemplates()
+{
+    static const std::vector<const clang::Decl*> none;
+    if (!context_) return none;
+    if (functionTemplates_) return *functionTemplates_;
+    const char* before = probe(*context_);
+    std::vector<const clang::Decl*> templates;
+    std::function<void(const clang::DeclContext&)> walk = [&](const clang::DeclContext& scope) {
+        for (const auto* declaration : scope.decls())
+        {
+            if (llvm::isa<clang::FunctionTemplateDecl>(declaration)) templates.push_back(declaration);
+            else if (llvm::isa<clang::NamespaceDecl>(declaration) || llvm::isa<clang::LinkageSpecDecl>(declaration) ||
+                     llvm::isa<clang::ExportDecl>(declaration))
+                walk(*llvm::cast<clang::DeclContext>(declaration));
+        }
+    };
+    basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
+    walk(*context_->getTranslationUnitDecl());
+    functionTemplates_ = std::move(templates);
+    settleAfterBuild(before, PartFunctionTemplates);
+    return *functionTemplates_;
 }
 
 // AB0 S4b (T101): every mangling of every deferred definition (constructors and destructors have several),

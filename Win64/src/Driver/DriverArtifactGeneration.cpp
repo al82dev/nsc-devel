@@ -8,7 +8,13 @@
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "nativesharp/Basic/Sha256.h"
+#include "../Basic/PhaseCounters.h"
 #include <map>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <span>
+#include <unordered_set>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -317,6 +323,33 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
 // ES: T10-012. Cada simbolo C++ que importa el programa se ofrece a las sesiones Clang del proyecto; una
 //     sesion emite los que define inline (funciones y variables inline), que una biblioteca no tiene
 //     por que exportar. Cada simbolo se emite una vez, en la primera sesion que lo define.
+#ifdef NSC_ENABLE_CPP_INTEROP
+// EN: AB0 T202. Counts a session asked again, in this process, for exactly the symbols it was already asked for
+//     (`kind` inline or thunk), which emits the same module a second time. Only counted: reusing the earlier
+//     object would need the bundle that holds it and a session generation key that the CppInteropSession
+//     interface does not expose (bounded option; the reuse is written down in AB0-results.md).
+// ES: AB0 T202. Cuenta una sesion a la que se le piden otra vez exactamente los mismos simbolos.
+static void noteRepeatedInlineRequest(const interop::CppInteropSession &session, std::string_view kind,
+                                      const std::vector<std::string> &symbols)
+{
+    if (symbols.empty()) return;
+    std::string key = std::to_string(reinterpret_cast<std::uintptr_t>(&session));
+    key += '|';
+    key += kind;
+    for (const auto &symbol : symbols)
+    {
+        key += '|';
+        key += symbol;
+    }
+    static std::mutex mutex;
+    static std::unordered_set<std::string> seen;
+    const std::string digest = basic::sha256Hex(basic::sha256(std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t *>(key.data()), key.size())));
+    std::lock_guard lock(mutex);
+    if (!seen.insert(digest).second) basic::PhaseCounters::add("cpp.inline-objects.repeat-request");
+}
+#endif
+
 static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                                    const frontend::ProjectOopMirModel &mir,
                                    llvm_backend::ProjectOopObjectBundle &bundle,
@@ -328,13 +361,15 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     error.clear();
     if (compilation.cppProjectSessions().empty()) return true;
     std::vector<std::string> remaining;
+    std::set<std::string> called;
+    // AB0 T198: the MIR walk and the list of requested definitions, until now outside every subphase.
+    measureDriverPhase("codegen.cpp-inline-symbols", [&] {
     // EN: X2-05. A by-value adapter is generated only when a call reaches it: a call whose by-value records are all
     //     prvalues calls the original function instead, and an unused adapter of several non-trivial records would
     //     still bring Clang's EH cleanup (`__CxxFrameHandler3`) into a link without the CRT.
     // ES: X2-05. Un adaptador por valor se genera solo si una llamada lo alcanza: una llamada cuyos records por valor
     //     son todos prvalues llama a la funcion original, y un adaptador sin uso de varios records no triviales
     //     traeria igual la limpieza EH de Clang a un enlace sin CRT.
-    std::set<std::string> called;
     {
         std::vector<const frontend::ProjectOopMirNode*> pending;
         for (const auto& function : mir.functions())
@@ -385,6 +420,7 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
         if (std::string_view(name).starts_with(interop::cppMemberThunkPrefix)) remaining.push_back(name);
     std::sort(remaining.begin(), remaining.end());
     remaining.erase(std::unique(remaining.begin(), remaining.end()), remaining.end());
+    });
     // EN: L-020/L-026. The imported model lists every C++ function and member of the referenced headers (thousands
     //     with the standard library behind GLM or Assimp), used or not. Only a definition some generated object
     //     leaves undefined has to be emitted; asking Clang for all of them instantiates declarations no program
@@ -404,9 +440,15 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     std::unordered_set<std::string> referenced;
     if (referencedOnly)
     {
-        if (!collectBundleUndefinedSymbols(bundle, referenced, error)) return false;
+        // AB0 T198: reading the undefined symbols of every object already in the bundle, without a subphase.
+        const bool scanned = measureDriverPhase("codegen.cpp-inline-undefined-scan", [&] {
+            return collectBundleUndefinedSymbols(bundle, referenced, error);
+        });
+        if (!scanned) return false;
         std::erase_if(remaining, [&](const std::string& symbol) { return !referenced.contains(symbol); });
     }
+    // AB0 T199: the definitions this phase is asked for.
+    basic::PhaseCounters::add("cpp.inline-objects.symbols-requested", remaining.size());
     const interop::CppDebugInformation cppDebugInformation =
         debugInformation == llvm_backend::DebugInformationKind::Full ? interop::CppDebugInformation::Full :
         debugInformation == llvm_backend::DebugInformationKind::LineTablesOnly ? interop::CppDebugInformation::LineTables :
@@ -484,19 +526,25 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             {
                 if (remaining.empty() || !session) break;
                 std::vector<std::string> emitted;
+                const auto offered = sourceSessionSymbols(project);
+                // AB0 T199: one session asked, with how many symbols, and (below) how many it emitted.
+                basic::PhaseCounters::add("cpp.inline-objects.inline-sessions");
+                basic::PhaseCounters::add("cpp.inline-objects.inline-symbols-offered", offered.size());
+                noteRepeatedInlineRequest(*session, "inline", offered);
                 if (session->supportsBitcodeEmission())
                 {
                     if (!session->emitCppInlineBitcodeChunks(
-                            sourceSessionSymbols(project), emitted, cppDebugInformation,
+                            offered, emitted, cppDebugInformation,
                             streamBitcodeObject, error))
                         return false;
                 }
                 else
                 {
-                    auto ir = session->emitCppInlineIR(sourceSessionSymbols(project), emitted, cppDebugInformation);
+                    auto ir = session->emitCppInlineIR(offered, emitted, cppDebugInformation);
                     if (ir && !emitted.empty() && !streamTextObject(*ir, emitted, error))
                         return false;
                 }
+                basic::PhaseCounters::add("cpp.inline-objects.inline-symbols-emitted", emitted.size());
                 if (emitted.empty()) continue;
                 const std::unordered_set<std::string> done(emitted.begin(), emitted.end());
                 std::erase_if(remaining, [&](const std::string& symbol) { return done.contains(symbol); });
@@ -509,6 +557,33 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                 "codegen.cpp-inline-ir", total > optDelta ? total - optDelta : std::chrono::steady_clock::duration{});
         }
     }
+    // EN: AB0 T203. An executable's sessions emit nothing after the member adapters below unless a NativeSharp
+    //     class implements a C++ interface (X3-04, which asks every session again): without one, each session's
+    //     AST is released right after its last module instead of after the whole phase (the caller's release
+    //     then finds nothing left). Its instantiation failures (SE1) are kept by the session. A library keeps
+    //     the ASTs until the caller, as before.
+    // ES: AB0 T203. Sin clase que implemente una interfaz C++, el AST de cada sesion se libera tras su ultimo
+    //     modulo, no al final de la fase.
+    std::vector<std::pair<const interop::CppProjectSessions*, interop::CppInteropSession*>> sessionOrder;
+    for (const auto& project : compilation.cppProjectSessions())
+        for (const auto& session : project.sessions) sessionOrder.emplace_back(&project, session.get());
+    bool interfaceAdaptersPending = false;
+    if (const auto* members = compilation.memberModel(); members && compilation.nameLookup())
+        for (const auto& field : members->members())
+            if (field.cppInterfaceTypeOrdinal && field.name == "__nsc_cpp_interface_vptr" &&
+                !compilation.nameLookup()->namedTypes()[field.declaringTypeOrdinal].isPrecompiled)
+                interfaceAdaptersPending = true;
+    const bool releaseEarly = referencedOnly && !interfaceAdaptersPending;
+    std::unordered_set<const interop::CppInteropSession*> releasedEarly;
+    const auto releaseIfLast = [&](std::size_t position) {
+        auto* session = sessionOrder[position].second;
+        if (!releaseEarly || !session || releasedEarly.contains(session)) return;
+        for (std::size_t later = position + 1; later < sessionOrder.size(); ++later)
+            if (sessionOrder[later].second == session) return;
+        releasedEarly.insert(session);
+        session->releaseAst();
+        basic::PhaseCounters::add("cpp.inline-objects.ast-released-early");
+    };
     // EN: T12-004. The member adapters still requested are generated by the session whose translation unit
     //     defines the derived record.
     // ES: T12-004. Los adaptadores de miembro que siguen pedidos los genera la sesion cuya unidad de
@@ -516,30 +591,40 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     {
         const auto started = recordTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         const auto optBefore = optDuration;
-        for (const auto& project : compilation.cppProjectSessions())
-            for (const auto& session : project.sessions)
+        for (std::size_t position = 0; position < sessionOrder.size(); ++position)
             {
+                const auto& [project, session] = sessionOrder[position];
                 if (!session || std::none_of(remaining.begin(), remaining.end(), [](const std::string& symbol) {
                         return std::string_view(symbol).starts_with(interop::cppMemberThunkPrefix); })) break;
                 std::vector<std::string> emitted;
+                const auto offered = sourceSessionSymbols(*project);
+                // AB0 T199: as the inline loop above.
+                basic::PhaseCounters::add("cpp.inline-objects.thunk-sessions");
+                basic::PhaseCounters::add("cpp.inline-objects.thunk-symbols-offered", offered.size());
+                noteRepeatedInlineRequest(*session, "thunk", offered);
                 if (session->supportsBitcodeEmission())
                 {
                     // UM1: a library requests the adapter of every member.
                     if (!session->emitCppMemberThunkBitcodeChunks(
-                            sourceSessionSymbols(project), emitted, !referencedOnly,
+                            offered, emitted, !referencedOnly,
                             streamBitcodeObject, error))
                         return false;
                 }
                 else
                 {
-                    auto irs = session->emitCppMemberThunkIR(sourceSessionSymbols(project), emitted, !referencedOnly);
+                    auto irs = session->emitCppMemberThunkIR(offered, emitted, !referencedOnly);
                     for (const auto& ir : irs)
                         if (!streamTextObject(ir, emitted, error)) return false;
                 }
+                basic::PhaseCounters::add("cpp.inline-objects.thunk-symbols-emitted", emitted.size());
+                // AB0 T203: the session's last module is emitted here when it appears in no later position.
+                releaseIfLast(position);
                 if (emitted.empty()) continue;
                 const std::unordered_set<std::string> done(emitted.begin(), emitted.end());
                 std::erase_if(remaining, [&](const std::string& symbol) { return done.contains(symbol); });
             }
+        // AB0 T203: the loop stops early when no member adapter is left: every other session is done too.
+        for (std::size_t position = 0; position < sessionOrder.size(); ++position) releaseIfLast(position);
         if (recordTiming)
         {
             const auto total = std::chrono::steady_clock::now() - started;
@@ -553,7 +638,8 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     //     linker to report without one. Only the symbols an executable's
     //     objects leave undefined are needed; a library keeps every member, used or not (T10-012), so an unusable
     //     member there stays out silently, as before.
-    if (referencedOnly)
+    // AB0 T198: the SE1 report below runs in its own subphase.
+    if (referencedOnly && !measureDriverPhase("codegen.cpp-inline-failures", [&] {
     {
         const std::set<std::string> needed(remaining.begin(), remaining.end());
         std::string reported;
@@ -578,10 +664,30 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             return false;
         }
     }
+        return true;
+    }))
+        return false;
     // EN: X3-04. The C++ adapter of each NativeSharp class that implements an abstract C++ interface: Clang compiles
     //     its vtable and overrides, which call the C boundaries of the class's methods.
     // ES: X3-04. El adaptador C++ de cada clase NativeSharp que implementa una interfaz C++ abstracta: Clang compila
     //     su vtable y sus sobreescrituras, que llaman a los limites C de los metodos de la clase.
+    // AB0 T198: the adapters get their own subphase, without the optimization of the objects they stream
+    //     (counted in codegen.cpp-inline-opt), as the two loops above; recorded by the guard on every exit.
+    const auto adaptersStarted =
+        recordTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+    const auto adaptersOptBefore = optDuration;
+    struct AdapterPhase
+    {
+        std::function<void()> record;
+        ~AdapterPhase() { record(); }
+    } adapterPhase{[&] {
+        if (!recordTiming) return;
+        const auto total = std::chrono::steady_clock::now() - adaptersStarted;
+        const auto optDelta = optDuration - adaptersOptBefore;
+        activeExecutionScope->recordPhase(
+            "codegen.cpp-interface-adapters",
+            total > optDelta ? total - optDelta : std::chrono::steady_clock::duration{});
+    }};
     if (const auto* members = compilation.memberModel(); members && compilation.nameLookup())
         for (const auto& field : members->members())
         {
@@ -665,6 +771,8 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     {
         activeExecutionScope->recordPhase("codegen.cpp-inline-opt", optDuration);
     }
+    // AB0 T199: the objects (one per emitted module) this phase added to the bundle.
+    basic::PhaseCounters::add("cpp.inline-objects.objects", streamedObjectCount);
     return true;
 #else
     (void)compilation; (void)mir; (void)bundle; (void)level; (void)debugInformation; (void)referencedOnly;
