@@ -124,6 +124,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T108 | 2026-12-06 02:50 | Sitio de lotes de macros (unidad de macros de `emitCStaticInlineIR`): `"macro-batches"`. Punto T16: esa función. | `ClangSession.cpp`. | OK | Ídem T105. |
 | T109 | 2026-12-06 02:50 | Sitios `evaluateObjectMacroConstant` y `evaluateObjectMacroConstantsBatch`: `"object-macro-constant"`, `"object-macro-constants-batch"`. Punto T16: esas funciones. | `ClangSession.cpp`. | OK | Ídem T105. |
 | T110 | 2026-12-06 02:50 | Sitios `evaluateIntegerConstantExpression` (sonda de constante entera) y `declareVariableTemplateAccessor`: `"integer-constant-probe"`, `"variable-template-accessor"`. Punto T16: esas funciones. | `ClangSession.cpp`. | OK | Ídem T105. |
+| T111 | 2026-12-06 02:50 | Sitio del plan `:8875`: con las líneas desplazadas por las tandas anteriores corresponde al parseo de `initialize` (`ast_ = runClangSessionAction(...)`), que no es un snippet; se instrumenta (`"initialize"`) y no se cambia: servirlo desde un `.pch` es el camino del índice (`IndexedCppSession`), que ya existe. | `ClangSession.cpp` (`initialize`). | OK | Correspondencia de línea: inferencia por el desplazamiento uniforme (+~150) de los demás sitios. |
 | Tanda 12 | 2026-12-06 02:55 | Cierre de la tanda 12 (T103-T112), compilación única Release O3 tras T112. | `logs\build-20261206-013315-T112-tanda12.log` (exit=0, 0 warnings, 0 errores). | OK | Nada se ejecutó; contadores de S6 y el cambio a `-include-pch` por sitio: tanda 16. |
 
 ## Hechos / Inferencias / No verificado
