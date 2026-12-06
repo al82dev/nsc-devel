@@ -245,6 +245,7 @@ endfunction()
 add_library(nsc_basic STATIC
     src/Basic/ArtifactTransaction.cpp
     src/Basic/PhaseCounters.cpp
+    src/Basic/PhaseTraceLog.cpp
     src/Basic/Version.cpp)
 
 target_include_directories(nsc_basic PUBLIC
