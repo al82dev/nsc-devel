@@ -689,7 +689,8 @@ add_library(nsc_frontend STATIC
     src/Frontend/ProjectCompilationSnapshots.cpp
     src/Frontend/ProjectCompilationIndexes.cpp
     src/Frontend/ProjectCompilationLifetime.cpp
-    src/Frontend/ProjectCompilationDumper.cpp)
+    src/Frontend/ProjectCompilationDumper.cpp
+    src/Frontend/CppProviderMemo.cpp)
 
 target_include_directories(nsc_frontend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(nsc_frontend PUBLIC nsc_target nsc_compilation)
