@@ -425,6 +425,9 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
 {
     input.clear();
     member.clear();
+    if (trigger != nullptr) trigger->clear();
+    // AB0 I2 (T130): the first cause found in the object `link` read last.
+    std::string objectTrigger;
     llvm::LLVMContext context;
     std::unordered_set<std::string> defined;
     std::unordered_set<std::string> requested;
@@ -433,6 +436,7 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
     // Agrega los simbolos de un objeto enlazado; `initializers` es true si tiene un inicializador dinamico.
     const auto link = [&](const llvm::object::Binary& binary, bool& initializers) {
         initializers = false;
+        objectTrigger.clear();
         const auto* object = llvm::dyn_cast<llvm::object::COFFObjectFile>(&binary);
         if (object == nullptr) return true;
         for (const llvm::object::SectionRef& section : object->sections())
@@ -443,7 +447,11 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
                 error = llvm::toString(name.takeError());
                 return false;
             }
-            if (isCrtStartupSection(*name)) initializers = true;
+            if (isCrtStartupSection(*name))
+            {
+                if (!initializers) objectTrigger = "section " + name->str();
+                initializers = true;
+            }
         }
         for (const llvm::object::SymbolRef& symbol : object->symbols())
         {
@@ -468,7 +476,10 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
                 if (*name == "_Init_thread_header" || *name == "_Init_thread_footer" ||
                     *name == "_Init_thread_abort" || *name == "_Init_thread_epoch" ||
                     *name == "__security_cookie" || *name == "__security_check_cookie")
+                {
+                    if (!initializers) objectTrigger = "symbol " + name->str();
                     initializers = true;
+                }
                 if (requested.insert(name->str()).second) pending.push_back(name->str());
             }
             else
@@ -500,7 +511,11 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
         }
         bool initializers = false;
         if (!link(*binary->getBinary(), initializers)) return false;
-        if (initializers && input.empty()) input = thinLtoPathUtf8(file);
+        if (initializers && input.empty())
+        {
+            input = thinLtoPathUtf8(file);
+            if (trigger != nullptr) *trigger = objectTrigger;
+        }
         return true;
     };
     for (const std::filesystem::path& file : objects)
@@ -540,6 +555,7 @@ bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::
                 member = childName ? childName->str() : std::string("?");
                 if (!childName) llvm::consumeError(childName.takeError());
                 input = thinLtoPathUtf8(archivePaths[index]);
+                if (trigger != nullptr) *trigger = objectTrigger;
                 return true;
             }
             break;

@@ -89,9 +89,10 @@ public:
     static bool requiresLldForStaticInput(const std::filesystem::path& file, bool& found, std::string& error);
     // T16-003: the first input the link takes with a C or C++ dynamic initializer (empty: none).
     // T16-003: la primera entrada que toma el enlace con un inicializador dinamico de C o C++ (vacio: ninguna).
+    // AB0 I2 (T130): `trigger` receives `section <name>` (CR1) or `symbol <name>` (CR4) for that input.
     static bool findLinkedCrtInitializers(std::span<const std::filesystem::path> objects,
                                           std::span<const std::filesystem::path> libraries, std::string& input,
-                                          std::string& member, std::string& error);
+                                          std::string& member, std::string& error, std::string* trigger = nullptr);
     // T17-006: the symbols the link cannot resolve, with the library symbols of the same C++ name.
     // T17-006: los simbolos que el enlace no puede resolver, con los de biblioteca del mismo nombre C++.
     static bool findMissingLinkSymbols(
