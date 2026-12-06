@@ -16,6 +16,9 @@ import re
 import subprocess
 import sys
 
+# AB0 T232: the temporary index goes to the afterburner TEMP, never the inherited one (C:\WINDOWS\TEMP).
+AB_TEMP = r'Z:\temp\afterburner'
+
 repo, base, tandas = sys.argv[1], sys.argv[2], sys.argv[3]
 specs = sys.argv[4:]
 
@@ -178,7 +181,7 @@ def split_commit(new_parent, commit, first, last):
     author = git('log', '-1', '--format=%an%x00%ae%x00%ad', '--date=raw', commit).decode().split('\x00')
     env = dict(os.environ)
     env.update(GIT_AUTHOR_NAME=author[0], GIT_AUTHOR_EMAIL=author[1], GIT_AUTHOR_DATE=author[2].strip(),
-               GIT_INDEX_FILE=os.path.join(os.environ['TEMP'], 'ab-split.index'))
+               GIT_INDEX_FILE=os.path.join(AB_TEMP, 'ab-split.index'))
     originals = {}
     for path in files:
         listed = git('ls-tree', old_parent, '--', path)
