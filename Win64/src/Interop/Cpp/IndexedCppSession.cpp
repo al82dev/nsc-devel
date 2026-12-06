@@ -885,21 +885,20 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
     const CppMacroCallSite& site) const
 {
     std::lock_guard lock(mutex_);
-    if (basic::PhaseTraceLog::enabled())
-    {
-        // AB0 S9 (T047): this operation writes the incremental cache but never reads it.
-        traceIndexMiss("deduceFunctionMacroCall",
-                       CppIncrementalTemplateCache::makeTemplateKey("macro", name, true, arguments, {}, &site),
-                       "no-consultada", name);
-    }
+    if (state_ != CppSessionState::Ready) return std::nullopt;
+    // AB0 S10 (T071): consult first, serve only a stored negative result. A location-sensitive macro (T058) is
+    // never served positive (no positive is); its negative results come from the macro's shape (it names the
+    // enclosing function, the call has no location, the argument count, # or ## on variable arguments, the type
+    // of the expansion), none of which depends on the value __DATE__, __TIME__ or __COUNTER__ would take.
+    const auto key = CppIncrementalTemplateCache::makeTemplateKey("macro", name, true, arguments, {}, &site);
+    if (auto served = servableDeduction(incrementalCache_, "deduceFunctionMacroCall", key, name))
+        return served;
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCall");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionMacroCall(name, arguments, site);
-    if (result && result->instantiated)
-    {
-        const auto key = CppIncrementalTemplateCache::makeTemplateKey("macro", name, true, arguments, {}, &site);
+    // AB0 S10 (T071): negative results are recorded too.
+    if (result)
         incrementalCache_.recordInstantiation(key, *result);
-    }
     return result;
 }
 
