@@ -158,10 +158,11 @@ bool ThinLtoBackend::requiresLldForStaticInput(
 }
 bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::path>,
                                                std::span<const std::filesystem::path>, std::string& input,
-                                               std::string& member, std::string& error)
+                                               std::string& member, std::string& error, std::string* trigger)
 {
     input.clear();
     member.clear();
+    if (trigger != nullptr) trigger->clear();
     error = "initializer inspection needs the STATIC LLVM host";
     return false;
 }
@@ -420,7 +421,7 @@ bool isCrtStartupSection(llvm::StringRef name)
 //     libcpmt, por ejemplo). Los miembros bitcode y de importacion no tienen.
 bool ThinLtoBackend::findLinkedCrtInitializers(std::span<const std::filesystem::path> objects,
                                                std::span<const std::filesystem::path> libraries, std::string& input,
-                                               std::string& member, std::string& error)
+                                               std::string& member, std::string& error, std::string* trigger)
 {
     input.clear();
     member.clear();

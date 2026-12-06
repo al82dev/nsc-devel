@@ -5,6 +5,7 @@
 #include "nativesharp/Compilation/Project.h"
 #include "nativesharp/Driver/CompilerConsole.h"
 #include "nativesharp/LLVM/CompilationArtifactCache.h"
+#include "nativesharp/Linker/LldLinker.h"
 
 #include <cstdlib>
 #include <ostream>

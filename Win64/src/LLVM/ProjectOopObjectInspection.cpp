@@ -29,9 +29,10 @@ bool ProjectOopObjectGenerator::requiresLldForStaticInput(
 
 bool ProjectOopObjectGenerator::findLinkedCrtInitializers(std::span<const std::filesystem::path> objects,
                                                           std::span<const std::filesystem::path> libraries,
-                                                          std::string& input, std::string& member, std::string& error)
+                                                          std::string& input, std::string& member, std::string& error,
+                                                          std::string* trigger)
 {
-    return ThinLtoBackend::findLinkedCrtInitializers(objects, libraries, input, member, error);
+    return ThinLtoBackend::findLinkedCrtInitializers(objects, libraries, input, member, error, trigger);
 }
 
 bool ProjectOopObjectGenerator::findMissingLinkSymbols(
