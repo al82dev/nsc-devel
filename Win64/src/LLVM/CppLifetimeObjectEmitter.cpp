@@ -1,4 +1,5 @@
 #include "nativesharp/LLVM/CppLifetimeObjectEmitter.h"
+#include "../Basic/PhaseCounters.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
 #include "nativesharp/LLVM/LlvmModule.h"
 #include "nativesharp/LLVM/LlvmOptimizer.h"
@@ -153,6 +154,8 @@ bool emitCppImplicitLifetimeObjects(std::span<const interop::CppImplicitLifetime
         if (!emitCppImplicitLifetimeObject(*requests[i].session, requests[i].qualifiedType,
                 requests[i].kind, level, destinations[i], error)) return false;
         complete.push_back(destinations[i]);
+        // AB0 S0 (T024): one implicit lifetime object file written.
+        basic::PhaseCounters::add("cpp.lifetime.objects");
     }
     output = std::move(complete);
     error.clear();
