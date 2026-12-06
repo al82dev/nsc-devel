@@ -220,6 +220,18 @@ es seguro** para resultados positivos; esas tandas aplican la marca de esta tabl
 podría servirse si la sesión pudiera recrear la especialización o el envoltorio a partir de `clangUsr` sin
 deducir, cosa que hoy no existe (H11).
 
+## `.nscppinc` — constantes de macro objeto (T073)
+
+- Mismo fichero y misma identidad que las instanciaciones (`kIncVersion = 3`, `configHash` + digest de
+  dependencias del índice, T055).
+- **Clave de cada entrada**: el nombre de la macro. El resultado de `evaluateObjectMacroConstant` depende de la
+  definición de la macro y de lo que nombra, que salen de los headers (en la identidad del fichero); las macros
+  sensibles a la ubicación o al momento devuelven "no es constante" (T058), que también se guarda.
+- **Codec**: una imagen de índice (`CppHeaderIndexWriter::serialize` / `CppHeaderIndexReader::openFromBytes` +
+  `readAllGlobals`), el mismo de los globales del `.nscppidx`; todos los campos de `CppGlobalDeclaration` hacen
+  ida y vuelta. Si la sección no cuadra, queda vacía (nunca parcial).
+- **Servir**: siempre, con o sin Clang vivo (`IndexedCppSession.cpp`, `evaluateObjectMacroConstant` y su lote).
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
