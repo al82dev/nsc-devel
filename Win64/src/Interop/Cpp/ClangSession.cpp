@@ -2055,60 +2055,23 @@ void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFuncti
 //     emits only those the adapter reaches, which Sema instantiated without this generator attached.
 // AB0 S5 (T075): the declarations in alreadyOffered were handed to the generator by the caller and are not offered
 // again; the single-declaration form below keeps the old signature.
+// AB0 S4 (T095): the definitions come from a CppVagueLinkageIndex (its walk is the one that was here, T092): the
+// session's own index when the context is the session AST, a fresh one for any other unit (thunk, adapter or macro
+// snippet). Same definitions, same order.
 bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context,
-                                  const std::set<const clang::Decl*>& alreadyOffered)
+                                  const std::set<const clang::Decl*>& alreadyOffered,
+                                  CppVagueLinkageIndex* index = nullptr)
 {
+    std::optional<CppVagueLinkageIndex> local;
+    if (index == nullptr)
+    {
+        local.emplace();
+        local->refresh(context, 0);
+        index = &*local;
+    }
     std::vector<clang::Decl*> closure;
-    std::set<const clang::Decl*> offered = alreadyOffered;
-    const auto offer = [&](const clang::FunctionDecl* function) {
-        const auto* definition = function ? function->getDefinition() : nullptr;
-        if (!definition || !definition->doesThisDeclarationHaveABody() || definition->isDependentContext() ||
-            definition->isDeleted() || definition->isInvalidDecl() ||
-            definition->hasAttr<clang::DLLImportAttr>() ||
-            definition->getTemplatedKind() == clang::FunctionDecl::TK_FunctionTemplate) return;
-        if ((definition->isInlined() || !definition->isExternallyVisible() ||
-             definition->isTemplateInstantiation()) &&
-            offered.insert(definition).second)
-            closure.push_back(const_cast<clang::FunctionDecl*>(definition));
-    };
-    // TV1: A static data member of a class template specialization (an implicit instantiation) or
-    //     an inline variable that an adapter reaches is offered too; Clang defers it and emits the
-    //     definition only when a body uses it, as T15-014 does for the inline definitions.
-    const auto offerVariable = [&](const clang::VarDecl* variable) {
-        if (!variable->isThisDeclarationADefinition() || variable->isTemplated() ||
-            variable->getType()->isDependentType() || variable->isInvalidDecl() ||
-            variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
-        if ((variable->isInline() ||
-             variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation) &&
-            offered.insert(variable).second)
-            closure.push_back(const_cast<clang::VarDecl*>(variable));
-    };
-    std::function<void(const clang::DeclContext&, std::size_t)> walk =
-        [&](const clang::DeclContext& scope, std::size_t depth) {
-        if (depth > 64) return;
-        for (const auto* declaration : scope.decls())
-        {
-            if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration)) offer(function);
-            else if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration))
-                offerVariable(variable);
-            else if (const auto* functionTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
-                for (const auto* specialization : functionTemplate->specializations()) offer(specialization);
-            else if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
-            {
-                for (const auto* specialization : classTemplate->specializations())
-                    if (specialization->hasDefinition()) walk(*specialization, depth + 1);
-            }
-            else if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration);
-                     record && record->hasDefinition() && !record->isDependentContext())
-                walk(*record, depth + 1);
-            else if (llvm::isa<clang::NamespaceDecl>(declaration) ||
-                     llvm::isa<clang::LinkageSpecDecl>(declaration) ||
-                     llvm::isa<clang::ExportDecl>(declaration))
-                walk(*llvm::cast<clang::DeclContext>(declaration), depth + 1);
-        }
-    };
-    basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-    walk(*context.getTranslationUnitDecl(), 0);
+    for (auto* declaration : index->vagueLinkageDefinitions())
+        if (!alreadyOffered.contains(declaration)) closure.push_back(declaration);
     // AB0 S0 (T022): how often the deferred definitions are offered, and how many definitions in total.
     basic::PhaseCounters::add("cpp.offer.calls");
     basic::PhaseCounters::add("cpp.offer.decls", closure.size());
@@ -2118,11 +2081,11 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
 }
 
 bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context,
-                                  const clang::Decl* alreadyOffered = nullptr)
+                                  const clang::Decl* alreadyOffered = nullptr, CppVagueLinkageIndex* index = nullptr)
 {
     std::set<const clang::Decl*> offered;
     if (alreadyOffered != nullptr) offered.insert(alreadyOffered);
-    return offerVagueLinkageDefinitions(generator, context, offered);
+    return offerVagueLinkageDefinitions(generator, context, offered, index);
 }
 
 // EN: T13-005. The NativeSharp name of a function template specialization requested from NativeSharp, by its
