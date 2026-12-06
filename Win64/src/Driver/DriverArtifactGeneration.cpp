@@ -1090,6 +1090,8 @@ static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
     const bool requested = activeExecutionScope != nullptr && activeExecutionScope->crtStartup;
     std::string input;
     std::string member;
+    // AB0 I2 (T130): what made the input need the C runtime startup (`section <name>` or `symbol <name>`).
+    std::string trigger;
     // AB0 I2 (T127): the linker NSC_LINKER names links the C runtime startup itself.
     bool configuredLinkerStartsCrt = false;
     if (!requested)
@@ -1122,9 +1124,20 @@ static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
             configuredLinkerStartsCrt = true;
         else if (!linkerName.empty())
         {
-            error << "nsc: error: C/C++ library '" << origin << "' has initializers that only the C runtime startup "
-                  << "runs; the executable starts through the C runtime, which links with lld-link, but the linker "
-                  << "'" << linkerName << "' is selected\n";
+            // AB0 I2 (T130): the real cause. A CR4 symbol is not an initializer: the library uses what only the C
+            //     runtime startup library defines (the /GS security cookie, thread-safe local statics).
+            const bool bySymbol = trigger.rfind("symbol ", 0) == 0;
+            const std::string cause = bySymbol ? trigger.substr(7) : trigger.substr(trigger.rfind(' ') + 1);
+            error << "nsc: error: C/C++ library '" << origin << "' ";
+            if (bySymbol)
+                error << "uses '" << cause << "', which only the C runtime startup library defines "
+                      << (cause.rfind("__security", 0) == 0 ? "(the /GS security cookie)"
+                                                            : "(thread-safe local statics)");
+            else
+                error << "has initializers that only the C runtime startup runs"
+                      << (cause.empty() ? std::string() : " (section '" + cause + "')");
+            error << "; the executable starts through the C runtime, which links with lld-link, but the linker "
+                  << "'" << linkerName << "' is selected and does not declare the 'crt-startup' capability\n";
             return false;
         }
     }
@@ -1143,7 +1156,7 @@ static bool selectCrtStartup(const frontend::ProjectCompilation &compilation,
     else linkLibraries = std::move(startupLibraries);
     builder.setExtraLinkLibraries(linkLibraries);
     builder.setCrtStartup(true);
-    if (!requested && selectedLinker.empty()) builder.setLinkerSelection("LLD");
+    if (!requested && selectedLinker.empty() && !configuredLinkerStartsCrt) builder.setLinkerSelection("LLD");
     return true;
 }
 

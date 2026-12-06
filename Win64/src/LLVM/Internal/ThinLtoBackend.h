@@ -129,9 +129,11 @@ public:
     // T16-003: `input` (and `member`, for an archive) names the first linked input with a C or C++ dynamic
     //     initializer (empty: none). / `input` (y `member`, en un archivo) nombra la primera entrada enlazada con
     //     un inicializador dinamico de C o C++ (vacio: ninguna).
+    // AB0 I2 (T130): `trigger`, when given, receives what made that input need the C runtime startup: `section
+    //     <name>` for a CR1 section, `symbol <name>` for a CR4 symbol.
     static bool findLinkedCrtInitializers(std::span<const std::filesystem::path> objects,
                                           std::span<const std::filesystem::path> libraries, std::string& input,
-                                          std::string& member, std::string& error);
+                                          std::string& member, std::string& error, std::string* trigger = nullptr);
     // T17-006: each of `symbols` that no object defines and no library provides (also as `__imp_`), with the
     //     library symbols of the same C++ qualified name: (symbol, [(library, symbol)]).
     //     / Cada simbolo de `symbols` que ningun objeto define ni ninguna biblioteca da (tambien como
