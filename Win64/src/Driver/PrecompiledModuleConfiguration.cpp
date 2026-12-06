@@ -797,7 +797,15 @@ bool configurePrecompiledModules(
                 for (std::size_t index = 0; index < group.sessions.size(); ++index)
                 {
                     const auto& session = group.sessions[index];
-                    if (!session) { if (recordManifestInputs) cppInputsComplete = false; depsComplete = false; continue; }
+                    // AB0 S2 (T034): every reason the sidecar is left unwritten names the session that caused it.
+                    const std::string sessionTag = owner + ":" + std::to_string(index);
+                    if (!session)
+                    {
+                        traceCppDeps("cppdeps-incomplete", sessionTag, "no-session");
+                        if (recordManifestInputs) cppInputsComplete = false;
+                        depsComplete = false;
+                        continue;
+                    }
                     const auto options = session->optionsSnapshot();
                     const auto fingerprint = session->preprocessingFingerprint();
                     const auto sources = session->sourceFileContentsSnapshot();
@@ -807,7 +815,12 @@ bool configurePrecompiledModules(
                     //     una interfaz de modulo (T14-009, T14-010), asi que los archivos que cargo Clang son
                     //     todas sus entradas.
                     if (!fingerprint || !sources || sources->empty())
-                    { if (recordManifestInputs) cppInputsComplete = false; depsComplete = false; continue; }
+                    {
+                        traceCppDeps("cppdeps-incomplete", sessionTag, !fingerprint ? "no-fingerprint" : "no-sources");
+                        if (recordManifestInputs) cppInputsComplete = false;
+                        depsComplete = false;
+                        continue;
+                    }
                     const std::string optionsIdentity = interop::cppSessionConfigurationIdentity(options);
                     const std::string preprocessingHex = basic::sha256Hex(*fingerprint);
                     const std::string key = "clang-session:" + owner + ":" + std::to_string(index);
