@@ -866,22 +866,17 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     std::span<const CppTemplateArgument> explicitArguments) const
 {
     std::lock_guard lock(mutex_);
-    if (basic::PhaseTraceLog::enabled())
-    {
-        // AB0 S9 (T047): this operation writes the incremental cache but never reads it.
-        traceIndexMiss("deduceFunctionTemplateCallWithExplicit",
-                       CppIncrementalTemplateCache::makeTemplateKey("fn-exp", name, true, arguments, explicitArguments),
-                       "no-consultada", name);
-    }
+    if (state_ != CppSessionState::Ready) return std::nullopt;
+    // AB0 S10 (T070): as in deduceFunctionTemplateCall (T069): consult first, serve only a stored negative result.
+    const auto key = CppIncrementalTemplateCache::makeTemplateKey("fn-exp", name, true, arguments, explicitArguments);
+    if (auto served = servableDeduction(incrementalCache_, "deduceFunctionTemplateCallWithExplicit", key, name))
+        return served;
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCallWithExplicit");
     if (!clang) return std::nullopt;
     auto result = clang->deduceFunctionTemplateCallWithExplicit(name, arguments, explicitArguments);
-    if (result && result->instantiated)
-    {
-        const auto key = CppIncrementalTemplateCache::makeTemplateKey(
-            "fn-exp", name, true, arguments, explicitArguments);
+    // AB0 S10 (T070): negative results are recorded too.
+    if (result)
         incrementalCache_.recordInstantiation(key, *result);
-    }
     return result;
 }
 
