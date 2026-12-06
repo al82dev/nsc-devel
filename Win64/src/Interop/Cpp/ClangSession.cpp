@@ -9193,8 +9193,11 @@ private:
                 const auto* identifier = token.getIdentifierInfo();
                 if (!identifier || (info.isFunctionLike() && info.getParameterNum(identifier) >= 0)) continue;
                 const auto name = identifier->getName();
+                // AB0 S3 (T058): __COUNTER__, __DATE__, __TIME__ and __TIMESTAMP__ take their value from where and
+                // when the synthetic unit expands them, like __FILE__ and __LINE__, so they get the same exclusion.
                 if (name == "__FILE__" || name == "__LINE__" || name == "__builtin_FILE" ||
-                    name == "__builtin_LINE") result.site = true;
+                    name == "__builtin_LINE" || name == "__COUNTER__" || name == "__DATE__" || name == "__TIME__" ||
+                    name == "__TIMESTAMP__") result.site = true;
                 else if (name == "__func__" || name == "__FUNCTION__" || name == "__builtin_FUNCTION")
                     result.function = true;
                 else if (const auto* nested = preprocessor.getMacroInfo(identifier); nested && !nested->isBuiltinMacro())
