@@ -72,7 +72,18 @@ CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions&
     // AB0 I3 (T143): not part of the key (see cppSessionConfigurationIdentity).
     normalized.driverReferencePath.clear();
     normalized.resourceDirectory = toPath(options.resourceDirectory);
-    normalized.workingDirectory = toPath(options.workingDirectory);
+    // EN: AB0 I3 (T147). The working directory is the process's current directory (CompilerSession), so building
+    //     the same project from another directory used to miss. It only changes what a session reads when some
+    //     path is relative (it is what that path resolves against), so it stays in the key, symbolic, only then;
+    //     with every path absolute it is left out. The same rule cppDepsOptionsIdentity applies to `.cppdeps`.
+    // ES: AB0 I3 (T147). El directorio de trabajo solo entra en la clave si alguna ruta es relativa.
+    bool anyRelativePath = false;
+    for (const auto& include : options.includePaths) anyRelativePath = anyRelativePath || include.path.is_relative();
+    if (const auto* file = std::get_if<CppFileInput>(&options.input))
+        anyRelativePath = anyRelativePath || file->path.is_relative();
+    else
+        anyRelativePath = anyRelativePath || std::get<CppBufferInput>(options.input).virtualPath.is_relative();
+    normalized.workingDirectory = anyRelativePath ? toPath(options.workingDirectory) : std::filesystem::path{};
 
     // Deduplicate identical (kind, normalizedPath) entries while strictly preserving include search order.
     std::vector<CppIncludePath> dedupIncludes;
