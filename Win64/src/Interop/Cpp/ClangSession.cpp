@@ -4,6 +4,7 @@
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
 #include "CppVagueLinkageIndex.h"
+#include "nativesharp/Interop/CppPrecompiledHeader.h"
 #include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Basic/TransparentStringHash.h"
@@ -4112,6 +4113,9 @@ public:
         std::lock_guard lock(mutex_);
         return astGeneration_;
     }
+    // AB0 S6 (T103): the .pch the snippets of this session can be compiled over, or nullopt. A session opened over
+    //     a .pch (options_.precompiledHeaderPath: the indexed materialization) already compiles every snippet as
+    //     `-include-pch <pch>` + source_ (the small consumer buffer plus accepted wrappers) + snippet, so that .pch
     // AB0 S4 (T094): the index of ast_'s context, current for its state now (rebuilt only when the key changed).
     CppVagueLinkageIndex& vagueLinkageIndexLocked() const
     {
@@ -11995,6 +11999,15 @@ private:
     mutable std::unique_ptr<clang::Scope> translationUnitScope_;
     mutable const clang::ASTUnit* translationUnitScopeOwner_ = nullptr;
     std::string inputPath_;
+    // AB0 S6 (T103): a .pch built from source_ for the snippet compilations: its path, the digest of the source_
+    //     it was built from, and the AST generation at that time. Valid only while both still match.
+    struct SnippetPch
+    {
+        std::filesystem::path path;
+        basic::Sha256Digest sourceDigest{};
+        std::uint64_t generation = 0;
+    };
+    mutable std::optional<SnippetPch> snippetPch_;
     std::optional<basic::Sha256Digest> preprocessingFingerprint_;
     // T13-005: the function template specializations NativeSharp requested. / Las que pidio NativeSharp.
     mutable CppFunctionSpecializationNames functionSpecializationNames_;
