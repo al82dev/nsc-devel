@@ -402,6 +402,8 @@ std::optional<std::string> IndexedCppSession::identifierMacroExpansion(std::stri
     ensureMetadataLoadedLocked();
     if (const auto it = idMacroMap_.find(name); it != idMacroMap_.end())
         return it->second;
+    // AB0 S9 (T049): served from the index and not found there.
+    traceIndexMiss("identifierMacroExpansion", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -413,6 +415,8 @@ std::optional<std::string> IndexedCppSession::macroDefinitionProvenance(std::str
     ensureMetadataLoadedLocked();
     if (const auto it = macroProvMap_.find(name); it != macroProvMap_.end())
         return it->second;
+    // AB0 S9 (T049): served from the index and not found there.
+    traceIndexMiss("macroDefinitionProvenance", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -424,6 +428,8 @@ std::optional<std::string> IndexedCppSession::functionTemplateProvenance(std::st
     ensureMetadataLoadedLocked();
     if (const auto it = fnTemplateProvMap_.find(name); it != fnTemplateProvMap_.end())
         return it->second;
+    // AB0 S9 (T049): served from the index and not found there.
+    traceIndexMiss("functionTemplateProvenance", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -437,7 +443,12 @@ std::optional<CppRecordValueOperations> IndexedCppSession::recordValueOperations
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail))
             return detail.extra.valueOperations;
+        // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
+        traceIndexMiss("recordValueOperations", name, "incompleta", name);
+        return std::nullopt;
     }
+    // AB0 S9 (T049): no unique record of that name in the index.
+    traceIndexMiss("recordValueOperations", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -452,7 +463,12 @@ std::optional<std::vector<CppImplicitLifetimeDeclaration>> IndexedCppSession::im
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail))
             return detail.extra.implicitLifetimeDeclarations;
+        // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
+        traceIndexMiss("implicitLifetimeDeclarations", name, "incompleta", name);
+        return std::nullopt;
     }
+    // AB0 S9 (T049): no unique record of that name in the index.
+    traceIndexMiss("implicitLifetimeDeclarations", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -466,7 +482,12 @@ std::optional<bool> IndexedCppSession::cRecordHasPlainReplaySyntax(std::string_v
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail) && detail.extra.cPlainReplaySyntax)
             return detail.extra.cPlainReplaySyntax;
+        // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
+        traceIndexMiss("cRecordHasPlainReplaySyntax", name, "incompleta", name);
+        return std::nullopt;
     }
+    // AB0 S9 (T049): no unique record of that name in the index.
+    traceIndexMiss("cRecordHasPlainReplaySyntax", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -480,7 +501,12 @@ std::optional<bool> IndexedCppSession::cppRecordHasPlainReplaySyntax(std::string
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail) && detail.extra.cppPlainReplaySyntax)
             return detail.extra.cppPlainReplaySyntax;
+        // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
+        traceIndexMiss("cppRecordHasPlainReplaySyntax", name, "incompleta", name);
+        return std::nullopt;
     }
+    // AB0 S9 (T049): no unique record of that name in the index.
+    traceIndexMiss("cppRecordHasPlainReplaySyntax", name, "ausente", name);
     return std::nullopt;
 }
 
@@ -494,7 +520,12 @@ std::optional<bool> IndexedCppSession::cRecordHasPackedReplaySyntax(std::string_
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail) && detail.extra.cPackedReplaySyntax)
             return detail.extra.cPackedReplaySyntax;
+        // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
+        traceIndexMiss("cRecordHasPackedReplaySyntax", name, "incompleta", name);
+        return std::nullopt;
     }
+    // AB0 S9 (T049): no unique record of that name in the index.
+    traceIndexMiss("cRecordHasPackedReplaySyntax", name, "ausente", name);
     return std::nullopt;
 }
 
