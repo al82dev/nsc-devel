@@ -126,6 +126,8 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
 
     // AB0 S0 (T017): the indexed session had to bring up a live Clang session (from the .pch or directly).
     basic::PhaseCounters::add("cpp.session.pch-materialize");
+    // AB0 S9 (T046): one counter per operation, printed with the others ("cpp.materialize.by-operation.<name>").
+    basic::PhaseCounters::add("cpp.materialize.by-operation." + std::string(operation));
     // AB0 S9 (T045): which session (its index key) and which operation forced it. Reached only on a real
     // materialization: the early returns above cover an already live session and a failed one.
     if (basic::PhaseTraceLog::enabled())
