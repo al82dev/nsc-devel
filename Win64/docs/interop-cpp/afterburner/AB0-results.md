@@ -185,6 +185,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T165 | 2026-12-06 02:49 | Las siete sondas (`ba1`, `dc1`, `si2`, `tr1`, `x3`, `x3a`, `x3c`) con el nsc nuevo y el congelado (`scripts\ab-run-probes7.sh`). | `runs\T165-probes.out`, `runs\T165-<sonda>(-before).log`: las 7 exit=0, salida idéntica. | OK | `nsc build` no ejecuta el `.exe` (solo `run`, `ProjectCommands.cpp:1983`): se comparó la compilación, no la ejecución. |
 | T166 | 2026-12-06 02:56 | Sonda de invalidación (mismo tamaño, contenido distinto). Arreglo del arnés: `probe-common.ps1` `Invoke-AbNsc` manda la salida del candado a `Out-Host` (contaminaba el código de salida). | `logs\probe-invalidation-20261206-025325.txt`, `runs\T166-T172-probes-r2.out`: PASS. | OK | Nada. |
 | T167 | 2026-12-06 02:56 | Sonda `configHash` distinto. | `logs\probe-badhash-20261206-025352.txt`: PASS. | OK | Nada. |
+| T168 | 2026-12-06 02:56 | Sonda magia/versión malas. | `logs\probe-badmagic-20261206-025418.txt`: PASS. | OK | Nada. |
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
