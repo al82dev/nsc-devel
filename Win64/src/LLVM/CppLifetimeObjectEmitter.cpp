@@ -13,6 +13,7 @@
 #endif
 #include <Windows.h>
 #endif
+#include <set>
 
 namespace nativesharp::llvm_backend
 {
@@ -179,10 +180,11 @@ bool emitCppImplicitLifetimeObjects(std::span<const interop::CppImplicitLifetime
     for (const auto& request : requests)
         if (!request.session || request.qualifiedType.empty() || request.abiSymbol.empty())
         { error = "C++ lifetime plan contains an invalid session, symbol or destination"; return false; }
-    std::vector<std::filesystem::path> canonicalDestinations;
-    std::vector<bool> existingDestinations;
-    canonicalDestinations.reserve(destinations.size());
-    existingDestinations.reserve(destinations.size());
+    // AB0 S5 (T078): distinct destinations through one set of canonical paths (case-folded on Windows) instead
+    // of comparing every pair; std::filesystem::equivalent is consulted only between destinations that already
+    // exist on disk, as before.
+    std::set<std::filesystem::path::string_type> canonicalDestinations;
+    std::vector<std::size_t> existingDestinations;
     for (std::size_t i = 0; i < destinations.size(); ++i)
     {
         if (destinations[i].empty() || !destinations[i].is_absolute())
@@ -194,27 +196,27 @@ bool emitCppImplicitLifetimeObjects(std::span<const interop::CppImplicitLifetime
         const bool exists = std::filesystem::exists(destinations[i], filesystemError);
         if (filesystemError)
         { error = "cannot inspect C++ lifetime destination: " + filesystemError.message(); return false; }
-        for (std::size_t j = 0; j < i; ++j)
-        {
+        auto key = canonical.native();
 #ifdef _WIN32
-            const int compared = CompareStringOrdinal(canonical.c_str(), -1, canonicalDestinations[j].c_str(), -1, TRUE);
-            if (compared == 0) { error = "cannot compare C++ lifetime destinations"; return false; }
-            const bool samePath = compared == CSTR_EQUAL;
-#else
-            const bool samePath = canonical == canonicalDestinations[j];
-#endif
-            bool sameFile = false;
-            if (exists && existingDestinations[j])
-            {
-                sameFile = std::filesystem::equivalent(destinations[i], destinations[j], filesystemError);
-                if (filesystemError)
-                { error = "cannot compare C++ lifetime files: " + filesystemError.message(); return false; }
-            }
-            if (samePath || sameFile)
-            { error = "C++ lifetime destinations must be distinct"; return false; }
+        if (!key.empty())
+        {
+            const int folded = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, key.c_str(),
+                static_cast<int>(key.size()), key.data(), static_cast<int>(key.size()), nullptr, nullptr, 0);
+            if (folded != static_cast<int>(key.size()))
+            { error = "cannot compare C++ lifetime destinations"; return false; }
         }
-        canonicalDestinations.push_back(canonical);
-        existingDestinations.push_back(exists);
+#endif
+        if (!canonicalDestinations.insert(std::move(key)).second)
+        { error = "C++ lifetime destinations must be distinct"; return false; }
+        if (!exists) continue;
+        for (const auto j : existingDestinations)
+        {
+            const bool sameFile = std::filesystem::equivalent(destinations[i], destinations[j], filesystemError);
+            if (filesystemError)
+            { error = "cannot compare C++ lifetime files: " + filesystemError.message(); return false; }
+            if (sameFile) { error = "C++ lifetime destinations must be distinct"; return false; }
+        }
+        existingDestinations.push_back(i);
     }
     std::vector<std::filesystem::path> complete;
     complete.reserve(groups.size());
