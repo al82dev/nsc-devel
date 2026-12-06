@@ -103,20 +103,89 @@ bool emitCppImplicitLifetimeObject(const interop::CppInteropSession& session,
     return target->emit(*module, output, LlvmCodeGenFileType::Object, error);
 }
 
+namespace
+{
+// AB0 S5 (T077): one object holding every implicit lifetime member a session was asked for. A single request
+// keeps the single-member path; a batch the session cannot emit is retried one by one only to name the member
+// that fails, and fails the group.
+bool emitCppImplicitLifetimeGroupObject(std::span<const interop::CppImplicitLifetimeEmissionRequest> requests,
+    std::span<const std::size_t> members, LlvmOptimizationLevel level, const std::filesystem::path& output,
+    std::string& error)
+{
+    const auto& first = requests[members.front()];
+    if (members.size() == 1)
+        return emitCppImplicitLifetimeObject(*first.session, first.qualifiedType, first.kind, level, output, error);
+    error.clear();
+    if (first.session->optionsSnapshot().targetTriple != "x86_64-pc-windows-msvc" || output.empty() ||
+        !output.is_absolute())
+    {
+        error = "C++ lifetime object requires a Windows x64 session, type and absolute output path";
+        return false;
+    }
+    std::vector<interop::CppImplicitLifetimeIRRequest> batch;
+    batch.reserve(members.size());
+    for (const auto index : members) batch.push_back({requests[index].qualifiedType, requests[index].kind});
+    const auto ir = first.session->emitImplicitLifetimeIRBatch(batch);
+    if (!ir)
+    {
+        for (const auto index : members)
+            if (!first.session->emitImplicitLifetimeIR(requests[index].qualifiedType, requests[index].kind))
+            {
+                error = "cannot emit the requested implicit C++ lifetime member for '" +
+                    requests[index].qualifiedType + "'";
+                return false;
+            }
+        error = "cannot emit the implicit C++ lifetime members of one session as one object";
+        return false;
+    }
+    basic::PhaseCounters::add("cpp.lifetime.batched-members", members.size());
+    auto module = LlvmModule::parseText(*ir, error);
+    if (!module) return false;
+    auto target = LlvmTargetMachine::createWindowsX64(level, error);
+    if (!target) return false;
+    return target->emit(*module, output, LlvmCodeGenFileType::Object, error);
+}
+}
+
 bool emitCppImplicitLifetimeObjects(std::span<const interop::CppImplicitLifetimeEmissionRequest> requests,
     std::span<const std::filesystem::path> destinations, LlvmOptimizationLevel level,
     std::vector<std::filesystem::path>& output, std::string& error)
 {
-    if (requests.size() != destinations.size())
-    { error = "C++ lifetime plan and destination counts differ"; return false; }
+    // AB0 S5 (T077): the requests are grouped by session, in order of first appearance; each group becomes one
+    // object. The caller passes one destination per group, or (the earlier contract) one per request, which
+    // keeps one object per request.
+    std::vector<std::vector<std::size_t>> groups;
+    {
+        std::vector<const interop::CppInteropSession*> groupSessions;
+        for (std::size_t i = 0; i < requests.size(); ++i)
+        {
+            std::size_t group = 0;
+            while (group < groupSessions.size() && groupSessions[group] != requests[i].session) ++group;
+            if (group == groupSessions.size())
+            {
+                groupSessions.push_back(requests[i].session);
+                groups.emplace_back();
+            }
+            groups[group].push_back(i);
+        }
+    }
+    if (destinations.size() != groups.size())
+    {
+        if (requests.size() != destinations.size())
+        { error = "C++ lifetime plan and destination counts differ"; return false; }
+        groups.clear();
+        for (std::size_t i = 0; i < requests.size(); ++i) groups.push_back({i});
+    }
+    for (const auto& request : requests)
+        if (!request.session || request.qualifiedType.empty() || request.abiSymbol.empty())
+        { error = "C++ lifetime plan contains an invalid session, symbol or destination"; return false; }
     std::vector<std::filesystem::path> canonicalDestinations;
     std::vector<bool> existingDestinations;
     canonicalDestinations.reserve(destinations.size());
     existingDestinations.reserve(destinations.size());
-    for (std::size_t i = 0; i < requests.size(); ++i)
+    for (std::size_t i = 0; i < destinations.size(); ++i)
     {
-        if (!requests[i].session || requests[i].qualifiedType.empty() || requests[i].abiSymbol.empty() ||
-            destinations[i].empty() || !destinations[i].is_absolute())
+        if (destinations[i].empty() || !destinations[i].is_absolute())
         { error = "C++ lifetime plan contains an invalid session, symbol or destination"; return false; }
         std::error_code filesystemError;
         const auto canonical = std::filesystem::weakly_canonical(destinations[i], filesystemError);
@@ -148,11 +217,10 @@ bool emitCppImplicitLifetimeObjects(std::span<const interop::CppImplicitLifetime
         existingDestinations.push_back(exists);
     }
     std::vector<std::filesystem::path> complete;
-    complete.reserve(requests.size());
-    for (std::size_t i = 0; i < requests.size(); ++i)
+    complete.reserve(groups.size());
+    for (std::size_t i = 0; i < groups.size(); ++i)
     {
-        if (!emitCppImplicitLifetimeObject(*requests[i].session, requests[i].qualifiedType,
-                requests[i].kind, level, destinations[i], error)) return false;
+        if (!emitCppImplicitLifetimeGroupObject(requests, groups[i], level, destinations[i], error)) return false;
         complete.push_back(destinations[i]);
         // AB0 S0 (T024): one implicit lifetime object file written.
         basic::PhaseCounters::add("cpp.lifetime.objects");

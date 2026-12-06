@@ -5133,7 +5133,7 @@ public:
         std::lock_guard lock(mutex_);
         if (requests.empty()) return std::nullopt;
         // AB0 S5 (T075): every member is selected exactly as emitImplicitLifetimeIR selects it; one failure
-        // fails the batch (the caller falls back to one by one).
+        // fails the batch (the caller then emits one by one, which names the member that fails).
         std::vector<clang::CXXMethodDecl*> selected;
         std::set<const clang::Decl*> handled;
         for (const auto& request : requests)
@@ -5144,34 +5144,52 @@ public:
         }
         auto& context = ast_->getASTContext();
         llvm::LLVMContext llvmContext;
-        clearEarlierErrorsLocked(); // SE1
         // One CodeGenerator, one offer, one HandleTranslationUnit for the whole batch.
-        auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
-            ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
-            ast_->getCodeGenOpts(), llvmContext);
-        if (!generator) return std::nullopt;
-        generator->Initialize(context);
-        for (auto* member : selected)
-            if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(member))) return std::nullopt;
-        std::vector<std::string> symbols;
-        symbols.reserve(selected.size());
-        for (auto* member : selected)
+        const auto combined = [&]() -> std::unique_ptr<llvm::Module>
         {
-            symbols.push_back(requestImplicitLifetimeSymbol(*generator, context, member));
-            if (symbols.back().empty()) return std::nullopt;
-        }
-        if (!offerVagueLinkageDefinitions(*generator, context, handled)) return std::nullopt;
-        generator->HandleTranslationUnit(context);
-        auto module = generator->ReleaseModule();
-        if (!module) return std::nullopt;
-        for (const auto& symbol : symbols)
+            clearEarlierErrorsLocked(); // SE1
+            auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
+                ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
+                ast_->getCodeGenOpts(), llvmContext);
+            if (!generator) return nullptr;
+            generator->Initialize(context);
+            for (auto* member : selected)
+                if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(member))) return nullptr;
+            std::vector<std::string> symbols;
+            symbols.reserve(selected.size());
+            for (auto* member : selected)
+            {
+                symbols.push_back(requestImplicitLifetimeSymbol(*generator, context, member));
+                if (symbols.back().empty()) return nullptr;
+            }
+            if (!offerVagueLinkageDefinitions(*generator, context, handled)) return nullptr;
+            generator->HandleTranslationUnit(context);
+            std::unique_ptr<llvm::Module> module(generator->ReleaseModule());
+            if (!module) return nullptr;
+            for (const auto& symbol : symbols)
+            {
+                auto* emitted = module->getFunction(symbol);
+                if (!emitted || emitted->isDeclaration()) return nullptr;
+                // Same treatment as emitImplicitLifetimeIR (linkonce_odr to weak_odr), per symbol.
+                if (emitted->hasLinkOnceODRLinkage()) emitted->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+            }
+            return module;
+        };
+        auto module = combined();
+        if (!module)
         {
-            auto* emitted = module->getFunction(symbol);
-            if (!emitted || emitted->isDeclaration()) return std::nullopt;
-            // Same treatment as emitImplicitLifetimeIR (ClangSession.cpp, linkonce_odr to weak_odr), per symbol.
-            if (emitted->hasLinkOnceODRLinkage()) emitted->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+            // AB0 S5 (T077): the shared generator did not give every member; each member's own module (exactly
+            // the one emitImplicitLifetimeIR builds) is linked into one, so the group still yields one object.
+            basic::PhaseCounters::add("cpp.lifetime.batch-linked");
+            for (auto* member : selected)
+            {
+                auto single = emitImplicitLifetimeModuleLocked(member, llvmContext);
+                if (!single) return std::nullopt;
+                if (!module) module = std::move(single);
+                else if (llvm::Linker::linkModules(*module, std::move(single))) return std::nullopt;
+            }
         }
-        if (llvm::verifyModule(*module, &llvm::errs())) return std::nullopt;
+        if (!module || llvm::verifyModule(*module, &llvm::errs())) return std::nullopt;
         std::string ir;
         llvm::raw_string_ostream stream(ir);
         module->print(stream, nullptr);
@@ -5183,47 +5201,40 @@ public:
         std::lock_guard lock(mutex_);
         auto* selected = selectImplicitLifetimeMemberLocked(name, requested);
         if (!selected) return std::nullopt;
-        auto& context = ast_->getASTContext();
         llvm::LLVMContext llvmContext;
-        clearEarlierErrorsLocked(); // SE1
-        auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
-            ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
-            ast_->getCodeGenOpts(), llvmContext);
-        if (!generator) return std::nullopt;
-        generator->Initialize(context);
-        if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(selected))) return std::nullopt;
-        std::string requestedSymbol;
-        if (auto* ctor = llvm::dyn_cast<clang::CXXConstructorDecl>(selected))
-        {
-            const clang::GlobalDecl declaration(ctor, clang::Ctor_Complete);
-            requestedSymbol = generator->GetMangledName(declaration).str();
-            generator->GetAddrOfGlobal(declaration, false);
-        }
-        else
-        {
-            auto* dtor = llvm::cast<clang::CXXDestructorDecl>(selected);
-            const auto variant = context.getTargetInfo().getCXXABI().isMicrosoft()
-                ? clang::Dtor_Base : clang::Dtor_Complete;
-            const clang::GlobalDecl declaration(dtor, variant);
-            requestedSymbol = generator->GetMangledName(declaration).str();
-            generator->GetAddrOfGlobal(declaration, false);
-        }
-        // Offer vague-linkage inline/template definitions reached by the implicit ctor/dtor body
-        // (e.g. MSVC STL helpers like std::_Destroy_in_place, std::_Deallocate, std::exchange).
-        if (!offerVagueLinkageDefinitions(*generator, context, selected)) return std::nullopt;
-        generator->HandleTranslationUnit(context);
-        auto module = generator->ReleaseModule();
-        if (!module || requestedSymbol.empty()) return std::nullopt;
-        auto* emitted = module->getFunction(requestedSymbol);
-        if (!emitted || emitted->isDeclaration()) return std::nullopt;
-        // An isolated linkonce_odr definition can be discarded as unused at O2 before
-        // another object is linked. Keep COMDAT deduplication while retaining this export.
-        if (emitted->hasLinkOnceODRLinkage()) emitted->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+        auto module = emitImplicitLifetimeModuleLocked(selected, llvmContext);
         if (!module || llvm::verifyModule(*module, &llvm::errs())) return std::nullopt;
         std::string ir;
         llvm::raw_string_ostream stream(ir);
         module->print(stream, nullptr);
         return ir;
+    }
+    // AB0 S5 (T077): the module emitImplicitLifetimeIR builds for one selected member, before verification and
+    // printing; extracted unchanged so the linked form of the batch uses the same module for each member.
+    std::unique_ptr<llvm::Module> emitImplicitLifetimeModuleLocked(clang::CXXMethodDecl* selected,
+                                                                   llvm::LLVMContext& llvmContext) const
+    {
+        auto& context = ast_->getASTContext();
+        clearEarlierErrorsLocked(); // SE1
+        auto generator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.lifetime",
+            ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
+            ast_->getCodeGenOpts(), llvmContext);
+        if (!generator) return nullptr;
+        generator->Initialize(context);
+        if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(selected))) return nullptr;
+        const std::string requestedSymbol = requestImplicitLifetimeSymbol(*generator, context, selected);
+        // Offer vague-linkage inline/template definitions reached by the implicit ctor/dtor body
+        // (e.g. MSVC STL helpers like std::_Destroy_in_place, std::_Deallocate, std::exchange).
+        if (!offerVagueLinkageDefinitions(*generator, context, selected)) return nullptr;
+        generator->HandleTranslationUnit(context);
+        std::unique_ptr<llvm::Module> module(generator->ReleaseModule());
+        if (!module || requestedSymbol.empty()) return nullptr;
+        auto* emitted = module->getFunction(requestedSymbol);
+        if (!emitted || emitted->isDeclaration()) return nullptr;
+        // An isolated linkonce_odr definition can be discarded as unused at O2 before
+        // another object is linked. Keep COMDAT deduplication while retaining this export.
+        if (emitted->hasLinkOnceODRLinkage()) emitted->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+        return module;
     }
     static void serializeModuleToBitcode(const llvm::Module& module, std::vector<std::uint8_t>& out)
     {
