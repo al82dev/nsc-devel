@@ -152,6 +152,9 @@ basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options)
         appendString(bytes, normalizePathForCppCacheKey(buffer.virtualPath));
         appendString(bytes, buffer.contents);
     }
+    // AB0 T184: where the prefixes are on disk. The paths above are symbolic (T148) so that a moved SDK could keep
+    //     its entries, but an entry is not relocatable yet: the dependencies are symbolic (T151), the declarations'
+    //     source locations and the .pch keep the absolute paths of the SDK they were built from. Reused next to a
     //     moved SDK, the session mixed both copies (T181: "record alias cannot yet be resolved safely: 'FILE'").
     //     Until the canonical sysroot (T15x, CppCanonicalSysroot) is wired, a moved SDK is a different key; a moved
     //     cache directory still hits, since the cache's own path is not part of the key.

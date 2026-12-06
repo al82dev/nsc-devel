@@ -150,21 +150,48 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     validation.expectedClangVersionHash = cppHeaderIndexHashString(clangVer);
     validation.expectedConfigHash = configHash;
 
+    // AB0 T184: "trace cpp-session-index-miss <reason> key=<key> dir=<dir> [detail]", so a full parse in a warm
+    // build says why the index entry was not served.
+    const auto traceSessionMiss = [&key](std::string_view reason, const std::filesystem::path& dir,
+                                         std::string_view detail) {
+        if (!basic::PhaseTraceLog::enabled()) return;
+        const auto dirText = dir.generic_u8string();
+        std::string line = "cpp-session-index-miss ";
+        line += reason;
+        line += " key=" + key + " dir=";
+        line.append(reinterpret_cast<const char*>(dirText.data()), dirText.size());
+        if (!detail.empty())
+        {
+            line += ' ';
+            line += detail;
+        }
+        basic::PhaseTraceLog::record(line);
+    };
+
     auto tryCacheDir = [&](const std::filesystem::path& dir) -> std::unique_ptr<CppInteropSession> {
         if (dir.empty()) return nullptr;
         const auto indexPath = dir / (key + ".nscppidx");
         std::error_code ec;
         if (!std::filesystem::is_regular_file(indexPath, ec) || ec)
+        {
+            traceSessionMiss("no-entry", dir, {});
             return nullptr;
+        }
         CppHeaderIndexReader reader;
         std::string openErr;
         if (!reader.open(indexPath, validation, openErr))
+        {
+            traceSessionMiss("open-failed", dir, openErr);
             return nullptr;
+        }
         std::string freshReason;
         // AB0 I3 (T151): symbolic dependencies resolve against this session's prefixes.
         const CppPathTokens dependencyTokens = CppPathTokens::fromSessionOptions(options);
         if (!reader.verifyDependenciesFresh(freshReason, &dependencyTokens))
+        {
+            traceSessionMiss("stale", dir, freshReason);
             return nullptr;
+        }
 
         // AB0 S1 (T039): the cache key normalizes the capture flag away (CppHeaderCacheKey.cpp), so an entry
         // written by a session without capture looks like a hit here. Such an entry has no preprocessing
@@ -176,7 +203,10 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
             CppHeaderIndexSessionMetadata metadata;
             const bool hasMetadata = reader.readSessionMetadata(metadata);
             if (!hasMetadata || !metadata.preprocessingFingerprint.has_value() || reader.readDependencies().empty())
+            {
+                traceSessionMiss("no-fingerprint", dir, {});
                 return nullptr;
+            }
         }
 
         std::optional<std::filesystem::path> pchPath;

@@ -258,6 +258,7 @@ Reglas:
   los agrega quien los conoce. Cablearlos en cada llamador es un punto de la tanda 16.
 - Implementación: `src\Interop\Cpp\CppPathTokens.h/.cpp` (T145, T146).
 
+**Fase final (T184, vuelta 6):** el `configHash` agrega, después de las rutas simbólicas, el nombre y la ruta
 real de cada prefijo de la sesión (`CppHeaderCacheKey.cpp`). Hecho (T181): con el sysroot copiado a otra ruta, la
 entrada servía el índice (6 aciertos) y la compilación fallaba con `C/C++ record alias cannot yet be resolved
 safely: 'FILE'`; la misma copia sin caché compila con salida 0. Inferencia: las dependencias son simbólicas

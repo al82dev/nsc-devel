@@ -45,6 +45,9 @@ try
     $env:TMP  = $script:AbTempDir
     $processA = Start-AbConcurrentBuild -Output (Join-Path $work 'probe-out-a\probe.exe') -LogPath $logA
     $processB = Start-AbConcurrentBuild -Output (Join-Path $work 'probe-out-b\probe.exe') -LogPath $logB
+    # T184 (final phase): without the handle cached while the process lives, ExitCode reads empty after it exits.
+    $null = $processA.Handle
+    $null = $processB.Handle
     $processA.WaitForExit()
     $processB.WaitForExit()
     $exitA = $processA.ExitCode

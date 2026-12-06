@@ -23,6 +23,10 @@ $cold  = Join-Path $work 'build-1-cold.log'
 $after = Join-Path $work 'build-2-truncated.log'
 
 $coldExit = Invoke-AbProbeBuild -WorkDir $work -ProjectName $ProjectName -LogPath $cold -NoArtifactCache
+# T184 (final phase): only a session served from the header index (IndexedCppSession) saves a .nscppinc, so a cold
+# build leaves none; a second build, warm and without the artifact cache, writes them before they are truncated.
+$seed = Join-Path $work 'build-1b-warm-seed.log'
+$null = Invoke-AbProbeBuild -WorkDir $work -ProjectName $ProjectName -LogPath $seed -NoArtifactCache
 
 $cacheDir = Get-AbCppCacheDir -WorkDir $work
 $incs     = @(Get-ChildItem -LiteralPath $cacheDir -Filter '*.nscppinc' -File -ErrorAction SilentlyContinue)

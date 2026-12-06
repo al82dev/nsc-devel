@@ -61,6 +61,31 @@ function Write-AbStep
     }
 }
 
+# T184 (final phase): a tutorial project names `../<sibling>` folders, and nsc accepts only project-relative
+# items. The copy is a folder holding the project folder and a copy of every sibling it names (obj\ and bin# left out); the original tree is only read.
+function New-AbProjectCopy
+{
+    param([string]$Probe)
+
+    $sourceDir = Split-Path -Parent $Project
+    $parentDir = Split-Path -Parent $sourceDir
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
+    $root = Join-Path (Join-Path $script:AbRoot 'probe-work') "$Probe-$stamp"
+    New-Item -ItemType Directory -Path $root | Out-Null
+    $text = Get-Content -LiteralPath $Project -Raw
+    $folders = @(Split-Path -Leaf $sourceDir) +
+        @([regex]::Matches($text, '"\.\./([^/"]+)/') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    foreach ($folder in $folders)
+    {
+        $target = Join-Path $root $folder
+        New-Item -ItemType Directory -Path $target | Out-Null
+        Get-ChildItem -LiteralPath (Join-Path $parentDir $folder) -Force |
+            Where-Object { $_.Name -ne 'obj' -and $_.Name -ne 'bin' } |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse }
+    }
+    return (Join-Path $root (Split-Path -Leaf $sourceDir))
+}
+
 function Invoke-AbProbeBuild
 {
     param([string]$Label, [string]$ProjectDir, [string]$ProjectFile, [string]$CacheDir)
@@ -68,7 +93,8 @@ function Invoke-AbProbeBuild
     $log = Join-Path $work "$Label.log"
     $exe = Join-Path $work "$Label\out.exe"
     New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
-    $arguments = $rootArguments + @("--cpp-header-cache=$CacheDir", '--time',
+    # --no-artifact-cache: a compilation-bundle hit opens no C/C++ session, and the probe is about the sessions.
+    $arguments = $rootArguments + @("--cpp-header-cache=$CacheDir", '--time', '--no-artifact-cache',
         '--emit-project-oop-exe', $ProjectFile, '-o', $exe)
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $exit = Invoke-AbNsc -WorkDir $ProjectDir -Arguments $arguments -LogPath $log
@@ -90,7 +116,7 @@ $cacheBytes = (Get-ChildItem -LiteralPath $cacheA -Recurse -File | Measure-Objec
     Add-Content -LiteralPath $report -Encoding utf8
 
 # 2. Consume it from a copy of the project.
-$projectCopy = New-AbProbeWorkDir -Probe 'sdk-cache-project' -SourceDir (Split-Path -Parent $Project)
+$projectCopy = New-AbProjectCopy -Probe 'sdk-cache-project'
 $projectFile = Join-Path $projectCopy (Split-Path -Leaf $Project)
 Invoke-AbProbeBuild -Label 'consume' -ProjectDir $projectCopy -ProjectFile $projectFile -CacheDir $cacheA
 
@@ -98,14 +124,14 @@ Invoke-AbProbeBuild -Label 'consume' -ProjectDir $projectCopy -ProjectFile $proj
 $cacheB = Join-Path $work 'moved\cache-b'
 New-Item -ItemType Directory -Path (Split-Path -Parent $cacheB) | Out-Null
 Copy-Item -LiteralPath $cacheA -Destination $cacheB -Recurse
-$projectCopy2 = New-AbProbeWorkDir -Probe 'sdk-cache-project-moved-cache' -SourceDir (Split-Path -Parent $Project)
+$projectCopy2 = New-AbProjectCopy -Probe 'sdk-cache-project-moved-cache'
 Invoke-AbProbeBuild -Label 'cache-moved' -ProjectDir $projectCopy2 `
     -ProjectFile (Join-Path $projectCopy2 (Split-Path -Leaf $Project)) -CacheDir $cacheB
 
 # 4. The sysroot at another path (a copy), the project copy rewritten to include from it.
 $sysrootCopy = Join-Path $work 'sysroot-copy'
 Copy-Item -LiteralPath $sysroot -Destination $sysrootCopy -Recurse
-$projectCopy3 = New-AbProbeWorkDir -Probe 'sdk-cache-project-moved-sysroot' -SourceDir (Split-Path -Parent $Project)
+$projectCopy3 = New-AbProjectCopy -Probe 'sdk-cache-project-moved-sysroot'
 $projectFile3 = Join-Path $projectCopy3 (Split-Path -Leaf $Project)
 $sysrootForward = $sysroot.Replace('\', '/')
 $copyForward = $sysrootCopy.Replace('\', '/')

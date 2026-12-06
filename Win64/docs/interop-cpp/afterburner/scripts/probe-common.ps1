@@ -38,7 +38,9 @@ function Invoke-AbNsc
 {
     param([string]$WorkDir, [string[]]$Arguments, [string]$LogPath)
 
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:AbScriptDir 'ab-lock.ps1')
+    # T184 (final phase): the lock scripts print a line; sent to the host, or it becomes part of what this
+    # function returns and the caller's exit code is no longer 0.
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:AbScriptDir 'ab-lock.ps1') | Out-Host
     if ($LASTEXITCODE -ne 0)
     {
         throw "probe: could not take the nsc lock"
@@ -61,7 +63,8 @@ function Invoke-AbNsc
     }
     finally
     {
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:AbScriptDir 'ab-unlock.ps1')
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:AbScriptDir 'ab-unlock.ps1') |
+            Out-Host
     }
 }
 

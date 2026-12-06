@@ -17,9 +17,12 @@ int constructedValue = 0;
 class Initializer
 {
 public:
+    // T184 (final phase): a constant store was folded by clang-cl /O2 into constant initialization (no `.CRT$XCU`,
+    // crtinit_value returned the constant), so the probe never needed the C runtime startup. The value now depends
+    // on a call made at run time, which keeps the dynamic initializer.
     Initializer()
     {
-        constructedValue = CRTINIT_EXPECTED;
+        constructedValue = CRTINIT_EXPECTED + (std::getenv("NSC_CRTINIT_NEVER_SET") != nullptr ? 1 : 0);
     }
 };
 
