@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File A:\\nsc-devel\\Win64\\docs\\interop-cpp\\afterburner\\hooks\\stop-gate.ps1"
+          }
+        ]
+      }
+    ]
+  }
+}
