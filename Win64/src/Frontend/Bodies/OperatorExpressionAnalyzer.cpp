@@ -445,7 +445,7 @@ bool ProjectMethodBodyModel::analyzeOverloadedBinary(
             request.argumentTypeKeys.push_back(operand->typeKey == "string-literal" ? operand->typeKey
                 : (operand->addressable ? "lvalue:" : "") + operand->typeKey);
         }
-        if (!request.qualifiedNames.empty()) namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+        if (!request.qualifiedNames.empty()) recordCppTemplateDeductionInCallable(std::move(request));
     };
     if (candidates.empty())
     {

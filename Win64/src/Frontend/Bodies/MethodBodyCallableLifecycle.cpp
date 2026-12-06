@@ -144,6 +144,7 @@ void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& calla
 {
     currentCallableLocalBase_ = locals_.size();
     currentCallableParameterCount_ = callable.parameters.size();
+    currentCallableSyntax_ = callable.syntax; // AB0 S3c (T089)
     movedRaiiLocals_.clear();
     maybeMovedRaiiLocals_.clear();
     movedOwnedParameters_.clear();

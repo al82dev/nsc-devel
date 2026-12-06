@@ -4580,7 +4580,7 @@ bool ProjectMethodBodyModel::tryCppCompoundAssignment(
                 request.qualifiedNames = {"@member:" + *imported->clangUsr + "::operator" + std::string(spelling)};
                 request.range = expression->range();
                 request.argumentTypeKeys = {(right.addressable ? "lvalue:" : "") + right.typeKey};
-                namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+                recordCppTemplateDeductionInCallable(std::move(request));
             }
         }
         // EN: Several specializations of the record's operator templates fit (GLM's `operator+=(U)` with U = vec and

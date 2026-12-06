@@ -758,6 +758,7 @@ void ProjectMethodBodyModel::analyzeFieldInitializer(
 {
     currentCallableLocalBase_ = locals_.size();
     currentCallableParameterCount_ = 0;
+    currentCallableSyntax_ = field.syntax; // AB0 S3c (T089)
     const std::size_t rootScopeOrdinal = createScope(
         MethodScopeKind::FieldInitializer, memberOrdinal, std::nullopt);
     const ExpressionResult initializer = bindFieldInitializerExpression(

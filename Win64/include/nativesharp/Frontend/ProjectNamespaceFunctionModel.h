@@ -97,6 +97,9 @@ struct CppTemplateDeductionRequest
     SourceRange range;
     // T19-003: the call names a C function-like macro. / La llamada nombra una macro de funcion C.
     bool functionMacro = false;
+    // AB0 S3c (T089): the syntax of the callable (method, function, accessor or field initializer) whose body
+    //     contains this call; null when it was not recorded from a body.
+    const ast::AstNode* callableSyntax = nullptr;
 };
 
 
