@@ -35,6 +35,30 @@ bool sessionHasTemplatesOrInlineCode(const CppInteropSession& session)
     }
     return false;
 }
+
+// AB0 S3 (T055): the .pch of an index entry is named after the cache key and the first 16 hex digits of the
+// index's dependency digest. The key alone does not change when a header changes, so a .pch built from older
+// headers kept its name, was never rebuilt (it already existed) and was loaded with no check of nsc's own.
+std::filesystem::path pchPathFor(const std::filesystem::path& dir, std::string_view key,
+                                 const CppHeaderIndexReader& reader)
+{
+    const std::string digestHex = basic::sha256Hex(reader.dependencyTableDigest());
+    return dir / (std::string(key) + "-" + digestHex.substr(0, 16) + ".pch");
+}
+
+// AB0 S3 (T055): the identity of the .nscppinc that goes with an index entry: its configHash plus the index's
+// dependency digest, so the instantiations and integer constants stored against older headers are a miss.
+basic::Sha256Digest incrementalCacheIdentity(const basic::Sha256Digest& configHash,
+                                             const CppHeaderIndexReader& reader)
+{
+    const basic::Sha256Digest dependencies = reader.dependencyTableDigest();
+    std::vector<std::uint8_t> bytes;
+    const std::string_view tag = "NativeSharp.CppIncrementalIdentity.v2";
+    bytes.insert(bytes.end(), tag.begin(), tag.end());
+    bytes.insert(bytes.end(), configHash.begin(), configHash.end());
+    bytes.insert(bytes.end(), dependencies.begin(), dependencies.end());
+    return basic::sha256(bytes);
+}
 }
 
 CppCachedSessionFactory::CppCachedSessionFactory(
@@ -75,7 +99,14 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
 
     if (emitPch && sessionHasTemplatesOrInlineCode(session))
     {
-        const auto pchPath = outDir / (outKey + ".pch");
+        // AB0 S3 (T055): the .pch name carries the dependency digest of the index just written, read back from
+        // that index so it is the same digest the hit path computes.
+        CppHeaderIndexReader writtenIndex;
+        std::string readError;
+        if (!writtenIndex.open(indexPath, CppHeaderIndexValidation{}, readError))
+            return true; // The index is published; the PCH is only a load accelerator.
+        const auto pchPath = pchPathFor(outDir, outKey, writtenIndex);
+        writtenIndex.close();
         std::error_code ec;
         if (!std::filesystem::is_regular_file(pchPath, ec) || ec)
         {
@@ -145,9 +176,12 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         }
 
         std::optional<std::filesystem::path> pchPath;
-        const auto candidatePch = dir / (key + ".pch");
+        // AB0 S3 (T055): only the .pch built from these exact dependencies (see pchPathFor).
+        const auto candidatePch = pchPathFor(dir, key, reader);
         if (std::filesystem::is_regular_file(candidatePch, ec) && !ec)
             pchPath = candidatePch;
+        // AB0 S3 (T055): computed before the reader moves into the session.
+        const basic::Sha256Digest incrementalIdentity = incrementalCacheIdentity(configHash, reader);
 
         std::optional<std::filesystem::path> incrementalPath;
         if (config_.localCacheDir && !config_.localCacheDir->empty())
@@ -157,7 +191,7 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         basic::PhaseCounters::add("cpp.session.index-hit");
         return std::make_unique<IndexedCppSession>(
             options, std::move(reader), indexPath, std::move(pchPath),
-            std::move(incrementalPath), configHash, underlying_);
+            std::move(incrementalPath), incrementalIdentity, underlying_);
     };
 
     // Level 1: read-only shared SDK header caches (--cpp-header-cache).

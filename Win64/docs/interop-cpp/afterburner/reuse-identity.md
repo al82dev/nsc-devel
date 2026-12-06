@@ -124,6 +124,13 @@ con un digest de la tabla de dependencias del índice (ruta, tamaño, SHA-256 de
 `CppHeaderIndexReader::readDependencies`): entra en la identidad del `.nscppinc` (subiendo `kIncVersion` a 2) y
 en el nombre del `.pch`.
 
+**Hecho en T055:** `CppHeaderIndexReader::dependencyTableDigest` (`CppHeaderIndexReader.cpp:1074-1094`);
+`.pch` = `<clave>-<16 hex del digest>.pch` en publicación y en acierto (`CppCachedSessionFactory.cpp:39-47`,
+`:100-109`, `:179-182`); identidad del `.nscppinc` = SHA-256 de `NativeSharp.CppIncrementalIdentity.v2`,
+`configHash` y digest (`:49-61`, `:183-184`), con `kIncVersion = 2` (`CppIncrementalTemplateCache.cpp:26-29`).
+Un `.nscppinc` v1 falla por versión; uno v2 de headers viejos falla por hash; un `.pch` de headers viejos no
+se encuentra (tiene otro nombre) y se emite el nuevo.
+
 Observado fuera del alcance de D-IDENT: la identidad del bundle usa `kCompilerVersion` y no el build id de nsc,
 así que dos builds de desarrollo con la misma versión comparten bundles. No lo pide ninguna tanda; se deja
 escrito.

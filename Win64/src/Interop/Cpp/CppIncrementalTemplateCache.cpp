@@ -23,7 +23,10 @@ namespace nativesharp::interop
 namespace
 {
 constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
-constexpr std::uint32_t kIncVersion = 1;
+// AB0 S3 (T055): v2, because the hash in the header is now the index's configHash plus its dependency digest
+// (CppCachedSessionFactory.cpp, incrementalCacheIdentity): a v1 file carries the bare configHash and must be a
+// miss, not a hit with values from older headers.
+constexpr std::uint32_t kIncVersion = 2;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
