@@ -4,6 +4,7 @@
 #include "../LLVM/Internal/CppTlsDllAlias.h"
 
 #include "nativesharp/Linker/ExternalImportValidation.h"
+#include "nativesharp/Linker/LldLinker.h"
 #include "nativesharp/Interop/CppBinaryDependencies.h"
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "nativesharp/Basic/Sha256.h"
