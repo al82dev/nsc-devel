@@ -87,4 +87,9 @@ llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> mountCanonicalSysroot(
     llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> physical, const CppCanonicalSysroot& sysroot,
     std::string& error);
 
+// T154: `arguments` with every path argument of -resource-dir, -isystem and -I that lies under a mounted root
+// rewritten to its canonical path (the form `-isystem <path>` with the path as the next argument).
+std::vector<std::string> canonicalizeSysrootArguments(
+    const std::vector<std::string>& arguments, const CppCanonicalSysroot& sysroot);
+
 }
