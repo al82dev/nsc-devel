@@ -1014,7 +1014,20 @@ bool CppHeaderIndexReader::verifyDependenciesFresh(std::string& reason, const Cp
             reason = "corrupted dependency path offset";
             return false;
         }
-        const auto path = utf8ToPath(*pathSv);
+        // AB0 I3 (T151): `<name>/rest` against the local table.
+        std::filesystem::path path;
+        if (!pathSv->empty() && pathSv->front() == '<')
+        {
+            const auto resolved = tokens != nullptr ? tokens->toReal(*pathSv) : std::nullopt;
+            if (!resolved)
+            {
+                reason = "dependency prefix not known on this machine: " + std::string(*pathSv);
+                return false;
+            }
+            path = *resolved;
+        }
+        else
+            path = utf8ToPath(*pathSv);
         std::uint64_t currentSize = 0;
         std::int64_t currentMtime = 0;
         bool hasMtime = false;
@@ -1050,7 +1063,7 @@ bool CppHeaderIndexReader::verifyDependenciesFresh(std::string& reason, const Cp
     return true;
 }
 
-std::vector<CppSourceFileContent> CppHeaderIndexReader::readDependencies() const
+std::vector<CppSourceFileContent> CppHeaderIndexReader::readDependencies(const CppPathTokens* tokens) const
 {
     std::vector<CppSourceFileContent> result;
     const auto* hdr = header();
@@ -1065,6 +1078,9 @@ std::vector<CppSourceFileContent> CppHeaderIndexReader::readDependencies() const
         if (!sv) continue;
         CppSourceFileContent item;
         item.path = utf8ToPath(*sv);
+        // AB0 I3 (T151): resolved when the table knows the prefix; otherwise kept as stored.
+        if (tokens != nullptr && !sv->empty() && sv->front() == '<')
+            if (const auto resolved = tokens->toReal(*sv)) item.path = *resolved;
         item.size = static_cast<std::uintmax_t>(e.fileSize);
         std::memcpy(item.digest.data(), e.sha256, 32);
         result.push_back(std::move(item));

@@ -578,12 +578,17 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
     depEntries.reserve(sortedDeps.size());
     // AB0 I3 (T150): each dependency under a prefix of the session (<vc>, <winsdk>, <clang>) is stored as
     // `<name>/rest`, with its spelling; CppHeaderIndexReader resolves it against the reading machine's table
+    // (T151). A dependency under no prefix is stored as the absolute path, as before. The virtual buffer is
+    // never resolved (kCppIndexDepFlagVirtualBuffer).
+    const CppPathTokens dependencyTokens = CppPathTokens::fromSessionOptions(input.options);
     for (const auto& dep : sortedDeps)
     {
         CppHeaderDependencyEntry entry{};
         entry.fileSize = static_cast<std::uint64_t>(dep.content.size);
         entry.mtimeUtc100ns = dep.mtimeUtc100ns;
-        entry.pathStrOffset = strings.internPath(dep.content.path);
+        entry.pathStrOffset = (dep.flags & kCppIndexDepFlagVirtualBuffer) != 0
+            ? strings.internPath(dep.content.path)
+            : strings.intern(dependencyTokens.toSymbolic(dep.content.path, true));
         entry.flags = dep.flags;
         std::memcpy(entry.sha256, dep.content.digest.data(), 32);
         depEntries.push_back(entry);

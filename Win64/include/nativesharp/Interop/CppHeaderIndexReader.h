@@ -101,7 +101,9 @@ public:
     //     machine's table; without a table, or with a name the table does not have, the entry is not fresh.
     bool verifyDependenciesFresh(std::string& reason, const CppPathTokens* tokens = nullptr) const;
 
-    std::vector<CppSourceFileContent> readDependencies() const;
+    // The dependencies as stored: symbolic paths stay symbolic, which keeps dependencyTableDigest the same on
+    // every machine. With `tokens` (AB0 I3, T151) they are resolved to this machine's paths where possible.
+    std::vector<CppSourceFileContent> readDependencies(const CppPathTokens* tokens = nullptr) const;
     // AB0 S3 (T055): SHA-256 over the dependency table (path, size and SHA-256 of every dependency, in order).
     // It changes whenever a header the index was built from changes, which the cache key does not; the
     // .nscppinc identity and the .pch file name carry it.
