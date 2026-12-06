@@ -29,3 +29,9 @@ Win64/Claude outputs/nsc-all-commits.txt
 /Win64/lib/**/obj/
 /Win64/tests/**/obj/
 /Win64/selfhost/**/obj/
+
+# AB0 afterburner: outputs of builds, runs and probes (evidence stays on disk, cited from AB0-results.md)
+/Win64/docs/interop-cpp/afterburner/logs/
+/Win64/docs/interop-cpp/afterburner/out/
+/Win64/docs/interop-cpp/afterburner/probe-work/
+/Win64/docs/interop-cpp/afterburner/runs/
