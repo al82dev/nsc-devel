@@ -599,6 +599,9 @@ bool tryResolveCachedCppInputs(
             else if (uniqueSources[it->second].expectedSize != checkSize ||
                      uniqueSources[it->second].expectedSha256 != checkSha256)
             {
+                // AB0 S2 (T031): two records claim different contents for the same path.
+                traceCppDeps("cppdeps-miss", "contradictory-digest",
+                             "record=" + std::to_string(recIdx) + " path=" + source.utf8Path);
                 return false;
             }
         }
