@@ -9807,6 +9807,7 @@ private:
             auto probeArguments = detail::buildClangInvocationArguments(options_);
             probeArguments.push_back("-ferror-limit=0");
             std::set<std::string> rejected(ordered.begin(), ordered.end());
+            noteSnippetSiteLocked("macro-constant-probe"); // AB0 S6 (T112)
             if (!probeFilesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
                 if (detail::runClangSessionAction(probe, probeArguments, inputPath_,
                         utf8(options_.driverReferencePath), &probeCollector, std::move(probeFilesystem),
@@ -9941,6 +9942,7 @@ private:
             detail::DiagnosticCollector collector(macroDiagnostics);
             auto arguments = detail::buildClangInvocationArguments(options_);
             arguments.push_back("-ferror-limit=0");
+            noteSnippetSiteLocked("macro-constant-batch"); // AB0 S6 (T112)
             if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
                 unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
                                                      &collector, std::move(filesystem), CppCancellationToken{});
@@ -10027,6 +10029,7 @@ private:
         macroWrapperDiagnostics_.clear();
         auto arguments = detail::buildClangInvocationArguments(options_);
         if (unlimitedErrors) arguments.push_back("-ferror-limit=0");
+        noteSnippetSiteLocked("synthetic-declarations"); // AB0 S6 (T112)
         auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
             &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
         if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return false;
