@@ -117,4 +117,12 @@ std::vector<std::pair<std::string, std::string>> CppPathTokens::prefixes() const
     for (const Prefix& prefix : prefixes_) result.emplace_back(prefix.name, prefix.normalizedRoot);
     return result;
 }
+
+std::vector<std::pair<std::string, std::filesystem::path>> CppPathTokens::roots() const
+{
+    std::vector<std::pair<std::string, std::filesystem::path>> result;
+    result.reserve(prefixes_.size());
+    for (const Prefix& prefix : prefixes_) result.emplace_back(prefix.name, prefix.root);
+    return result;
+}
 }

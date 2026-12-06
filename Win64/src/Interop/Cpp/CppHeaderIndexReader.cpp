@@ -185,9 +185,10 @@ public:
         if (!present) { out.reset(); return true; }
         std::uint32_t fileOff = 0, line = 0, col = 0;
         if (!readU32(fileOff) || !readU32(line) || !readU32(col)) return false;
-        const auto sv = owner_.stringAt(fileOff);
-        if (!sv) { ok_ = false; return false; }
-        out = CppSourcePoint{utf8ToPath(*sv), line, col};
+        // AB0 T227: symbolic paths resolved through the prefix tables.
+        auto file = owner_.sourcePathAt(fileOff);
+        if (!file) { ok_ = false; return false; }
+        out = CppSourcePoint{std::move(*file), line, col};
         return true;
     }
 
@@ -582,7 +583,9 @@ CppHeaderIndexReader::CppHeaderIndexReader(CppHeaderIndexReader&& other) noexcep
       data_(std::exchange(other.data_, nullptr)),
       size_(std::exchange(other.size_, 0)),
       stringPool_(std::exchange(other.stringPool_, nullptr)),
-      stringPoolSize_(std::exchange(other.stringPoolSize_, 0))
+      stringPoolSize_(std::exchange(other.stringPoolSize_, 0)),
+      localPathRoots_(std::move(other.localPathRoots_)),
+      writerPathRoots_(std::move(other.writerPathRoots_))
 {
     if (!mappedView_ && !fallbackBuffer_.empty())
         data_ = fallbackBuffer_.data();
@@ -600,6 +603,8 @@ CppHeaderIndexReader& CppHeaderIndexReader::operator=(CppHeaderIndexReader&& oth
     size_ = std::exchange(other.size_, 0);
     stringPool_ = std::exchange(other.stringPool_, nullptr);
     stringPoolSize_ = std::exchange(other.stringPoolSize_, 0);
+    localPathRoots_ = std::move(other.localPathRoots_);
+    writerPathRoots_ = std::move(other.writerPathRoots_);
     if (!mappedView_ && !fallbackBuffer_.empty())
         data_ = fallbackBuffer_.data();
     return *this;
@@ -633,6 +638,7 @@ void CppHeaderIndexReader::close() noexcept
     size_ = 0;
     stringPool_ = nullptr;
     stringPoolSize_ = 0;
+    writerPathRoots_.clear();
 }
 
 bool CppHeaderIndexReader::open(const std::filesystem::path& path,
@@ -722,6 +728,7 @@ bool CppHeaderIndexReader::open(const std::filesystem::path& path,
         close();
         return false;
     }
+    loadWriterPathRoots();
     return true;
 }
 
@@ -744,6 +751,7 @@ bool CppHeaderIndexReader::openFromBytes(std::vector<std::uint8_t> bytes,
         close();
         return false;
     }
+    loadWriterPathRoots();
     return true;
 }
 
@@ -1286,9 +1294,10 @@ bool CppHeaderIndexReader::readRecordDetail(std::size_t index, CppHeaderRecordDe
         std::uint32_t pathOff = 0, byteOff = 0;
         std::string sha;
         if (!br.readU32(pathOff) || !br.readStr(sha) || !br.readU32(byteOff)) return false;
-        const auto psv = stringAt(pathOff);
-        if (!psv) return false;
-        r.sourceProvenance = CppRecordDeclaration::SourceProvenance{utf8ToPath(*psv), std::move(sha), byteOff};
+        auto provenancePath = sourcePathAt(pathOff); // AB0 T227
+        if (!provenancePath) return false;
+        r.sourceProvenance =
+            CppRecordDeclaration::SourceProvenance{std::move(*provenancePath), std::move(sha), byteOff};
     }
 
     std::uint32_t baseCount = 0;
@@ -1645,8 +1654,8 @@ std::vector<CppNamespaceDeclaration> CppHeaderIndexReader::readAllNamespaces() c
         }
         if (e.flags & kCppIndexNsFlagHasLocation)
         {
-            if (const auto fsv = stringAt(e.locationFileStrOffset))
-                ns.location = CppSourcePoint{utf8ToPath(*fsv), e.locationLine, e.locationColumn};
+            if (auto file = sourcePathAt(e.locationFileStrOffset)) // AB0 T227
+                ns.location = CppSourcePoint{std::move(*file), e.locationLine, e.locationColumn};
         }
         result.push_back(std::move(ns));
     }
@@ -1680,8 +1689,8 @@ std::vector<CppTypeAliasDeclaration> CppHeaderIndexReader::readAllTypeAliases() 
         }
         if (e.flags & kCppIndexAliasFlagHasLocation)
         {
-            if (const auto fsv = stringAt(e.locationFileStrOffset))
-                alias.location = CppSourcePoint{utf8ToPath(*fsv), e.locationLine, e.locationColumn};
+            if (auto file = sourcePathAt(e.locationFileStrOffset)) // AB0 T227
+                alias.location = CppSourcePoint{std::move(*file), e.locationLine, e.locationColumn};
         }
         BlobReader br(*this, sec + sub->detailBlobOffset + e.detailOffset, static_cast<std::size_t>(e.detailSize));
         if (!br.readCppType(alias.underlyingType)) continue;
@@ -1743,9 +1752,10 @@ std::vector<CppEnumDeclaration> CppHeaderIndexReader::readAllEnums() const
             std::uint32_t pathOff = 0, byteOff = 0;
             std::string sha;
             if (!br.readU32(pathOff) || !br.readStr(sha) || !br.readU32(byteOff)) continue;
-            const auto psv = stringAt(pathOff);
-            if (!psv) continue;
-            decl.sourceProvenance = CppEnumDeclaration::SourceProvenance{utf8ToPath(*psv), std::move(sha), byteOff};
+            auto provenancePath = sourcePathAt(pathOff); // AB0 T227
+            if (!provenancePath) continue;
+            decl.sourceProvenance =
+                CppEnumDeclaration::SourceProvenance{std::move(*provenancePath), std::move(sha), byteOff};
         }
         std::uint32_t enumCount = 0;
         if (!br.readU32(enumCount)) continue;
@@ -1940,6 +1950,16 @@ bool CppHeaderIndexReader::readSessionMetadata(CppHeaderIndexSessionMetadata& ou
     const auto* sub = reinterpret_cast<const CppHeaderGlobalSectionHeader*>(sec);
     BlobReader br(*this, sec + sub->metadataBlobOffset, static_cast<std::size_t>(sub->metadataBlobSize));
 
+    // AB0 T227: the writer's prefix roots come first (format 3).
+    std::uint32_t rootCount = 0;
+    if (!br.readU32(rootCount)) return false;
+    for (std::uint32_t i = 0; i < rootCount; ++i)
+    {
+        std::string name, root;
+        if (!br.readStr(name) || !br.readStr(root)) return false;
+        out.sourcePathRoots.emplace_back(std::move(name), std::move(root));
+    }
+
     std::uint32_t diagCount = 0;
     if (!br.readU32(diagCount)) return false;
     out.diagnostics.resize(diagCount);
@@ -1967,5 +1987,65 @@ bool CppHeaderIndexReader::readSessionMetadata(CppHeaderIndexSessionMetadata& ou
            readPairVec(out.macroProvenances) &&
            readPairVec(out.functionTemplateProvenances) &&
            br.ok();
+}
+
+void CppHeaderIndexReader::loadWriterPathRoots()
+{
+    writerPathRoots_.clear();
+    if (!isOpen()) return;
+    std::size_t secSize = 0;
+    const auto* sec = sectionBytes(CppHeaderIndexSection::GlobalAndMacroTable, secSize);
+    if (sec == nullptr || secSize < sizeof(CppHeaderGlobalSectionHeader)) return;
+    const auto* sub = reinterpret_cast<const CppHeaderGlobalSectionHeader*>(sec);
+    if (!checkRange(sub->metadataBlobOffset, sub->metadataBlobSize, secSize)) return;
+    BlobReader br(*this, sec + sub->metadataBlobOffset, static_cast<std::size_t>(sub->metadataBlobSize));
+    std::uint32_t rootCount = 0;
+    if (!br.readU32(rootCount)) return;
+    for (std::uint32_t i = 0; i < rootCount; ++i)
+    {
+        std::string name, root;
+        if (!br.readStr(name) || !br.readStr(root))
+        {
+            writerPathRoots_.clear();
+            return;
+        }
+        writerPathRoots_.emplace_back(std::move(name), std::move(root));
+    }
+}
+
+void CppHeaderIndexReader::setPathTokens(const CppPathTokens& tokens)
+{
+    localPathRoots_.clear();
+    for (const auto& [name, root] : tokens.roots())
+    {
+        const auto encoded = root.generic_u8string();
+        localPathRoots_.emplace_back(name, std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size()));
+    }
+}
+
+std::optional<std::filesystem::path> CppHeaderIndexReader::sourcePathAt(std::uint32_t offset) const
+{
+    const auto text = stringAt(offset);
+    if (!text) return std::nullopt;
+    const std::size_t close = text->find('>');
+    if (text->empty() || text->front() != '<' || close == std::string_view::npos) return utf8ToPath(*text);
+    const std::string_view name = text->substr(1, close - 1);
+    std::string_view rest = text->substr(close + 1);
+    if (!rest.empty() && rest.front() == '/') rest.remove_prefix(1);
+    for (const auto* table : {&localPathRoots_, &writerPathRoots_})
+    {
+        for (const auto& [rootName, root] : *table)
+        {
+            if (rootName != name) continue;
+            std::string joined = root;
+            if (!rest.empty())
+            {
+                if (joined.empty() || joined.back() != '/') joined.push_back('/');
+                joined.append(rest);
+            }
+            return utf8ToPath(joined);
+        }
+    }
+    return std::nullopt;
 }
 }

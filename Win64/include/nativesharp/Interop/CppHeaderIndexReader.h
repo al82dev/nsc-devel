@@ -68,6 +68,8 @@ struct CppHeaderIndexSessionMetadata
     std::vector<std::pair<std::string, std::string>> identifierMacroExpansions;
     std::vector<std::pair<std::string, std::string>> macroProvenances;
     std::vector<std::pair<std::string, std::string>> functionTemplateProvenances;
+    // AB0 T227: (name, root) of the prefixes the writer made source paths symbolic against (format 3).
+    std::vector<std::pair<std::string, std::string>> sourcePathRoots;
 };
 
 class CppHeaderIndexReader
@@ -142,8 +144,19 @@ public:
     // Safe zero-copy string pool access (returns std::nullopt on invalid/out-of-bounds offset).
     std::optional<std::string_view> stringAt(std::uint32_t offset) const noexcept;
 
+    // AB0 T227: the reading machine's prefixes. A symbolic source path (`<name>/rest`, T226) is joined to the
+    // root of `<name>` in this table first; without the name here, to the writer's root stored in the index.
+    // Set before the reader is shared: the reads below are const and not synchronized with this call.
+    void setPathTokens(const CppPathTokens& tokens);
+
+    // AB0 T227: the source path at `offset` (a declaration's location or source provenance), symbolic ones
+    // resolved as setPathTokens says; nullopt for an invalid offset or a `<name>` neither table has.
+    std::optional<std::filesystem::path> sourcePathAt(std::uint32_t offset) const;
+
 private:
     bool validateImage(const CppHeaderIndexValidation& validation, std::string& error);
+    // AB0 T227: reads the writer's prefix roots from the session metadata into writerPathRoots_.
+    void loadWriterPathRoots();
     const std::uint8_t* sectionBytes(CppHeaderIndexSection section, std::size_t& outSize) const noexcept;
 
     void* fileHandle_ = nullptr;
@@ -156,5 +169,9 @@ private:
     // Cached validated section pointers for O(1) access without repeated header decoding.
     const char* stringPool_ = nullptr;
     std::size_t stringPoolSize_ = 0;
+
+    // AB0 T227: (name, root in generic spelling) of the reading machine and of the writer.
+    std::vector<std::pair<std::string, std::string>> localPathRoots_;
+    std::vector<std::pair<std::string, std::string>> writerPathRoots_;
 };
 }

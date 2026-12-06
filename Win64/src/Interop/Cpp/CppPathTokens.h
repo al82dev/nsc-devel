@@ -45,6 +45,9 @@ public:
     // (name, normalized root) in the order they were added.
     std::vector<std::pair<std::string, std::string>> prefixes() const;
 
+    // AB0 T226: (name, root as it was added, not normalized) in the order they were added.
+    std::vector<std::pair<std::string, std::filesystem::path>> roots() const;
+
 private:
     struct Prefix
     {

@@ -126,9 +126,50 @@ public:
         return intern(pathToUtf8Generic(path));
     }
 
+    // AB0 T226: the prefixes source locations and provenance paths are written against (CppPathTokens), and
+    // their roots as the reader will join them back (generic spelling, as internPath writes a path).
+    void setSourcePathTokens(const CppPathTokens* tokens)
+    {
+        sourceTokens_ = tokens;
+        sourceRoots_.clear();
+        if (tokens == nullptr) return;
+        for (const auto& [name, root] : tokens->roots()) sourceRoots_.emplace_back(name, pathToUtf8Generic(root));
+    }
+
+    const std::vector<std::pair<std::string, std::string>>& sourceRoots() const noexcept { return sourceRoots_; }
+
+    // AB0 T226: a declaration's source path, `<name>/rest` when it is under a prefix and joining the rest to the
+    // writer's root gives back exactly the path internPath would write; otherwise that path, as before. Read
+    // through the writer's roots (CppHeaderIndexReader::sourcePathAt), every path comes back unchanged.
+    std::uint32_t internSourcePath(const std::filesystem::path& path)
+    {
+        std::string generic = pathToUtf8Generic(path);
+        if (sourceTokens_ == nullptr || generic.empty()) return intern(generic);
+        const std::string symbolic = sourceTokens_->toSymbolic(path, true);
+        const std::size_t close = symbolic.find('>');
+        if (symbolic.empty() || symbolic.front() != '<' || close == std::string::npos) return intern(generic);
+        const std::string_view name = std::string_view(symbolic).substr(1, close - 1);
+        std::string_view rest = std::string_view(symbolic).substr(close + 1);
+        if (!rest.empty() && rest.front() == '/') rest.remove_prefix(1);
+        for (const auto& [rootName, root] : sourceRoots_)
+        {
+            if (rootName != name) continue;
+            std::string joined = root;
+            if (!rest.empty())
+            {
+                if (joined.empty() || joined.back() != '/') joined.push_back('/');
+                joined.append(rest);
+            }
+            return intern(joined == generic ? std::string_view(symbolic) : std::string_view(generic));
+        }
+        return intern(generic);
+    }
+
     const std::vector<char>& bytes() const noexcept { return data_; }
 
 private:
+    const CppPathTokens* sourceTokens_ = nullptr;
+    std::vector<std::pair<std::string, std::string>> sourceRoots_;
     std::vector<char> data_;
     std::unordered_map<std::string, std::uint32_t, basic::TransparentStringHash, std::equal_to<>> offsets_;
 };
@@ -191,7 +232,8 @@ public:
             return;
         }
         writeU8(1);
-        writeU32(strings_.internPath(point->file));
+        // AB0 T226: symbolic under a prefix.
+        writeU32(strings_.internSourcePath(point->file));
         writeU32(point->line);
         writeU32(point->column);
     }
@@ -541,6 +583,9 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
     error.clear();
 
     StringPoolBuilder strings;
+    // AB0 T226: source locations and provenance paths are written against the session's prefixes.
+    const CppPathTokens sourceTokens = CppPathTokens::fromSessionOptions(input.options);
+    strings.setSourcePathTokens(&sourceTokens);
     std::vector<PendingNameEntry> nameEntries;
 
     // --- Section 1: DependencyTable ---
@@ -625,7 +670,7 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         entry.clangUsrStrOffset = strings.internOptional(ns.clangUsr);
         if (ns.location)
         {
-            entry.locationFileStrOffset = strings.internPath(ns.location->file);
+            entry.locationFileStrOffset = strings.internSourcePath(ns.location->file);
             entry.locationLine = ns.location->line;
             entry.locationColumn = ns.location->column;
             entry.flags |= kCppIndexNsFlagHasLocation;
@@ -654,7 +699,7 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         entry.clangUsrStrOffset = strings.internOptional(alias.clangUsr);
         if (alias.location)
         {
-            entry.locationFileStrOffset = strings.internPath(alias.location->file);
+            entry.locationFileStrOffset = strings.internSourcePath(alias.location->file);
             entry.locationLine = alias.location->line;
             entry.locationColumn = alias.location->column;
             entry.flags |= kCppIndexAliasFlagHasLocation;
@@ -715,7 +760,7 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         if (e.sourceProvenance)
         {
             enumDetailBlob.writeU8(1);
-            enumDetailBlob.writeU32(strings.internPath(e.sourceProvenance->sourcePath));
+            enumDetailBlob.writeU32(strings.internSourcePath(e.sourceProvenance->sourcePath));
             enumDetailBlob.writeStr(e.sourceProvenance->bufferSha256);
             enumDetailBlob.writeU32(e.sourceProvenance->byteOffset);
         }
@@ -848,7 +893,7 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         if (r.sourceProvenance)
         {
             recordDetailBlob.writeU8(1);
-            recordDetailBlob.writeU32(strings.internPath(r.sourceProvenance->sourcePath));
+            recordDetailBlob.writeU32(strings.internSourcePath(r.sourceProvenance->sourcePath));
             recordDetailBlob.writeStr(r.sourceProvenance->bufferSha256);
             recordDetailBlob.writeU32(r.sourceProvenance->byteOffset);
         }
@@ -1211,6 +1256,14 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
     }
 
     BlobWriter metadataBlob(strings);
+    // AB0 T227: the writer's prefix roots, first (format 3): the diagnostics after them
+    // hold source points, which are read through them.
+    metadataBlob.writeU32(static_cast<std::uint32_t>(strings.sourceRoots().size()));
+    for (const auto& [name, root] : strings.sourceRoots())
+    {
+        metadataBlob.writeStr(name);
+        metadataBlob.writeStr(root);
+    }
     metadataBlob.writeU32(static_cast<std::uint32_t>(input.diagnostics.size()));
     for (const auto& d : input.diagnostics) metadataBlob.writeDiagnostic(d);
     metadataBlob.writeStrVec(input.memberTemplateNames);
