@@ -1,0 +1,8 @@
+# AB0 I3 (T156): the projects that represent the C/C++ SDK for `nsc --build-cpp-cache <this file> --out-cache=<dir>`
+# (CompilerActionDispatcher, Driver::runBuildCppCache): one project per line, `#` starts a comment. They are the
+# reference projects of the final phase (plan, "Fase final", step 1 and 2): together they cover the Bullet3 and
+# OpenGL headers and the MSVC STL, CRT and Windows SDK headers of A:\vc2026-runtime that the tutorials use.
+# Read-only for the probe: scripts\probe-sdk-cache.ps1 prepares the cache from these paths and never writes there.
+Z:\nsc-tutorials\Bullet3-Samples\002_SimpleOpenGL3\SimpleOpenGL3.nsproj
+Z:\nsc-tutorials\Bullet3-Samples\019_VoronoiFracture\VoronoiFractureDemo.nsproj
+Z:\nsc-tutorials\Bullet3-Samples\039_ExampleBrowser\ExampleBrowser.nsproj
