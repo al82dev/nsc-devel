@@ -3,6 +3,7 @@
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include "../Internal/ClangAbiPlan.h"
 #include "ClangSessionSupport.h"
+#include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Basic/TransparentStringHash.h"
 
@@ -2105,6 +2106,9 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
         }
     };
     walk(*context.getTranslationUnitDecl(), 0);
+    // AB0 S0 (T022): how often the deferred definitions are offered, and how many definitions in total.
+    basic::PhaseCounters::add("cpp.offer.calls");
+    basic::PhaseCounters::add("cpp.offer.decls", closure.size());
     for (auto* declaration : closure)
         if (!generator.HandleTopLevelDecl(clang::DeclGroupRef(declaration))) return false;
     return true;
