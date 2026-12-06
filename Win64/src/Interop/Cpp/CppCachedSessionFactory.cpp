@@ -160,7 +160,9 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         if (!reader.open(indexPath, validation, openErr))
             return nullptr;
         std::string freshReason;
-        if (!reader.verifyDependenciesFresh(freshReason))
+        // AB0 I3 (T151): symbolic dependencies resolve against this session's prefixes.
+        const CppPathTokens dependencyTokens = CppPathTokens::fromSessionOptions(options);
+        if (!reader.verifyDependenciesFresh(freshReason, &dependencyTokens))
             return nullptr;
 
         // AB0 S1 (T039): the cache key normalizes the capture flag away (CppHeaderCacheKey.cpp), so an entry

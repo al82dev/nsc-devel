@@ -357,7 +357,12 @@ std::optional<std::vector<CppSourceFileContent>> IndexedCppSession::sourceFileCo
 {
     std::lock_guard lock(mutex_);
     if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (!depsCache_) depsCache_ = reader_.readDependencies();
+    // AB0 I3 (T151): the consumers (.cppdeps, the index writer) receive this machine's paths.
+    if (!depsCache_)
+    {
+        const CppPathTokens tokens = CppPathTokens::fromSessionOptions(options_);
+        depsCache_ = reader_.readDependencies(&tokens);
+    }
     return depsCache_;
 }
 
