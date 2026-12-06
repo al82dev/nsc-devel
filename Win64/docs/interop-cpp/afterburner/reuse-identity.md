@@ -135,6 +135,20 @@ Observado fuera del alcance de D-IDENT: la identidad del bundle usa `kCompilerVe
 así que dos builds de desarrollo con la misma versión comparten bundles. No lo pide ninguna tanda; se deja
 escrito.
 
+## Sitio de la llamada en la clave de macros (T056)
+
+Comprobado leyendo: los dos caminos de macro pasan el sitio a `makeTemplateKey` con la etiqueta `macro`:
+
+- `deduceFunctionMacroCall`: `&site` al grabar (`IndexedCppSession.cpp:883`) y en la traza (`:875`);
+- `deduceFunctionMacroCallsBatch`: `&requests[i].site` al grabar (`:913`) y en la traza (`:901`).
+
+`makeTemplateKey` añade fichero y renglón del sitio (`CppIncrementalTemplateCache.cpp:229-234`), que es todo lo
+que lleva `CppMacroCallSite` (`include\nativesharp\Interop\CppInteropSession.h:372-376`; no hay columna). Dos
+llamadas en el mismo renglón con argumentos de texto distinto no chocan: la clave de cada argumento lleva
+`sourceSpelling` y el bit `token` (`CppIncrementalTemplateCache.cpp:180`, `:186`). Dos llamadas en el mismo
+renglón con el mismo texto y los mismos tipos comparten clave, y su resultado es el mismo salvo por macros
+sensibles a la ubicación (D-MACRO, T057).
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
