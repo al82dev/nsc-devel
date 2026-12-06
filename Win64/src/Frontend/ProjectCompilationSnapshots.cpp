@@ -616,6 +616,8 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         if (cppGlobalProvider_)
         {
             const basic::ScopedSubPhaseTimer globalsTimer(phaseTimingSink_, "members.cpp-globals-provider");
+            // AB0 S0 (T020): one count per demand that goes through the C/C++ global provider in this build.
+            basic::PhaseCounters::add("cpp.ns-model.global-provider", effectiveDemands.size());
             std::vector<NamespaceStateSymbol> globals;
             if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands,
                                     globals, error)) return false;
