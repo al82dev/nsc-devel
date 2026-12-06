@@ -1,3 +1,24 @@
+# AB0 I3 (T157): the SDK cache is prepared once and then consumed from another place and with the sysroot elsewhere.
+#
+#   1. Prepare: nsc --build-cpp-cache sdk-cache-manifest.txt --out-cache=<work>\cache-a
+#   2. Consume: build a copy of the project with --cpp-header-cache=<work>\cache-a
+#   3. Cache moved: copy cache-a to <work>\moved\cache-b and build again with --cpp-header-cache=<cache-b>
+#   4. Sysroot moved: copy A:\vc2026-runtime to <work>\sysroot-copy, rewrite the copy of the project to include
+#      from there, and build again with --cpp-header-cache=<cache-b>
+#
+# Each build runs with --time; the report keeps its exit code, wall time and the cache counter and trace lines
+# (cpp.*, cpp-index-*, cppdeps-*), so step 3 and 4 show whether the prepared cache was used (a hit) or ignored.
+#
+# Written during the tandas and NOT run there: it runs in the final phase (T181), with the nsc of the private
+# prefix. Everything is copied under afterburner\probe-work\sdk-cache-<stamp>; the tutorial originals, the
+# manifest's projects and A:\vc2026-runtime are only read. Nothing is moved or deleted: "moved" means copied to
+# another path. Every nsc run goes through Invoke-AbNsc (shared lock, TEMP and TMP in Z:\temp\afterburner).
+#
+# `nsc build` does not accept --cpp-header-cache (ProjectCommands.cpp, "unknown build option"), so the builds use
+# the project command line form --emit-project-oop-exe <project> -o <exe>, which reads the global options.
+#
+# Usage: probe-sdk-cache.ps1 [-Project <.nsproj>] [-ClangRoot <dir>]
+#   -Project   the project to build; default: the first one of the manifest.
 #   -ClangRoot passed as --cpp-clang-root when given; by default nsc uses its own installation (T140).
 
 param(
