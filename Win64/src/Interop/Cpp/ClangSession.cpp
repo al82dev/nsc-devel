@@ -8631,6 +8631,7 @@ public:
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         std::vector<CppSessionDiagnostic> diagnostics;
         detail::DiagnosticCollector collector(diagnostics);
+        noteSnippetSiteLocked("object-macro-constant"); // AB0 S6 (T109)
         auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
                                                   utf8(options_.driverReferencePath), &collector,
                                                   std::move(filesystem), CppCancellationToken{});
@@ -8716,6 +8717,7 @@ public:
         detail::DiagnosticCollector collector(diagnostics);
         auto arguments = detail::buildClangInvocationArguments(options_);
         arguments.push_back("-ferror-limit=0");
+        noteSnippetSiteLocked("object-macro-constants-batch"); // AB0 S6 (T109)
         auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
                                                   &collector, std::move(filesystem), CppCancellationToken{});
         if (!unit) return results;
