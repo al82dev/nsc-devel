@@ -2696,6 +2696,9 @@ ExitCode Driver::runBuildCppCache(
             for (const auto& reference : project.cppLibraryReferences())
             {
                 auto options = interop::buildCppLibraryReferenceOptions(reference, environment);
+                //     every consumer took it as a miss (T181, cpp-session-index-miss no-fingerprint). The key
+                //     normalizes the flag away, so it is the key the consumer computes.
+                options.capturePreprocessingFingerprint = true;
                 auto key = interop::computeCppHeaderCacheKey(options, kCompilerBuildId, clangVersion);
                 if (!seenKeys.insert(key).second) continue;
                 std::string label = reference.headerPath.empty()
