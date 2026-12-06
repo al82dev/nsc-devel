@@ -1,0 +1,14 @@
+<Project>
+  <!-- AB0 I2 (T135): crtinit.lib (built by scripts\probe-crtinit.ps1 with clang-cl /MD) as a static C/C++ library,
+       with the four system include directories of A:\vc2026-runtime. Not compiled during the tandas. -->
+  <PropertyGroup><Name>CrtInit</Name></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="CrtInit.ns" />
+    <CppLibraryReference Header="crtinit.h" Language="C++" Standard="c++20" Library="crtinit.lib">
+      <IncludeDirectory Path="A:/vc2026-runtime/toolsets/14.52.36815/include" Kind="System" />
+      <IncludeDirectory Path="A:/vc2026-runtime/windows-sdk/10.0.28000.0/include/ucrt" Kind="System" />
+      <IncludeDirectory Path="A:/vc2026-runtime/windows-sdk/10.0.28000.0/include/um" Kind="System" />
+      <IncludeDirectory Path="A:/vc2026-runtime/windows-sdk/10.0.28000.0/include/shared" Kind="System" />
+    </CppLibraryReference>
+  </ItemGroup>
+</Project>
