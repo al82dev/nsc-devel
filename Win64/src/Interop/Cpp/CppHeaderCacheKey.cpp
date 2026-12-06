@@ -136,7 +136,8 @@ basic::Sha256Digest computeCppHeaderConfigHash(const CppSessionOptions& options)
     const auto configIdentity = cppSessionConfigurationIdentity(normalized);
     std::vector<std::uint8_t> bytes;
     bytes.reserve(configIdentity.size() + 64);
-    appendString(bytes, "NativeSharp.CppHeaderConfigHash.v1");
+    // AB0 I3 (T149): v2, symbolic paths and no driver reference or absolute working directory.
+    appendString(bytes, "NativeSharp.CppHeaderConfigHash.v2");
     appendString(bytes, configIdentity);
     appendUint64(bytes, normalized.macroExpansionOnly ? 1ULL : 0ULL);
     if (const auto* file = std::get_if<CppFileInput>(&normalized.input))
@@ -162,7 +163,8 @@ std::string computeCppHeaderCacheKey(const CppSessionOptions& options,
     const auto configHex = basic::sha256Hex(configDigest);
     std::vector<std::uint8_t> bytes;
     bytes.reserve(160 + nscBuildHash.size() + clangVersion.size());
-    appendString(bytes, "NativeSharp.CppHeaderCacheKey.v1");
+    // AB0 I3 (T149): v2 (see computeCppHeaderConfigHash).
+    appendString(bytes, "NativeSharp.CppHeaderCacheKey.v2");
     appendUint64(bytes, kCppHeaderIndexVersion);
     appendString(bytes, nscBuildHash);
     appendString(bytes, clangVersion);
