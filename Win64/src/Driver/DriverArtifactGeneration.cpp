@@ -53,7 +53,11 @@ static std::string selectDirectLinkedProductLinker(
     //     through it is linked with lld-link unless a linker is requested on the command line.
     // ES: T15. NSLink no enlaza el runtime de C de MSVC (sus reglas COMDAT rechazan libucrt), asi que un producto
     //     que arranca por el se enlaza con lld-link salvo que la linea de ordenes pida un enlazador.
-    if (activeExecutionScope != nullptr && activeExecutionScope->crtStartup) return "LLD";
+    // AB0 I2 (T129): unless the linker NSC_LINKER names declares `crt-startup` (`--nsc-capabilities`); then the
+    //     configured linker links it, as any other product.
+    if (activeExecutionScope != nullptr && activeExecutionScope->crtStartup &&
+        !linker::LldLinker::configuredLinkerDeclares("crt-startup"))
+        return "LLD";
     if (environmentValue("NSC_LINKER")) return std::string(requested);
     std::set<std::filesystem::path> inspected;
     const auto requiresLld = [&](const std::filesystem::path& path) {
