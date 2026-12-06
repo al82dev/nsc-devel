@@ -1071,6 +1071,29 @@ std::vector<CppSourceFileContent> CppHeaderIndexReader::readDependencies() const
     return result;
 }
 
+basic::Sha256Digest CppHeaderIndexReader::dependencyTableDigest() const
+{
+    // AB0 S3 (T055): length-prefixed UTF-8 path, size (8 bytes, little endian) and SHA-256 of each dependency,
+    // under a version tag, so a change of any header, or of the set of headers, changes the digest.
+    std::vector<std::uint8_t> bytes;
+    const auto appendNumber = [&](std::uint64_t value) {
+        for (unsigned i = 0; i < 8; ++i) bytes.push_back(static_cast<std::uint8_t>(value >> (i * 8)));
+    };
+    const auto appendText = [&](std::string_view text) {
+        appendNumber(text.size());
+        bytes.insert(bytes.end(), text.begin(), text.end());
+    };
+    appendText("NativeSharp.CppHeaderDependencyDigest.v1");
+    for (const CppSourceFileContent& dependency : readDependencies())
+    {
+        const auto encoded = dependency.path.generic_u8string();
+        appendText(std::string_view(reinterpret_cast<const char*>(encoded.data()), encoded.size()));
+        appendNumber(static_cast<std::uint64_t>(dependency.size));
+        bytes.insert(bytes.end(), dependency.digest.begin(), dependency.digest.end());
+    }
+    return basic::sha256(bytes);
+}
+
 std::vector<std::filesystem::path> CppHeaderIndexReader::readSourceFiles() const
 {
     std::vector<std::filesystem::path> result;

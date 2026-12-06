@@ -99,6 +99,10 @@ public:
     bool verifyDependenciesFresh(std::string& reason) const;
 
     std::vector<CppSourceFileContent> readDependencies() const;
+    // AB0 S3 (T055): SHA-256 over the dependency table (path, size and SHA-256 of every dependency, in order).
+    // It changes whenever a header the index was built from changes, which the cache key does not; the
+    // .nscppinc identity and the .pch file name carry it.
+    basic::Sha256Digest dependencyTableDigest() const;
     std::vector<std::filesystem::path> readSourceFiles() const;
 
     // O(1) open-addressing lookup in NameHashIndex (returns all matching entries for `name`).
