@@ -203,6 +203,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T183 | 2026-12-06 03:58 | Sección 8, punto por punto. | Ver la lista "T183" abajo. | 14 cumplen (4 con reserva escrita) | Ver cada punto. |
 | T184 | 2026-12-06 03:39 | Vueltas, una causa cada una. **r1** `PrecompiledModuleConfiguration.cpp`: la verificación del `.cppdeps` resuelve primero `<prefix>` y luego aplica la excepción de entrada virtual (antes `__nsc_header_group.h` simbólico fallaba como `missing-file`); además traza `cpp-session-index-miss <razón>` en `CppCachedSessionFactory.cpp`. **r2** `CppHeaderIndexWriter.cpp`: una dependencia no virtual cuyo tamaño en disco difiere del búfer de Clang guarda tamaño y SHA-256 del disco (la sesión agrega texto al principal). **r3** `DriverArtifactGeneration.cpp` `selectCrtStartup`: el arranque por CRT del enlazador configurado solo vale si el enlazador elegido es NSLink por `NSC_LINKER`. **NSLink** (A:\nslink-devel): `.drectve` de miembros, entrada como raíz, `_load_config_used`, `/MERGE` de miembros, COMMON en CodeView, y la prueba `DriverSdkTests.cpp:792` usa `/section` como switch sin implementar (`/merge` ya existe desde T117). **r4** `DriverArtifactGeneration.cpp`: `--build-cpp-cache` prepara con captura de huella. **r5** `.pch` nombrado con las raíces reales: no corrigió (se revirtió). **r6** `CppHeaderCacheKey.cpp`: el `configHash` lleva la ruta real de cada prefijo. | Builds `logs\build-20261206-020759-T184-r1-cppdeps-virtual.log`, `-021349-T184-r2-index-disk-size.log`, `-031013-T184-r3-crt-nslink-selection.log`, `-032749-T184-r4-sdk-cache-fingerprint.log`, `-033426-T184-r5-pch-real-prefixes.log`, `-033827-T184-r6-key-real-prefixes.log` (todos exit=0, 0 warnings). NSLink: `runs\T184-nslink-ctest.log` (31/32, la prueba vieja) y luego 32/32. | OK | r5: la hipótesis (el `.pch`) era incompleta; la causa estaba también en las ubicaciones absolutas de las declaraciones del índice. |
 | T185 | 2026-12-06 03:58 | Regla de parada. | Ninguna causa quedó sin resolver fuera de las salidas que la sección 8 permite por escrito (criterios 12 y 13). | No aplica | Nada. |
+| T186 | 2026-12-06 04:00 | Resumen final. | Ver "Resumen final" abajo. | Hecho | Nada. |
 ### T182 — Números (binario final `3562b286b36d26af` contra el congelado `C:\native-sharp`)
 
 Misma máquina, misma línea (`--emit-project-oop-exe -O3 --cpp-clang-root=C:\clang-llvm --time`), cada nsc sobre
@@ -252,6 +253,10 @@ congelado en SimpleOpenGL3 (57,0 contra 50,1 s): no explicado.
     `probe-work\nsl1061\utility.obj`. Causa no confirmada.
 14. Cumple: T182 separa frío y caliente con las mismas fuentes y configuración; cada tanda dejó su "Sin verificar".
 
+### Resumen final (T186)
+
+- Implementado: T001-T157 (tandas 1-15) y, en la fase final, seis vueltas de nsc (r1-r4 y r6 quedan; r5 se
+  revirtió) y cinco arreglos de NSLink, más los arreglos de arnés y de la prueba CrtInit.
 - Medido: T159-T182. El caliente con caché de artefactos baja Voronoi de 76,7 s a 1,2 s y SimpleOpenGL3 de 57 s a
   los 136 bytes de T180, la causa del resultado nulo no guardado (T174), y repeticiones de demandas dentro de una
   ronda (criterio 4).
