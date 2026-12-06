@@ -451,13 +451,54 @@ struct ExpectedCppSessionEntry final
     std::string virtualInputPathKey;
 };
 
+// AB0 S2 (T042): the options identity stored in and checked against .cppdeps. It is the session configuration
+// identity minus the fields that cannot change what the headers mean:
+// - workingDirectory, when no path of the session is relative. It is the process current directory
+//   (CompilerSession.cpp), so building the same project from another directory missed the sidecar. Clang runs with
+//   -nostdinc and explicit -resource-dir/-isystem/-I (ClangInvocationBuilder.cpp), and quoted includes resolve
+//   against the including file, so with absolute paths the current directory selects no file.
+// Every other field stays: language, standard, target, CPU, volatile mode, RTTI, exceptions, runtime library,
+// macros, input, resource directory and include paths all change which files are read or how they are parsed.
+// driverReferencePath stays too: its file name can select the Clang driver mode; T142/T143 deal with it.
+bool cppSessionHasRelativePath(const interop::CppSessionOptions& options)
+{
+    if (options.driverReferencePath.is_relative() || options.resourceDirectory.is_relative())
+    {
+        return true;
+    }
+    for (const auto& include : options.includePaths)
+    {
+        if (include.path.is_relative())
+        {
+            return true;
+        }
+    }
+    if (const auto* file = std::get_if<interop::CppFileInput>(&options.input))
+    {
+        return file->path.is_relative();
+    }
+    return std::get<interop::CppBufferInput>(options.input).virtualPath.is_relative();
+}
+
+std::string cppDepsOptionsIdentity(const interop::CppSessionOptions& options)
+{
+    if (cppSessionHasRelativePath(options))
+    {
+        return interop::cppSessionConfigurationIdentity(options);
+    }
+    interop::CppSessionOptions withoutWorkingDirectory = options;
+    withoutWorkingDirectory.workingDirectory.clear();
+    return interop::cppSessionConfigurationIdentity(withoutWorkingDirectory);
+}
+
 std::string computeCppDepsOptionsKey(
     const compilation::ProjectGraph& graph,
     const interop::CppProjectSessionEnvironment& environment,
     std::vector<ExpectedCppSessionEntry>& expected)
 {
     expected.clear();
-    std::string material = "nsc-cppdeps-v1\n";
+    // AB0 S2 (T042): v2, because the options identity no longer includes the working directory (see above).
+    std::string material = "nsc-cppdeps-v2\n";
     for (const auto& project : graph.projects())
     {
         const auto& references = project.cppLibraryReferences();
@@ -467,7 +508,7 @@ std::string computeCppDepsOptionsKey(
         {
             const interop::CppSessionOptions options =
                 interop::buildCppLibraryReferenceOptions(references[index], environment);
-            const std::string identity = interop::cppSessionConfigurationIdentity(options);
+            const std::string identity = cppDepsOptionsIdentity(options);
             std::string virtualInputPathKey;
             if (const auto* bufferInput = std::get_if<interop::CppBufferInput>(&options.input))
                 virtualInputPathKey = foldedPathKey(bufferInput->virtualPath);
@@ -824,7 +865,7 @@ bool configurePrecompiledModules(
                         depsComplete = false;
                         continue;
                     }
-                    const std::string optionsIdentity = interop::cppSessionConfigurationIdentity(options);
+                    const std::string optionsIdentity = cppDepsOptionsIdentity(options);
                     const std::string preprocessingHex = basic::sha256Hex(*fingerprint);
                     const std::string key = "clang-session:" + owner + ":" + std::to_string(index);
                     if (recordManifestInputs)
