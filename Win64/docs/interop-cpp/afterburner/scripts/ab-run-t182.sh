@@ -8,9 +8,11 @@ for variant in new before; do
     for pair in 019_VoronoiFracture:VoronoiFractureDemo 002_SimpleOpenGL3:SimpleOpenGL3; do
         folder=${pair%%:*}; name=${pair##*:}
         work="$root/probe-work/T182-$variant-$folder/$folder"
-        out="$(cygpath -w "$root/out/T182-$variant-$name")"
         mkdir -p "$root/out/T182-$variant-$name"
-        base="--emit-project-oop-exe $name.nsproj -O3 -o $out\$name.exe --cpp-clang-root=C:\clang-llvm --time"
+        # The whole output path is built by cygpath: a backslash written before `$name` in this line reached nsc as
+        # a literal `$name` (the T182 executables landed as out\T182-<variant>-<project>$name.exe).
+        exe="$(cygpath -w "$root/out/T182-$variant-$name/$name.exe")"
+        base="--emit-project-oop-exe $name.nsproj -O3 -o $exe --cpp-clang-root=C:\clang-llvm --time"
         bash "$root/scripts/ab-run.sh" "T182-$variant-$name-cold" "$work" "$base"
         bash "$root/scripts/ab-run.sh" "T182-$variant-$name-hot" "$work" "$base"
         bash "$root/scripts/ab-run.sh" "T182-$variant-$name-hot-noartifact" "$work" "$base --no-artifact-cache"
