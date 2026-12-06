@@ -2,9 +2,12 @@
 
 #ifdef NSC_ENABLE_CPP_INTEROP
 #include "nativesharp/Interop/CppHeaderIndexReader.h"
+#include "nativesharp/Interop/CppIncrementalTemplateCache.h"
 #endif
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 namespace nativesharp::driver
 {
@@ -31,11 +34,63 @@ const char* recordKindName(interop::CppRecordKind kind)
     }
     return "?";
 }
+
+// AB0 S9 (T052): the keys of a .nscppinc, sorted so two dumps compare line by line.
+ExitCode dumpIncrementalCache(std::string_view inputPath, const std::filesystem::path& cachePath,
+                              std::ostream& output, std::ostream& error)
+{
+    interop::CppIncrementalTemplateCache cache;
+    basic::Sha256Digest configHash{};
+    std::string loadError;
+    if (!cache.loadForInspection(cachePath, configHash, loadError))
+    {
+        error << "nsc: error: cannot read C/C++ incremental cache '" << inputPath << "': " << loadError << "\n";
+        return ExitCode::CompilationError;
+    }
+    output << "cpp-incremental-cache " << inputPath << "\n";
+    output << "config-hash " << basic::sha256Hex(configHash) << "\n";
+    std::vector<const std::pair<const std::string, interop::CppTemplateInstantiation>*> instantiations;
+    for (const auto& entry : cache.instantiations())
+    {
+        instantiations.push_back(&entry);
+    }
+    std::sort(instantiations.begin(), instantiations.end(),
+              [](const auto* left, const auto* right) { return left->first < right->first; });
+    output << "instantiations " << instantiations.size() << "\n";
+    for (const auto* entry : instantiations)
+    {
+        const interop::CppTemplateInstantiation& value = entry->second;
+        output << "instantiation " << entry->first << " instantiated=" << (value.instantiated ? 1 : 0)
+               << " name=" << value.name << " usr=" << (value.clangUsr ? *value.clangUsr : std::string("-"))
+               << " alias=" << (value.aliasTarget ? 1 : 0) << "\n";
+    }
+    std::vector<const std::pair<const std::string, std::optional<std::pair<std::uint64_t, bool>>>*> constants;
+    for (const auto& entry : cache.integerConstExprs())
+    {
+        constants.push_back(&entry);
+    }
+    std::sort(constants.begin(), constants.end(),
+              [](const auto* left, const auto* right) { return left->first < right->first; });
+    output << "integer-constants " << constants.size() << "\n";
+    for (const auto* entry : constants)
+    {
+        output << "integer-constant " << entry->first << " = ";
+        if (entry->second)
+        {
+            output << entry->second->first << (entry->second->second ? " signed" : " unsigned") << "\n";
+        }
+        else
+        {
+            output << "rejected\n";
+        }
+    }
+    return ExitCode::Success;
+}
 } // namespace
 #endif
 
-// AB0 S9 (T050): `nsc --dump-cpp-index <file>` prints what a .nscppidx holds, one line per entry, so an audit can
-// say whether the index carries what a query asked for. The file is opened without identity checks (no compiler,
+// AB0 S9 (T050, T052): `nsc --dump-cpp-index <file>` prints what a .nscppidx (or a .nscppinc) holds, one line per
+// entry, so an audit can say whether the index carries what a query asked for. The file is opened without identity checks (no compiler,
 // Clang or configuration hash is expected): this is a reading tool, never a reuse decision.
 ExitCode Driver::runDumpCppIndex(std::string_view inputPath, std::ostream& output, std::ostream& error)
 {
@@ -46,6 +101,10 @@ ExitCode Driver::runDumpCppIndex(std::string_view inputPath, std::ostream& outpu
     return ExitCode::CommandLineError;
 #else
     const std::filesystem::path indexPath = pathFromUtf8(inputPath);
+    if (indexPath.extension() == ".nscppinc")
+    {
+        return dumpIncrementalCache(inputPath, indexPath, output, error);
+    }
     interop::CppHeaderIndexReader reader;
     std::string openError;
     if (!reader.open(indexPath, interop::CppHeaderIndexValidation{}, openError))

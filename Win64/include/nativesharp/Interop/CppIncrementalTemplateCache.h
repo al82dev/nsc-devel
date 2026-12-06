@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -21,6 +22,11 @@ namespace nativesharp::interop
 class CppIncrementalTemplateCache
 {
 public:
+    using InstantiationMap = std::unordered_map<std::string, CppTemplateInstantiation,
+                                                basic::TransparentStringHash, std::equal_to<>>;
+    using IntegerConstExprMap = std::unordered_map<std::string, std::optional<std::pair<std::uint64_t, bool>>,
+                                                   basic::TransparentStringHash, std::equal_to<>>;
+
     CppIncrementalTemplateCache() = default;
 
     void reset(const basic::Sha256Digest& configHash);
@@ -30,6 +36,15 @@ public:
               std::string& error);
 
     bool saveAtomic(const std::filesystem::path& path, std::string& error) const;
+
+    // AB0 S9 (T052): loads a .nscppinc for reading only (nsc --dump-cpp-index), taking the configuration hash
+    // from the file itself instead of checking it, and returns that hash. Never used to decide a reuse.
+    bool loadForInspection(const std::filesystem::path& path, basic::Sha256Digest& fileConfigHash,
+                           std::string& error);
+
+    // AB0 S9 (T052): read-only views of what the cache holds.
+    const InstantiationMap& instantiations() const noexcept { return instantiations_; }
+    const IntegerConstExprMap& integerConstExprs() const noexcept { return intConstExprs_; }
 
     bool isDirty() const noexcept { return dirty_; }
     void markClean() noexcept { dirty_ = false; }
@@ -53,9 +68,7 @@ public:
 private:
     basic::Sha256Digest configHash_{};
     bool dirty_ = false;
-    std::unordered_map<std::string, CppTemplateInstantiation,
-                       basic::TransparentStringHash, std::equal_to<>> instantiations_;
-    std::unordered_map<std::string, std::optional<std::pair<std::uint64_t, bool>>,
-                       basic::TransparentStringHash, std::equal_to<>> intConstExprs_;
+    InstantiationMap instantiations_;
+    IntegerConstExprMap intConstExprs_;
 };
 }
