@@ -58,6 +58,16 @@ public:
         LlvmModule& module,
         std::span<const std::string> preservedSymbols,
         std::string& error) const;
+    // AB0 S7 (T113): as above, but a linkonce_odr definition whose name is in `sharedVagueSymbols` (it is defined in
+    //     more than one block) keeps its linkonce_odr linkage, its own COMDAT and its visibility instead of being
+    //     internalized, so the linker keeps one copy. Exact criterion: a function or global variable with
+    //     linkonce_odr linkage, a COMDAT named like itself, not a declaration, and named in `sharedVagueSymbols`.
+    //     The three-argument form passes an empty set (unchanged behavior).
+    bool internalizeAndPruneBeforeOptimization(
+        LlvmModule& module,
+        std::span<const std::string> preservedSymbols,
+        std::span<const std::string> sharedVagueSymbols,
+        std::string& error) const;
 
 private:
     friend class ProjectOopObjectGenerator;
