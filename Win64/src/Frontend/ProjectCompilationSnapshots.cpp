@@ -677,8 +677,18 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             // AB0 S0 (T020): one count per demand that goes through the C/C++ global provider in this build.
             basic::PhaseCounters::add("cpp.ns-model.global-provider", effectiveDemands.size());
             std::vector<NamespaceStateSymbol> globals;
-            if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands,
-                                    globals, error)) return false;
+            // AB0 S3a (T085): as the function provider (T084), with the session generations read again here:
+            // the function provider may have changed them.
+            if (!cppProviderMemo_) cppProviderMemo_ = std::make_shared<CppProviderMemo>();
+            const auto globalKey = CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_,
+                cppProjectSessions_, effectiveDemands, cppDeducedTemplateCalls_));
+            if (const auto* memo = cppProviderMemo_->findGlobals(globalKey)) globals = *memo;
+            else
+            {
+                if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands,
+                                        globals, error)) return false;
+                cppProviderMemo_->storeGlobals(globalKey, globals);
+            }
             importedStates.insert(importedStates.end(),
                                   std::make_move_iterator(globals.begin()), std::make_move_iterator(globals.end()));
         }
