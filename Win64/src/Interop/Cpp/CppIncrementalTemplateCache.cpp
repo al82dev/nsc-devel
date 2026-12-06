@@ -268,6 +268,27 @@ void CppIncrementalTemplateCache::recordIntegerConstExpr(
     dirty_ = true;
 }
 
+bool CppIncrementalTemplateCache::loadForInspection(const std::filesystem::path& path,
+                                                    basic::Sha256Digest& fileConfigHash,
+                                                    std::string& error)
+{
+    // AB0 S9 (T052): magic (8 bytes) and version (4) precede the configuration hash (32); load() checks the first
+    // two and then compares the hash with the one read here, which always matches.
+    error.clear();
+    std::ifstream stream(path, std::ios::binary);
+    std::uint8_t prefix[44]{};
+    if (!stream || !stream.read(reinterpret_cast<char*>(prefix), sizeof(prefix)))
+    {
+        error = "cannot read incremental template cache header";
+        return false;
+    }
+    std::memcpy(fileConfigHash.data(), prefix + 12, fileConfigHash.size());
+    stream.close();
+    if (load(path, fileConfigHash, error)) return true;
+    if (error.empty()) error = "truncated or malformed incremental template cache";
+    return false;
+}
+
 bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
                                        const basic::Sha256Digest& expectedConfigHash,
                                        std::string& error)
