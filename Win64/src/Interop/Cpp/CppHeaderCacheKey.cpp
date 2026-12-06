@@ -64,10 +64,17 @@ std::string normalizePathForCppCacheKey(const std::filesystem::path& path)
 CppSessionOptions normalizeCppSessionOptionsForCacheKey(const CppSessionOptions& options)
 {
     CppSessionOptions normalized = options;
-    const auto toPath = [](const std::filesystem::path& value) -> std::filesystem::path {
-        const auto norm = normalizePathForCppCacheKey(value);
-        return norm.empty() ? std::filesystem::path{}
-                            : std::filesystem::path(reinterpret_cast<const char8_t*>(norm.c_str()));
+    // EN: AB0 I3 (T148). Every path of the key in symbolic form (CppPathTokens): the resource directory, the include
+    //     directories and the input path are hashed as `<clang>/...`, `<vc>/...`, `<winsdk>/...` when they are under
+    //     those prefixes, so moving the SDK or Clang's headers keeps the key. A path under no prefix is the
+    //     normalized absolute path, as before.
+    // ES: AB0 I3 (T148). Las rutas de la clave en forma simbolica.
+    const CppPathTokens tokens = CppPathTokens::fromSessionOptions(options);
+    const auto toPath = [&tokens](const std::filesystem::path& value) -> std::filesystem::path {
+        if (value.empty()) return {};
+        const std::string symbolic = tokens.toSymbolic(value);
+        return symbolic.empty() ? std::filesystem::path{}
+                                : std::filesystem::path(std::u8string(symbolic.begin(), symbolic.end()));
     };
     // AB0 I3 (T143): not part of the key (see cppSessionConfigurationIdentity).
     normalized.driverReferencePath.clear();
