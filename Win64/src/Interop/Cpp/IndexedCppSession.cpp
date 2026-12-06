@@ -995,50 +995,142 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
     return results;
 }
 
+namespace
+{
+// AB0 T192: why a record comparison could not be answered from the index and went to Clang.
+constexpr std::string_view kRecordCompareIncomplete = "incomplete";
+constexpr std::string_view kRecordCompareNoProvenance = "no-provenance";
+constexpr std::string_view kRecordCompareOtherNotIndexed = "other-not-indexed";
+constexpr std::string_view kRecordCompareUnreadableDetail = "unreadable-detail";
+// Not in the item's list: the comparison needs Clang although both sides read (same ODR hash, size and alignment
+// but different provenance), or this session already holds a live Clang session.
+constexpr std::string_view kRecordCompareProvenanceDiffers = "provenance-differs";
+constexpr std::string_view kRecordCompareAlreadyLive = "already-live";
+
+// AB0 T189-T191: the index answer for two complete records that both carry an ODR hash and a provenance.
+std::optional<bool> compareIndexedRecords(const CppRecordDeclaration& self, const CppRecordDeclaration& other,
+                                          std::string_view& reason)
+{
+    if (!other.complete)
+    {
+        reason = kRecordCompareIncomplete;
+        return std::nullopt;
+    }
+    if (!other.odrHash || !other.sourceProvenance)
+    {
+        reason = kRecordCompareNoProvenance;
+        return std::nullopt;
+    }
+    // T189: a different ODR hash means a different definition; Clang is not asked.
+    if (*other.odrHash != *self.odrHash) return false;
+    // T190: the same ODR hash with a different size or alignment is still a different record.
+    if (other.sizeBits != self.sizeBits || other.alignmentBits != self.alignmentBits) return false;
+    if (other.sourceProvenance == self.sourceProvenance) return true;
+    reason = kRecordCompareProvenanceDiffers;
+    return std::nullopt;
+}
+}
+
+std::optional<bool> IndexedCppSession::compareRecordFromIndex(
+    const CppInteropSession& other, std::string_view name, std::string_view& reason) const
+{
+    reason = kRecordCompareUnreadableDetail;
+    std::optional<CppHeaderRecordDetail> selfDetail;
+    {
+        std::lock_guard lock(mutex_);
+        if (state_ != CppSessionState::Ready) return std::nullopt;
+        if (clangSession_)
+        {
+            reason = kRecordCompareAlreadyLive;
+            return std::nullopt;
+        }
+        const auto idx = reader_.findUniqueRecordIndex(name);
+        if (!idx) return std::nullopt;
+        CppHeaderRecordDetail detail;
+        if (!reader_.readRecordDetail(*idx, detail)) return std::nullopt;
+        selfDetail = std::move(detail);
+    }
+    if (!selfDetail->record.complete)
+    {
+        reason = kRecordCompareIncomplete;
+        return std::nullopt;
+    }
+    if (!selfDetail->record.odrHash || !selfDetail->record.sourceProvenance)
+    {
+        reason = kRecordCompareNoProvenance;
+        return std::nullopt;
+    }
+
+    std::optional<bool> answer;
+    bool otherRead = false;
+    if (const auto* otherIndexed = dynamic_cast<const IndexedCppSession*>(&other))
+    {
+        // The self lock is released above: the two sessions are never locked together.
+        std::lock_guard otherLock(otherIndexed->mutex_);
+        if (otherIndexed->state_ == CppSessionState::Ready && !otherIndexed->clangSession_)
+        {
+            if (const auto otherIdx = otherIndexed->reader_.findUniqueRecordIndex(name))
+            {
+                CppHeaderRecordDetail otherDetail;
+                if (otherIndexed->reader_.readRecordDetail(*otherIdx, otherDetail))
+                {
+                    otherRead = true;
+                    answer = compareIndexedRecords(selfDetail->record, otherDetail.record, reason);
+                }
+            }
+        }
+    }
+    if (!otherRead)
+    {
+        // T191: the other side is not an index (or already materialized): its records snapshot, which a live
+        // ClangSession keeps shared, before materializing this session.
+        const auto snapshot = other.recordsSnapshotShared();
+        const CppRecordDeclaration* match = nullptr;
+        std::size_t matches = 0;
+        if (snapshot)
+            for (const auto& record : *snapshot)
+                if (record.qualifiedName == name)
+                {
+                    match = &record;
+                    ++matches;
+                }
+        if (matches != 1)
+        {
+            reason = kRecordCompareOtherNotIndexed;
+            return std::nullopt;
+        }
+        answer = compareIndexedRecords(selfDetail->record, *match, reason);
+    }
+    // T192: one count per comparison answered without Clang.
+    if (answer) basic::PhaseCounters::add("cpp.record-compare.index-hit");
+    return answer;
+}
+
+std::optional<bool> IndexedCppSession::structurallyEquivalentRecordFromIndex(
+    const CppInteropSession& other, std::string_view name) const
+{
+    if (&other == this) return true;
+    std::string_view reason;
+    return compareRecordFromIndex(other, name, reason);
+}
+
 std::optional<bool> IndexedCppSession::structurallyEquivalentRecord(
     const CppInteropSession& other, std::string_view name) const
 {
     if (&other == this) return true;
 
-    // Fast-path without materializing Clang when both sides expose identical complete record provenance + ODRHash.
+    // AB0 T189-T191: the index answers first (equal, and now also different); Clang only when it cannot.
+    std::string_view reason;
+    if (const auto answer = compareRecordFromIndex(other, name, reason)) return answer;
+    // AB0 T192: every comparison that falls to Clang, with its reason.
+    if (reason == kRecordCompareAlreadyLive)
     {
-        std::optional<CppHeaderRecordDetail> selfDetail;
-        {
-            std::lock_guard lock(mutex_);
-            if (state_ != CppSessionState::Ready) return std::nullopt;
-            if (!clangSession_)
-            {
-                if (const auto idx = reader_.findUniqueRecordIndex(name))
-                {
-                    CppHeaderRecordDetail d;
-                    if (reader_.readRecordDetail(*idx, d) && d.record.complete)
-                        selfDetail = std::move(d);
-                }
-            }
-        }
-        if (selfDetail && selfDetail->record.odrHash && selfDetail->record.sourceProvenance)
-        {
-            if (const auto* otherIndexed = dynamic_cast<const IndexedCppSession*>(&other))
-            {
-                std::lock_guard otherLock(otherIndexed->mutex_);
-                if (otherIndexed->state_ == CppSessionState::Ready && !otherIndexed->clangSession_)
-                {
-                    if (const auto oIdx = otherIndexed->reader_.findUniqueRecordIndex(name))
-                    {
-                        CppHeaderRecordDetail od;
-                        if (otherIndexed->reader_.readRecordDetail(*oIdx, od) &&
-                            od.record.complete &&
-                            od.record.odrHash == selfDetail->record.odrHash &&
-                            od.record.sizeBits == selfDetail->record.sizeBits &&
-                            od.record.alignmentBits == selfDetail->record.alignmentBits &&
-                            od.record.sourceProvenance == selfDetail->record.sourceProvenance)
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
+        basic::PhaseCounters::add("cpp.record-compare.live");
+    }
+    else
+    {
+        basic::PhaseCounters::add("cpp.record-compare.materialize");
+        basic::PhaseCounters::add(std::string("cpp.record-compare.materialize.") + std::string(reason));
     }
 
     CppInteropSession* selfClang = nullptr;

@@ -146,6 +146,8 @@ public:
     std::optional<std::string> functionTemplateProvenance(std::string_view name) const override;
     std::optional<bool> structurallyEquivalentRecord(
         const CppInteropSession& other, std::string_view name) const override;
+    std::optional<bool> structurallyEquivalentRecordFromIndex(
+        const CppInteropSession& other, std::string_view name) const override;
 
     std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override;
     std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const override;
@@ -162,6 +164,10 @@ private:
     void ensureMetadataLoadedLocked() const;
     // AB0 S9 (T044): operation names the method that needs the live Clang session.
     CppInteropSession* ensureClangMaterializedLocked(std::string_view operation) const;
+    // AB0 T189-T192: compares a record from this session's index against the other side's index or records
+    // snapshot, without materializing Clang; nullopt sets `reason` to why Clang is needed.
+    std::optional<bool> compareRecordFromIndex(const CppInteropSession& other, std::string_view name,
+                                               std::string_view& reason) const;
     CppInteropSession* materializeForExternalComparison() const;
     void flushIncrementalCacheLocked() const;
     bool usrExistsInIndexLocked(std::string_view usr) const;

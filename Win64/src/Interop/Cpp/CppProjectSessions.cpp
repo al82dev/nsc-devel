@@ -451,7 +451,8 @@ bool variadicRecordOriginMatches(const CppInteropSession& target, const CppInter
                 record.valueTraits->trivialDestructor && !record.valueTraits->hasNonLiteralOrVolatileFieldsOrBases))) ++matches;
     if (matches != 1) return false;
     if (origin == &target) return true;
-    const auto equivalent = target.structurallyEquivalentRecord(*origin, qualifiedName);
+    // AB0 T194: the index of either side first, the comparison that materializes Clang last.
+    const auto equivalent = structurallyEquivalentRecordIndexFirst(target, *origin, qualifiedName);
     return equivalent && *equivalent;
 }
 }
@@ -956,7 +957,9 @@ std::shared_ptr<const abi_plan::Plan> planCppFunctionPointerForAlias(
                     if (item.isCxx || item.kind != kind || item.sizeBits != record->sizeBits ||
                         item.alignmentBits != record->alignmentBits) return std::nullopt;
                     if (origin && (origin == candidate.get() ||
-                        origin->structurallyEquivalentRecord(*candidate, item.qualifiedName) != true)) return std::nullopt;
+                        // AB0 T195: the index of either side first, the comparison that materializes Clang last.
+                        structurallyEquivalentRecordIndexFirst(*origin, *candidate, item.qualifiedName) != true))
+                        return std::nullopt;
                     origin = candidate.get();
                 }
             }
@@ -2561,7 +2564,9 @@ std::optional<std::vector<CppVariadicArgumentOrigin>> resolveVariadicArgumentOri
                             record.alignmentBits != std::optional<std::uint64_t>(imported->objectLayout->alignmentBytes * 8)) return {};
                         if (origin && origin != candidate.get())
                         {
-                            const auto equivalent = origin->structurallyEquivalentRecord(*candidate, record.qualifiedName);
+                            // AB0 T196: the index of either side first, the comparison that materializes Clang last.
+                            const auto equivalent =
+                                structurallyEquivalentRecordIndexFirst(*origin, *candidate, record.qualifiedName);
                             if (!equivalent || !*equivalent) return {};
                         }
                         else if (origin) return {};
