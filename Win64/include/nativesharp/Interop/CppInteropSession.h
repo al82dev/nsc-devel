@@ -43,6 +43,13 @@ struct CppSourceFileContent final
 };
 
 enum class CppImplicitLifetimeKind { DefaultConstructor, CopyConstructor, MoveConstructor, Destructor };
+
+// AB0 S5 (T074): one implicit lifetime member asked of emitImplicitLifetimeIRBatch.
+struct CppImplicitLifetimeIRRequest
+{
+    std::string qualifiedType;
+    CppImplicitLifetimeKind kind = CppImplicitLifetimeKind::DefaultConstructor;
+};
 enum class CppExceptionSpecification { Unresolved, NonThrowing, PotentiallyThrowing };
 struct CppImplicitLifetimeDeclaration
 {
@@ -474,6 +481,12 @@ public:
     // Experimental isolated IR only; no object, linkage, or lifetime integration is implied.
     virtual std::optional<std::string> emitImplicitLifetimeIR(
         std::string_view, CppImplicitLifetimeKind) const { return std::nullopt; }
+    // AB0 S5 (T074): the IR of several implicit lifetime members of this session in ONE module, each with the
+    // definition emitImplicitLifetimeIR would give it. Nullopt when any of them cannot be emitted; the caller then
+    // falls back to emitImplicitLifetimeIR one by one, which keeps today's behavior and diagnostics. The default
+    // has no batch path.
+    virtual std::optional<std::string> emitImplicitLifetimeIRBatch(
+        std::span<const CppImplicitLifetimeIRRequest>) const { return std::nullopt; }
     // EN: Item 6.1. IR of every definition of this C translation unit, with their own symbols (a single-file
     //     library compiled with its implementation macro). Nullopt for C++ or a failed code generation.
     // ES: Item 6.1. IR de todas las definiciones de esta unidad C, con sus propios simbolos.
