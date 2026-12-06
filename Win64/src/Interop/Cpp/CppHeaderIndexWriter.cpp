@@ -576,6 +576,8 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
 
     std::vector<CppHeaderDependencyEntry> depEntries;
     depEntries.reserve(sortedDeps.size());
+    // AB0 I3 (T150): each dependency under a prefix of the session (<vc>, <winsdk>, <clang>) is stored as
+    // `<name>/rest`, with its spelling; CppHeaderIndexReader resolves it against the reading machine's table
     for (const auto& dep : sortedDeps)
     {
         CppHeaderDependencyEntry entry{};
