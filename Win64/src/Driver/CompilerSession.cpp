@@ -1,4 +1,5 @@
 #include "Internal/DriverInternal.h"
+#include "../Basic/PhaseTraceLog.h"
 #include "nativesharp/Target/TargetInfo.h"
 #if defined(NSC_ENABLE_CPP_INTEROP)
 #include "nativesharp/Interop/CppCachedSessionFactory.h"
@@ -44,6 +45,8 @@ ExitCode parseAndConfigureInvocation(std::span<const std::string_view> arguments
 {
     const ExitCode result = parseCompilerInvocation(arguments, executionScope.projectLoader, invocation, error);
     executionScope.reportTiming = invocation.reportTiming;
+    // AB0 S9 (T045): trace lines from the interop layers are kept only when --time will print them.
+    basic::PhaseTraceLog::setEnabled(invocation.reportTiming);
     executionScope.reportProgress = invocation.reportProgress;
     executionScope.validateSystemImports = invocation.validateSystemImports;
     executionScope.crtStartup = invocation.crtStartup;

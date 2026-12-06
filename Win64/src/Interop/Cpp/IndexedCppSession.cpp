@@ -1,5 +1,6 @@
 #include "nativesharp/Interop/IndexedCppSession.h"
 #include "../../Basic/PhaseCounters.h"
+#include "../../Basic/PhaseTraceLog.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 
 #include <utility>
@@ -74,7 +75,7 @@ bool IndexedCppSession::usrExistsInIndexLocked(std::string_view usr) const
 
 // AB0 S9 (T044): operation is the name of the IndexedCppSession method that needs Clang, so the audit can say
 // which operation forced the slow path.
-CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked([[maybe_unused]] std::string_view operation) const
+CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_view operation) const
 {
     if (state_ != CppSessionState::Ready) return nullptr;
     if (clangSession_) return clangSession_.get();
@@ -125,6 +126,15 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked([[maybe_unus
 
     // AB0 S0 (T017): the indexed session had to bring up a live Clang session (from the .pch or directly).
     basic::PhaseCounters::add("cpp.session.pch-materialize");
+    // AB0 S9 (T045): which session (its index key) and which operation forced it. Reached only on a real
+    // materialization: the early returns above cover an already live session and a failed one.
+    if (basic::PhaseTraceLog::enabled())
+    {
+        const auto sessionName = indexPath_.stem().u8string();
+        basic::PhaseTraceLog::record(
+            "cpp-materialize " + std::string(reinterpret_cast<const char*>(sessionName.data()), sessionName.size()) +
+            " " + std::string(operation));
+    }
 
     // Advance generation and invalidate cached index-only snapshots so live Clang mutations
     // (such as newly instantiated templates) become immediately visible.
