@@ -4,6 +4,7 @@
 #include "Cache/CachePayloadWriter.h"
 #include "Cache/SyntaxProductCacheCodec.h"
 #include "Internal/ProjectPhaseTimer.h"
+#include "../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "Internal/IndexShadowCheckSwitch.h"
 #include "Internal/IndexShadowMismatch.h"
@@ -2474,6 +2475,8 @@ bool ProjectCompilation::compileProjectMethodBodies(
         if (requests.empty()) break;
         {
             ++cppTemplateDeductionRound_;
+            // AB0 S0 (T018): one more C++ template deduction round (each one rebuilds and re-analyzes).
+            basic::PhaseCounters::add("cpp.deduction.rounds");
             const std::vector<diagnostics::Diagnostic> previous = diagnostics_.diagnostics();
             const auto namespaceBegin = std::min(namespaceDiagnosticsBegin_, previous.size());
             const auto namespaceEnd = std::min(std::max(namespaceDiagnosticsEnd_, namespaceBegin), previous.size());
