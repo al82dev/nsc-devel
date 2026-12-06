@@ -475,6 +475,16 @@ private:
     // AB0 S3d (T087): for each project ordinal, the cppProjectSessions_ groups whose project file is that project's,
     //     by canonical path, computed once (rebuilt only if the number of projects or groups changes).
     std::vector<std::vector<std::size_t>> cppSessionGroupsByProject_;
+    // AB0 S3b (T088, bounded option): the C/C++ function demands the observer pass of buildNamespaceFunctionModel
+    //     collected, kept between deduction rounds. The observer has no imported C/C++ function, so its demands
+    //     depend only on its inputs; `key` holds them (lookup and models by identity and size, append-only in the
+    //     rounds, plus the unit and snapshot counts). Another key runs the observer again.
+    struct CppObserverDemands
+    {
+        std::vector<std::uintptr_t> key;
+        std::vector<CppFunctionDemand> demands;
+    };
+    std::optional<CppObserverDemands> cppObserverDemands_;
     std::size_t cppSessionGroupsByProjectGroups_ = static_cast<std::size_t>(-1);
     std::unordered_map<const ast::AstNode*, std::string> cppMemberTemplateSelections_;
     // T19-040. / T19-040.
