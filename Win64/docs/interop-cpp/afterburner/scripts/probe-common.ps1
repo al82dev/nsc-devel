@@ -12,6 +12,10 @@ $script:AbRoot      = Split-Path -Parent $script:AbScriptDir
 $script:AbNsc       = 'A:\nsc-devel\Win64\build-clang\afterburner-prefix\bin\nsc.exe'
 $script:AbClangRoot = 'A:/al82dev-clang'
 $script:AbTempDir   = 'Z:\temp\afterburner'
+# AB0 T232: TEMP and TMP point there for the whole probe, not only while nsc runs: the probes also run clang-cl,
+# llvm-lib, the linkers and the programs they build (T176), which otherwise inherit C:\WINDOWS\TEMP.
+$env:TEMP = $script:AbTempDir
+$env:TMP  = $script:AbTempDir
 
 # Byte offsets of the identity fields (include\nativesharp\Interop\CppHeaderIndexFormat.h, CppHeaderIndexHeader;
 # src\Interop\Cpp\CppIncrementalTemplateCache.cpp, load()).
