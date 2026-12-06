@@ -8305,6 +8305,15 @@ public:
         }
         clang::ASTUnit& activeUnit = macroUnit ? *macroUnit : *ast_;
         auto& context = activeUnit.getASTContext();
+        // AB0 S4 (T100): the declarations of the active unit come from an index: the session's own for ast_, a
+        //     local one for the macro unit.
+        std::optional<CppVagueLinkageIndex> macroUnitIndex;
+        const auto activeIndex = [&]() -> CppVagueLinkageIndex& {
+            if (!macroUnit) return vagueLinkageIndexLocked();
+            if (!macroUnitIndex) macroUnitIndex.emplace();
+            macroUnitIndex->refresh(context, 0);
+            return *macroUnitIndex;
+        };
         std::vector<const clang::FunctionDecl*> selected;
         std::set<std::string> names, symbols;
         for (const auto& request : requests)
@@ -8313,8 +8322,8 @@ public:
                 !names.insert(request.name).second || !symbols.insert(request.symbol).second)
                 return std::nullopt;
             const clang::FunctionDecl* match = nullptr;
-            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-            for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+            // AB0 S4 (T100): only the top-level declarations named request.name, in order.
+            for (const auto* declaration : activeIndex().topLevelNamed(request.name))
             {
                 const auto* candidate = llvm::dyn_cast<clang::FunctionDecl>(declaration);
                 if (!candidate || candidate->getNameAsString() != request.name ||
@@ -8334,8 +8343,8 @@ public:
                 !names.insert(request.name).second || !symbols.insert(request.symbol).second)
                 return std::nullopt;
             const clang::VarDecl* match = nullptr;
-            basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-            for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+            // AB0 S4 (T100): as above, for the globals.
+            for (const auto* declaration : activeIndex().topLevelNamed(request.name))
             {
                 const auto* candidate = llvm::dyn_cast<clang::VarDecl>(declaration);
                 if (!candidate || candidate->getNameAsString() != request.name ||
@@ -8357,8 +8366,8 @@ public:
         generator->Initialize(context);
         // Register internal definitions so a selected inline body can refer to
         // another static helper or file-scope static without exporting them.
-        basic::PhaseCounters::add("cpp.tu-walk"); // AB0 S0 (T023): one walk over the translation unit.
-        for (const auto* declaration : context.getTranslationUnitDecl()->decls())
+        // AB0 S4 (T100): the top-level declarations of the active unit from its index, in order.
+        for (const auto* declaration : activeIndex().topLevelDeclarations())
         {
             if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration))
             {
