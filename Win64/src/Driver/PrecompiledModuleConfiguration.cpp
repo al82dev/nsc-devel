@@ -521,7 +521,12 @@ bool tryResolveCachedCppInputs(
     compilation::CompilationBundleCache bundleCache;
     bundleCache.setRoot(artifactCache.root() / "compilation-bundles");
     std::vector<compilation::CppSessionDependencyRecord> records;
-    if (!bundleCache.loadCppDeps(optionsKey, records) || records.size() != expected.size())
+    if (!bundleCache.loadCppDeps(optionsKey, records))
+    {
+        traceCppDeps("cppdeps-miss", "no-entry", "key=" + optionsKey);
+        return false;
+    }
+    if (records.size() != expected.size())
         return false;
     for (std::size_t i = 0; i < records.size(); ++i)
     {
