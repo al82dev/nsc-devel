@@ -67,3 +67,39 @@ public:
     // T101: the deferred definition with this mangled name (any of its manglings), or null.
     clang::Decl* findByMangledName(std::string_view mangled);
 
+    // T102 (S4b): offers `requested`, emits, and while the module declares functions or globals without a
+    // definition that are deferred definitions of this index, offers those too and emits again with a new
+    // generator. `emit` builds one module from the declarations it is given (a new CodeGenerator each time).
+    // Returns the last module, or null when `emit` fails. Not wired into emission (bounded option, T102).
+    std::unique_ptr<llvm::Module> emitReachableFixedPoint(
+        std::vector<clang::Decl*> requested,
+        const std::function<std::unique_ptr<llvm::Module>(const std::vector<clang::Decl*>&)>& emit,
+        std::size_t maxRounds = 64);
+
+private:
+    struct Key
+    {
+        const clang::ASTContext* context = nullptr;
+        std::uint64_t generation = 0;
+        unsigned errors = 0;
+        std::size_t totalMemory = 0;
+        const char* probe = nullptr;
+    };
+
+    // One byte from the AST allocator; see the class comment.
+    static const char* probe(const clang::ASTContext& context);
+    void clearParts();
+    // After a part was built: when the build allocated in the AST, the other parts no longer match the AST.
+    void settleAfterBuild(const char* before, int keptPart);
+
+    clang::ASTContext* context_ = nullptr;
+    std::optional<Key> key_;
+
+    std::optional<std::vector<clang::Decl*>> vague_;
+    std::optional<std::vector<clang::Decl*>> topLevel_;
+    std::optional<std::unordered_map<std::string, std::vector<clang::Decl*>>> named_;
+    std::optional<std::vector<LinkageEntry>> linkage_;
+    std::optional<std::vector<const clang::Decl*>> memberVisit_;
+    std::optional<std::unordered_map<std::string, clang::Decl*>> mangled_;
+};
+}

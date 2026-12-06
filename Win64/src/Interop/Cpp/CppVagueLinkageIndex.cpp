@@ -266,3 +266,36 @@ clang::Decl* CppVagueLinkageIndex::findByMangledName(std::string_view mangled)
     return found == mangled_->end() ? nullptr : found->second;
 }
 
+// AB0 S4b (T102): the fixed point. Each round emits with a new generator (through `emit`) and looks in the
+// module for what it declares and does not define; a deferred definition of this index with that name joins the
+// offered set. The loop ends when a round adds nothing, after `maxRounds`, or when `emit` fails.
+std::unique_ptr<llvm::Module> CppVagueLinkageIndex::emitReachableFixedPoint(
+    std::vector<clang::Decl*> requested,
+    const std::function<std::unique_ptr<llvm::Module>(const std::vector<clang::Decl*>&)>& emit,
+    std::size_t maxRounds)
+{
+    std::set<const clang::Decl*> offered(requested.begin(), requested.end());
+    std::unique_ptr<llvm::Module> module;
+    for (std::size_t round = 0; round < maxRounds; ++round)
+    {
+        module = emit(requested);
+        if (!module) return nullptr;
+        basic::PhaseCounters::add("cpp.vague-index.fixed-point-rounds");
+        bool added = false;
+        const auto consider = [&](llvm::StringRef name) {
+            if (auto* definition = findByMangledName(std::string_view(name.data(), name.size()));
+                definition && offered.insert(definition).second)
+            {
+                requested.push_back(definition);
+                added = true;
+            }
+        };
+        for (const auto& function : *module)
+            if (function.isDeclaration() && !function.isIntrinsic()) consider(function.getName());
+        for (const auto& global : module->globals())
+            if (global.isDeclaration()) consider(global.getName());
+        if (!added) break;
+    }
+    return module;
+}
+}
