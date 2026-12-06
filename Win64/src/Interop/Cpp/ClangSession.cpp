@@ -6364,6 +6364,7 @@ public:
         //     la vtable del adaptador no necesita `type_info` del runtime de C; sus entradas son las mismas.
         auto adapterArguments = detail::buildClangInvocationArguments(options_);
         adapterArguments.push_back("-fno-rtti");
+        noteSnippetSiteLocked("interface-adapters"); // AB0 S6 (T106)
         auto unit = detail::runClangSessionAction(code, adapterArguments, inputPath_,
             utf8(options_.driverReferencePath), &collector, std::move(filesystem), CppCancellationToken{});
         if (!unit || unit->getDiagnostics().hasErrorOccurred())
