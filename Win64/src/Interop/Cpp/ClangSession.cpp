@@ -9030,6 +9030,7 @@ public:
         originalSource_ = source;
         inputPath_ = utf8(inputPath);
 
+        noteSnippetSiteLocked("initialize"); // AB0 S6 (T111)
         ast_ = detail::runClangSessionAction(
             source, args, utf8(inputPath), utf8(options_.driverReferencePath),
             &consumer_, std::move(filesystem), cancellation, nullptr,
