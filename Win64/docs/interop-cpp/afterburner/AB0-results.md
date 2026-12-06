@@ -205,6 +205,8 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T185 | 2026-12-06 03:58 | Regla de parada. | Ninguna causa quedó sin resolver fuera de las salidas que la sección 8 permite por escrito (criterios 12 y 13). | No aplica | Nada. |
 | T186 | 2026-12-06 04:00 | Resumen final. | Ver "Resumen final" abajo. | Hecho | Nada. |
 | T187 | 2026-12-06 04:00 | Pico de RAM. | Sigue alto y algo mayor que antes: Voronoi 3819 MB contra 3715 MB del congelado, `ExampleBrowser` 5388 MB contra 4836 MB, grupos +5-11 %. Se reporta a Alberto el diseño de S8. | Reportado | Qué parte del aumento viene de cada tanda: no medido. |
+| T188 | 2026-12-06 04:00 | Pedir a Alberto autorización para instalar en `C:\native-sharp` y correr los demos de Bullet. | Mensaje en esta sesión. Nada se instaló en `C:\native-sharp` ni se corrió ningún demo. | Pedido | Espera respuesta. |
+
 ### T182 — Números (binario final `3562b286b36d26af` contra el congelado `C:\native-sharp`)
 
 Misma máquina, misma línea (`--emit-project-oop-exe -O3 --cpp-clang-root=C:\clang-llvm --time`), cada nsc sobre
@@ -260,6 +262,7 @@ congelado en SimpleOpenGL3 (57,0 contra 50,1 s): no explicado.
   revirtió) y cinco arreglos de NSLink, más los arreglos de arnés y de la prueba CrtInit.
 - Medido: T159-T182. El caliente con caché de artefactos baja Voronoi de 76,7 s a 1,2 s y SimpleOpenGL3 de 57 s a
   0,5 s; el caliente solo con el índice de headers no baja el tiempo total. El pico de RAM no bajó (T187).
+- Sin verificar: ejecución de los demos (T188), la brecha PDB de NSLink, el tamaño mayor de los `.exe` de NSLink,
   los 136 bytes de T180, la causa del resultado nulo no guardado (T174), y repeticiones de demandas dentro de una
   ronda (criterio 4).
 - Desvíos de las reglas, escritos: un `nsc --dump-cpp-index` sin candado (T173); un script auxiliar en `/tmp`
