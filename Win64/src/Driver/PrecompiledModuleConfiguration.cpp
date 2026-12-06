@@ -527,7 +527,11 @@ bool tryResolveCachedCppInputs(
         return false;
     }
     if (records.size() != expected.size())
+    {
+        traceCppDeps("cppdeps-miss", "record-count",
+                     "stored=" + std::to_string(records.size()) + " expected=" + std::to_string(expected.size()));
         return false;
+    }
     for (std::size_t i = 0; i < records.size(); ++i)
     {
         if (records[i].ownerKey != expected[i].ownerKey ||
