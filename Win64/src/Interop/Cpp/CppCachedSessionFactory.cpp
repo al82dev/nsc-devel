@@ -98,7 +98,10 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         return CppSessionOpenFailure{"factory", "underlying C/C++ session factory is null", {}};
 
     // Bypass header index cache for specialized preprocessing-trace or macro-expansion-only sessions.
-    if (options.macroExpansionOnly || options.capturePreprocessingFingerprint)
+    // AB0 S1 (T038): only macro-expansion-only sessions bypass the cache now. A session that captures its
+    // preprocessing fingerprint (the default whenever the artifact cache is on) goes through the index like any
+    // other; the hit path below checks that the entry carries the fingerprint and dependencies it needs.
+    if (options.macroExpansionOnly)
     {
         // AB0 S0 (T014): every underlying open is a full Clang parse of the session's headers.
         basic::PhaseCounters::add("cpp.session.full-parse");
