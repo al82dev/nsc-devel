@@ -193,6 +193,33 @@ llamador directo: se alcanzan por los valores por defecto de `CppInteropSession`
 Campos que **ningún** consumidor lee del valor devuelto: `aliasTarget` y `nativeLayouts` (los layouts se leen
 de la sesión, no del resultado).
 
+## D-S10 (T060): ¿qué evita un acierto? (gate 12, H11)
+
+La deducción no solo calcula el valor devuelto: **crea algo dentro de la sesión Clang** que los consumidores
+leen después de la sesión, no del valor:
+
+- deducción de plantilla: la especialización instanciada en el AST, que después aparece en
+  `freeFunctionsSnapshotShared()`/`templatesSnapshot()` y que la emisión (`emitCppInlineIR`,
+  `emitCppInlineBitcodeChunks`, `emitCppMemberThunkIR`) compila;
+- llamada a macro: el envoltorio C nombrado por `cMacroWrapper`, declarado en la unidad sintética de la sesión
+  y compilado al emitir.
+
+Por eso, para un resultado **positivo** (`instantiated = true`) servir el valor guardado sin deducir deja la
+sesión sin la especialización o sin el envoltorio. No basta "materializar sin volver a deducir": la deducción
+es la que crea lo que la emisión necesita.
+
+| Operación | Resultado positivo guardado | Resultado negativo (`instantiated = false`) | Marca que decide S10 |
+|---|---|---|---|
+| `deduceFunctionTemplateCall` (T069) | No evita materializar **ni** deducir | Bastaría: el consumidor solo lee `instantiated` y `diagnostics` y una deducción fallida no crea nada en la sesión. **Hoy no se guarda** (solo se graba si `instantiated`, `IndexedCppSession.cpp` en las cuatro operaciones) | Consultar y trazar; servir solo negativos (que habría que empezar a guardar); positivos siguen por Clang |
+| `deduceFunctionTemplateCallWithExplicit` (T070) | Ídem | Ídem | Ídem |
+| `deduceFunctionMacroCall` (T071) | No evita materializar ni deducir (falta el envoltorio) | Ídem, salvo macros con marca `site` (T058): nunca se sirven | Ídem, excluyendo `site` |
+| `deduceFunctionMacroCallsBatch` (T072) | Ídem, por elemento | Ídem, por elemento | Ídem, por elemento; a Clang solo los que no se sirven |
+
+Consecuencia escrita para S10: el texto de T069-T072 ("seguir materializando pero sin volver a deducir") **no
+es seguro** para resultados positivos; esas tandas aplican la marca de esta tabla. Un acierto positivo solo
+podría servirse si la sesión pudiera recrear la especialización o el envoltorio a partir de `clangUsr` sin
+deducir, cosa que hoy no existe (H11).
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
