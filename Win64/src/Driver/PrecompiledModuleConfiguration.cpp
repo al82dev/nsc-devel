@@ -629,11 +629,22 @@ bool tryResolveCachedCppInputs(
         basic::Sha256Digest digest{};
         std::uintmax_t actualSize = 0;
         std::string hashError;
-        if (!digestCache.digest(check.path, digest, actualSize, hashError) ||
-            actualSize != check.expectedSize ||
-            basic::sha256Hex(digest) != check.expectedSha256)
+        const bool digested = digestCache.digest(check.path, digest, actualSize, hashError);
+        if (!digested || actualSize != check.expectedSize || basic::sha256Hex(digest) != check.expectedSha256)
         {
             allFresh.store(false, std::memory_order_release);
+            // AB0 S2 (T033): the file changed (or could not be hashed) since the sidecar was written.
+            std::string detail = "path=" + pathToUtf8(check.path);
+            if (!digested)
+            {
+                detail += " hash-error=" + hashError;
+            }
+            else
+            {
+                detail += " size=" + std::to_string(actualSize) + "/" + std::to_string(check.expectedSize);
+            }
+            const std::lock_guard<std::mutex> lock(missTracesMutex);
+            missTraces.emplace_back("digest-mismatch", std::move(detail));
         }
     };
     if (workerPool != nullptr && workerPool->workerCount() > 1U && uniqueSources.size() > 1U)
