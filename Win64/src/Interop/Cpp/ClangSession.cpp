@@ -8985,6 +8985,7 @@ public:
         };
         if (cancellation.cancelled()) return failure("cancel", "C/C++ session opening was cancelled");
         std::error_code ec;
+        // AB0 I3 (T141): the driver reference is no longer required: the in-process driver runs under a fixed name
         if (options_.languageStandard.empty() || options_.targetTriple.empty() ||
             options_.driverReferencePath.empty() || !options_.workingDirectory.is_absolute() ||
             !options_.resourceDirectory.is_absolute())
