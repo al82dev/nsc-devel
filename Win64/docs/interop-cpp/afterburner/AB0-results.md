@@ -190,6 +190,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 | T170 | 2026-12-06 02:56 | Sonda dos procesos a la vez. Arreglo del arnés: `$null = $processA.Handle` (y B) para que `ExitCode` se lea. | `logs\probe-concurrent-20261206-025456.txt`: PASS. | OK | Nada. |
 | T171 | 2026-12-06 02:56 | Sonda escritura interrumpida (tres puntos de corte). | `logs\probe-interrupted-20261206-0255{18,40}.txt`, `-025603.txt`: PASS las tres. | OK | Nada. |
 | T172 | 2026-12-06 02:56 | Sonda renombre sobre índice mapeado. Arreglo del arnés: `[NullString]::Value` como nombre del mapeo. | `logs\probe-mapped-rename-20261206-025622.txt`: PASS. | OK | Nada. |
+| T173 | 2026-12-06 03:00 | Volcar todas las cachés (`scripts\ab-dump-caches.sh`, `nsc --dump-cpp-index`). | `runs\T173-dumps\`: 44 volcados OK; 109 ficheros rechazados como versión vieja (`.nscppidx` v1 y `.nscppinc` del nsc congelado: "unsupported ... version"). | OK | **Desliz:** un `nsc --dump-cpp-index` se corrió una vez sin el candado (solo lectura; no coincidió con otra corrida). |
 7. Cumple: T166.
 8. Cumple: T167-T172 (con los arreglos del arnés escritos ahí).
 9. Cumple con reserva: diagnósticos idénticos en A, B, D-J y `ExampleBrowser`; SimpleOpenGL3 y Voronoi exit=0;
@@ -197,6 +198,7 @@ prueba ni se mide nada: la columna "Sin verificar" dice lo que queda para la fas
 10. Cumple: `reuse-identity.md` tiene `.nscppidx`, `.nscppinc` (instanciaciones y constantes), `.cppdeps` y `.pch`,
     y la tabla D-S10 (T060) dice por operación si el acierto evita materializar o solo deducir.
 - Medido: T159-T182. El caliente con caché de artefactos baja Voronoi de 76,7 s a 1,2 s y SimpleOpenGL3 de 57 s a
+- Desvíos de las reglas, escritos: un `nsc --dump-cpp-index` sin candado (T173); un script auxiliar en `/tmp`
 
 ## Hechos / Inferencias / No verificado
 
