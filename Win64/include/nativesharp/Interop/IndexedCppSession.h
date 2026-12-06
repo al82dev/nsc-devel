@@ -79,6 +79,9 @@ public:
 
     std::optional<std::string> emitImplicitLifetimeIR(
         std::string_view name, CppImplicitLifetimeKind kind) const override;
+    // AB0 S5 (T076): delegates to the materialized Clang session.
+    std::optional<std::string> emitImplicitLifetimeIRBatch(
+        std::span<const CppImplicitLifetimeIRRequest> requests) const override;
     std::optional<std::string> emitCTranslationUnitIR() const override;
     std::optional<std::string> emitCStaticInlineIR(
         const std::vector<CppCInlineIRExport>& functions,
