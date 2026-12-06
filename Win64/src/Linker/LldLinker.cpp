@@ -787,6 +787,8 @@ bool LldLinker::runResponseFile(
         error = "linker temporary paths contain an unsupported quote character";
         return false;
     }
+    // AB0 I2 (T132): the response file, kept where NSC_KEEP_LINK_RESPONSE says.
+    if (!copyLinkResponse(responsePath, error)) return false;
 
 #ifdef _WIN32
     SECURITY_ATTRIBUTES securityAttributes{};
