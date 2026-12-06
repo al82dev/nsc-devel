@@ -468,9 +468,12 @@ ExitCode validateCompilerLinkOptions(
             std::string name = std::filesystem::path(linker).filename().string();
             std::transform(name.begin(), name.end(), name.begin(),
                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (name != "lld-link" && name != "lld-link.exe")
+            // AB0 I2 (T128): a linker that declares `crt-startup` (`--nsc-capabilities`) links it too.
+            if (name != "lld-link" && name != "lld-link.exe" &&
+                !nativesharp::linker::LldLinker::configuredLinkerDeclares("crt-startup"))
             {
-                error << "nsc: error: --crt-startup links with lld-link, but NSC_LINKER selects '" << linker << "'\n";
+                error << "nsc: error: --crt-startup links with lld-link, but NSC_LINKER selects '" << linker
+                      << "', which does not declare the 'crt-startup' capability\n";
                 return ExitCode::CommandLineError;
             }
         }
