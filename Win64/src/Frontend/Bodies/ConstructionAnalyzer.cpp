@@ -1148,7 +1148,7 @@ void ProjectMethodBodyModel::recordCppConstructorTemplateDeduction(const Project
         if (argument.argumentPassKind != ParameterPassKind::Value || argument.typeKey.empty()) return;
         request.argumentTypeKeys.push_back(argument.typeKey);
     }
-    namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+    recordCppTemplateDeductionInCallable(std::move(request));
 }
 
 void ProjectMethodBodyModel::recordConstructionSite(ProjectConstructionSite site)

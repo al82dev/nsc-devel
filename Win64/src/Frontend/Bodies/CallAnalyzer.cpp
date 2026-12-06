@@ -1899,7 +1899,7 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
             request.range = expression->range();
             for (const auto& argument : arguments)
                 request.argumentTypeKeys.push_back((argument.addressable ? "lvalue:" : "") + argument.typeKey);
-            namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+            recordCppTemplateDeductionInCallable(std::move(request));
             deductionRequested = true;
         }
     }
@@ -5167,7 +5167,7 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                                                         signedCharOrigin ? "csigned:" : "") +
                                                        (constPointee ? "cpointee:" : "") + value.typeKey);
                 }
-                if (valid) namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+                if (valid) recordCppTemplateDeductionInCallable(std::move(request));
                 // T15: an argument that failed with its own error leaves nothing to deduce or expand; the call adds
                 //     no second error for it.
                 if (!valid && diagnostics.errorCount() > errorsBeforeArguments) return ExpressionResult{};
@@ -9885,7 +9885,7 @@ void ProjectMethodBodyModel::recordCppMemberTemplateDeduction(
         const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";
         request.argumentTypeKeys.push_back((readonlyPlace ? "clvalue:" : place ? "lvalue:" : "") + value.typeKey);
     }
-    namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+    recordCppTemplateDeductionInCallable(std::move(request));
 }
 
 ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeCall(

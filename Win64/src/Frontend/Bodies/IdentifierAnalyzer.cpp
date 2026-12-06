@@ -1778,7 +1778,7 @@ if (operation != TokenKind::Amp && operation != TokenKind::Star &&
             request.projectOrdinal = nameLookup_->namedTypes()[*ordinal].projectOrdinal;
             request.qualifiedNames.push_back("@operator:" + *imported->clangUsr + "::operator" + spelling);
             request.argumentTypeKeys.push_back((operand.addressable ? "lvalue:" : "") + operand.typeKey);
-            namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+            recordCppTemplateDeductionInCallable(std::move(request));
         };
         if (candidates.empty()) recordUnaryOperatorTemplateDeduction();
         if (!candidates.empty())

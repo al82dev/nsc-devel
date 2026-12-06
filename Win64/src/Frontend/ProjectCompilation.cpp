@@ -5,6 +5,7 @@
 #include "Cache/SyntaxProductCacheCodec.h"
 #include "Internal/ProjectPhaseTimer.h"
 #include "../Basic/PhaseCounters.h"
+#include "../Basic/PhaseTraceLog.h"
 #include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 #include "Internal/IndexShadowCheckSwitch.h"
 #include "Internal/IndexShadowMismatch.h"
@@ -2520,6 +2521,22 @@ bool ProjectCompilation::compileProjectMethodBodies(
             ++cppTemplateDeductionRound_;
             // AB0 S0 (T018): one more C++ template deduction round (each one rebuilds and re-analyzes).
             basic::PhaseCounters::add("cpp.deduction.rounds");
+            //     (CppTemplateDeductionRequest::callableSyntax, T089). Every body is still analyzed again and the
+            //     diagnostic ranges below are unchanged; this is the set a bounded re-analysis would start from.
+            {
+                std::set<const ast::AstNode*> callables;
+                std::size_t unattributed = 0;
+                for (const auto& request : requests)
+                {
+                    if (request.callableSyntax) callables.insert(request.callableSyntax);
+                    else ++unattributed;
+                }
+                basic::PhaseCounters::add("cpp.deduction.reanalysis-callables", callables.size());
+                if (basic::PhaseTraceLog::enabled())
+                    basic::PhaseTraceLog::record("cpp-reanalysis round=" + std::to_string(cppTemplateDeductionRound_) +
+                        " requests=" + std::to_string(requests.size()) + " callables=" +
+                        std::to_string(callables.size()) + " unattributed=" + std::to_string(unattributed));
+            }
             const std::vector<diagnostics::Diagnostic> previous = diagnostics_.diagnostics();
             const auto namespaceBegin = std::min(namespaceDiagnosticsBegin_, previous.size());
             const auto namespaceEnd = std::min(std::max(namespaceDiagnosticsEnd_, namespaceBegin), previous.size());

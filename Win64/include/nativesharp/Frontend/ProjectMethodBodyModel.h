@@ -6148,6 +6148,14 @@ private:
     bool isolatedDirectArrayReferenceWritesUnknown_ = false;
     std::size_t currentCallableLocalBase_ = 0;
     std::size_t currentCallableParameterCount_ = 0;
+    // AB0 S3c (T089): the syntax of the callable whose body is being analyzed (resetCallableScratch,
+    //     analyzeFieldInitializer); recorded in every C++ template deduction request.
+    const ast::AstNode* currentCallableSyntax_ = nullptr;
+    void recordCppTemplateDeductionInCallable(CppTemplateDeductionRequest request) const
+    {
+        request.callableSyntax = currentCallableSyntax_;
+        namespaceFunctionModel_->recordCppTemplateDeduction(std::move(request));
+    }
     mutable ProjectOwnershipFlowStatistics ownershipFlowStatistics_;
     mutable ProjectEscapePropagationStatistics escapePropagationStatistics_;
     ProjectCallableAnalysisStatistics callableAnalysisStatistics_;
