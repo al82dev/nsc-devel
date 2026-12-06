@@ -277,8 +277,12 @@ void ProjectGenericModel::collectGenericMethodTemplate(
         const bool isOverride = node->hasModifier(lexer::TokenKind::KwOverride);
         // Legacy precompiled metadata (e.g. SaruDX11) may publish non-abstract virtual generic
         // methods handled via directGenericVirtualSpecializations_ in ProjectVirtualDispatchModel.
+        // Public template units are materialized with isPrecompiled=false because their bodies are
+        // compiled by the consumer; their SyntaxUnitOrigin still marks them as precompiled metadata.
+        const bool fromPrecompiledMetadata =
+            unit.isPrecompiled() || unit.origin() == SyntaxUnitOrigin::PrecompiledMetadata;
         const bool legacyPrecompiledVirtual =
-            unit.isPrecompiled() && isVirtual && !isAbstract && !isOverride;
+            fromPrecompiledMetadata && isVirtual && !isAbstract && !isOverride;
         if ((isVirtual || isAbstract || isOverride) && !legacyPrecompiledVirtual)
         {
             const char* modifier = isAbstract ? "abstract" : (isOverride ? "override" : "virtual");
