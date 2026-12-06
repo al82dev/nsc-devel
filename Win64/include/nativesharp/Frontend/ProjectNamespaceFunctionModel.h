@@ -113,6 +113,19 @@ public:
     // Supplies already-projected symbols before build; no ABI or C++ overload resolution is implied.
     bool setCppImportedFunctions(std::vector<NamespaceFunctionSymbol> functions, std::string& error);
     bool setCppImportedStates(std::vector<NamespaceStateSymbol> states, std::string& error);
+    // EN: AB0 S3b (T215/T216). Adds deduced C/C++ specializations to a model that is already built, without
+    //     building it again. Invariants it keeps: the ordinal of every existing function is unchanged (the new
+    //     ones go after the last one); the identity checks of setCppImportedFunctions hold over the old and the
+    //     new imported functions together; the name, namespace, namespace-prefix and extension indexes are what
+    //     build() would have filled for a list with the new functions at its end; nothing else changes (states,
+    //     diagnostics). What it does not do: bind the call references again. A call whose deduction produced a
+    //     new function is bound by build() (bindNamespaceReferencesInUnit); a model completed with this method
+    //     still has that call's old binding. Hence ProjectCompilation uses it only to verify, with
+    //     NSC_CPP_INCREMENTAL_DEDUCTION, that the rebuilt model equals the old one plus the new functions.
+    // ES: AB0 S3b (T215/T216). Agrega especializaciones deducidas a un modelo ya construido sin reconstruirlo;
+    //     no vuelve a enlazar las referencias de llamada.
+    bool appendCppImportedFunctions(std::vector<NamespaceFunctionSymbol> functions,
+                                    const ProjectNameLookup& nameLookup, std::string& error);
     bool setCppDeferredFunctions(std::vector<interop::CppDeferredFunctionCandidate> functions, std::string& error);
     std::span<const interop::CppDeferredFunctionCandidate> cppDeferredFunctions() const noexcept;
     // PF2: the deferred candidates of one call syntax, in their original order.
@@ -223,6 +236,8 @@ private:
         std::span<const std::size_t> visible) noexcept;
     void resetBuildState();
     void buildExtensionFunctionIndex();
+    // AB0 S3b (T216): the index entries of the imported function at `ordinal` (shared by build and append).
+    void indexImportedFunction(std::size_t ordinal);
     void collectNamespaceFunctions(
         const ProjectNameLookup& nameLookup,
         const ProjectMemberModel& memberModel,

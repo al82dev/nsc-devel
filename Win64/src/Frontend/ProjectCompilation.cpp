@@ -47,6 +47,8 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <cstdlib>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1779,6 +1781,25 @@ bool ProjectCompilation::compileProjectMembers(
 
 // T13-005: also run again with the deduced C++ function template specializations.
 // T13-005: tambien se repite con las especializaciones deducidas de plantillas de funcion C++.
+// EN: AB0 S3 (T216-T219). NSC_CPP_INCREMENTAL_DEDUCTION set to a value other than 0 turns on the verification of
+//     the incremental namespace model and the counting of the re-analysis subset in the deduction rounds; the
+//     rounds still rebuild and re-analyze everything, so the output does not change.
+// ES: AB0 S3 (T216-T219). La bandera de verificacion del modelo incremental; no cambia la salida.
+static bool cppIncrementalDeductionEnabled()
+{
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t length = 0;
+    const bool enabled = _dupenv_s(&value, &length, "NSC_CPP_INCREMENTAL_DEDUCTION") == 0 && value != nullptr &&
+        value[0] != '\0' && value[0] != '0';
+    std::free(value);
+    return enabled;
+#else
+    const char* value = std::getenv("NSC_CPP_INCREMENTAL_DEDUCTION");
+    return value != nullptr && value[0] != '\0' && value[0] != '0';
+#endif
+}
+
 bool ProjectCompilation::buildNamespaceFunctions(std::string& loadError)
 {
     const auto reconciledTypeKeys = nameLookup_->reconciledCppTypeKeys();
@@ -2464,6 +2485,11 @@ bool ProjectCompilation::compileProjectMethodBodies(
 
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "method-bodies");
     const auto bodiesDiagnosticsBegin = diagnostics_.diagnostics().size();
+    // AB0 S3 (T217/T219): with NSC_CPP_INCREMENTAL_DEDUCTION, the callables of the round's deduced calls, handed
+    //     to the body model only to be counted (ProjectMethodBodyBuildOptions::cppReanalysisSubset).
+    const bool cppIncrementalDeduction = cppIncrementalDeductionEnabled();
+    std::unordered_set<const ast::AstNode*> cppReanalysisSubset;
+    bool cppReanalysisSubsetActive = false;
     const auto analyzeBodies = [&]() -> bool {
         // AB0 S0 (T021): one full analysis of every method body (the first one plus one per deduction round).
         basic::PhaseCounters::add("frontend.analyze-bodies");
@@ -2484,6 +2510,7 @@ bool ProjectCompilation::compileProjectMethodBodies(
         methodBodyOptions.cancellationCheck = cancellationCheck_;
         methodBodyOptions.phaseTimingSink = phaseTimingSink_;
         methodBodyOptions.executionError = &loadError;
+        if (cppReanalysisSubsetActive) methodBodyOptions.cppReanalysisSubset = &cppReanalysisSubset; // T219
         // EN: Freeze (item 130a): previews constructor selection while the bodies are analyzed.
         // ES: Congelamiento (elemento 130a): anticipa la eleccion de constructores mientras se analizan
         //     los cuerpos.
@@ -2533,6 +2560,21 @@ bool ProjectCompilation::compileProjectMethodBodies(
                     else ++unattributed;
                 }
                 basic::PhaseCounters::add("cpp.deduction.reanalysis-callables", callables.size());
+                // AB0 S3c (T218): the graph, kept across rounds.
+                for (const auto& request : requests)
+                    if (request.callableSyntax && request.syntax)
+                    {
+                        cppDeductionCallsByCallable_[request.callableSyntax].push_back(request.syntax);
+                        cppDeductionCallableByCall_[request.syntax] = request.callableSyntax;
+                    }
+                // AB0 S3c (T219): a subset only when every deduced call has its callable.
+                if (cppIncrementalDeduction)
+                {
+                    cppReanalysisSubset.clear();
+                    cppReanalysisSubset.insert(callables.begin(), callables.end());
+                    cppReanalysisSubsetActive = unattributed == 0;
+                    if (!cppReanalysisSubsetActive) basic::PhaseCounters::add("cpp.deduction.subset-unattributed");
+                }
                 if (basic::PhaseTraceLog::enabled())
                     basic::PhaseTraceLog::record("cpp-reanalysis round=" + std::to_string(cppTemplateDeductionRound_) +
                         " requests=" + std::to_string(requests.size()) + " callables=" +
@@ -2571,9 +2613,43 @@ bool ProjectCompilation::compileProjectMethodBodies(
                 if (!incorporateDeducedCppConstructors(loadError)) return false;
             }
             cppConstructorTemplatesDeduced_ = false;
+            // AB0 S3b (T217): with NSC_CPP_INCREMENTAL_DEDUCTION the model of the previous round is kept, and after
+            //     the complete rebuild (which is still the one used) the incremental API completes the old model
+            //     with the new imported functions; the two are compared. The rebuild is not skipped: the API does
+            //     not bind the call references again (ProjectNamespaceFunctionModel::appendCppImportedFunctions).
+            std::unique_ptr<ProjectNamespaceFunctionModel> previousNamespaceModel;
+            if (cppIncrementalDeduction) previousNamespaceModel = std::move(namespaceFunctionModel_);
             {
                 const basic::ScopedSubPhaseTimer nsTimer(phaseTimingSink_, "method-bodies.rebuild-ns-functions");
                 if (!buildNamespaceFunctions(loadError)) return false;
+            }
+            if (previousNamespaceModel && previousNamespaceModel->isBuilt() && namespaceFunctionModel_)
+            {
+                const auto functionKey = [](const NamespaceFunctionSymbol& function) {
+                    return std::to_string(function.projectOrdinal) + '\x1f' + function.namespaceName + '\x1f' +
+                        function.name + '\x1f' + function.signatureKey + '\x1f' + function.mangledName;
+                };
+                std::unordered_set<std::string> previousKeys;
+                for (const auto& function : previousNamespaceModel->functions())
+                    previousKeys.insert(functionKey(function));
+                std::vector<NamespaceFunctionSymbol> added;
+                for (const auto& function : namespaceFunctionModel_->functions())
+                    if (!function.cppCanonicalIdentity.empty() && !previousKeys.contains(functionKey(function)))
+                        added.push_back(function);
+                basic::PhaseCounters::add("cpp.deduction.incremental-added", added.size());
+                std::string appendError;
+                if (!previousNamespaceModel->appendCppImportedFunctions(std::move(added), *nameLookup_, appendError))
+                    basic::PhaseCounters::add("cpp.deduction.incremental-rejected");
+                else
+                {
+                    const auto incremental = previousNamespaceModel->functions();
+                    const auto rebuilt = namespaceFunctionModel_->functions();
+                    bool same = incremental.size() == rebuilt.size();
+                    for (std::size_t index = 0; same && index < rebuilt.size(); ++index)
+                        same = functionKey(incremental[index]) == functionKey(rebuilt[index]);
+                    basic::PhaseCounters::add(same ? "cpp.deduction.incremental-match"
+                                                   : "cpp.deduction.incremental-mismatch");
+                }
             }
             for (std::size_t index = namespaceEnd; index < bodiesBegin; ++index) diagnostics_.append(previous[index]);
             roundBodiesBegin = diagnostics_.diagnostics().size();

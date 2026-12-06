@@ -759,6 +759,7 @@ void ProjectMethodBodyModel::analyzeFieldInitializer(
     currentCallableLocalBase_ = locals_.size();
     currentCallableParameterCount_ = 0;
     currentCallableSyntax_ = field.syntax; // AB0 S3c (T089)
+    noteCppReanalysisSubset(); // AB0 S3c (T219)
     const std::size_t rootScopeOrdinal = createScope(
         MethodScopeKind::FieldInitializer, memberOrdinal, std::nullopt);
     const ExpressionResult initializer = bindFieldInitializerExpression(
@@ -916,6 +917,7 @@ bool ProjectMethodBodyModel::build(
     genericConstraintModel_ = genericConstraintModel;
     genericModel_ = genericModel;
     if (built_) return !diagnostics.hasErrors();
+    cppReanalysisSubset_ = options.cppReanalysisSubset; // AB0 S3c (T219)
     resetMethodBodyTrace();
     writeMethodBodyTrace(
         "BUILD-BEGIN",
