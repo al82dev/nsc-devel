@@ -8771,6 +8771,7 @@ public:
         std::string adjusted = code;
         if (cpp)
             adjusted = source_ + "\nconstexpr auto __nsc_integer_constant_probe = (" + std::string(expression) + ");\n";
+        noteSnippetSiteLocked("integer-constant-probe"); // AB0 S6 (T110)
         auto unit = detail::runClangSessionAction(adjusted, arguments, inputPath_, utf8(options_.driverReferencePath),
                                                   &collector, std::move(filesystem), CppCancellationToken{});
         if (!unit || unit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
@@ -8805,6 +8806,7 @@ public:
         llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         macroWrapperDiagnostics_.clear();
+        noteSnippetSiteLocked("variable-template-accessor"); // AB0 S6 (T110)
         auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
             utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
         if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
