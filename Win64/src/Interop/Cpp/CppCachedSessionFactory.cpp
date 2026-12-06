@@ -1,4 +1,5 @@
 #include "nativesharp/Interop/CppCachedSessionFactory.h"
+#include "../../Basic/PhaseCounters.h"
 #include "nativesharp/Basic/Version.h"
 #include "nativesharp/Interop/CppHeaderCacheKey.h"
 #include "nativesharp/Interop/CppHeaderIndexReader.h"
@@ -98,7 +99,11 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
 
     // Bypass header index cache for specialized preprocessing-trace or macro-expansion-only sessions.
     if (options.macroExpansionOnly || options.capturePreprocessingFingerprint)
+    {
+        // AB0 S0 (T014): every underlying open is a full Clang parse of the session's headers.
+        basic::PhaseCounters::add("cpp.session.full-parse");
         return underlying_->open(std::move(options), std::move(cancellation));
+    }
 
     const auto clangVer = cppHeaderIndexClangVersion();
     const auto key = computeCppHeaderCacheKey(options, config_.compilerBuildId, clangVer);
@@ -132,6 +137,8 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         if (config_.localCacheDir && !config_.localCacheDir->empty())
             incrementalPath = *config_.localCacheDir / (key + ".nscppinc");
 
+        // AB0 S0 (T015): the session is served from the header index instead of a full Clang parse.
+        basic::PhaseCounters::add("cpp.session.index-hit");
         return std::make_unique<IndexedCppSession>(
             options, std::move(reader), indexPath, std::move(pchPath),
             std::move(incrementalPath), configHash, underlying_);
@@ -152,6 +159,8 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     }
 
     // Cache miss: open live ClangSession via underlying factory.
+    // AB0 S0 (T014): every underlying open is a full Clang parse of the session's headers.
+    basic::PhaseCounters::add("cpp.session.full-parse");
     auto opened = underlying_->open(options, std::move(cancellation));
     auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
     if (!sessionPtr || !*sessionPtr)
@@ -164,9 +173,14 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         std::string outKey;
         bool emittedPch = false;
         std::string publishErr;
-        (void)publishSessionCacheEntry(
+        const bool published = publishSessionCacheEntry(
             **sessionPtr, *config_.localCacheDir, config_.emitPchForTemplatesOrInline,
             config_.compilerBuildId, outKey, emittedPch, publishErr);
+        if (published)
+        {
+            // AB0 S0 (T016): a new index entry reached the project-local cache.
+            basic::PhaseCounters::add("cpp.session.index-publish");
+        }
     }
 
     return opened;
