@@ -2056,13 +2056,37 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
     auto& sessionsByProject = cppDeductionSessionIndex_->sessionsByProject;
     auto& macroSessionsByProject = cppDeductionSessionIndex_->macroSessionsByProject;
     auto& templateSessionsByProject = cppDeductionSessionIndex_->templateSessionsByProject;
+    // AB0 S3d (T087): one table of canonical project paths instead of std::filesystem::equivalent per pair. For
+    // an existing file canonical() is its real path (links resolved, on-disk spelling), so equal canonical paths
+    // are the same file; a path that cannot be resolved matches nothing, as equivalent() failing did.
+    if (cppSessionGroupsByProject_.size() != projectCount ||
+        cppSessionGroupsByProjectGroups_ != cppProjectSessions_.size())
+    {
+        const auto canonicalOf = [](const std::filesystem::path& path) -> std::optional<std::filesystem::path> {
+            std::error_code canonicalError;
+            auto canonical = std::filesystem::canonical(path, canonicalError);
+            if (canonicalError) return std::nullopt;
+            return canonical;
+        };
+        std::vector<std::optional<std::filesystem::path>> groupPaths;
+        groupPaths.reserve(cppProjectSessions_.size());
+        for (const auto& group : cppProjectSessions_) groupPaths.push_back(canonicalOf(group.projectFile));
+        cppSessionGroupsByProject_.assign(projectCount, {});
+        for (std::size_t proj = 0; proj < projectCount; ++proj)
+        {
+            const auto projectPath = canonicalOf(projectGraph_->projects()[proj].projectFile());
+            if (!projectPath) continue;
+            for (std::size_t group = 0; group < groupPaths.size(); ++group)
+                if (groupPaths[group] && *groupPaths[group] == *projectPath)
+                    cppSessionGroupsByProject_[proj].push_back(group);
+        }
+        cppSessionGroupsByProjectGroups_ = cppProjectSessions_.size();
+    }
     for (std::size_t proj = 0; proj < projectCount && !indexReused; ++proj)
     {
-        const auto& projectFile = projectGraph_->projects()[proj].projectFile();
-        for (const auto& group : cppProjectSessions_)
+        for (const auto groupIndex : cppSessionGroupsByProject_[proj])
         {
-            std::error_code ec;
-            if (!std::filesystem::equivalent(group.projectFile, projectFile, ec) || ec) continue;
+            const auto& group = cppProjectSessions_[groupIndex];
             for (const auto& session : group.sessions)
             {
                 if (!session) continue;
