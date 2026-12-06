@@ -17,6 +17,16 @@ namespace clang { class ASTUnit; class FrontendAction; }
 
 namespace nativesharp::interop::detail
 {
+// EN: AB0 I3 (T142). The argv[0] of the in-process Clang driver, the same at every site and on every machine, so it
+//     no longer carries the path of a clang.exe (driverReferencePath, which nothing opens). It is "clang", not the
+//     "nsc-cpp" the plan names: the driver derives its mode from the program name's suffix, and its suffix table
+//     maps "cpp" to --driver-mode=cpp (the string is in clangDriver.lib), which would make every action a
+//     preprocessor run. "clang" is what the old path normalized to (".../bin/clang.exe" -> "clang"), so the driver
+//     mode is unchanged.
+// ES: AB0 I3 (T142). El argv[0] fijo del driver de Clang en proceso: "clang", no "nsc-cpp" (el sufijo "cpp" pone el
+//     driver en modo preprocesador).
+inline constexpr const char* kInProcessClangDriverName = "clang";
+
 std::vector<std::string> buildClangInvocationArguments(const CppSessionOptions& options);
 llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> makeCancellationFileSystem(
     llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> underlying, CppCancellationToken cancellation);

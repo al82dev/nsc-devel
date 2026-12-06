@@ -204,7 +204,9 @@ std::optional<std::string> preprocessClangSessionSource(
     overlay->pushOverlay(memory);
     memory->addFile(input, 0, llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size())));
     auto files = llvm::makeIntrusiveRefCnt<clang::FileManager>(clang::FileSystemOptions(), overlay);
-    std::vector<std::string> args{std::string(driverPath), "-E", "-dD"};
+    // AB0 I3 (T142): fixed driver name; `driverPath` is kept in the signature and no longer used.
+    (void)driverPath;
+    std::vector<std::string> args{kInProcessClangDriverName, "-E", "-dD"};
     const auto adjusted = clang::tooling::getClangStripDependencyFileAdjuster()(arguments, input);
     args.insert(args.end(), adjusted.begin(), adjusted.end());
     args.push_back(input);
@@ -246,7 +248,9 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     //     reading it (-Wpragma-once-outside-header), not about the library.
     // ES: El encabezado de la referencia es el archivo principal de la sesion, asi que `#pragma once` avisaria de la
     //     forma en que NSC lo lee, no de la biblioteca.
-    std::vector<std::string> args{std::string(driverPath), "-fsyntax-only", "-Wno-pragma-once-outside-header"};
+    // AB0 I3 (T142): fixed driver name; `driverPath` is kept in the signature and no longer used.
+    (void)driverPath;
+    std::vector<std::string> args{kInProcessClangDriverName, "-fsyntax-only", "-Wno-pragma-once-outside-header"};
     const auto adjusted = clang::tooling::getClangStripDependencyFileAdjuster()(arguments, input);
     args.insert(args.end(), adjusted.begin(), adjusted.end());
     args.push_back(input);
@@ -394,7 +398,8 @@ bool emitClangPrecompiledHeader(const CppSessionOptions& options,
                     llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source.data(), source.size())));
     auto files = llvm::makeIntrusiveRefCnt<clang::FileManager>(clang::FileSystemOptions(), overlay);
 
-    std::vector<std::string> args{pathToUtf8(options.driverReferencePath), "-Wno-pragma-once-outside-header"};
+    // AB0 I3 (T142): fixed driver name instead of options.driverReferencePath.
+    std::vector<std::string> args{detail::kInProcessClangDriverName, "-Wno-pragma-once-outside-header"};
     const auto adjusted = clang::tooling::getClangStripDependencyFileAdjuster()(builtArgs, inputUtf8);
     args.insert(args.end(), adjusted.begin(), adjusted.end());
     args.push_back(inputUtf8);
@@ -443,5 +448,162 @@ bool emitClangPrecompiledHeader(const CppSessionOptions& options,
     }
 #endif
     return true;
+}
+}
+
+namespace nativesharp::interop::detail
+{
+namespace
+{
+constexpr std::string_view kCanonicalSysrootRoot = "/nsc-sysroot";
+
+std::string utf8Generic(const std::filesystem::path& path)
+{
+    const auto encoded = path.generic_u8string();
+    return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size());
+}
+
+// A YAML single-quoted scalar: a quote is written twice.
+std::string yamlQuoted(std::string_view text)
+{
+    std::string quoted = "'";
+    for (const char c : text)
+    {
+        if (c == '\'') quoted += "''";
+        else quoted.push_back(c);
+    }
+    quoted.push_back('\'');
+    return quoted;
+}
+
+// `path` under `root` (both generic UTF-8): the part after the root, with its leading slash; nullopt otherwise.
+// Compared without case, as Windows paths are.
+std::optional<std::string> pathUnder(std::string_view path, std::string_view root)
+{
+    if (root.empty() || path.size() < root.size()) return std::nullopt;
+    for (std::size_t i = 0; i < root.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(path[i])) != std::tolower(static_cast<unsigned char>(root[i])))
+            return std::nullopt;
+    if (path.size() == root.size()) return std::string();
+    if (path[root.size()] != '/' && root.back() != '/') return std::nullopt;
+    return std::string(path.substr(root.size()));
+}
+}
+
+CppCanonicalSysroot canonicalSysrootFor(const CppSessionOptions& options)
+{
+    CppCanonicalSysroot sysroot;
+    const CppPathTokens tokens = CppPathTokens::fromSessionOptions(options);
+    for (const auto& [name, normalizedRoot] : tokens.prefixes())
+    {
+        const auto real = tokens.toReal("<" + name + ">");
+        if (!real) continue;
+        const std::string version = utf8Generic(real->filename());
+        if (version.empty()) continue;
+        sysroot.mounts.push_back({std::string(kCanonicalSysrootRoot) + "/" + name + "/" + version, *real});
+    }
+    return sysroot;
+}
+
+llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> mountCanonicalSysroot(
+    llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> physical, const CppCanonicalSysroot& sysroot,
+    std::string& error)
+{
+    error.clear();
+    if (sysroot.empty()) return physical;
+    // /nsc-sysroot has several children, so it and every <kind> level are 'directory' entries (the YAML format
+    // requires a directory with more than one child to be one entry); each <version> is a 'directory-remap'.
+    std::string yaml = "{ 'version': 0, 'case-sensitive': 'false', 'use-external-names': false, "
+                       "'redirecting-with': 'fallthrough', 'roots': [ { 'type': 'directory', 'name': " +
+        yamlQuoted(kCanonicalSysrootRoot) + ", 'contents': [ ";
+    std::vector<std::string> kinds;
+    for (const auto& mount : sysroot.mounts)
+    {
+        const std::string rest = mount.canonicalRoot.substr(kCanonicalSysrootRoot.size() + 1);
+        const std::string kind = rest.substr(0, rest.find('/'));
+        if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+    }
+    for (std::size_t k = 0; k < kinds.size(); ++k)
+    {
+        if (k != 0) yaml += ", ";
+        yaml += "{ 'type': 'directory', 'name': " + yamlQuoted(kinds[k]) + ", 'contents': [ ";
+        bool first = true;
+        for (const auto& mount : sysroot.mounts)
+        {
+            const std::string rest = mount.canonicalRoot.substr(kCanonicalSysrootRoot.size() + 1);
+            if (rest.substr(0, rest.find('/')) != kinds[k]) continue;
+            if (!first) yaml += ", ";
+            first = false;
+            yaml += "{ 'type': 'directory-remap', 'name': " + yamlQuoted(rest.substr(rest.find('/') + 1)) +
+                ", 'external-contents': " + yamlQuoted(utf8Generic(mount.realRoot)) + " }";
+        }
+        yaml += " ] }";
+    }
+    yaml += " ] } ] }";
+    std::string diagnostics;
+    auto handler = [](const llvm::SMDiagnostic& diagnostic, void* context) {
+        auto* text = static_cast<std::string*>(context);
+        text->append(diagnostic.getMessage().str());
+        text->push_back('\n');
+    };
+    std::unique_ptr<llvm::vfs::FileSystem> overlay = llvm::vfs::getVFSFromYAML(
+        llvm::MemoryBuffer::getMemBufferCopy(yaml, "nsc-canonical-sysroot.yaml"), handler, "", &diagnostics,
+        physical);
+    if (!overlay)
+    {
+        error = "cannot mount the canonical sysroot: " + diagnostics;
+        return nullptr;
+    }
+    return llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem>(overlay.release());
+}
+
+std::vector<std::string> canonicalizeSysrootArguments(
+    const std::vector<std::string>& arguments, const CppCanonicalSysroot& sysroot)
+{
+    std::vector<std::string> result = arguments;
+    if (sysroot.empty()) return result;
+    const auto canonical = [&sysroot](const std::string& value) -> std::string {
+        const std::string generic = utf8Generic(std::filesystem::path(std::u8string(value.begin(), value.end())));
+        for (const auto& mount : sysroot.mounts)
+            if (const auto rest = pathUnder(generic, utf8Generic(mount.realRoot)))
+                return mount.canonicalRoot + *rest;
+        return value;
+    };
+    for (std::size_t i = 0; i + 1 < result.size(); ++i)
+    {
+        if (result[i] == "-resource-dir" || result[i] == "-isystem" || result[i] == "-I")
+        {
+            result[i + 1] = canonical(result[i + 1]);
+            ++i;
+        }
+    }
+    return result;
+}
+
+std::filesystem::path realPathForCanonical(const std::filesystem::path& file, const CppCanonicalSysroot& sysroot)
+{
+    const std::string generic = utf8Generic(file);
+    for (const auto& mount : sysroot.mounts)
+    {
+        const auto rest = pathUnder(generic, mount.canonicalRoot);
+        if (!rest) continue;
+        std::string relative = *rest;
+        if (!relative.empty() && relative.front() == '/') relative.erase(0, 1);
+        return relative.empty() ? mount.realRoot
+                                : mount.realRoot / std::filesystem::path(std::u8string(relative.begin(),
+                                                                                      relative.end()));
+    }
+    return file;
+}
+
+void translateCanonicalDiagnostics(std::vector<CppSessionDiagnostic>& diagnostics,
+                                   const CppCanonicalSysroot& sysroot)
+{
+    if (sysroot.empty()) return;
+    for (CppSessionDiagnostic& diagnostic : diagnostics)
+    {
+        if (diagnostic.location) diagnostic.location->file = realPathForCanonical(diagnostic.location->file, sysroot);
+        translateCanonicalDiagnostics(diagnostic.notes, sysroot);
+    }
 }
 }
