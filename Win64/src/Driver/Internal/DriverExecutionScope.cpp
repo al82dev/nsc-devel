@@ -1,5 +1,7 @@
 #include "DriverExecutionScope.h"
 
+#include "../../Basic/PhaseCounters.h"
+
 #include "nativesharp/Basic/Version.h"
 #include "nativesharp/Driver/CompilerConsole.h"
 
@@ -41,6 +43,11 @@ DriverExecutionScope::~DriverExecutionScope()
     const compilation::ProjectLoaderStatistics projectStatistics = projectLoader.statistics();
     output << "timing project_descriptor_file_reads=" << projectStatistics.descriptorFileReads
            << " project_descriptor_cache_hits=" << projectStatistics.descriptorCacheHits << '\n';
+    // AB0 S0 (T013): the named event counters go last, one per line, sorted by name.
+    for (const basic::PhaseCounters::Entry &counter : basic::PhaseCounters::snapshot())
+    {
+        output << "counter " << counter.first << ' ' << counter.second << '\n';
+    }
 }
 
 void DriverExecutionScope::writeProgress(const basic::CompilationEvent &event)
