@@ -687,6 +687,8 @@ std::optional<std::pair<std::uint64_t, bool>> IndexedCppSession::evaluateInteger
     if (state_ != CppSessionState::Ready) return std::nullopt;
     if (const auto cached = incrementalCache_.findIntegerConstExpr(expression))
         return *cached;
+    // AB0 S9 (T048): looked up in the incremental cache and not found. The key is the expression itself.
+    traceIndexMiss("evaluateIntegerConstantExpression", expression, "ausente", expression);
     auto* clang = ensureClangMaterializedLocked("evaluateIntegerConstantExpression");
     if (!clang) return std::nullopt;
     auto result = clang->evaluateIntegerConstantExpression(expression);
@@ -714,7 +716,19 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
             if (cached->aliasTarget.has_value() ||
                 (cached->clangUsr && usrExistsInIndexLocked(*cached->clangUsr)))
                 return cached;
+            // AB0 S9 (T048): stored, but its USR is not in the header index, so it cannot be served.
+            traceIndexMiss("instantiateTemplate", key, "incompleta", name);
         }
+        else
+        {
+            // AB0 S9 (T048): looked up and not found.
+            traceIndexMiss("instantiateTemplate", key, "ausente", name);
+        }
+    }
+    else
+    {
+        // AB0 S9 (T048): with Clang already live the lookup is skipped.
+        traceIndexMiss("instantiateTemplate", key, "no-consultada", name);
     }
     auto* clang = ensureClangMaterializedLocked("instantiateTemplate");
     if (!clang) return std::nullopt;
@@ -743,7 +757,19 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
         {
             if (cached->clangUsr && usrExistsInIndexLocked(*cached->clangUsr))
                 return cached;
+            // AB0 S9 (T048): stored, but its USR is not in the header index, so it cannot be served.
+            traceIndexMiss("deduceClassTemplate", key, "incompleta", name);
         }
+        else
+        {
+            // AB0 S9 (T048): looked up and not found.
+            traceIndexMiss("deduceClassTemplate", key, "ausente", name);
+        }
+    }
+    else
+    {
+        // AB0 S9 (T048): with Clang already live the lookup is skipped.
+        traceIndexMiss("deduceClassTemplate", key, "no-consultada", name);
     }
     auto* clang = ensureClangMaterializedLocked("deduceClassTemplate");
     if (!clang) return std::nullopt;
