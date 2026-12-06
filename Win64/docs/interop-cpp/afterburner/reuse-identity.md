@@ -256,6 +256,8 @@ Reglas:
   tiene es un fallo de la entrada, nunca una coincidencia.
 - La tabla se arma por sesión con lo que la sesión trae (`<vc>`, `<winsdk>`, `<clang>`). `<nsc>` y `<project>`
   los agrega quien los conoce. Cablearlos en cada llamador es un punto de la tanda 16.
+- Implementación: `src\Interop\Cpp\CppPathTokens.h/.cpp` (T145, T146).
+
 ## No verificado
 
 - Que la validación interna de Clang rechace un `.pch` cuyos headers cambiaron y que entonces
