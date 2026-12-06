@@ -627,15 +627,6 @@ bool tryResolveCachedCppInputs(
         const std::string& virtualInputKey = expected[recIdx].virtualInputPathKey;
         for (const auto& source : record.sources)
         {
-            if (source.mtimeTicks == 0 && !virtualInputKey.empty() &&
-                foldedPathKey(pathFromUtf8(source.utf8Path)) == virtualInputKey)
-            {
-                std::error_code existEc;
-                if (!std::filesystem::exists(pathFromUtf8(source.utf8Path), existEc) && !existEc)
-                    continue;
-            }
-            const std::uintmax_t checkSize = source.diskSha256Hex.empty() ? source.size : source.diskSize;
-            const std::string& checkSha256 = source.diskSha256Hex.empty() ? source.sha256Hex : source.diskSha256Hex;
             // AB0 I3 (T152): a symbolic source (`<name>/rest`) resolves against this machine's prefixes; a name
             // this machine does not have is a miss.
             std::filesystem::path sourcePath = pathFromUtf8(source.utf8Path);

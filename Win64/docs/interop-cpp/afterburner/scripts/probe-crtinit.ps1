@@ -31,7 +31,7 @@ $report = Join-Path $work 'probe-crtinit.txt'
 # 1. crtinit.lib: clang-cl /c /MD /O2, then llvm-lib.
 $compileArguments = @('/nologo', '/c', '/MD', '/O2', '/EHsc', '/std:c++20')
 foreach ($include in $systemIncludes) { $compileArguments += "/imsvc$include" }
-$compileArguments += @('/Fo' + (Join-Path $work 'crtinit.obj'), (Join-Path $work 'crtinit.cpp'))
+$compileArguments += @(('/Fo' + (Join-Path $work 'crtinit.obj')), (Join-Path $work 'crtinit.cpp'))
 & $clangCl @compileArguments *> (Join-Path $work 'clang-cl.log')
 "clang-cl exit=$LASTEXITCODE" | Add-Content -LiteralPath $report -Encoding utf8
 if ($LASTEXITCODE -ne 0) { throw 'probe-crtinit: clang-cl failed; see clang-cl.log' }
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'probe-crtinit: llvm-lib failed; see llvm-lib.l
 #    the executable is looked up under that copy's bin\.
 function Invoke-CrtInitLink
 {
-    param([string]$Label, [string]$Linker)
+    param([string]$Label, [string]$Linker, [string[]]$ExtraArguments = @())
 
     $linkWork = New-AbProbeWorkDir -Probe "crtinit-$Label" -SourceDir (Join-Path $script:AbRoot 'bench\CrtInit')
     Copy-Item -LiteralPath (Join-Path $work 'crtinit.lib') -Destination $linkWork
@@ -58,7 +58,8 @@ function Invoke-CrtInitLink
         if ($Linker) { $env:NSC_LINKER = $Linker }
         else { Remove-Item Env:NSC_LINKER -ErrorAction SilentlyContinue }
         $env:NSC_KEEP_LINK_RESPONSE = $responseDir
-        $buildExit = Invoke-AbNsc -WorkDir $linkWork -Arguments @('build', 'CrtInit.nsproj', '-c', 'Release', '-O2') `
+        $buildArguments = @('build', 'CrtInit.nsproj', '-c', 'Release', '-O2') + $ExtraArguments
+        $buildExit = Invoke-AbNsc -WorkDir $linkWork -Arguments $buildArguments `
             -LogPath (Join-Path $linkWork "nsc-$Label.log")
         "[$Label] work=$linkWork nsc build exit=$buildExit" | Add-Content -LiteralPath $report -Encoding utf8
         Get-ChildItem -LiteralPath $responseDir -File | ForEach-Object {
