@@ -232,6 +232,17 @@ deducir, cosa que hoy no existe (H11).
   ida y vuelta. Si la sección no cuadra, queda vacía (nunca parcial).
 - **Servir**: siempre, con o sin Clang vivo (`IndexedCppSession.cpp`, `evaluateObjectMacroConstant` y su lote).
 
+## Rutas simbólicas (I3, T144)
+
+Una ruta que entra en una clave o en una dependencia guardada se escribe relativa a un **prefijo con nombre**,
+para que la misma caché valga en otra máquina con el SDK en otro sitio. La forma es
+`<nombre>/resto/de/la/ruta`: el nombre entre ángulos, una barra, y el resto en barras normales, con la misma
+normalización que `normalizePathForCppCacheKey` (en Windows, minúsculas).
+
+| Prefijo | Ruta real en esta máquina | De dónde sale |
+|---|---|---|
+| `<vc>` | `a:/vc2026-runtime/toolsets/14.52.36815` | el padre del include de sistema que tiene `vcruntime.h` |
+| `<winsdk>` | `a:/vc2026-runtime/windows-sdk/10.0.28000.0` | dos niveles arriba del include de sistema `ucrt` que tiene `corecrt.h` |
 | `<clang>` | `c:/clang-llvm/lib/clang/23`, o `<prefijo de nsc>/lib/clang/23` (T138, T140) | `resourceDirectory` de la sesión |
 | `<nsc>` | `a:/nsc-devel/win64/build-clang/afterburner-prefix` (instalación privada); `c:/native-sharp` (pública) | el padre de `bin` de `nsc.exe` |
 | `<project>` | el directorio del `.nsproj` | el proyecto que abre la sesión |
