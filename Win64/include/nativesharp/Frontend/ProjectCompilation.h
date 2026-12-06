@@ -56,6 +56,7 @@ namespace nativesharp::interop { struct LibraryMetadata; }
 
 namespace nativesharp::frontend
 {
+class CppProviderMemo;
 class ProjectCompilation final
 {
 public:
@@ -454,6 +455,9 @@ private:
     // X2: the demands of the member function template specializations deduced so far. / Las demandas de las
     //     especializaciones de plantillas de funcion miembro deducidas hasta ahora.
     std::vector<CppFunctionDemand> cppMemberTemplateDemands_;
+    // AB0 S3a (T083): the C/C++ provider results kept between deduction rounds (src/Frontend/CppProviderMemo.h).
+    //     Created on first use; shared_ptr so this header does not need the complete type to destroy it.
+    std::shared_ptr<CppProviderMemo> cppProviderMemo_;
     std::unordered_map<const ast::AstNode*, std::string> cppMemberTemplateSelections_;
     // T19-040. / T19-040.
     std::string argumentSpelling(const ast::AstNode* argument) const;
