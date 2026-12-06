@@ -907,28 +907,38 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
 {
     std::lock_guard lock(mutex_);
     if (requests.empty()) return {};
-    if (basic::PhaseTraceLog::enabled())
+    std::vector<std::optional<CppTemplateInstantiation>> results(requests.size(), std::nullopt);
+    if (state_ != CppSessionState::Ready) return results;
+    // AB0 S10 (T072): each element is looked up first, as in deduceFunctionMacroCall (T071); only stored negative
+    // results are served, and only the elements left over go to Clang, in one batch and in their original order.
+    std::vector<std::string> keys;
+    std::vector<std::size_t> pending;
+    std::vector<CppMacroCallRequest> pendingRequests;
+    keys.reserve(requests.size());
+    for (std::size_t i = 0; i < requests.size(); ++i)
     {
-        // AB0 S9 (T047): this operation writes the incremental cache but never reads it; one trace per element.
-        for (const auto& request : requests)
+        keys.push_back(CppIncrementalTemplateCache::makeTemplateKey(
+            "macro", requests[i].name, true, requests[i].arguments, {}, &requests[i].site));
+        if (auto served = servableDeduction(incrementalCache_, "deduceFunctionMacroCallsBatch", keys.back(),
+                                            requests[i].name))
         {
-            traceIndexMiss("deduceFunctionMacroCallsBatch",
-                           CppIncrementalTemplateCache::makeTemplateKey(
-                               "macro", request.name, true, request.arguments, {}, &request.site),
-                           "no-consultada", request.name);
+            results[i] = std::move(served);
+            continue;
         }
+        pending.push_back(i);
+        pendingRequests.push_back(requests[i]);
     }
+    if (pending.empty()) return results;
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCallsBatch");
-    if (!clang) return std::vector<std::optional<CppTemplateInstantiation>>(requests.size(), std::nullopt);
-    auto results = clang->deduceFunctionMacroCallsBatch(requests);
-    for (std::size_t i = 0; i < requests.size() && i < results.size(); ++i)
+    if (!clang) return results;
+    auto fresh = clang->deduceFunctionMacroCallsBatch(pendingRequests);
+    for (std::size_t j = 0; j < pending.size() && j < fresh.size(); ++j)
     {
-        if (results[i] && results[i]->instantiated)
-        {
-            const auto key = CppIncrementalTemplateCache::makeTemplateKey(
-                "macro", requests[i].name, true, requests[i].arguments, {}, &requests[i].site);
-            incrementalCache_.recordInstantiation(key, *results[i]);
-        }
+        const std::size_t i = pending[j];
+        // AB0 S10 (T072): negative results are recorded too.
+        if (fresh[j])
+            incrementalCache_.recordInstantiation(keys[i], *fresh[j]);
+        results[i] = std::move(fresh[j]);
     }
     return results;
 }
