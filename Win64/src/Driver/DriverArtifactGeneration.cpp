@@ -682,7 +682,13 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
             compilation.cppProjectSessions(), *compilation.nameLookup(), *compilation.memberModel(),
             compilation.constructionModel()->constructions(), mir, plan, error)) return false;
     if (plan.empty()) { error.clear(); return true; }
-    return bundle.appendGeneratedObjects(plan.size(),
+    // AB0 S5 (T079): one generated object per session (emitCppImplicitLifetimeObjects groups the plan by session
+    // in the same way), instead of one per request.
+    std::vector<const interop::CppInteropSession*> sessions;
+    for (const auto &request : plan)
+        if (std::find(sessions.begin(), sessions.end(), request.session) == sessions.end())
+            sessions.push_back(request.session);
+    return bundle.appendGeneratedObjects(sessions.size(),
         [&](std::span<const std::filesystem::path> paths, std::string &emitError)
         {
             std::vector<std::filesystem::path> generated;
