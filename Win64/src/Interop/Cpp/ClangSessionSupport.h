@@ -92,4 +92,9 @@ llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> mountCanonicalSysroot(
 std::vector<std::string> canonicalizeSysrootArguments(
     const std::vector<std::string>& arguments, const CppCanonicalSysroot& sysroot);
 
+// T155: the real path of a canonical one (unchanged when it is under no mount), and every location of
+// `diagnostics` (notes included) translated back, so the user keeps seeing the real paths.
+std::filesystem::path realPathForCanonical(const std::filesystem::path& file, const CppCanonicalSysroot& sysroot);
+void translateCanonicalDiagnostics(std::vector<CppSessionDiagnostic>& diagnostics,
+                                   const CppCanonicalSysroot& sysroot);
 }
