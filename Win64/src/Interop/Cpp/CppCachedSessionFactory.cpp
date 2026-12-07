@@ -78,17 +78,20 @@ CppInteropDeclarationSummary summarizeDeclarations(const CppHeaderIndexReader& r
     return summary;
 }
 
-// AB0 S3 (T055): the identity of the .nscppinc that goes with an index entry: its configHash plus the index's
-// dependency digest, so the instantiations and integer constants stored against older headers are a miss.
 basic::Sha256Digest incrementalCacheIdentity(const basic::Sha256Digest& configHash,
-                                             const CppHeaderIndexReader& reader)
+                                             std::string_view headersHashHex,
+                                             std::string_view compilerBuildId,
+                                             std::string_view clangVer)
 {
-    const basic::Sha256Digest dependencies = reader.dependencyTableDigest();
     std::vector<std::uint8_t> bytes;
-    const std::string_view tag = "NativeSharp.CppIncrementalIdentity.v2";
+    const std::string_view tag = "NativeSharp.CppIncrementalIdentity.v4";
     bytes.insert(bytes.end(), tag.begin(), tag.end());
+    bytes.insert(bytes.end(), compilerBuildId.begin(), compilerBuildId.end());
+    bytes.push_back('|');
+    bytes.insert(bytes.end(), clangVer.begin(), clangVer.end());
+    bytes.push_back('|');
     bytes.insert(bytes.end(), configHash.begin(), configHash.end());
-    bytes.insert(bytes.end(), dependencies.begin(), dependencies.end());
+    bytes.insert(bytes.end(), headersHashHex.begin(), headersHashHex.end());
     return basic::sha256(bytes);
 }
 }
@@ -343,8 +346,9 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         if (std::filesystem::is_regular_file(candidatePch, ec) && !ec)
             pchPath = candidatePch;
 
-        const basic::Sha256Digest incrementalIdentity = incrementalCacheIdentity(configHash, reader);
         const std::string headersHashHex = basic::sha256Hex(reader.dependencyTableDigest());
+        const basic::Sha256Digest incrementalIdentity = incrementalCacheIdentity(
+            configHash, headersHashHex, config_.compilerBuildId, clangVer);
 
         std::optional<std::filesystem::path> incrementalPath;
         std::optional<CppInteropLibraryIdentity> identity;
@@ -442,7 +446,18 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         if (published)
         {
             if (!publishedIdentity.libraryDir.empty())
-                (*sessionPtr)->setCacheIdentity(std::move(publishedIdentity));
+            {
+                const auto indexPath = publishedIdentity.libraryDir /
+                    std::string(CppInteropProjectCache::kDeclarationsFileName);
+                const auto incrementalPath = publishedIdentity.libraryDir /
+                    std::string(CppInteropProjectCache::kSpecializationsFileName);
+                const auto incIdentity = incrementalCacheIdentity(
+                    configHash, publishedIdentity.headersHash, config_.compilerBuildId, clangVer);
+                auto wrapped = std::make_unique<IndexedCppSession>(
+                    options, std::move(*sessionPtr), indexPath, incrementalPath, incIdentity);
+                wrapped->setCacheIdentity(std::move(publishedIdentity));
+                *sessionPtr = std::move(wrapped);
+            }
             basic::PhaseCounters::add("cpp.session.index-publish");
         }
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,

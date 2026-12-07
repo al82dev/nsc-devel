@@ -25,11 +25,9 @@ namespace nativesharp::interop
 namespace
 {
 constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
-// AB0 S3 (T055): v2, because the hash in the header is now the index's configHash plus its dependency digest
-// (CppCachedSessionFactory.cpp, incrementalCacheIdentity): a v1 file carries the bare configHash and must be a
-// miss, not a hit with values from older headers.
-// AB0 S11 (T073): v3, for the object-like macro constant section that follows the integer constants.
-constexpr std::uint32_t kIncVersion = 3;
+// Single canonical format carrying instantiations, integer/macro constants, record specialization descriptions,
+// and full semantic deltas (reusing CppHeaderIndexWriter/Reader) keyed by release+clang+options+headers.
+constexpr std::uint32_t kIncVersion = 4;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
@@ -205,6 +203,196 @@ void appendTemplateArgKey(std::vector<std::uint8_t>& out, const CppTemplateArgum
     }
     else appendU8(out, 0);
 }
+void appendRecordSpecialization(std::vector<std::uint8_t>& out, const CppRecordSpecialization& spec, unsigned depth = 0);
+void appendTemplateArgFull(std::vector<std::uint8_t>& out, const CppTemplateArgument& arg, unsigned depth = 0)
+{
+    appendTemplateArgKey(out, arg, depth);
+}
+void appendRecordSpecialization(std::vector<std::uint8_t>& out, const CppRecordSpecialization& spec, unsigned depth)
+{
+    if (depth > 16) { appendStr(out, {}); appendU32(out, 0); return; }
+    appendStr(out, spec.templateName);
+    appendU32(out, static_cast<std::uint32_t>(spec.arguments.size()));
+    for (const auto& arg : spec.arguments) appendTemplateArgFull(out, arg, depth + 1);
+}
+
+bool readNativeStruct(Reader& r, CppNativeStruct& ns, unsigned depth);
+bool readNativeParam(Reader& r, CppNativeStructParameter& p, unsigned depth)
+{
+    if (depth > 16) return false;
+    std::uint8_t flags = 0, hasStruct = 0;
+    if (!r.str(p.builtin) || !r.optStr(p.recordUsr) || !r.u32(p.pointerDepth) || !r.u8(flags) || !r.u8(hasStruct))
+        return false;
+    p.reference = (flags & 1U) != 0;
+    p.constReference = (flags & 2U) != 0;
+    p.pointeeConst = (flags & 4U) != 0;
+    if (hasStruct)
+    {
+        auto s = std::make_shared<CppNativeStruct>();
+        if (!readNativeStruct(r, *s, depth + 1)) return false;
+        p.structure = std::move(s);
+    }
+    return true;
+}
+bool readNativeStruct(Reader& r, CppNativeStruct& ns, unsigned depth)
+{
+    if (depth > 16) return false;
+    std::uint8_t opaque = 0;
+    std::uint32_t fieldCount = 0;
+    if (!r.str(ns.moduleName) || !r.strVec(ns.namespaceSegments) || !r.str(ns.name) ||
+        !r.u64(ns.alignmentBytes) || !r.u8(opaque) || !r.u32(fieldCount))
+        return false;
+    ns.opaque = opaque != 0;
+    ns.fields.resize(fieldCount);
+    for (std::uint32_t i = 0; i < fieldCount; ++i)
+    {
+        auto& f = ns.fields[i];
+        std::uint8_t pConst = 0, hasStruct = 0;
+        std::uint32_t extCount = 0;
+        if (!r.str(f.name) || !r.str(f.builtin) || !r.optStr(f.recordUsr) ||
+            !r.u32(f.pointerDepth) || !r.u8(pConst) || !r.u32(extCount))
+            return false;
+        f.pointeeConst = pConst != 0;
+        f.arrayExtents.resize(extCount);
+        for (std::uint32_t e = 0; e < extCount; ++e)
+            if (!r.u64(f.arrayExtents[e])) return false;
+        if (!r.u8(hasStruct)) return false;
+        if (hasStruct)
+        {
+            auto s = std::make_shared<CppNativeStruct>();
+            if (!readNativeStruct(r, *s, depth + 1)) return false;
+            f.structure = std::move(s);
+        }
+    }
+    std::uint32_t methCount = 0;
+    if (!r.u32(methCount)) return false;
+    ns.methods.resize(methCount);
+    for (std::uint32_t i = 0; i < methCount; ++i)
+    {
+        auto& m = ns.methods[i];
+        std::uint8_t isConst = 0, hasRes = 0;
+        std::uint32_t paramCount = 0;
+        if (!r.str(m.name) || !r.str(m.returnBuiltin) || !r.u8(isConst) || !r.u8(hasRes)) return false;
+        m.isConst = isConst != 0;
+        if (hasRes)
+        {
+            CppNativeStructParameter res;
+            if (!readNativeParam(r, res, depth + 1)) return false;
+            m.result = std::move(res);
+        }
+        if (!r.u32(paramCount)) return false;
+        m.parameters.resize(paramCount);
+        for (std::uint32_t p = 0; p < paramCount; ++p)
+            if (!readNativeParam(r, m.parameters[p], depth + 1)) return false;
+    }
+    return true;
+}
+bool readTemplateArgFull(Reader& r, CppTemplateArgument& arg, unsigned depth = 0)
+{
+    if (depth > 16) return false;
+    std::uint8_t kind = 0, flags = 0, hasNative = 0, hasSpec = 0;
+    std::uint64_t integral = 0;
+    std::uint32_t fnPartsCount = 0;
+    if (!r.u8(kind) || !r.str(arg.builtin) || !r.optStr(arg.recordUsr) ||
+        !r.str(arg.recordQualifiedName) || !r.u32(arg.pointerDepth) || !r.u64(integral) ||
+        !r.str(arg.templateName) || !r.str(arg.sourceSpelling) || !r.u8(flags) || !r.u32(fnPartsCount))
+        return false;
+    arg.kind = static_cast<CppTemplateArgument::Kind>(kind);
+    arg.integral = static_cast<std::int64_t>(integral);
+    arg.integralUnsigned = (flags & 1U) != 0;
+    arg.boolean = (flags & 2U) != 0;
+    arg.lvalue = (flags & 4U) != 0;
+    arg.constQualified = (flags & 8U) != 0;
+    arg.token = (flags & 16U) != 0;
+    arg.sideEffectFree = (flags & 32U) != 0;
+    arg.cSignedChar = (flags & 64U) != 0;
+    arg.pointeeConst = (flags & 128U) != 0;
+    arg.functionParts.resize(fnPartsCount);
+    for (std::uint32_t i = 0; i < fnPartsCount; ++i)
+        if (!readTemplateArgFull(r, arg.functionParts[i], depth + 1)) return false;
+    if (!r.u8(hasNative)) return false;
+    if (hasNative)
+    {
+        auto ns = std::make_shared<CppNativeStruct>();
+        if (!readNativeStruct(r, *ns, depth + 1)) return false;
+        arg.nativeStruct = std::move(ns);
+    }
+    if (!r.u8(hasSpec)) return false;
+    if (hasSpec)
+    {
+        auto spec = std::make_shared<CppRecordSpecialization>();
+        std::uint32_t subCount = 0;
+        if (!r.str(spec->templateName) || !r.u32(subCount)) return false;
+        spec->arguments.resize(subCount);
+        for (std::uint32_t i = 0; i < subCount; ++i)
+            if (!readTemplateArgFull(r, spec->arguments[i], depth + 1)) return false;
+        arg.recordSpecialization = std::move(spec);
+    }
+    return true;
+}
+bool readRecordSpecialization(Reader& r, CppRecordSpecialization& spec, unsigned depth = 0)
+{
+    if (depth > 16) return false;
+    std::uint32_t argCount = 0;
+    if (!r.str(spec.templateName) || !r.u32(argCount)) return false;
+    spec.arguments.resize(argCount);
+    for (std::uint32_t i = 0; i < argCount; ++i)
+        if (!readTemplateArgFull(r, spec.arguments[i], depth + 1)) return false;
+    return true;
+}
+
+void appendNativeLayout(std::vector<std::uint8_t>& out, const CppNativeStructLayout& l)
+{
+    appendStr(out, l.moduleName);
+    appendStrVec(out, l.namespaceSegments);
+    appendStr(out, l.name);
+    appendU64(out, l.sizeBytes);
+    appendU64(out, l.alignmentBytes);
+    appendU32(out, static_cast<std::uint32_t>(l.fieldOffsets.size()));
+    for (const auto off : l.fieldOffsets) appendU64(out, off);
+    appendU32(out, static_cast<std::uint32_t>(l.methodSymbols.size()));
+    for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+    {
+        appendStr(out, mName);
+        appendU64(out, static_cast<std::uint64_t>(pCount));
+        appendStr(out, mSym);
+    }
+}
+
+bool readNativeLayout(Reader& r, CppNativeStructLayout& l)
+{
+    if (!r.str(l.moduleName) || !r.strVec(l.namespaceSegments) || !r.str(l.name) ||
+        !r.u64(l.sizeBytes) || !r.u64(l.alignmentBytes))
+        return false;
+    std::uint32_t offCount = 0;
+    if (!r.u32(offCount)) return false;
+    l.fieldOffsets.resize(offCount);
+    for (std::uint32_t k = 0; k < offCount; ++k)
+        if (!r.u64(l.fieldOffsets[k])) return false;
+    std::uint32_t methCount = 0;
+    if (!r.u32(methCount)) return false;
+    l.methodSymbols.reserve(methCount);
+    for (std::uint32_t k = 0; k < methCount; ++k)
+    {
+        std::string mName, mSym;
+        std::uint64_t pCount = 0;
+        if (!r.str(mName) || !r.u64(pCount) || !r.str(mSym)) return false;
+        l.methodSymbols.emplace_back(std::move(mName), static_cast<std::size_t>(pCount), std::move(mSym));
+    }
+    return true;
+}
+
+std::string normalizeSiteFileForKey(std::string_view raw)
+{
+    if (raw.empty()) return {};
+    const auto norm = std::filesystem::path(std::u8string(raw.begin(), raw.end())).lexically_normal();
+    const auto u8 = norm.generic_u8string();
+    std::string out(reinterpret_cast<const char*>(u8.data()), u8.size());
+#ifdef _WIN32
+    for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+#endif
+    return out;
+}
 }
 
 void CppIncrementalTemplateCache::reset(const basic::Sha256Digest& configHash)
@@ -212,8 +400,11 @@ void CppIncrementalTemplateCache::reset(const basic::Sha256Digest& configHash)
     configHash_ = configHash;
     dirty_ = false;
     instantiations_.clear();
+    absentInstantiations_.clear();
     intConstExprs_.clear();
     macroConstants_.clear();
+    deltas_.clear();
+    recordSpecializations_.clear();
 }
 
 std::string CppIncrementalTemplateCache::makeTemplateKey(
@@ -236,7 +427,7 @@ std::string CppIncrementalTemplateCache::makeTemplateKey(
     if (site)
     {
         appendU8(bytes, 1);
-        appendStr(bytes, site->file);
+        appendStr(bytes, normalizeSiteFileForKey(site->file));
         appendU32(bytes, site->line);
     }
     else
@@ -256,7 +447,113 @@ std::optional<CppTemplateInstantiation> CppIncrementalTemplateCache::findInstant
 
 void CppIncrementalTemplateCache::recordInstantiation(std::string key, CppTemplateInstantiation value)
 {
+    absentInstantiations_.erase(key);
     instantiations_.insert_or_assign(std::move(key), std::move(value));
+    dirty_ = true;
+}
+
+bool CppIncrementalTemplateCache::isInstantiationAbsent(std::string_view key) const
+{
+    return absentInstantiations_.contains(key);
+}
+
+void CppIncrementalTemplateCache::recordInstantiationAbsent(std::string key)
+{
+    if (!instantiations_.contains(key) && absentInstantiations_.insert(std::move(key)).second)
+        dirty_ = true;
+}
+
+const CppIncrementalTemplateCache::InstantiationDelta*
+CppIncrementalTemplateCache::findInstantiationDelta(std::string_view key) const
+{
+    if (const auto it = deltas_.find(key); it != deltas_.end())
+        return &it->second;
+    return nullptr;
+}
+
+void CppIncrementalTemplateCache::recordInstantiationDelta(std::string key, InstantiationDelta delta)
+{
+    auto it = deltas_.find(key);
+    if (it == deltas_.end())
+    {
+        deltas_.emplace(std::move(key), std::move(delta));
+        dirty_ = true;
+        return;
+    }
+    auto& dst = it->second;
+    bool changed = false;
+    for (std::size_t i = 0; i < delta.records.size(); ++i)
+    {
+        const auto& rec = delta.records[i];
+        const bool exists = std::any_of(dst.records.begin(), dst.records.end(), [&](const CppRecordDeclaration& e) {
+            if (rec.clangUsr && !rec.clangUsr->empty() && e.clangUsr && !e.clangUsr->empty())
+                return *rec.clangUsr == *e.clangUsr;
+            return rec.qualifiedName == e.qualifiedName;
+        });
+        if (!exists)
+        {
+            dst.records.push_back(rec);
+            dst.recordExtras.push_back(i < delta.recordExtras.size() ? delta.recordExtras[i] : CppHeaderIndexRecordExtra{});
+            changed = true;
+        }
+    }
+    for (const auto& fn : delta.freeFunctions)
+    {
+        const bool exists = std::any_of(dst.freeFunctions.begin(), dst.freeFunctions.end(), [&](const CppFunctionDeclaration& e) {
+            return e.qualifiedName == fn.qualifiedName &&
+                   e.canonicalFunctionType == fn.canonicalFunctionType &&
+                   e.externalSymbol == fn.externalSymbol &&
+                   e.cMacroWrapper == fn.cMacroWrapper;
+        });
+        if (!exists)
+        {
+            dst.freeFunctions.push_back(fn);
+            changed = true;
+        }
+    }
+    for (const auto& l : delta.nativeStructLayouts)
+    {
+        auto existing = std::find_if(dst.nativeStructLayouts.begin(), dst.nativeStructLayouts.end(),
+            [&](const CppNativeStructLayout& e) {
+                return e.moduleName == l.moduleName && e.namespaceSegments == l.namespaceSegments && e.name == l.name;
+            });
+        if (existing == dst.nativeStructLayouts.end())
+        {
+            dst.nativeStructLayouts.push_back(l);
+            changed = true;
+        }
+        else if (l.methodSymbols.size() > existing->methodSymbols.size() ||
+                 l.fieldOffsets.size() > existing->fieldOffsets.size())
+        {
+            *existing = l;
+            changed = true;
+        }
+    }
+    for (const auto& pair : delta.recordSpecializations)
+    {
+        const bool exists = std::any_of(dst.recordSpecializations.begin(), dst.recordSpecializations.end(),
+            [&](const auto& e) { return e.first == pair.first; });
+        if (!exists)
+        {
+            dst.recordSpecializations.push_back(pair);
+            changed = true;
+        }
+    }
+    if (changed) dirty_ = true;
+}
+
+std::optional<std::optional<CppRecordSpecialization>>
+CppIncrementalTemplateCache::findRecordSpecialization(std::string_view usr) const
+{
+    if (const auto it = recordSpecializations_.find(usr); it != recordSpecializations_.end())
+        return it->second;
+    return std::nullopt;
+}
+
+void CppIncrementalTemplateCache::recordRecordSpecialization(std::string usr,
+                                                             std::optional<CppRecordSpecialization> value)
+{
+    recordSpecializations_.insert_or_assign(std::move(usr), std::move(value));
     dirty_ = true;
 }
 
@@ -458,6 +755,118 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
         if (hasValue) macroConstants_.insert_or_assign(std::move(name), std::move(declarations[next++]));
         else macroConstants_.insert_or_assign(std::move(name), std::nullopt);
     }
+
+    // Record specialization descriptions (`describeRecordSpecialization`).
+    std::uint32_t specCount = 0;
+    if (!r.u32(specCount)) return false;
+    recordSpecializations_.reserve(specCount);
+    for (std::uint32_t i = 0; i < specCount; ++i)
+    {
+        std::string usr;
+        std::uint8_t hasVal = 0;
+        if (!r.str(usr) || !r.u8(hasVal)) return false;
+        if (hasVal)
+        {
+            CppRecordSpecialization spec;
+            if (!readRecordSpecialization(r, spec)) return false;
+            recordSpecializations_.insert_or_assign(std::move(usr), std::move(spec));
+        }
+        else
+        {
+            recordSpecializations_.insert_or_assign(std::move(usr), std::nullopt);
+        }
+    }
+
+    // Positive instantiation / deduction semantic deltas (reusing CppHeaderIndexReader).
+    std::uint32_t deltaCount = 0;
+    if (!r.u32(deltaCount)) return false;
+    struct DeltaHeader
+    {
+        std::string key;
+        std::uint32_t recBegin = 0, recCount = 0;
+        std::uint32_t fnBegin = 0, fnCount = 0;
+        std::vector<CppNativeStructLayout> layouts;
+        std::vector<std::pair<std::string, CppRecordSpecialization>> specs;
+    };
+    std::vector<DeltaHeader> deltaHeaders;
+    deltaHeaders.reserve(deltaCount);
+    for (std::uint32_t i = 0; i < deltaCount; ++i)
+    {
+        DeltaHeader dh;
+        std::uint32_t layoutCount = 0, recSpecCount = 0;
+        if (!r.str(dh.key) || !r.u32(dh.recBegin) || !r.u32(dh.recCount) ||
+            !r.u32(dh.fnBegin) || !r.u32(dh.fnCount) || !r.u32(layoutCount))
+            return false;
+        dh.layouts.resize(layoutCount);
+        for (std::uint32_t j = 0; j < layoutCount; ++j)
+            if (!readNativeLayout(r, dh.layouts[j])) return false;
+        if (!r.u32(recSpecCount)) return false;
+        dh.specs.reserve(recSpecCount);
+        for (std::uint32_t j = 0; j < recSpecCount; ++j)
+        {
+            std::string usr;
+            CppRecordSpecialization spec;
+            if (!r.str(usr) || !readRecordSpecialization(r, spec)) return false;
+            dh.specs.emplace_back(std::move(usr), std::move(spec));
+        }
+        deltaHeaders.push_back(std::move(dh));
+    }
+    std::uint32_t deltaImageSize = 0;
+    if (!r.u32(deltaImageSize)) return false;
+    std::vector<std::uint8_t> deltaImage(deltaImageSize);
+    if (deltaImageSize != 0 && !r.bytes(deltaImage.data(), deltaImageSize)) return false;
+    std::vector<CppRecordDeclaration> allDeltaRecords;
+    std::vector<CppHeaderIndexRecordExtra> allDeltaExtras;
+    std::vector<CppFunctionDeclaration> allDeltaFunctions;
+    if (deltaImageSize != 0)
+    {
+        CppHeaderIndexReader deltaReader;
+        std::string deltaErr;
+        if (!deltaReader.openFromBytes(std::move(deltaImage), CppHeaderIndexValidation{}, deltaErr)) return false;
+        const std::size_t rCount = deltaReader.recordCount();
+        allDeltaRecords.reserve(rCount);
+        allDeltaExtras.reserve(rCount);
+        for (std::size_t idx = 0; idx < rCount; ++idx)
+        {
+            CppHeaderRecordDetail detail;
+            if (!deltaReader.readRecordDetail(idx, detail)) return false;
+            allDeltaRecords.push_back(std::move(detail.record));
+            allDeltaExtras.push_back(std::move(detail.extra));
+        }
+        allDeltaFunctions = deltaReader.readAllFreeFunctions();
+    }
+    deltas_.reserve(deltaHeaders.size());
+    for (auto& dh : deltaHeaders)
+    {
+        if (static_cast<std::size_t>(dh.recBegin) + dh.recCount > allDeltaRecords.size() ||
+            static_cast<std::size_t>(dh.fnBegin) + dh.fnCount > allDeltaFunctions.size())
+            return false;
+        InstantiationDelta delta;
+        delta.records.reserve(dh.recCount);
+        delta.recordExtras.reserve(dh.recCount);
+        for (std::uint32_t k = 0; k < dh.recCount; ++k)
+        {
+            delta.records.push_back(allDeltaRecords[dh.recBegin + k]);
+            delta.recordExtras.push_back(allDeltaExtras[dh.recBegin + k]);
+        }
+        delta.freeFunctions.reserve(dh.fnCount);
+        for (std::uint32_t k = 0; k < dh.fnCount; ++k)
+            delta.freeFunctions.push_back(allDeltaFunctions[dh.fnBegin + k]);
+        delta.nativeStructLayouts = std::move(dh.layouts);
+        delta.recordSpecializations = std::move(dh.specs);
+        deltas_.insert_or_assign(std::move(dh.key), std::move(delta));
+    }
+
+    std::uint32_t absentCount = 0;
+    if (!r.u32(absentCount)) return false;
+    absentInstantiations_.reserve(absentCount);
+    for (std::uint32_t i = 0; i < absentCount; ++i)
+    {
+        std::string key;
+        if (!r.str(key)) return false;
+        absentInstantiations_.insert(std::move(key));
+    }
+
     dirty_ = false;
     return true;
 }
@@ -544,6 +953,64 @@ bool CppIncrementalTemplateCache::saveAtomic(const std::filesystem::path& path, 
     if (!image.globals.empty() && !CppHeaderIndexWriter::serialize(image, imageBytes, error)) return false;
     appendU32(out, static_cast<std::uint32_t>(imageBytes.size()));
     out.insert(out.end(), imageBytes.begin(), imageBytes.end());
+
+    // Record specialization descriptions (`describeRecordSpecialization`).
+    appendU32(out, static_cast<std::uint32_t>(recordSpecializations_.size()));
+    for (const auto& [usr, spec] : recordSpecializations_)
+    {
+        appendStr(out, usr);
+        if (spec)
+        {
+            appendU8(out, 1);
+            appendRecordSpecialization(out, *spec);
+        }
+        else appendU8(out, 0);
+    }
+
+    // Positive instantiation / deduction semantic deltas packed into one CppHeaderIndex image.
+    CppHeaderIndexInput deltaImage;
+    deltaImage.compilerBuildId = "nscppinc-semantic-deltas";
+    deltaImage.clangVersion = "nscppinc-semantic-deltas";
+    appendU32(out, static_cast<std::uint32_t>(deltas_.size()));
+    for (const auto& [key, delta] : deltas_)
+    {
+        const auto recBegin = static_cast<std::uint32_t>(deltaImage.records.size());
+        const auto recCount = static_cast<std::uint32_t>(delta.records.size());
+        for (std::size_t i = 0; i < delta.records.size(); ++i)
+        {
+            deltaImage.records.push_back(delta.records[i]);
+            deltaImage.recordExtras.push_back(
+                i < delta.recordExtras.size() ? delta.recordExtras[i] : CppHeaderIndexRecordExtra{});
+        }
+        const auto fnBegin = static_cast<std::uint32_t>(deltaImage.freeFunctions.size());
+        const auto fnCount = static_cast<std::uint32_t>(delta.freeFunctions.size());
+        for (const auto& fn : delta.freeFunctions)
+            deltaImage.freeFunctions.push_back(fn);
+
+        appendStr(out, key);
+        appendU32(out, recBegin);
+        appendU32(out, recCount);
+        appendU32(out, fnBegin);
+        appendU32(out, fnCount);
+        appendU32(out, static_cast<std::uint32_t>(delta.nativeStructLayouts.size()));
+        for (const auto& l : delta.nativeStructLayouts) appendNativeLayout(out, l);
+        appendU32(out, static_cast<std::uint32_t>(delta.recordSpecializations.size()));
+        for (const auto& [usr, spec] : delta.recordSpecializations)
+        {
+            appendStr(out, usr);
+            appendRecordSpecialization(out, spec);
+        }
+    }
+    std::vector<std::uint8_t> deltaImageBytes;
+    if ((!deltaImage.records.empty() || !deltaImage.freeFunctions.empty()) &&
+        !CppHeaderIndexWriter::serialize(deltaImage, deltaImageBytes, error))
+        return false;
+    appendU32(out, static_cast<std::uint32_t>(deltaImageBytes.size()));
+    out.insert(out.end(), deltaImageBytes.begin(), deltaImageBytes.end());
+
+    appendU32(out, static_cast<std::uint32_t>(absentInstantiations_.size()));
+    for (const auto& key : absentInstantiations_)
+        appendStr(out, key);
 
     std::error_code ec;
     if (path.has_parent_path())

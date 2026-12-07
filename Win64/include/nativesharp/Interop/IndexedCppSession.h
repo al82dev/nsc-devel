@@ -35,10 +35,19 @@ public:
                       basic::Sha256Digest configHash,
                       std::shared_ptr<CppInteropSessionFactory> fallbackFactory);
 
+    // Cold-run recording constructor: wraps an already-open live ClangSession so specializations,
+    // positive deductions, and describeRecordSpecialization answers are persisted on the first build too.
+    IndexedCppSession(CppSessionOptions options,
+                      std::unique_ptr<CppInteropSession> liveSession,
+                      std::filesystem::path indexPath,
+                      std::optional<std::filesystem::path> incrementalCachePath,
+                      basic::Sha256Digest configHash);
+
     ~IndexedCppSession() override;
 
     const CppHeaderIndexReader& indexReader() const noexcept { return reader_; }
     bool isClangMaterialized() const noexcept;
+    std::string activeSpecializationDigest() const override;
 
     // CppInteropSession interface
     CppSessionState state() const noexcept override;
@@ -177,6 +186,27 @@ private:
     void flushIncrementalCacheLocked() const;
     bool usrExistsInIndexLocked(std::string_view usr) const;
 
+    struct DeferredReplayRequest
+    {
+        enum class Kind { Instantiate, InstantiateAlias, DeduceClass, DeduceFn, DeduceFnExplicit, DeduceMacro };
+        Kind kind = Kind::Instantiate;
+        std::string name;
+        bool isFunction = false;
+        std::vector<CppTemplateArgument> arguments;
+        std::vector<CppTemplateArgument> explicitArguments;
+        CppMacroCallSite site;
+    };
+
+    void ensureLiveBaselineLocked(const CppInteropSession& clang, bool needRecords, bool needFunctions) const;
+    CppIncrementalTemplateCache::InstantiationDelta captureLiveDeltaLocked(
+        const CppInteropSession& clang,
+        bool captureRecords,
+        bool captureFunctions,
+        const CppTemplateInstantiation* inst = nullptr) const;
+    void applyOverlayDeltaLocked(std::string_view key,
+                                 const CppIncrementalTemplateCache::InstantiationDelta& delta) const;
+    void replayDeferredRequestsLocked(CppInteropSession& clang) const;
+
     CppSessionOptions options_;
     CppHeaderIndexReader reader_;
     std::filesystem::path indexPath_;
@@ -191,6 +221,28 @@ private:
     mutable bool materializationFailed_ = false;
     mutable std::uint64_t baseGeneration_ = 1;
     mutable CppIncrementalTemplateCache incrementalCache_;
+
+    // Overlay state served from verified specializations.nscppinc deltas without materializing Clang.
+    mutable std::vector<CppRecordDeclaration> overlayRecords_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> overlayRecordByUsr_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> overlayRecordByName_;
+    mutable std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>> overlayRecordExtras_;
+    mutable std::vector<CppFunctionDeclaration> overlayFunctions_;
+    mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayFunctionKeys_;
+    mutable std::vector<CppNativeStructLayout> overlayNativeLayouts_;
+    mutable std::unordered_map<std::string, CppRecordSpecialization, basic::TransparentStringHash, std::equal_to<>> overlayRecordSpecs_;
+    mutable std::vector<DeferredReplayRequest> deferredReplays_;
+    mutable std::vector<std::string> appliedDeltaKeys_;
+
+    // Baseline fingerprints for fast per-call delta capture when clangSession_ is live.
+    mutable bool liveRecordsBaselineInitialized_ = false;
+    mutable bool liveFunctionsBaselineInitialized_ = false;
+    mutable bool liveLayoutsBaselineInitialized_ = false;
+    mutable const void* lastScannedRecordsPtr_ = nullptr;
+    mutable const void* lastScannedFunctionsPtr_ = nullptr;
+    mutable std::unordered_map<std::string, std::uint64_t, basic::TransparentStringHash, std::equal_to<>> seenLiveRecords_;
+    mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seenLiveFunctions_;
+    mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seenLiveNativeLayouts_;
 
     mutable bool metadataLoaded_ = false;
     mutable CppHeaderIndexSessionMetadata metadata_;
