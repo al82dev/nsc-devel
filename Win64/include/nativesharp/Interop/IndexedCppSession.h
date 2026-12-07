@@ -108,6 +108,10 @@ public:
         const CppInterfaceAdapterRequest& request, std::string& error) const override;
     std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBitcode(
         const CppInterfaceAdapterRequest& request, std::string& error) const override;
+    // AB0 V1 (C1): forwarded to the live session, which is materialized for it. The index cannot
+    //     generate code.
+    std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBatchBitcode(
+        std::span<const CppInterfaceAdapterRequest> requests, std::string& error) const override;
 
     std::vector<CppTemplateName> templatesSnapshot() const override;
     bool recordHasMemberTemplates(std::string_view usr) const override;
@@ -148,6 +152,7 @@ public:
         const CppInteropSession& other, std::string_view name) const override;
     std::optional<bool> structurallyEquivalentRecordFromIndex(
         const CppInteropSession& other, std::string_view name) const override;
+    std::optional<bool> declaresRecordUsr(std::string_view usr) const override;
 
     std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override;
     std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const override;

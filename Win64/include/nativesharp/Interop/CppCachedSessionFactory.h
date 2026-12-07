@@ -36,13 +36,16 @@ public:
     CppSessionOpenResult open(CppSessionOptions options, CppCancellationToken cancellation) override;
 
     // Publishes <outDir>/<key>.nscppidx (and optionally <outDir>/<key>.pch) atomically for an already-open session.
+    // AB0 V1: `prebuiltPch`, when given, is a .pch already built from the session's own options (open builds it
+    //     while the session parses); it is moved into place instead of being built again.
     static bool publishSessionCacheEntry(const CppInteropSession& session,
                                          const std::filesystem::path& outDir,
                                          bool emitPch,
                                          std::string_view compilerBuildId,
                                          std::string& outKey,
                                          bool& outEmittedPch,
-                                         std::string& error);
+                                         std::string& error,
+                                         const std::filesystem::path* prebuiltPch = nullptr);
 
 private:
     std::shared_ptr<CppInteropSessionFactory> underlying_;

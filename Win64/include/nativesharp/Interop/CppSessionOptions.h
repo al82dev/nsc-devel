@@ -66,6 +66,12 @@ struct CppSessionOptions
     //     expandir las macros de funcion C que llaman sus plantillas publicadas: informa solo esas macros y sus
     //     envoltorios; cualquier otra declaracion viene del catalogo del productor.
     bool macroExpansionOnly = false;
+    // AB0 V1 (C2): where this session may keep the .pch it compiles its snippets over (the adapters, the
+    //     inline emission): the project-local C++ cache directory, set by CppCachedSessionFactory. Empty
+    //     turns the reuse off, because NSC must not choose a place of its own to write it. Excluded from
+    //     cppSessionConfigurationIdentity() for the same reason as the field below: it accelerates the
+    //     compilation without changing what the session means.
+    std::filesystem::path snippetCacheDirectory;
     // T15-02: Optional precompiled header (.pch) accelerator passed as `-include-pch <path>`.
     // Deliberately excluded from cppSessionConfigurationIdentity() because it accelerates loading
     // without changing semantic identity.

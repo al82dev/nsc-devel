@@ -9,6 +9,7 @@
 #include "nativesharp/Basic/ArtifactTransaction.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "../Basic/PhaseCounters.h"
+#include "nativesharp/Basic/DiagnosticTrace.h"
 #include <map>
 #include <cstdint>
 #include <functional>
@@ -688,6 +689,10 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             "codegen.cpp-interface-adapters",
             total > optDelta ? total - optDelta : std::chrono::steady_clock::duration{});
     }};
+    // AB0 V1 (C1): the requests are built first and emitted afterwards. Built one at a time and emitted as
+    //     each one was built, as before, every adapter ran its own Clang action even when five of them
+    //     belonged to the same session and could have shared a single translation unit.
+    std::vector<std::pair<std::string, interop::CppInteropSession::CppInterfaceAdapterRequest>> adapterRequests;
     if (const auto* members = compilation.memberModel(); members && compilation.nameLookup())
         for (const auto& field : members->members())
         {
@@ -739,6 +744,53 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                     request.methods.emplace_back(name, implementation->mangledName + "__c_boundary");
                     request.methodParameterSpellings.push_back(cpp.cppParameterSpellings);
                 }
+            adapterRequests.emplace_back(classKey, std::move(request));
+        }
+    std::vector<bool> adapterEmitted(adapterRequests.size(), false);
+    // AB0 V1 (C1): every adapter a session declares is emitted in one object. A session that does not
+    //     support the batch, or a batch Clang rejects, falls through to the loop below, which emits those
+    //     adapters one by one exactly as before, so a rejected batch costs a parse and never a failed build.
+    if (!adapterRequests.empty())
+    {
+        for (const auto& project : compilation.cppProjectSessions())
+            for (const auto& session : project.sessions)
+            {
+                if (!session || !session->supportsBitcodeEmission()) continue;
+                std::vector<interop::CppInteropSession::CppInterfaceAdapterRequest> batch;
+                std::vector<std::size_t> batched;
+                for (std::size_t index = 0; index < adapterRequests.size(); ++index)
+                {
+                    if (adapterEmitted[index]) continue;
+                    const auto declares =
+                        session->declaresRecordUsr(adapterRequests[index].second.interfaceUsr);
+                    if (!declares.has_value() || !*declares) continue;
+                    batch.push_back(adapterRequests[index].second);
+                    batched.push_back(index);
+                }
+                if (batch.empty()) continue;
+                std::string batchError;
+                if (auto bitcode = session->emitCppInterfaceAdapterBatchBitcode(batch, batchError))
+                {
+                    if (!streamBitcodeObject(*bitcode, {}, error)) return false;
+                    for (const std::size_t index : batched) adapterEmitted[index] = true;
+                    basic::PhaseCounters::add("cpp.interface-adapters.batch-objects");
+                    basic::PhaseCounters::add("cpp.interface-adapters.batch-adapters", batched.size());
+                }
+                else
+                {
+                    basic::PhaseCounters::add("cpp.interface-adapters.batch-fallback");
+                    basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Adapter,
+                        "batch of " + std::to_string(batch.size()) + " adapters not emitted: " +
+                        (batchError.empty() ? std::string("not supported by the session") : batchError));
+                }
+            }
+    }
+    for (std::size_t index = 0; index < adapterRequests.size(); ++index)
+        if (!adapterEmitted[index])
+        {
+            const std::string& classKey = adapterRequests[index].first;
+            const interop::CppInteropSession::CppInterfaceAdapterRequest& request =
+                adapterRequests[index].second;
             std::string reason = "no Clang session declares the interface";
             bool emitted = false;
             for (const auto& project : compilation.cppProjectSessions())
@@ -746,6 +798,16 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                 for (const auto& session : project.sessions)
                 {
                     if (!session) continue;
+                    // AB0 IA1: a session that can tell it does not declare the interface is skipped here. Asking
+                    //     it to emit would build the adapter source and run a full Clang action only to fail.
+                    //     nullopt keeps the old behaviour: the session is tried.
+                    if (const auto declares = session->declaresRecordUsr(request.interfaceUsr);
+                        declares.has_value() && !*declares)
+                    {
+                        basic::PhaseCounters::add("cpp.interface-adapters.sessions-skipped");
+                        continue;
+                    }
+                    basic::PhaseCounters::add("cpp.interface-adapters.sessions-tried");
                     if (session->supportsBitcodeEmission())
                     {
                         if (auto bitcode = session->emitCppInterfaceAdapterBitcode(request, reason))
