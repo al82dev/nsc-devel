@@ -82,6 +82,7 @@ bool ProjectMethodBodyModel::precompiledReceiverHasNoReferenceFieldEffects(std::
 const std::vector<ArrayReferenceFieldEffect>& ProjectMethodBodyModel::arrayReferenceFieldEffects(
     std::size_t callable) const
 {
+    const auto replayLock = lockReplaySharedCaches(); // AB0 V1: see replaySharedCacheMutex_.
     static const std::vector<ArrayReferenceFieldEffect> none;
     static const std::vector<ArrayReferenceFieldEffect> unknownAll{
         ArrayReferenceFieldEffect{ArrayReferenceFieldEffect::Kind::UnknownAll, 0, std::nullopt, std::nullopt, false}};
@@ -519,6 +520,7 @@ bool ProjectMethodBodyModel::arrayReferenceObjectMatchesStorageType(
 bool ProjectMethodBodyModel::arrayReferenceCppExternalMethodNoEffects(
     std::size_t receiverTypeOrdinal, const ClassMemberSymbol& target) const
 {
+    const auto replayLock = lockReplaySharedCaches(); // AB0 V1: see replaySharedCacheMutex_.
     if (!target.isCppExternal || target.isVirtual || target.isOverride || target.isAbstract ||
         nameLookup_ == nullptr || memberModel_ == nullptr || inheritanceModel_ == nullptr)
         return false;
@@ -574,6 +576,7 @@ bool ProjectMethodBodyModel::arrayReferenceCppExternalMethodNoEffects(
 bool ProjectMethodBodyModel::arrayReferenceReceiverMayHoldType(
     std::size_t receiverTypeOrdinal, std::size_t objectTypeOrdinal) const
 {
+    const auto replayLock = lockReplaySharedCaches(); // AB0 V1: see replaySharedCacheMutex_.
     if (nameLookup_ == nullptr || memberModel_ == nullptr || inheritanceModel_ == nullptr)
         return true;
     const auto& namedTypes = nameLookup_->namedTypes();

@@ -89,6 +89,7 @@
 #include <functional>
 #include <optional>
 #include <map>
+#include <mutex>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -6133,6 +6134,23 @@ private:
     mutable std::set<std::tuple<std::size_t, std::size_t, int>> classReceiverEscapeInProgress_;
     mutable std::map<std::tuple<std::size_t, std::size_t, std::size_t, int>, bool> classParameterEscapeCache_;
     mutable std::set<std::tuple<std::size_t, std::size_t, std::size_t, int>> classParameterEscapeInProgress_;
+    // EN: AB0 V1 (0xC0000374). While replayArrayReferenceFlow runs its shards on worker threads, every shard
+    //     reads this model through arrayReferenceReplaySource_, and the lazy caches above (field effects,
+    //     receiver and parameter escapes, receiver may-hold, C++ no-override) are still filled on a miss: the
+    //     pre-warm before the shards does not reach every key they ask for. Two threads inserting into the
+    //     same std::map or std::unordered_map, or one inserting while another looks up, corrupted the heap
+    //     of 019_VoronoiFracture intermittently. During the parallel replay this points at a mutex owned by
+    //     the replay, and the cached queries take it (recursive: they call one another); null otherwise.
+    // ES: AB0 V1 (0xC0000374). Mientras los fragmentos de replayArrayReferenceFlow corren en hilos, las caches
+    //     perezosas de arriba se llenaban sin candado; durante esa fase este puntero apunta al mutex de la
+    //     reproduccion y las consultas con cache lo toman. Nulo fuera de ella.
+    mutable std::recursive_mutex* replaySharedCacheMutex_ = nullptr;
+    // The lock of replaySharedCacheMutex_, or an empty lock when no parallel replay reads this model.
+    std::unique_lock<std::recursive_mutex> lockReplaySharedCaches() const
+    {
+        if (replaySharedCacheMutex_ == nullptr) return {};
+        return std::unique_lock<std::recursive_mutex>(*replaySharedCacheMutex_);
+    }
     std::vector<ArrayReferenceForObservation> arrayReferenceForObservations_;
     std::unordered_map<const ast::AstNode*, std::size_t> arrayReferencePendingReturns_;
     // EN: Tracked objects that each non-owning reference local of the replayed callable may name (doc 20):

@@ -176,6 +176,7 @@ MethodEscapeOrigin ProjectMethodBodyModel::pointerValueEscapeOriginOfExpression(
 
 bool ProjectMethodBodyModel::valueTypeCarriesNoAddress(std::string_view typeKey) const
 {
+    const auto replayLock = lockReplaySharedCaches(); // AB0 V1: see replaySharedCacheMutex_.
     // T07-01: Tri-state memoization (1 = InProgress, 2 = False, 3 = True) using membersOfType(*ordinal)
     // instead of scanning the entire memberModel_->members() vector on every struct field.
     std::function<bool(std::string_view)> check = [&](std::string_view key) -> bool {

@@ -1306,6 +1306,16 @@ void ProjectMethodBodyModel::replayArrayReferenceFlow(
         std::vector<ShardReplayOutput> outputs(ordinals.size());
         const std::size_t chunkCount = std::min(ordinals.size(), workerCount * 4U);
         const std::size_t chunkSize = (ordinals.size() + chunkCount - 1U) / chunkCount;
+        // AB0 V1 (0xC0000374): the shards read this model's lazy caches through arrayReferenceReplaySource_
+        //     and still fill them on a miss; while they run, those caches are guarded (replaySharedCacheMutex_).
+        //     The guard is cleared after wait() and also if a submission throws, so it never outlives the mutex.
+        std::recursive_mutex sharedCacheMutex;
+        replaySharedCacheMutex_ = &sharedCacheMutex;
+        struct SharedCacheGuardReset
+        {
+            std::recursive_mutex*& slot;
+            ~SharedCacheGuardReset() { slot = nullptr; }
+        } sharedCacheGuardReset{replaySharedCacheMutex_};
         for (std::size_t begin = 0; begin < ordinals.size(); begin += chunkSize)
         {
             const std::size_t end = std::min(ordinals.size(), begin + chunkSize);
