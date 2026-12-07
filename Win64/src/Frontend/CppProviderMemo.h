@@ -75,19 +75,29 @@ public:
         std::vector<interop::CppDeferredFunctionCandidate> deferred;
     };
 
+    struct IncrementalFunctionBase
+    {
+        const void* nameLookup = nullptr;
+        std::vector<std::string> demandSignatures; // sorted unique canonical signatures
+        FunctionResult result;
+    };
+
     // A stored result for exactly this call key, or nullptr.
     const FunctionResult* findFunctions(const std::string& key) const;
     const std::vector<NamespaceStateSymbol>* findGlobals(const std::string& key) const;
+    const IncrementalFunctionBase* incrementalFunctionBase() const noexcept { return incrementalBase_ ? &*incrementalBase_ : nullptr; }
 
     // Stores a complete provider result (only after the provider succeeded). One entry per provider: a round
     // only ever asks again for the previous round's call.
     void storeFunctions(std::string key, FunctionResult result);
+    void storeIncrementalFunctionBase(IncrementalFunctionBase base);
     void storeGlobals(std::string key, std::vector<NamespaceStateSymbol> result);
 
     void clear();
 
 private:
     std::optional<std::pair<std::string, FunctionResult>> functions_;
+    std::optional<IncrementalFunctionBase> incrementalBase_;
     std::optional<std::pair<std::string, std::vector<NamespaceStateSymbol>>> globals_;
 };
 }

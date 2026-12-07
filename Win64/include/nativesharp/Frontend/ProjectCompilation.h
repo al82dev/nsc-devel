@@ -450,6 +450,9 @@ private:
     //     macro se deduce cuando la interior ya tiene tipo. Las llamadas ya deducidas no se deducen otra vez.
     // T6: a deduction round instantiated a constructor template specialization. / Una ronda instancio uno.
     bool cppConstructorTemplatesDeduced_ = false;
+    bool cppHasLastDeductionRound_ = false;
+    bool cppLastRoundDeducedOperators_ = false;
+    std::unordered_set<std::string> cppLastRoundDeducedFunctionNames_;
     static constexpr std::size_t kCppTemplateDeductionRounds = 8;
     std::size_t cppTemplateDeductionRound_ = 0;
     std::set<const ast::AstNode*> cppDeducedTemplateCalls_;

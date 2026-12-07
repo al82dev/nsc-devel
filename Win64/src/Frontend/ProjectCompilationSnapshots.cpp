@@ -643,22 +643,120 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
         std::vector<NamespaceFunctionSymbol> functions;
         std::vector<interop::CppDeferredFunctionCandidate> deferred;
         // AB0 S3a (T084): the previous round's answer for exactly these demands and session generations is
-        // served from the memo; otherwise the provider runs and its complete answer is stored.
+        // served from the memo; otherwise consult persistent CppMemberProjectionCache, or incrementally
+        // project only newly deduced demands against the previous round's base.
         if (!cppProviderMemo_) cppProviderMemo_ = std::make_shared<CppProviderMemo>();
         const auto functionKey = CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_, cppProjectSessions_,
             effectiveDemands, cppDeducedTemplateCalls_));
+        const auto fnCacheKey = CppMemberProjectionCache::computeFunctionsKey(
+            *projectGraph_, cppProjectSessions_, *nameLookup_, precompiledModules_, effectiveDemands);
+        bool usedPersistentHit = false;
         if (const auto* memo = cppProviderMemo_->findFunctions(functionKey))
         {
             functions = memo->functions;
             deferred = memo->deferred;
+            usedPersistentHit = true;
+        }
+        else if (fnCacheKey &&
+                 CppMemberProjectionCache::lookupFunctions(*fnCacheKey, effectiveDemands, functions, deferred))
+        {
+            usedPersistentHit = true;
         }
         else
         {
-            if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
-                                      effectiveDemands, functions, deferred, error))
-                return false;
-            cppProviderMemo_->storeFunctions(functionKey, CppProviderMemo::FunctionResult{functions, deferred});
+            bool mergedIncrementally = false;
+            if (cppHasLastDeductionRound_)
+            {
+                if (const auto* base = cppProviderMemo_->incrementalFunctionBase();
+                    base && base->nameLookup == nameLookup_.get())
+                {
+                    std::unordered_set<std::string_view> baseSigSet;
+                    baseSigSet.reserve(base->demandSignatures.size() * 2 + 8);
+                    for (const auto& s : base->demandSignatures) baseSigSet.insert(s);
+
+                    std::vector<CppFunctionDemand> deltaDemands;
+                    std::unordered_set<const ast::AstNode*> deltaSyntaxes;
+                    std::unordered_set<std::string> touchedNames = cppLastRoundDeducedFunctionNames_;
+                    for (const auto& d : effectiveDemands)
+                    {
+                        if (d.lookupName.empty()) continue;
+                        const bool touched =
+                            touchedNames.contains(d.lookupName) ||
+                            (cppLastRoundDeducedOperators_ &&
+                             CppMemberProjectionCache::isCppOperatorDemandName(d.lookupName)) ||
+                            !baseSigSet.contains(CppMemberProjectionCache::canonicalFunctionDemandSignature(d));
+                        if (touched)
+                        {
+                            deltaDemands.push_back(d);
+                            if (d.syntax) deltaSyntaxes.insert(d.syntax);
+                            touchedNames.insert(d.lookupName);
+                        }
+                    }
+
+                    if (deltaDemands.empty())
+                    {
+                        functions = base->result.functions;
+                        deferred = base->result.deferred;
+                        mergedIncrementally = true;
+                        basic::PhaseCounters::add("cpp.function-projection.incremental-reuse");
+                    }
+                    else if (deltaDemands.size() * 2U < effectiveDemands.size())
+                    {
+                        std::vector<NamespaceFunctionSymbol> deltaFunctions;
+                        std::vector<interop::CppDeferredFunctionCandidate> deltaDeferred;
+                        if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
+                                                  deltaDemands, deltaFunctions, deltaDeferred, error))
+                            return false;
+
+                        const auto isNameTouched = [&](std::string_view rawName) {
+                            if (rawName.starts_with("__nsc_cpp_byvalue_direct_"))
+                                rawName.remove_prefix(25);
+                            if (touchedNames.contains(std::string(rawName))) return true;
+                            if (cppLastRoundDeducedOperators_ &&
+                                CppMemberProjectionCache::isCppOperatorDemandName(rawName))
+                                return true;
+                            return false;
+                        };
+
+                        functions.reserve(base->result.functions.size() + deltaFunctions.size());
+                        std::set<std::tuple<std::size_t, std::string, std::string>> seenFn;
+                        for (const auto& fn : base->result.functions)
+                        {
+                            if (isNameTouched(fn.name)) continue;
+                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.mangledName).second)
+                                functions.push_back(fn);
+                        }
+                        for (auto& fn : deltaFunctions)
+                        {
+                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.mangledName).second)
+                                functions.push_back(std::move(fn));
+                        }
+
+                        deferred.reserve(base->result.deferred.size() + deltaDeferred.size());
+                        for (const auto& cand : base->result.deferred)
+                        {
+                            if (deltaSyntaxes.contains(cand.syntax)) continue;
+                            if (cand.declaration && isNameTouched(cand.declaration->name)) continue;
+                            deferred.push_back(cand);
+                        }
+                        for (auto& cand : deltaDeferred)
+                            deferred.push_back(std::move(cand));
+
+                        mergedIncrementally = true;
+                        basic::PhaseCounters::add("cpp.function-projection.incremental-merge");
+                    }
+                }
+            }
+            if (!mergedIncrementally)
+            {
+                if (!cppFunctionProvider_(*projectGraph_, cppProjectSessions_, units_,
+                                          effectiveDemands, functions, deferred, error))
+                    return false;
+            }
         }
+        cppHasLastDeductionRound_ = false;
+        cppLastRoundDeducedOperators_ = false;
+        cppLastRoundDeducedFunctionNames_.clear();
         // PF2: There is a deferred candidate per call site. Each one is checked against the demands of its own
         //     call syntax, and each declaring reference is checked once, instead of scanning every demand and
         //     querying the file system again for every candidate.
@@ -732,6 +830,20 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                 return false;
             }
         }
+        if (!usedPersistentHit && fnCacheKey)
+            CppMemberProjectionCache::storeFunctions(*fnCacheKey, effectiveDemands, functions, deferred);
+        {
+            std::vector<std::string> baseSigs;
+            baseSigs.reserve(effectiveDemands.size());
+            for (const auto& d : effectiveDemands)
+                if (!d.lookupName.empty())
+                    baseSigs.push_back(CppMemberProjectionCache::canonicalFunctionDemandSignature(d));
+            std::sort(baseSigs.begin(), baseSigs.end());
+            baseSigs.erase(std::unique(baseSigs.begin(), baseSigs.end()), baseSigs.end());
+            cppProviderMemo_->storeIncrementalFunctionBase(CppProviderMemo::IncrementalFunctionBase{
+                nameLookup_.get(), std::move(baseSigs), CppProviderMemo::FunctionResult{functions, deferred}});
+        }
+        cppProviderMemo_->storeFunctions(functionKey, CppProviderMemo::FunctionResult{functions, deferred});
         if (!namespaceFunctionModel_->setCppImportedFunctions(std::move(functions), error)) return false;
         if (!namespaceFunctionModel_->setCppDeferredFunctions(std::move(deferred), error)) return false;
         }
@@ -743,17 +855,28 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
             // AB0 S0 (T020): one count per demand that goes through the C/C++ global provider in this build.
             basic::PhaseCounters::add("cpp.ns-model.global-provider", effectiveDemands.size());
             std::vector<NamespaceStateSymbol> globals;
-            // AB0 S3a (T085): as the function provider (T084), with the session generations read again here:
-            // the function provider may have changed them.
+            // AB0 S3a (T085): reuse across deduction rounds in memory and across builds via CppMemberProjectionCache.
             if (!cppProviderMemo_) cppProviderMemo_ = std::make_shared<CppProviderMemo>();
-            const auto globalKey = CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_,
-                cppProjectSessions_, effectiveDemands, cppDeducedTemplateCalls_));
-            if (const auto* memo = cppProviderMemo_->findGlobals(globalKey)) globals = *memo;
+            const auto glCacheKey = CppMemberProjectionCache::computeGlobalsKey(
+                *projectGraph_, cppProjectSessions_, *nameLookup_, precompiledModules_, effectiveDemands);
+            const std::string globalMemoKey = glCacheKey
+                ? ("gl:" + glCacheKey->digestHex)
+                : CppProviderMemo::callKey(cppProviderMemoKeys(*projectGraph_,
+                    cppProjectSessions_, effectiveDemands, cppDeducedTemplateCalls_));
+            if (const auto* memo = cppProviderMemo_->findGlobals(globalMemoKey))
+            {
+                globals = *memo;
+            }
+            else if (glCacheKey && CppMemberProjectionCache::lookupGlobals(*glCacheKey, globals))
+            {
+                cppProviderMemo_->storeGlobals(globalMemoKey, globals);
+            }
             else
             {
                 if (!cppGlobalProvider_(*projectGraph_, cppProjectSessions_, effectiveDemands,
                                         globals, error)) return false;
-                cppProviderMemo_->storeGlobals(globalKey, globals);
+                if (glCacheKey) CppMemberProjectionCache::storeGlobals(*glCacheKey, globals);
+                cppProviderMemo_->storeGlobals(globalMemoKey, globals);
             }
             importedStates.insert(importedStates.end(),
                                   std::make_move_iterator(globals.begin()), std::make_move_iterator(globals.end()));

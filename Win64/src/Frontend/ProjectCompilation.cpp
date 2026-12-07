@@ -11,6 +11,7 @@
 #include "Internal/IndexShadowCheckSwitch.h"
 #include "Internal/IndexShadowMismatch.h"
 #include "nativesharp/Frontend/ComptimeEngine.h"
+#include "nativesharp/Frontend/CppMemberProjectionCache.h"
 #include "nativesharp/Frontend/CppParserProjectInventory.h"
 #include "nativesharp/Frontend/CppScopedTypeNames.h"
 #include "nativesharp/Frontend/ProjectOopHirNode.h"
@@ -2301,11 +2302,36 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
         prepared.push_back(std::move(item));
     }
 
+    cppHasLastDeductionRound_ = true;
+    cppLastRoundDeducedOperators_ = false;
+    cppLastRoundDeducedFunctionNames_.clear();
+
+    const auto recordDeducedBaseName = [&](std::string_view raw) {
+        if (raw.empty()) return;
+        if (const auto sep = raw.rfind("::"); sep != std::string_view::npos)
+            raw = raw.substr(sep + 2);
+        if (const auto angle = raw.find('<'); angle != std::string_view::npos)
+            raw = raw.substr(0, angle);
+        if (!raw.empty()) cppLastRoundDeducedFunctionNames_.emplace(raw);
+    };
+
     const auto applyInstantiationResult = [&](PreparedDeduction& item, interop::CppInteropSession* session,
                                               const interop::CppTemplateInstantiation& result) {
         const auto& request = ordered[item.orderedIndex];
         item.answered = true;
         if (result.instantiated) item.deduced = true;
+        if (result.instantiated && !item.constructorTemplate)
+        {
+            if (item.operatorTemplate)
+            {
+                cppLastRoundDeducedOperators_ = true;
+            }
+            else
+            {
+                recordDeducedBaseName(result.name);
+                for (const auto& qname : request.qualifiedNames) recordDeducedBaseName(qname);
+            }
+        }
         if (result.instantiated)
         {
             for (const auto& layout : session->nativeStructLayoutsSnapshot())
@@ -2460,11 +2486,19 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
 bool ProjectCompilation::incorporateDeducedCppConstructors(std::string& loadError)
 {
     if (!experimentalCppLifetimeMethodProvider_ || !memberModel_ || !nameLookup_ || !projectGraph_) return true;
-    std::vector<CppImportedLifetimeMethod> methods;
-    if (!experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, loadError))
-        return false;
+    CppMemberProjectionBundle bundle;
+    const auto cacheKey = CppMemberProjectionCache::computeKey(
+        *projectGraph_, cppProjectSessions_, *nameLookup_, static_cast<std::uint8_t>(0x01U));
+    const bool cacheHit = cacheKey && CppMemberProjectionCache::lookup(*cacheKey, bundle);
+    if (!cacheHit)
+    {
+        if (!experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                    bundle.lifetimeMethods, loadError))
+            return false;
+        if (cacheKey) CppMemberProjectionCache::store(*cacheKey, bundle);
+    }
     std::vector<CppImportedLifetimeMethod> deduced;
-    for (CppImportedLifetimeMethod& method : methods)
+    for (CppImportedLifetimeMethod& method : bundle.lifetimeMethods)
     {
         // T6 / X2-05: deduced constructor templates and deduced factory function templates
         // (such as `std::operator+(const std::string&, ...)`) join their record as constructors.
