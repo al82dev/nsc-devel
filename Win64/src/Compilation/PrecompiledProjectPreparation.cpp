@@ -81,7 +81,7 @@ std::string precompiledProductCacheKey(
     if (file == nullptr) return {};
     std::string material;
     appendCacheIdentityField(material, "nsc-precompiled-products-v1");
-    appendCacheIdentityField(material, kCompilerBuildId);
+    appendCacheIdentityField(material, kCompilerReleaseVersion);
     appendCacheIdentityField(material, entry.metadata->moduleName);
     appendCacheIdentityField(material, std::to_string(file->bytes().size()));
     appendCacheIdentityField(material, basic::sha256Hex(file->contentDigest()));
