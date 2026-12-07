@@ -9902,6 +9902,7 @@ private:
     {
         bool site = false;
         bool function = false;
+        bool volatileBuiltin = false;
     };
     static MacroLocationSensitivity macroLocationSensitivity(const clang::MacroInfo& root,
                                                               clang::Preprocessor& preprocessor)
@@ -9918,8 +9919,16 @@ private:
                 // AB0 S3 (T058): __COUNTER__, __DATE__, __TIME__ and __TIMESTAMP__ take their value from where and
                 // when the synthetic unit expands them, like __FILE__ and __LINE__, so they get the same exclusion.
                 if (name == "__FILE__" || name == "__LINE__" || name == "__builtin_FILE" ||
-                    name == "__builtin_LINE" || name == "__COUNTER__" || name == "__DATE__" || name == "__TIME__" ||
-                    name == "__TIMESTAMP__") result.site = true;
+                    name == "__builtin_LINE")
+                {
+                    result.site = true;
+                }
+                else if (name == "__COUNTER__" || name == "__DATE__" || name == "__TIME__" ||
+                         name == "__TIMESTAMP__")
+                {
+                    result.site = true;
+                    result.volatileBuiltin = true;
+                }
                 else if (name == "__func__" || name == "__FUNCTION__" || name == "__builtin_FUNCTION")
                     result.function = true;
                 else if (const auto* nested = preprocessor.getMacroInfo(identifier); nested && !nested->isBuiltinMacro())
@@ -11331,6 +11340,7 @@ private:
             std::vector<std::pair<std::size_t, std::string>> valueSpellings;
             bool callSpecific = false;
             bool siteSensitive = false;
+            bool volatileBuiltin = false;
             bool stringifiesValues = false;
             CppMacroCallSite site;
             std::vector<std::size_t> duplicateRequestIndices;
@@ -11338,9 +11348,77 @@ private:
             bool finished = false;
         };
 
+        const auto normalizeMacroSiteFile = [](std::string_view raw) -> std::string {
+            if (raw.empty()) return {};
+            const auto norm = std::filesystem::path(std::u8string(raw.begin(), raw.end())).lexically_normal();
+            const auto u8 = norm.generic_u8string();
+            std::string out(reinterpret_cast<const char*>(u8.data()), u8.size());
+#ifdef _WIN32
+            for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+#endif
+            return out;
+        };
+        const auto computeDeterministicMacroWrapper = [&](const std::string& macroName,
+                                                          const clang::MacroInfo& macroInfo,
+                                                          const std::string& canonicalKey,
+                                                          const std::string& paramList,
+                                                          const std::string& callText,
+                                                          const std::vector<bool>& refFlags,
+                                                          const std::vector<std::pair<std::size_t, std::string>>& spellings,
+                                                          bool includeSpellings,
+                                                          bool volatileMacro,
+                                                          std::size_t volatileSeq) -> std::string {
+            std::vector<std::uint8_t> buf;
+            buf.reserve(256 + canonicalKey.size() + paramList.size() + callText.size());
+            const auto pushU64 = [&](std::uint64_t v) {
+                for (unsigned i = 0; i < 8; ++i)
+                    buf.push_back(static_cast<std::uint8_t>((v >> (i * 8)) & 0xFFU));
+            };
+            const auto pushStr = [&](std::string_view s) {
+                pushU64(s.size());
+                buf.insert(buf.end(), s.begin(), s.end());
+            };
+            pushStr("NativeSharp.CppMacroWrapperId");
+            pushU64(cpp ? 1ULL : 0ULL);
+            pushStr(options_.languageStandard);
+            pushStr(options_.targetTriple);
+            pushStr(options_.targetCpu);
+            pushU64(static_cast<std::uint64_t>(options_.volatileMode));
+            pushU64((options_.rtti ? 1ULL : 0ULL) | (options_.exceptions ? 2ULL : 0ULL));
+            pushStr(macroName);
+            pushU64(macroInfo.isVariadic() ? 1ULL : 0ULL);
+            pushU64(macroInfo.getNumParams());
+            for (const auto* param : macroInfo.params())
+                pushStr(param ? std::string_view(param->getName().data(), param->getName().size()) : std::string_view{});
+            pushU64(macroInfo.getNumTokens());
+            for (const auto& tok : macroInfo.tokens())
+                pushStr(preprocessor.getSpelling(tok));
+            pushStr(canonicalKey);
+            pushStr(paramList);
+            pushStr(callText);
+            pushU64(refFlags.size());
+            for (const bool r : refFlags) buf.push_back(r ? 1U : 0U);
+            if (includeSpellings)
+            {
+                pushU64(spellings.size());
+                for (const auto& [idx, text] : spellings)
+                {
+                    pushU64(idx);
+                    pushStr(text);
+                }
+            }
+            if (volatileMacro)
+            {
+                pushU64(1ULL);
+                pushU64(volatileSeq);
+            }
+            const std::string hex = basic::sha256Hex(basic::sha256(buf));
+            return "__nsc_macro_" + macroName + "_" + hex.substr(0, 16);
+        };
+
         std::vector<PendingItem> pending;
         std::unordered_map<std::string, std::size_t> pendingIndexByKey;
-        std::size_t nextWrapperNumber = macroWrapperByCall_.size();
+        std::size_t volatileSeqCounter = macroWrapperByCall_.size();
 
         for (std::size_t reqIndex = 0; reqIndex < requests.size(); ++reqIndex)
         {
@@ -11526,37 +11604,48 @@ private:
             key += ")";
             if (siteSensitive)
             {
-                key += "@" + site->file + ":" + std::to_string(site->line);
+                key += "@" + normalizeMacroSiteFile(site->file) + ":" + std::to_string(site->line);
                 callSpecific = true;
             }
-            if (const auto cached = macroWrapperByCall_.find(key); cached != macroWrapperByCall_.end())
+            const bool volatileMacro = sensitivity.volatileBuiltin;
+            if (!volatileMacro)
             {
-                result.instantiated = true;
-                result.name = std::string(name);
-                if (callSpecific) result.cMacroWrapper = cached->second;
-                results[reqIndex] = std::move(result);
-                continue;
-            }
-            if (const auto dup = pendingIndexByKey.find(key); dup != pendingIndexByKey.end())
-            {
-                pending[dup->second].duplicateRequestIndices.push_back(reqIndex);
-                continue;
+                if (const auto cached = macroWrapperByCall_.find(key); cached != macroWrapperByCall_.end())
+                {
+                    result.instantiated = true;
+                    result.name = std::string(name);
+                    if (callSpecific) result.cMacroWrapper = cached->second;
+                    results[reqIndex] = std::move(result);
+                    continue;
+                }
+                if (const auto dup = pendingIndexByKey.find(key); dup != pendingIndexByKey.end())
+                {
+                    pending[dup->second].duplicateRequestIndices.push_back(reqIndex);
+                    continue;
+                }
             }
             PendingItem item;
             item.requestIndex = reqIndex;
             item.name = std::string(name);
             item.key = std::move(key);
-            item.wrapper = "__nsc_macro_" + item.name + "_" + std::to_string(nextWrapperNumber++);
             item.parameterList = declared.empty() ? "void" : declared;
             item.unevaluated = std::move(unevaluated);
             item.call = item.name + "(" + passed + ")";
+            const bool anyParamStringified = stringifiesValues ||
+                std::any_of(uses.stringified.begin(), uses.stringified.end(), [](bool v) { return v; });
+            item.wrapper = computeDeterministicMacroWrapper(
+                item.name, expanded, item.key, item.parameterList, item.call,
+                references, valueSpellings, anyParamStringified, volatileMacro,
+                volatileMacro ? volatileSeqCounter++ : 0U);
             item.references = std::move(references);
             item.valueSpellings = std::move(valueSpellings);
             item.callSpecific = callSpecific;
             item.siteSensitive = siteSensitive;
+            item.volatileBuiltin = volatileMacro;
             item.stringifiesValues = stringifiesValues;
             if (site) item.site = *site;
-            pendingIndexByKey.emplace(item.key, pending.size());
+            if (!volatileMacro)
+                pendingIndexByKey.emplace(item.key, pending.size());
             pending.push_back(std::move(item));
         }
 
@@ -11629,6 +11718,7 @@ private:
                 CppTemplateInstantiation ok;
                 ok.instantiated = true;
                 ok.name = item.name;
+                ok.nonCacheable = item.volatileBuiltin;
                 if (item.callSpecific) ok.cMacroWrapper = item.wrapper;
                 publishItemResult(item, ok);
                 item.finished = true;
@@ -11799,6 +11889,7 @@ private:
                     CppTemplateInstantiation ok;
                     ok.instantiated = true;
                     ok.name = item.name;
+                    ok.nonCacheable = item.volatileBuiltin;
                     if (item.callSpecific) ok.cMacroWrapper = item.wrapper;
                     publishItemResult(item, ok);
                     item.finished = true;

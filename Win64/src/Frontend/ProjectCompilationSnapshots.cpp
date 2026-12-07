@@ -1,4 +1,5 @@
 #include "nativesharp/Frontend/ProjectCompilation.h"
+#include "nativesharp/Frontend/CppMemberProjectionCache.h"
 #include "nativesharp/Basic/DiagnosticTrace.h"
 
 #include "Internal/ProjectPhaseTimer.h"
@@ -332,36 +333,59 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
     memberModel_ = std::make_unique<ProjectMemberModel>(lifetime_->indexes());
     {
         const basic::ScopedSubPhaseTimer providersTimer(phaseTimingSink_, "members.cpp-providers");
-        if (experimentalCppLifetimeMethodProvider_)
+        const std::uint8_t activeMask =
+            (experimentalCppLifetimeMethodProvider_ ? 1U : 0U) |
+            (experimentalCppInstanceMethodProvider_ ? 2U : 0U) |
+            (experimentalCppInstanceFieldProvider_ ? 4U : 0U) |
+            (experimentalCppStaticMethodProvider_ ? 8U : 0U) |
+            (experimentalCppStaticFieldProvider_ ? 16U : 0U);
+        const auto cacheKey = activeMask != 0
+            ? CppMemberProjectionCache::computeKey(*projectGraph_, cppProjectSessions_, *nameLookup_, activeMask)
+            : std::nullopt;
+        CppMemberProjectionBundle bundle;
+        bool cacheHit = false;
+        if (cacheKey)
+            cacheHit = CppMemberProjectionCache::lookup(*cacheKey, bundle);
+        if (!cacheHit)
         {
-            std::vector<CppImportedLifetimeMethod> methods;
-            if (!experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
-                !memberModel_->setExperimentalCppLifetimeMethods(std::move(methods), error)) return false;
+            if (experimentalCppLifetimeMethodProvider_ &&
+                !experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                        bundle.lifetimeMethods, error))
+                return false;
+            if (experimentalCppInstanceMethodProvider_ &&
+                !experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                        bundle.instanceMethods, error))
+                return false;
+            if (experimentalCppInstanceFieldProvider_ &&
+                !experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                       bundle.instanceFields, error))
+                return false;
+            if (experimentalCppStaticMethodProvider_ &&
+                !experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                      bundle.staticMethods, error))
+                return false;
+            if (experimentalCppStaticFieldProvider_ &&
+                !experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                     bundle.staticFields, error))
+                return false;
+            if (cacheKey)
+                CppMemberProjectionCache::store(*cacheKey, bundle);
         }
-        if (experimentalCppInstanceMethodProvider_)
-        {
-            std::vector<CppImportedInstanceMethod> methods;
-            if (!experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
-                !memberModel_->setExperimentalCppInstanceMethods(std::move(methods), error)) return false;
-        }
-        if (experimentalCppInstanceFieldProvider_)
-        {
-            std::vector<CppImportedInstanceField> fields;
-            if (!experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, fields, error) ||
-                !memberModel_->setExperimentalCppInstanceFields(std::move(fields), error)) return false;
-        }
-        if (experimentalCppStaticMethodProvider_)
-        {
-            std::vector<CppImportedStaticMethod> methods;
-            if (!experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, methods, error) ||
-                !memberModel_->setExperimentalCppStaticMethods(std::move(methods), error)) return false;
-        }
-        if (experimentalCppStaticFieldProvider_)
-        {
-            std::vector<CppImportedStaticField> fields;
-            if (!experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_, fields, error) ||
-                !memberModel_->setExperimentalCppStaticFields(std::move(fields), error)) return false;
-        }
+        if (experimentalCppLifetimeMethodProvider_ &&
+            !memberModel_->setExperimentalCppLifetimeMethods(std::move(bundle.lifetimeMethods), error))
+            return false;
+        if (experimentalCppInstanceMethodProvider_ &&
+            !memberModel_->setExperimentalCppInstanceMethods(std::move(bundle.instanceMethods), error))
+            return false;
+        if (experimentalCppInstanceFieldProvider_ &&
+            !memberModel_->setExperimentalCppInstanceFields(std::move(bundle.instanceFields), error))
+            return false;
+        if (experimentalCppStaticMethodProvider_ &&
+            !memberModel_->setExperimentalCppStaticMethods(std::move(bundle.staticMethods), error))
+            return false;
+        if (experimentalCppStaticFieldProvider_ &&
+            !memberModel_->setExperimentalCppStaticFields(std::move(bundle.staticFields), error))
+            return false;
     }
     // T10-05: re-enable .nsmeta member snapshots for precompiled modules whose project/namespaces
     // receive no C++ imported types or C++ namespaces (such as NativeSharp.Core).

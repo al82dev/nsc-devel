@@ -2,6 +2,7 @@
 
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Basic/TransparentStringHash.h"
+#include "nativesharp/Interop/CppHeaderIndexWriter.h"
 #include "nativesharp/Interop/CppInteropSession.h"
 
 #include <cstdint>
@@ -12,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace nativesharp::interop
@@ -29,6 +31,19 @@ public:
     // AB0 S11 (T073): object-like macro name -> the constant Clang evaluated (nullopt: not a constant).
     using ObjectMacroConstantMap = std::unordered_map<std::string, std::optional<CppGlobalDeclaration>,
                                                       basic::TransparentStringHash, std::equal_to<>>;
+    // Semantic delta produced by a positive template instantiation or function/macro deduction.
+    struct InstantiationDelta
+    {
+        std::vector<CppRecordDeclaration> records;
+        std::vector<CppHeaderIndexRecordExtra> recordExtras;
+        std::vector<CppFunctionDeclaration> freeFunctions;
+        std::vector<CppNativeStructLayout> nativeStructLayouts;
+        std::vector<std::pair<std::string, CppRecordSpecialization>> recordSpecializations;
+    };
+    using InstantiationDeltaMap = std::unordered_map<std::string, InstantiationDelta,
+                                                     basic::TransparentStringHash, std::equal_to<>>;
+    using RecordSpecializationMap = std::unordered_map<std::string, std::optional<CppRecordSpecialization>,
+                                                       basic::TransparentStringHash, std::equal_to<>>;
 
     CppIncrementalTemplateCache() = default;
 
@@ -49,6 +64,8 @@ public:
     const InstantiationMap& instantiations() const noexcept { return instantiations_; }
     const IntegerConstExprMap& integerConstExprs() const noexcept { return intConstExprs_; }
     const ObjectMacroConstantMap& objectMacroConstants() const noexcept { return macroConstants_; }
+    const InstantiationDeltaMap& instantiationDeltas() const noexcept { return deltas_; }
+    const RecordSpecializationMap& recordSpecializations() const noexcept { return recordSpecializations_; }
 
     bool isDirty() const noexcept { return dirty_; }
     void markClean() noexcept { dirty_ = false; }
@@ -64,6 +81,15 @@ public:
     std::optional<CppTemplateInstantiation> findInstantiation(std::string_view key) const;
     void recordInstantiation(std::string key, CppTemplateInstantiation value);
 
+    bool isInstantiationAbsent(std::string_view key) const;
+    void recordInstantiationAbsent(std::string key);
+
+    const InstantiationDelta* findInstantiationDelta(std::string_view key) const;
+    void recordInstantiationDelta(std::string key, InstantiationDelta delta);
+
+    std::optional<std::optional<CppRecordSpecialization>> findRecordSpecialization(std::string_view usr) const;
+    void recordRecordSpecialization(std::string usr, std::optional<CppRecordSpecialization> value);
+
     // Optional<pair<bits, isSigned>> cached for evaluateIntegerConstantExpression (nullopt = not cached;
     // pair with hasValue=false means Clang rejected it).
     std::optional<std::optional<std::pair<std::uint64_t, bool>>> findIntegerConstExpr(std::string_view expr) const;
@@ -78,7 +104,10 @@ private:
     basic::Sha256Digest configHash_{};
     bool dirty_ = false;
     InstantiationMap instantiations_;
+    std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> absentInstantiations_;
     IntegerConstExprMap intConstExprs_;
     ObjectMacroConstantMap macroConstants_;
+    InstantiationDeltaMap deltas_;
+    RecordSpecializationMap recordSpecializations_;
 };
 }

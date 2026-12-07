@@ -340,6 +340,9 @@ struct CppTemplateInstantiation
     // X2: for a member function template, the C++ namespaces of its record. / Para una plantilla de funcion
     //     miembro, los namespaces C++ de su record.
     std::optional<std::vector<std::string>> memberNamespace{};
+    // True when the expansion depends on volatile builtins (__COUNTER__, __DATE__, __TIME__, __TIMESTAMP__)
+    // and therefore must never be served from a cross-run positive cache.
+    bool nonCacheable = false;
 };
 
 // EN: T14-001. A macro the header defines, as NativeSharp can use it: an object-like macro that expands to a
@@ -725,6 +728,8 @@ public:
 
     std::optional<CppInteropLibraryIdentity> cacheIdentity() const { return cacheIdentity_; }
     void setCacheIdentity(CppInteropLibraryIdentity identity) { cacheIdentity_ = std::move(identity); }
+    // Deterministic digest of specializations/deductions materialized in this session (empty when none).
+    virtual std::string activeSpecializationDigest() const { return {}; }
 
 private:
     std::optional<CppInteropLibraryIdentity> cacheIdentity_;
