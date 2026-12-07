@@ -2486,17 +2486,10 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
 bool ProjectCompilation::incorporateDeducedCppConstructors(std::string& loadError)
 {
     if (!experimentalCppLifetimeMethodProvider_ || !memberModel_ || !nameLookup_ || !projectGraph_) return true;
+    const ScopedCppRecordInventoryCacheSlot recordCacheScope(*this);
     CppMemberProjectionBundle bundle;
-    const auto cacheKey = CppMemberProjectionCache::computeKey(
-        *projectGraph_, cppProjectSessions_, *nameLookup_, static_cast<std::uint8_t>(0x01U));
-    const bool cacheHit = cacheKey && CppMemberProjectionCache::lookup(*cacheKey, bundle);
-    if (!cacheHit)
-    {
-        if (!experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                    bundle.lifetimeMethods, loadError))
-            return false;
-        if (cacheKey) CppMemberProjectionCache::store(*cacheKey, bundle);
-    }
+    if (!projectCppMembersPerLibrary(static_cast<std::uint8_t>(0x01U), bundle, loadError))
+        return false;
     std::vector<CppImportedLifetimeMethod> deduced;
     for (CppImportedLifetimeMethod& method : bundle.lifetimeMethods)
     {

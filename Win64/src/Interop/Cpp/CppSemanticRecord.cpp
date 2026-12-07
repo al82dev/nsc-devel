@@ -10,6 +10,7 @@
 #include "nativesharp/Compilation/ProjectGraph.h"
 #include "nativesharp/Frontend/ProjectNameLookup.h"
 #include "nativesharp/Frontend/QualifiedNameLadder.h"
+#include "nativesharp/Frontend/CppMemberProjectionCache.h"
 #include "nativesharp/Frontend/ProjectCompilation.h"
 #include "nativesharp/Frontend/CppReferenceDemandScanner.h"
 #include "nativesharp/Frontend/PrecompiledSyntaxModule.h"
@@ -1152,6 +1153,61 @@ frontend::CppImportedStaticField toCppImportedStaticField(const CppSemanticStati
     return imported;
 }
 
+namespace
+{
+std::vector<std::size_t> filterRecordGroupsByMemberProjectionScope(
+    const CppRecordInventoryCache& cache,
+    std::span<const std::size_t> selectedGroups)
+{
+    const auto* scope = frontend::ProjectCompilation::activeCppMemberProjectionScope();
+    if (!scope || (!scope->includedSessions && !scope->ownerToSession && !scope->sharedRecordPeers))
+        return std::vector<std::size_t>(selectedGroups.begin(), selectedGroups.end());
+    std::vector<std::size_t> filtered;
+    filtered.reserve(selectedGroups.size());
+    const auto& entries = cache.inventory;
+    const auto& groups = cache.groups.groups;
+    for (const std::size_t groupIndex : selectedGroups)
+    {
+        const auto& group = groups[groupIndex];
+        std::optional<std::size_t> firstRef;
+        std::optional<std::size_t> completeRef;
+        for (const auto idx : group.inventoryIndices)
+        {
+            if (idx >= entries.size()) continue;
+            if (!firstRef) firstRef = entries[idx].referenceIndex;
+            if (!completeRef && entries[idx].declaration.complete)
+                completeRef = entries[idx].referenceIndex;
+        }
+        const auto ownerRef = completeRef ? completeRef : firstRef;
+        if (!ownerRef) continue;
+        const std::pair<std::size_t, std::size_t> ownerSession{group.projectOrdinal, *ownerRef};
+        if (scope->ownerToSession)
+            scope->ownerToSession->insert_or_assign(group.identity.key(), ownerSession);
+        if (scope->sharedRecordPeers)
+        {
+            for (const auto idx : group.inventoryIndices)
+            {
+                if (idx >= entries.size()) continue;
+                const auto& peer = entries[idx];
+                if (peer.projectOrdinal == ownerSession.first && peer.referenceIndex == ownerSession.second)
+                    continue;
+                scope->sharedRecordPeers->push_back(
+                    frontend::ProjectCompilation::CppSharedRecordPeerObservation{
+                        group.identity.key(),
+                        peer.projectOrdinal,
+                        peer.referenceIndex,
+                        peer.declaration.qualifiedName,
+                        frontend::CppMemberProjectionCache::computeRecordPeerDigest(
+                            peer.declaration, peer.microsoftVolatileSemantics)});
+            }
+        }
+        if (!scope->includedSessions || scope->includedSessions->contains(ownerSession))
+            filtered.push_back(groupIndex);
+    }
+    return filtered;
+}
+}
+
 bool provideExperimentalCppStaticFields(
     const compilation::ProjectGraph& graph, std::span<const CppProjectSessions> projects,
     const frontend::ProjectNameLookup& lookup,
@@ -1175,6 +1231,7 @@ bool provideExperimentalCppStaticFields(
     }
     std::sort(selectedGroups.begin(), selectedGroups.end());
     selectedGroups.erase(std::unique(selectedGroups.begin(), selectedGroups.end()), selectedGroups.end());
+    selectedGroups = filterRecordGroupsByMemberProjectionScope(cache, selectedGroups);
     if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
@@ -1223,6 +1280,7 @@ bool provideExperimentalCppInstanceFields(
     }
     std::sort(selectedGroups.begin(), selectedGroups.end());
     selectedGroups.erase(std::unique(selectedGroups.begin(), selectedGroups.end()), selectedGroups.end());
+    selectedGroups = filterRecordGroupsByMemberProjectionScope(cache, selectedGroups);
     if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;

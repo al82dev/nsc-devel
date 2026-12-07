@@ -202,6 +202,46 @@ public:
     private:
         std::shared_ptr<void>* previous_;
     };
+
+    // Per-library member projection scope bridging Frontend -> CppInterop member providers
+    // so unchanged libraries can be served from their own per-library cache without re-projecting.
+    struct CppSharedRecordPeerObservation
+    {
+        std::string ownerIdentityKey;
+        std::size_t peerProjectOrdinal = 0;
+        std::size_t peerReferenceIndex = 0;
+        std::string qualifiedName;
+        std::uint64_t digest = 0;
+    };
+    struct CppMemberProjectionSessionScope
+    {
+        const std::set<std::pair<std::size_t, std::size_t>>* includedSessions = nullptr;
+        std::unordered_map<std::string, std::pair<std::size_t, std::size_t>>* ownerToSession = nullptr;
+        std::vector<CppSharedRecordPeerObservation>* sharedRecordPeers = nullptr;
+        std::vector<std::pair<std::size_t, std::size_t>>* lifetimeMethodSessions = nullptr;
+    };
+    static const CppMemberProjectionSessionScope* activeCppMemberProjectionScope() noexcept
+    {
+        return activeCppMemberProjectionScopeRef();
+    }
+    class ScopedCppMemberProjectionScope
+    {
+    public:
+        explicit ScopedCppMemberProjectionScope(const CppMemberProjectionSessionScope* scope) noexcept
+            : previous_(activeCppMemberProjectionScopeRef())
+        {
+            activeCppMemberProjectionScopeRef() = scope;
+        }
+        ~ScopedCppMemberProjectionScope() noexcept
+        {
+            activeCppMemberProjectionScopeRef() = previous_;
+        }
+        ScopedCppMemberProjectionScope(const ScopedCppMemberProjectionScope&) = delete;
+        ScopedCppMemberProjectionScope& operator=(const ScopedCppMemberProjectionScope&) = delete;
+
+    private:
+        const CppMemberProjectionSessionScope* previous_;
+    };
     void setProgressSink(std::function<void(const basic::CompilationEvent&)> sink);
     // EN: Receives the report lines of --time that are not phase timings (for example the
     //     precompiled snapshot counts). Unset, nothing is reported.
@@ -617,6 +657,10 @@ private:
     //     índice que units_.
     std::vector<std::string> pristineSyntaxProductsByUnit_;
     static std::shared_ptr<void>*& activeCppRecordInventoryCacheSlotRef() noexcept;
+    static const CppMemberProjectionSessionScope*& activeCppMemberProjectionScopeRef() noexcept;
+    bool projectCppMembersPerLibrary(std::uint8_t activeMask,
+                                     struct CppMemberProjectionBundle& outBundle,
+                                     std::string& error);
     mutable std::shared_ptr<void> cppRecordInventoryCache_;
     std::size_t compilationJobs_ = 1;
     CompilationStageTracker stageTracker_;

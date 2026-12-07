@@ -32,9 +32,11 @@ namespace nativesharp::frontend
 namespace
 {
 constexpr char kProjMagic[8] = {'N', 'S', 'C', 'M', 'E', 'M', 'P', 'R'};
+constexpr char kLibProjMagic[8] = {'N', 'S', 'C', 'L', 'I', 'B', 'M', 'P'};
 constexpr char kFuncProjMagic[8] = {'N', 'S', 'C', 'F', 'N', 'P', 'R', 'J'};
 constexpr char kGlobProjMagic[8] = {'N', 'S', 'C', 'G', 'L', 'P', 'R', 'J'};
 constexpr std::uint32_t kProjSchema = 1;
+constexpr std::uint32_t kLibProjSchema = 2;
 std::atomic<std::uint64_t> gProjTempOrdinal{0};
 
 std::string pathToUtf8(const std::filesystem::path& p)
@@ -588,12 +590,172 @@ public:
         globalEntries_.insert_or_assign(std::move(key), std::move(bundle));
     }
 
+    bool findLibrary(const std::string& key, CppLibraryMemberProjectionEntry& out)
+    {
+        std::lock_guard lock(mutex_);
+        const auto it = libraryEntries_.find(key);
+        if (it == libraryEntries_.end()) return false;
+        out = it->second;
+        return true;
+    }
+
+    void putLibrary(std::string key, CppLibraryMemberProjectionEntry entry)
+    {
+        std::lock_guard lock(mutex_);
+        if (libraryEntries_.size() >= 64) libraryEntries_.clear();
+        libraryEntries_.insert_or_assign(std::move(key), std::move(entry));
+    }
+
 private:
     std::mutex mutex_;
     std::unordered_map<std::string, CppMemberProjectionBundle> entries_;
+    std::unordered_map<std::string, CppLibraryMemberProjectionEntry> libraryEntries_;
     std::unordered_map<std::string, CppFunctionProjectionBundle> functionEntries_;
     std::unordered_map<std::string, CppGlobalProjectionBundle> globalEntries_;
 };
+
+std::filesystem::path libraryProjectionFilePath(const CppLibraryMemberProjectionKey& key)
+{
+    return key.libraryDir / ("projection-members-" + key.digestHex.substr(0, 16) + ".nscppproj");
+}
+
+void pushImportedTypeDescriptor(std::vector<std::uint8_t>& bytes, const CppImportedTypeDeclaration& t)
+{
+    pushU64(bytes, t.projectOrdinal);
+    pushStr(bytes, t.identity.key());
+    pushU8(bytes, static_cast<std::uint8_t>(t.kind));
+    pushU8(bytes, static_cast<std::uint8_t>(t.accessibility));
+    pushOptStr(bytes, t.clangUsr);
+    pushOptStr(bytes, t.reconciledIdentityKey);
+    pushOptStr(bytes, t.targetTriple);
+    pushBool(bytes, t.isIncomplete);
+    pushBool(bytes, t.hasCFlexibleArrayMember);
+    pushBool(bytes, t.fromPrecompiledCatalog);
+    pushBool(bytes, t.cppIndirectReturn);
+    pushBool(bytes, t.cppHasConstructorTemplates);
+    pushU8(bytes, static_cast<std::uint8_t>(t.origin));
+    pushStr(bytes, t.deferredImportError);
+    if (t.objectLayout)
+    {
+        pushU8(bytes, 1);
+        pushU64(bytes, t.objectLayout->sizeBytes);
+        pushU64(bytes, t.objectLayout->alignmentBytes);
+    }
+    else pushU8(bytes, 0);
+    if (t.memberAccessLayout)
+    {
+        pushU8(bytes, 1);
+        pushU64(bytes, t.memberAccessLayout->sizeBytes);
+        pushU64(bytes, t.memberAccessLayout->alignmentBytes);
+    }
+    else pushU8(bytes, 0);
+    if (t.enumBase)
+    {
+        pushU8(bytes, 1);
+        pushU32(bytes, static_cast<std::uint32_t>(t.enumBase->token));
+        pushStr(bytes, t.enumBase->name);
+    }
+    else pushU8(bytes, 0);
+    pushStrVec(bytes, t.cppInterfaceMethods);
+    pushStrVec(bytes, t.cppInterfacePureMethods);
+    pushStrVec(bytes, t.cppInterfacePureOverloads);
+    pushBool(bytes, t.cppInterfaceDestructor);
+    pushBool(bytes, t.cppInterfaceDefaultConstructible);
+}
+
+std::vector<std::uint8_t> serializeLibraryEntry(const std::string& keyHex, const CppLibraryMemberProjectionEntry& e)
+{
+    const auto bundleBytes = serializeBundle(keyHex, e.bundle);
+    std::vector<std::uint8_t> body;
+    body.reserve(bundleBytes.size() + e.referencedTypeDigests.size() * 96 +
+                 e.sharedRecordPeers.size() * 64 + e.ownedTypeKeys.size() * 48 + 32);
+    pushU32(body, static_cast<std::uint32_t>(e.sharedRecordPeers.size()));
+    for (const auto& p : e.sharedRecordPeers)
+    {
+        pushU64(body, p.peerProjectOrdinal);
+        pushU64(body, p.peerReferenceIndex);
+        pushStr(body, p.qualifiedName);
+        pushU64(body, p.digest);
+    }
+    pushStrVec(body, e.ownedTypeKeys);
+    pushU32(body, static_cast<std::uint32_t>(e.referencedTypeDigests.size()));
+    for (const auto& [tKey, tDigest] : e.referencedTypeDigests)
+    {
+        pushStr(body, tKey);
+        pushStr(body, tDigest);
+    }
+    pushU32(body, static_cast<std::uint32_t>(bundleBytes.size()));
+    body.insert(body.end(), bundleBytes.begin(), bundleBytes.end());
+
+    const auto bodyHash = basic::sha256(body);
+    std::vector<std::uint8_t> out;
+    out.reserve(8 + 4 + 4 + keyHex.size() + 32 + body.size());
+    out.insert(out.end(), std::begin(kLibProjMagic), std::end(kLibProjMagic));
+    pushU32(out, kLibProjSchema);
+    pushStr(out, keyHex);
+    out.insert(out.end(), bodyHash.begin(), bodyHash.end());
+    out.insert(out.end(), body.begin(), body.end());
+    return out;
+}
+
+bool deserializeLibraryEntry(std::span<const std::uint8_t> data,
+                             std::string_view expectedKeyHex,
+                             CppLibraryMemberProjectionEntry& out)
+{
+    BinaryReader r(data.data(), data.size());
+    std::uint8_t magic[8]{};
+    std::uint32_t schema = 0;
+    std::string storedKey;
+    basic::Sha256Digest storedHash{};
+    if (!r.bytes(magic, 8) || std::memcmp(magic, kLibProjMagic, 8) != 0) return false;
+    if (!r.u32(schema) || schema != kLibProjSchema) return false;
+    if (!r.str(storedKey) || storedKey != expectedKeyHex) return false;
+    if (!r.bytes(storedHash.data(), storedHash.size())) return false;
+    const std::size_t bodyOffset = data.size() - r.rem();
+    if (basic::sha256(data.subspan(bodyOffset)) != storedHash) return false;
+
+    CppLibraryMemberProjectionEntry entry;
+    std::uint32_t peerCount = 0, depCount = 0, bundleSize = 0;
+    if (!r.u32(peerCount) || peerCount > r.rem()) return false;
+    entry.sharedRecordPeers.resize(peerCount);
+    for (std::uint32_t i = 0; i < peerCount; ++i)
+    {
+        auto& p = entry.sharedRecordPeers[i];
+        std::uint64_t pProj = 0, pRef = 0;
+        if (!r.u64(pProj) || !r.u64(pRef) || !r.str(p.qualifiedName) || !r.u64(p.digest))
+            return false;
+        p.peerProjectOrdinal = static_cast<std::size_t>(pProj);
+        p.peerReferenceIndex = static_cast<std::size_t>(pRef);
+    }
+    if (!r.strVec(entry.ownedTypeKeys)) return false;
+    if (!r.u32(depCount) || depCount > r.rem()) return false;
+    entry.referencedTypeDigests.resize(depCount);
+    for (std::uint32_t i = 0; i < depCount; ++i)
+        if (!r.str(entry.referencedTypeDigests[i].first) || !r.str(entry.referencedTypeDigests[i].second))
+            return false;
+    if (!r.u32(bundleSize) || r.rem() != bundleSize) return false;
+    const std::size_t bundleOffset = data.size() - r.rem();
+    if (!deserializeBundle(data.subspan(bundleOffset, bundleSize), expectedKeyHex, entry.bundle))
+        return false;
+    out = std::move(entry);
+    return true;
+}
+
+void collectTypeKeyReferences(std::string_view key, std::set<std::string>& out)
+{
+    if (key.empty()) return;
+    if (key.starts_with("type:")) key.remove_prefix(5);
+    while (!key.empty() && (key.back() == '*' || key.back() == '&')) key.remove_suffix(1);
+    while (key.ends_with("[]")) key.remove_suffix(2);
+    // Fixed array suffix like [4]
+    while (!key.empty() && key.back() == ']')
+    {
+        const auto open = key.rfind('[');
+        if (open == std::string_view::npos) break;
+        key = key.substr(0, open);
+    }
+    if (!key.empty()) out.emplace(key);
+}
 
 std::filesystem::path projectionFilePath(const CppMemberProjectionCacheKey& key)
 {
@@ -1707,6 +1869,188 @@ std::string CppMemberProjectionCache::canonicalGlobalDemandSignature(const CppFu
     sig.push_back('|');
     sig += demand.lookupName;
     return sig;
+}
+
+std::unordered_map<std::string, std::string> CppMemberProjectionCache::computeImportedTypeDigests(
+    const ProjectNameLookup& nameLookup)
+{
+    std::unordered_map<std::string, std::string> map;
+    const auto importedTypes = nameLookup.cppImportedTypes();
+    map.reserve(importedTypes.size() * 2 + 16);
+    std::vector<std::uint8_t> scratch;
+    scratch.reserve(512);
+    for (const auto& t : importedTypes)
+    {
+        scratch.clear();
+        pushImportedTypeDescriptor(scratch, t);
+        map.insert_or_assign(t.identity.key(), basic::sha256Hex(basic::sha256(scratch)));
+    }
+    return map;
+}
+
+std::optional<CppLibraryMemberProjectionKey> CppMemberProjectionCache::computeLibraryKey(
+    const compilation::ProjectGraph& graph,
+    std::size_t projectOrdinal,
+    std::size_t referenceIndex,
+    const interop::CppInteropSession& session,
+    std::uint8_t activeProviderMask)
+{
+    if (activeProviderMask == 0) return std::nullopt;
+    const auto id = session.cacheIdentity();
+    if (!id || id->libraryDir.empty() || id->headersHash.empty())
+        return std::nullopt;
+
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(2048);
+    pushStr(bytes, "NativeSharp.CppLibraryMemberProjectionKey.v1");
+    pushStr(bytes, kCompilerReleaseVersion);
+    pushU8(bytes, activeProviderMask);
+    pushU64(bytes, projectOrdinal);
+    pushU64(bytes, referenceIndex);
+
+    pushU32(bytes, static_cast<std::uint32_t>(graph.projects().size()));
+    for (const auto& project : graph.projects())
+    {
+        pushStr(bytes, pathToUtf8(project.projectFile()));
+        pushStr(bytes, project.moduleName());
+    }
+
+    pushStr(bytes, id->compilerRelease);
+    pushStr(bytes, id->clangVersion);
+    pushStr(bytes, id->abi);
+    pushStr(bytes, id->libraryKey);
+    pushStr(bytes, id->optionsHash);
+    pushStr(bytes, id->headersHash);
+    pushStr(bytes, session.activeSpecializationDigest());
+
+    auto layouts = session.nativeStructLayoutsSnapshot();
+    std::sort(layouts.begin(), layouts.end(),
+              [](const interop::CppNativeStructLayout& a, const interop::CppNativeStructLayout& b) {
+                  if (a.moduleName != b.moduleName) return a.moduleName < b.moduleName;
+                  if (a.namespaceSegments != b.namespaceSegments) return a.namespaceSegments < b.namespaceSegments;
+                  return a.name < b.name;
+              });
+    pushU32(bytes, static_cast<std::uint32_t>(layouts.size()));
+    for (const auto& l : layouts)
+    {
+        pushStr(bytes, l.moduleName);
+        pushStrVec(bytes, l.namespaceSegments);
+        pushStr(bytes, l.name);
+        pushU64(bytes, l.sizeBytes);
+        pushU64(bytes, l.alignmentBytes);
+        pushU32(bytes, static_cast<std::uint32_t>(l.fieldOffsets.size()));
+        for (const auto off : l.fieldOffsets) pushU64(bytes, off);
+        pushU32(bytes, static_cast<std::uint32_t>(l.methodSymbols.size()));
+        for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+        {
+            pushStr(bytes, mName);
+            pushU64(bytes, static_cast<std::uint64_t>(pCount));
+            pushStr(bytes, mSym);
+        }
+    }
+
+    return CppLibraryMemberProjectionKey{
+        id->libraryDir,
+        basic::sha256Hex(basic::sha256(bytes))};
+}
+
+bool CppMemberProjectionCache::lookupLibrary(
+    const CppLibraryMemberProjectionKey& key,
+    const std::unordered_map<std::string, std::string>& importedTypeDigests,
+    CppLibraryMemberProjectionEntry& out)
+{
+    CppLibraryMemberProjectionEntry candidate;
+    bool loaded = false;
+    bool fromRam = false;
+    if (projectionRamEnabled() && ProjectionRamStore::instance().findLibrary(key.digestHex, candidate))
+    {
+        loaded = true;
+        fromRam = true;
+    }
+    else
+    {
+        const auto path = libraryProjectionFilePath(key);
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(path, ec) || ec)
+            return false;
+        std::vector<std::uint8_t> bytes;
+        if (!readBinaryFile(path, bytes) || !deserializeLibraryEntry(bytes, key.digestHex, candidate))
+        {
+            basic::PhaseCounters::add("cpp.member-projection.fallback");
+            return false;
+        }
+        loaded = true;
+    }
+    if (!loaded) return false;
+
+    // Validate every owned and cross-library referenced C++ type still has the exact same semantic digest.
+    for (const auto& [typeKey, expectedDigest] : candidate.referencedTypeDigests)
+    {
+        const auto it = importedTypeDigests.find(typeKey);
+        if (it == importedTypeDigests.end() || it->second != expectedDigest)
+            return false;
+    }
+
+    if (!fromRam && projectionRamEnabled())
+        ProjectionRamStore::instance().putLibrary(key.digestHex, candidate);
+    out = std::move(candidate);
+    return true;
+}
+
+void CppMemberProjectionCache::storeLibrary(
+    const CppLibraryMemberProjectionKey& key,
+    const CppLibraryMemberProjectionEntry& entry)
+{
+    const auto path = libraryProjectionFilePath(key);
+    const auto payload = serializeLibraryEntry(key.digestHex, entry);
+    if (!writeAtomicBinaryFile(path, payload)) return;
+    if (projectionRamEnabled())
+        ProjectionRamStore::instance().putLibrary(key.digestHex, entry);
+    basic::PhaseCounters::add("cpp.member-projection.library-store");
+}
+
+std::vector<std::pair<std::string, std::string>> CppMemberProjectionCache::collectReferencedTypeDigests(
+    const CppMemberProjectionBundle& bundle,
+    std::span<const std::string> ownedTypeKeys,
+    const std::unordered_map<std::string, std::string>& importedTypeDigests)
+{
+    std::set<std::string> refs;
+    for (const auto& k : ownedTypeKeys) refs.insert(k);
+    for (const auto& m : bundle.lifetimeMethods)
+    {
+        refs.insert(m.ownerIdentityKey);
+        for (const auto& p : m.parameterTypeKeys) collectTypeKeyReferences(p, refs);
+    }
+    for (const auto& m : bundle.instanceMethods)
+    {
+        refs.insert(m.ownerIdentityKey);
+        collectTypeKeyReferences(m.returnTypeKey, refs);
+        for (const auto& p : m.parameterTypeKeys) collectTypeKeyReferences(p, refs);
+    }
+    for (const auto& f : bundle.instanceFields)
+    {
+        refs.insert(f.ownerIdentityKey);
+        collectTypeKeyReferences(f.typeKey, refs);
+    }
+    for (const auto& m : bundle.staticMethods)
+    {
+        refs.insert(m.ownerIdentityKey);
+        collectTypeKeyReferences(m.returnTypeKey, refs);
+        for (const auto& p : m.parameterTypeKeys) collectTypeKeyReferences(p, refs);
+    }
+    for (const auto& f : bundle.staticFields)
+    {
+        refs.insert(f.ownerIdentityKey);
+        collectTypeKeyReferences(f.typeKey, refs);
+    }
+    std::vector<std::pair<std::string, std::string>> result;
+    result.reserve(refs.size());
+    for (const auto& k : refs)
+    {
+        if (const auto it = importedTypeDigests.find(k); it != importedTypeDigests.end())
+            result.emplace_back(k, it->second);
+    }
+    return result;
 }
 
 std::optional<CppMemberProjectionCacheKey> CppMemberProjectionCache::computeKey(
