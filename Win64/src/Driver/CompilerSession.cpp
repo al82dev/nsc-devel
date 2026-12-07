@@ -204,34 +204,6 @@ ExitCode executeCompilerSession(const Driver &driver, std::span<const std::strin
         if (cpuLevel != target::CpuFeatureLevel::Baseline)
             executionScope.cppSessionEnvironment->targetCpu =
                 std::string(target::TargetInfo::WindowsX64(cpuLevel, cpuLevel).llvmCpuName());
-
-        if (!invocation.cppHeaderCacheDisabled &&
-            !(invocation.arguments.size() >= 1U && invocation.arguments[0] == "--build-cpp-cache"))
-        {
-            interop::CppHeaderCacheConfig cacheConfig;
-            cacheConfig.readOnlyCacheDirs = invocation.cppHeaderCacheDirs;
-            cacheConfig.emitPchForTemplatesOrInline = true;
-            cacheConfig.compilerBuildId = std::string(kCompilerBuildId);
-            if (invocation.arguments.size() >= 2U)
-            {
-                const std::filesystem::path candidate(
-                    std::u8string(invocation.arguments[1].begin(), invocation.arguments[1].end()));
-                if (candidate.extension() == ".nsproj")
-                {
-                    std::error_code pathEc;
-                    const auto absProject = std::filesystem::absolute(candidate, pathEc);
-                    if (!pathEc && absProject.has_parent_path())
-                        cacheConfig.localCacheDir = absProject.parent_path() / "obj" / "nativesharp" / "cpp-cache";
-                }
-            }
-            cachedCppFactory = std::make_unique<interop::CppCachedSessionFactory>(
-                cppFactory, std::move(cacheConfig));
-            executionScope.cppSessionFactory = cachedCppFactory.get();
-        }
-        else
-        {
-            executionScope.cppSessionFactory = cppFactory.get();
-        }
     }
 #else
     if (invocation.cppClangRoot.has_value())
@@ -244,6 +216,48 @@ ExitCode executeCompilerSession(const Driver &driver, std::span<const std::strin
     result = validateInvocationAndCache(invocation, artifactCache, output, error);
     if (result != ExitCode::Success)
         return result;
+#if defined(NSC_ENABLE_CPP_INTEROP)
+    if (invocation.cppClangRoot.has_value())
+    {
+        if (!invocation.cppHeaderCacheDisabled &&
+            !(invocation.arguments.size() >= 1U && invocation.arguments[0] == "--build-cpp-cache"))
+        {
+            interop::CppHeaderCacheConfig cacheConfig;
+            cacheConfig.readOnlyCacheDirs = invocation.cppHeaderCacheDirs;
+            cacheConfig.emitPchForTemplatesOrInline = true;
+            cacheConfig.compilerBuildId = std::string(kCompilerReleaseVersion);
+            if (!invocation.artifactCacheDisabled && invocation.artifactCacheRoot &&
+                !invocation.artifactCacheRoot->empty())
+            {
+                cacheConfig.localCacheDir = (*invocation.artifactCacheRoot / "CppInterop").lexically_normal();
+            }
+            else
+            {
+                for (std::size_t idx = 1U; idx < invocation.arguments.size(); ++idx)
+                {
+                    const std::filesystem::path candidate(
+                        std::u8string(invocation.arguments[idx].begin(), invocation.arguments[idx].end()));
+                    if (candidate.extension() == ".nsproj")
+                    {
+                        std::error_code pathEc;
+                        const auto absProject = std::filesystem::absolute(candidate, pathEc);
+                        if (!pathEc && absProject.has_parent_path())
+                            cacheConfig.localCacheDir =
+                                (absProject.parent_path() / "obj" / "nativesharp" / "CppInterop").lexically_normal();
+                        break;
+                    }
+                }
+            }
+            cachedCppFactory = std::make_unique<interop::CppCachedSessionFactory>(
+                cppFactory, std::move(cacheConfig));
+            executionScope.cppSessionFactory = cachedCppFactory.get();
+        }
+        else
+        {
+            executionScope.cppSessionFactory = cppFactory.get();
+        }
+    }
+#endif
     reportCompilationProfile(invocation, output);
     return CompilerActionDispatcher(driver, invocation.arguments, invocation, jobPolicy,
                                     executionScope.projectLoadOptions, kCompilerStage, output, error)
