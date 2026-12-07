@@ -1599,8 +1599,11 @@ static bool rejectUnstartedCrtInitializers(std::span<const std::filesystem::path
     std::string input;
     std::string member;
     std::string inspectionError;
+    // AB0 I3: the inspection already knows what made the input need the startup (`section <name>` or
+    //     `symbol <name>`); the rejection names it, so the initializer can be found without a second run.
+    std::string trigger;
     if (!llvm_backend::ProjectOopObjectGenerator::findLinkedCrtInitializers(objects, linkLibraries, input, member,
-                                                                           inspectionError))
+                                                                           inspectionError, &trigger))
     {
         error << "nsc: error: C/C++ initializer inspection failed: " << inspectionError << '\n';
         return false;
@@ -1608,11 +1611,59 @@ static bool rejectUnstartedCrtInitializers(std::span<const std::filesystem::path
     if (input.empty()) return true;
     error << "nsc: error: C/C++ library '" << input << "' has dynamic initializers";
     if (!member.empty()) error << " in its linked member '" << member << "'";
+    if (!trigger.empty()) error << " (" << trigger << ")";
     error << ", which only the C runtime startup runs; "
           << (executable ? "build the executable with --crt-startup and the C runtime libraries (--link-lib), or "
                            "reference the library as a DLL\n"
                          : "a NativeSharp DLL does not start the C runtime, so reference the library as a DLL\n");
     return false;
+}
+
+// EN: AB0 I3. The rejection above covers two different causes. A CR1 section (`.CRT$XC*`, `.CRT$XI*`, ...) holds
+//     an initializer that the C runtime startup must run before the program reads the object, and a NativeSharp
+//     DLL never runs it: that stays rejected. A CR4 symbol (`_Init_thread_header` and company, the /GS cookie)
+//     only says the object was compiled for the MSVC C runtime and uses what its libraries define; a thread-safe
+//     local static is initialized on first use, not at startup, so the DLL is correct as soon as those symbols
+//     resolve. Bullet's `btTransform::getIdentity()` and its siblings are exactly this case, inlined into the C++
+//     nsc emits for the external groups. So the DLL links the C runtime libraries of the target instead of being
+//     rejected, keeping its own entry point.
+// ES: AB0 I3. El rechazo de arriba cubre dos causas distintas. Una seccion CR1 (`.CRT$XC*`, `.CRT$XI*`, ...)
+//     guarda un inicializador que el arranque del runtime de C debe correr antes de que el programa lea el
+//     objeto, y una DLL de NativeSharp nunca lo corre: eso sigue rechazado. Un simbolo CR4
+//     (`_Init_thread_header` y compania, la cookie de /GS) solo dice que el objeto se compilo para el runtime de
+//     C de MSVC y usa lo que definen sus bibliotecas; un static local con seguridad de hilos se inicializa al
+//     primer uso, no en el arranque, asi que la DLL es correcta en cuanto esos simbolos se resuelvan.
+//     `btTransform::getIdentity()` de Bullet y sus hermanos son justo este caso, puestos inline en el C++ que nsc
+//     emite para los grupos externos. Entonces la DLL enlaza las bibliotecas del runtime de C del objetivo en vez
+//     de ser rechazada, conservando su propio punto de entrada.
+static bool resolveCrtSupportForDynamicLibrary(std::span<const std::filesystem::path> objects,
+                                               std::vector<std::filesystem::path> &linkLibraries,
+                                               linker::WindowsLibraryBuilder &builder, std::ostream &error)
+{
+    std::string input;
+    std::string member;
+    std::string inspectionError;
+    std::string trigger;
+    if (!llvm_backend::ProjectOopObjectGenerator::findLinkedCrtInitializers(objects, linkLibraries, input, member,
+                                                                           inspectionError, &trigger))
+    {
+        error << "nsc: error: C/C++ initializer inspection failed: " << inspectionError << '\n';
+        return false;
+    }
+    if (input.empty())
+    {
+        builder.setExtraLinkLibraries(linkLibraries);
+        return true;
+    }
+    // A CR1 section keeps the rejection above, which names the input, its member and the section.
+    if (!trigger.starts_with("symbol ")) return rejectUnstartedCrtInitializers(objects, linkLibraries, false, error);
+    // AB0 I3: a CR4 symbol is lazy, so the link goes on. The C runtime libraries are not added for it: the static
+    //     startup part of the MSVC runtime (msvcrt.lib) defines `_Init_thread_header` in a member that pulls the
+    //     whole startup with it, which a NativeSharp DLL has no entry point for. The C++ nsc emits carries no such
+    //     symbol (ScopedNonThreadsafeStatics), and one that comes from a referenced library is left to the
+    //     linker, which names it as an undefined symbol instead of being guessed at here.
+    builder.setExtraLinkLibraries(linkLibraries);
+    return true;
 }
 
 // CR3: an executable whose link takes C runtime initializers or terminators (CR1) starts through the C runtime:
@@ -2688,10 +2739,14 @@ void collectDynamicMethodExports(const frontend::ProjectCompilation &compilation
         if (function.memberOrdinal >= members.size())
             continue;
         const frontend::ClassMemberSymbol &member = members[function.memberOrdinal];
+        const bool isDispatchSlotMethod =
+            member.kind == frontend::ClassMemberKind::Method &&
+            (member.isVirtual || member.isOverride || member.isAbstract);
         if (type.projectOrdinal != rootProjectOrdinal ||
             !isPubliclyReachableNamedType(types, function.declaringTypeOrdinal) ||
             (!hasConsumerCallableAccessibility(member.accessibility) &&
-             !templateDependencies.contains(function.memberOrdinal)))
+             !templateDependencies.contains(function.memberOrdinal) &&
+             !isDispatchSlotMethod))
             continue;
         if (function.constructor)
         {
@@ -3114,8 +3169,8 @@ ExitCode Driver::runProjectOopDynamicLibraryGeneration(std::string_view inputPat
         error << "nsc: error: ThinLTO library linking failed: " << codeGenerationError << '\n';
         return ExitCode::CompilationError;
     }
-    builder.setExtraLinkLibraries(linkLibraries);
-    if (!rejectUnstartedCrtInitializers(objectBundle->objectFiles(), linkLibraries, false, error))
+    // AB0 I3: sets the link libraries, adding the C runtime libraries when a CR4 symbol asks for them.
+    if (!resolveCrtSupportForDynamicLibrary(objectBundle->objectFiles(), linkLibraries, builder, error))
         return ExitCode::CompilationError;
     builder.setRemoveUnreferencedSections(objectBundle->thinLtoInternalized());
 

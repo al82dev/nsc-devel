@@ -582,6 +582,21 @@ bool validateProjectLibraryReferences(
     // System include directories also identify the matching Windows SDK and MSVC
     // toolset. Link their dynamic runtime import libraries for code instantiated
     // from C/C++ headers, rather than guessing individual runtime symbols.
+    // CR5: resolve the Windows SDK library root from an `ucrt` include directory, supporting both the
+    //     installed Windows Kits layout (`Include/<version>/ucrt` -> `Lib/<version>`) and the flattened
+    //     layout (`include/ucrt` -> `lib`).
+    const auto resolveWindowsSdkLibraryRoot = [](const std::filesystem::path &ucrtInclude)
+    {
+        std::error_code ec;
+        const auto versioned = ucrtInclude.parent_path();
+        const auto kit = versioned.parent_path();
+        std::string folder = kit.filename().string();
+        for (char &c : folder) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (folder == "include" &&
+            std::filesystem::is_directory(kit.parent_path() / "Lib" / versioned.filename() / "ucrt", ec))
+            return kit.parent_path() / "Lib" / versioned.filename();
+        return kit / "lib";
+    };
     // RT2: the Windows SDK user-mode library directory of the first system include directory that identifies it, and
     //     whether an MSVC runtime library was linked.
     std::filesystem::path sdkUserLibraries;
@@ -601,9 +616,10 @@ bool validateProjectLibraryReferences(
                 std::error_code ec;
                 if (std::filesystem::is_regular_file(include.path / "corecrt.h", ec))
                 {
-                    addRuntime(include.path.parent_path().parent_path() / "lib" / "ucrt" / "x64" / "ucrt.lib");
+                    const auto sdkLibRoot = resolveWindowsSdkLibraryRoot(include.path);
+                    addRuntime(sdkLibRoot / "ucrt" / "x64" / "ucrt.lib");
                     if (sdkUserLibraries.empty())
-                        sdkUserLibraries = include.path.parent_path().parent_path() / "lib" / "um" / "x64";
+                        sdkUserLibraries = sdkLibRoot / "um" / "x64";
                 }
                 ec.clear();
                 // RT1: a static C or C++ library (a Library with no Runtime DLL: its code is linked into the image)
@@ -640,10 +656,10 @@ bool validateProjectLibraryReferences(
             std::error_code ec;
             if (std::filesystem::is_regular_file(include / "corecrt.h", ec))
             {
-                addLinkedRuntimeLibrary(include.parent_path().parent_path() / "lib" / "ucrt" / "x64" / "ucrt.lib",
-                                        linkedLibraries, libraries);
+                const auto sdkLibRoot = resolveWindowsSdkLibraryRoot(include);
+                addLinkedRuntimeLibrary(sdkLibRoot / "ucrt" / "x64" / "ucrt.lib", linkedLibraries, libraries);
                 if (sdkUserLibraries.empty())
-                    sdkUserLibraries = include.parent_path().parent_path() / "lib" / "um" / "x64";
+                    sdkUserLibraries = sdkLibRoot / "um" / "x64";
             }
             ec.clear();
             if (std::filesystem::is_regular_file(include / "vcruntime.h", ec))
