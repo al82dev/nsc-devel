@@ -211,6 +211,8 @@ struct CppSemanticLifetimeFamily
     //     defines it, whose NativeSharp signature no projected constructor already has (C++ prefers the
     //     non-template on an identical signature).
     std::vector<CppSemanticLifetimeMethod> deducedMethods{};
+    // Owning C++ library reference index in the project's CppProjectSessions.
+    std::size_t ownerReferenceIndex = 0;
 };
 // The snapshot contains observed explicit declarations only; it does not certify implicit
 // special members, overload resolution, or safe object construction and destruction.

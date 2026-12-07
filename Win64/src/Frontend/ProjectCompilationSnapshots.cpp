@@ -323,6 +323,306 @@ std::shared_ptr<void>*& ProjectCompilation::activeCppRecordInventoryCacheSlotRef
     return slot;
 }
 
+const ProjectCompilation::CppMemberProjectionSessionScope*&
+ProjectCompilation::activeCppMemberProjectionScopeRef() noexcept
+{
+    thread_local const CppMemberProjectionSessionScope* scope = nullptr;
+    return scope;
+}
+
+bool ProjectCompilation::projectCppMembersPerLibrary(
+    std::uint8_t activeMask,
+    CppMemberProjectionBundle& outBundle,
+    std::string& error)
+{
+    outBundle = {};
+    if (activeMask == 0) return true;
+
+    const auto runProviders = [&](CppMemberProjectionBundle& dst) -> bool {
+        if ((activeMask & 1U) && experimentalCppLifetimeMethodProvider_ &&
+            !experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                    dst.lifetimeMethods, error))
+            return false;
+        if ((activeMask & 2U) && experimentalCppInstanceMethodProvider_ &&
+            !experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                    dst.instanceMethods, error))
+            return false;
+        if ((activeMask & 4U) && experimentalCppInstanceFieldProvider_ &&
+            !experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                   dst.instanceFields, error))
+            return false;
+        if ((activeMask & 8U) && experimentalCppStaticMethodProvider_ &&
+            !experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                  dst.staticMethods, error))
+            return false;
+        if ((activeMask & 16U) && experimentalCppStaticFieldProvider_ &&
+            !experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
+                                                 dst.staticFields, error))
+            return false;
+        return true;
+    };
+
+    bool hasPrecompiledCCatalog = false;
+    for (const auto& mod : precompiledModules_)
+    {
+        if (!mod.cppCTypeCatalog.empty()) { hasPrecompiledCCatalog = true; break; }
+    }
+
+    // Build flat ordered list of (projectOrdinal, referenceIndex, session, key) for all C++ sessions.
+    struct LibrarySlot
+    {
+        std::size_t projectOrdinal = 0;
+        std::size_t referenceIndex = 0;
+        const interop::CppInteropSession* session = nullptr;
+        CppLibraryMemberProjectionKey key;
+        std::optional<CppLibraryMemberProjectionEntry> cached;
+    };
+    std::vector<LibrarySlot> slots;
+    bool canUsePerLibrary = !hasPrecompiledCCatalog && !cppProjectSessions_.empty();
+    if (canUsePerLibrary)
+    {
+        for (const auto& group : cppProjectSessions_)
+        {
+            std::optional<std::size_t> projOrd;
+            for (std::size_t p = 0; p < projectGraph_->projects().size(); ++p)
+            {
+                std::error_code ec;
+                if (std::filesystem::equivalent(group.projectFile, projectGraph_->projects()[p].projectFile(), ec) &&
+                    !ec)
+                {
+                    projOrd = p;
+                    break;
+                }
+            }
+            if (!projOrd) { canUsePerLibrary = false; break; }
+            for (std::size_t refIdx = 0; refIdx < group.sessions.size(); ++refIdx)
+            {
+                const auto& session = group.sessions[refIdx];
+                if (!session) { canUsePerLibrary = false; break; }
+                const auto libKey = CppMemberProjectionCache::computeLibraryKey(
+                    *projectGraph_, *projOrd, refIdx, *session, activeMask);
+                if (!libKey) { canUsePerLibrary = false; break; }
+                slots.push_back(LibrarySlot{*projOrd, refIdx, session.get(), *libKey, std::nullopt});
+            }
+            if (!canUsePerLibrary) break;
+        }
+    }
+
+    if (!canUsePerLibrary || slots.empty())
+    {
+        // Safe fallback: whole-project cache (or uncached when persistent cache is disabled).
+        const auto cacheKey = !hasPrecompiledCCatalog
+            ? CppMemberProjectionCache::computeKey(*projectGraph_, cppProjectSessions_, *nameLookup_, activeMask)
+            : std::nullopt;
+        if (cacheKey && CppMemberProjectionCache::lookup(*cacheKey, outBundle))
+            return true;
+        if (!runProviders(outBundle)) return false;
+        if (cacheKey) CppMemberProjectionCache::store(*cacheKey, outBundle);
+        return true;
+    }
+
+    const auto typeDigests = CppMemberProjectionCache::computeImportedTypeDigests(*nameLookup_);
+    std::set<std::pair<std::size_t, std::size_t>> missedSessions;
+    for (auto& slot : slots)
+    {
+        CppLibraryMemberProjectionEntry entry;
+        if (CppMemberProjectionCache::lookupLibrary(slot.key, typeDigests, entry))
+            slot.cached = std::move(entry);
+        else
+            missedSessions.emplace(slot.projectOrdinal, slot.referenceIndex);
+    }
+
+    // Cross-session peer validation: if any library missed, check ONLY whether a missed session
+    // actually modified a record shared with a HIT library (by exact peer record digest).
+    // Unchanged shared CRT structs (e.g., _iobuf in stb_image_write.h vs Bullet) stay valid!
+    if (!missedSessions.empty())
+    {
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            std::map<std::pair<std::size_t, std::size_t>,
+                     std::unordered_map<std::string, std::uint64_t>> missedRecordDigests;
+            for (const auto& slot : slots)
+            {
+                const std::pair<std::size_t, std::size_t> sess{slot.projectOrdinal, slot.referenceIndex};
+                if (!missedSessions.contains(sess) || !slot.session) continue;
+                auto& digestMap = missedRecordDigests[sess];
+                const auto vol = slot.session->microsoftVolatileSemantics();
+                if (const auto recs = slot.session->recordsSnapshotShared())
+                {
+                    digestMap.reserve(recs->size() * 2 + 8);
+                    for (const auto& r : *recs)
+                    {
+                        const std::uint64_t d = CppMemberProjectionCache::computeRecordPeerDigest(r, vol);
+                        // Combine digests if a session has forward + complete declarations of the same name.
+                        auto [it, ins] = digestMap.emplace(r.qualifiedName, d);
+                        if (!ins && r.complete) it->second = d;
+                    }
+                }
+            }
+            for (auto& slot : slots)
+            {
+                if (!slot.cached) continue;
+                bool invalidated = false;
+                for (const auto& peer : slot.cached->sharedRecordPeers)
+                {
+                    const std::pair<std::size_t, std::size_t> peerSess{
+                        peer.peerProjectOrdinal, peer.peerReferenceIndex};
+                    if (!missedSessions.contains(peerSess)) continue;
+                    const auto sessIt = missedRecordDigests.find(peerSess);
+                    if (sessIt == missedRecordDigests.end()) { invalidated = true; break; }
+                    const auto recIt = sessIt->second.find(peer.qualifiedName);
+                    if (recIt == sessIt->second.end() || recIt->second != peer.digest)
+                    {
+                        invalidated = true;
+                        break;
+                    }
+                }
+                if (invalidated)
+                {
+                    slot.cached.reset();
+                    missedSessions.emplace(slot.projectOrdinal, slot.referenceIndex);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    const std::size_t hitCount = slots.size() - missedSessions.size();
+    const std::size_t missCount = missedSessions.size();
+    if (hitCount > 0) basic::PhaseCounters::add("cpp.member-projection.library-hit", hitCount);
+    if (missCount > 0) basic::PhaseCounters::add("cpp.member-projection.library-miss", missCount);
+
+    if (missCount == 0)
+    {
+        basic::PhaseCounters::add("cpp.member-projection.disk-hit");
+    }
+    else
+    {
+        basic::PhaseCounters::add("cpp.member-projection.miss");
+        std::unordered_map<std::string, std::pair<std::size_t, std::size_t>> ownerToSession;
+        std::vector<CppSharedRecordPeerObservation> sharedRecordPeers;
+        std::vector<std::pair<std::size_t, std::size_t>> lifetimeMethodSessions;
+
+        CppMemberProjectionSessionScope scope;
+        scope.includedSessions = (hitCount > 0) ? &missedSessions : nullptr;
+        scope.ownerToSession = &ownerToSession;
+        scope.sharedRecordPeers = &sharedRecordPeers;
+        scope.lifetimeMethodSessions = &lifetimeMethodSessions;
+
+        CppMemberProjectionBundle freshBundle;
+        {
+            const ScopedCppMemberProjectionScope scopeGuard(&scope);
+            if (!runProviders(freshBundle)) return false;
+        }
+
+        // Partition freshly projected members back into their owning libraries.
+        std::map<std::pair<std::size_t, std::size_t>, CppMemberProjectionBundle> freshBySession;
+        bool partitionValid = true;
+        if ((activeMask & 1U) && experimentalCppLifetimeMethodProvider_)
+        {
+            if (lifetimeMethodSessions.size() != freshBundle.lifetimeMethods.size())
+            {
+                partitionValid = false;
+            }
+            else
+            {
+                for (std::size_t i = 0; i < freshBundle.lifetimeMethods.size(); ++i)
+                    freshBySession[lifetimeMethodSessions[i]].lifetimeMethods.push_back(
+                        std::move(freshBundle.lifetimeMethods[i]));
+            }
+        }
+        const auto partitionByOwner = [&](auto& vec, auto memberPtr) {
+            for (auto& item : vec)
+            {
+                const auto it = ownerToSession.find(item.ownerIdentityKey);
+                if (it == ownerToSession.end()) { partitionValid = false; return; }
+                (freshBySession[it->second].*memberPtr).push_back(std::move(item));
+            }
+        };
+        if (partitionValid) partitionByOwner(freshBundle.instanceMethods, &CppMemberProjectionBundle::instanceMethods);
+        if (partitionValid) partitionByOwner(freshBundle.instanceFields, &CppMemberProjectionBundle::instanceFields);
+        if (partitionValid) partitionByOwner(freshBundle.staticMethods, &CppMemberProjectionBundle::staticMethods);
+        if (partitionValid) partitionByOwner(freshBundle.staticFields, &CppMemberProjectionBundle::staticFields);
+
+        if (!partitionValid)
+        {
+            // Custom/unattributed test provider fallback: re-run unfiltered and skip per-library store.
+            outBundle = {};
+            return runProviders(outBundle);
+        }
+
+        std::map<std::pair<std::size_t, std::size_t>, std::vector<std::string>> ownedKeysBySession;
+        for (const auto& [ownerKey, sess] : ownerToSession)
+            ownedKeysBySession[sess].push_back(ownerKey);
+
+        std::map<std::pair<std::size_t, std::size_t>, std::vector<CppSharedRecordPeerDigest>> peersBySession;
+        std::set<std::tuple<std::size_t, std::size_t, std::size_t, std::size_t, std::string>> seenPeers;
+        for (const auto& obs : sharedRecordPeers)
+        {
+            const auto ownerIt = ownerToSession.find(obs.ownerIdentityKey);
+            if (ownerIt == ownerToSession.end()) continue;
+            const auto& ownerSess = ownerIt->second;
+            if (!seenPeers.emplace(ownerSess.first, ownerSess.second,
+                                   obs.peerProjectOrdinal, obs.peerReferenceIndex, obs.qualifiedName).second)
+                continue;
+            peersBySession[ownerSess].push_back(CppSharedRecordPeerDigest{
+                obs.peerProjectOrdinal, obs.peerReferenceIndex, obs.qualifiedName, obs.digest});
+        }
+
+        for (auto& slot : slots)
+        {
+            if (slot.cached) continue;
+            const std::pair<std::size_t, std::size_t> sess{slot.projectOrdinal, slot.referenceIndex};
+            CppLibraryMemberProjectionEntry entry;
+            if (const auto it = freshBySession.find(sess); it != freshBySession.end())
+                entry.bundle = std::move(it->second);
+            const auto& ownedKeys = ownedKeysBySession[sess];
+            entry.ownedTypeKeys = ownedKeys;
+            entry.referencedTypeDigests = CppMemberProjectionCache::collectReferencedTypeDigests(
+                entry.bundle, ownedKeys, typeDigests);
+            if (const auto pit = peersBySession.find(sess); pit != peersBySession.end())
+                entry.sharedRecordPeers = std::move(pit->second);
+            CppMemberProjectionCache::storeLibrary(slot.key, entry);
+            slot.cached = std::move(entry);
+        }
+    }
+
+    // Merge all libraries' bundles in deterministic (projectOrdinal, referenceIndex) order.
+    std::size_t nLife = 0, nInstM = 0, nInstF = 0, nStatM = 0, nStatF = 0;
+    for (const auto& slot : slots)
+    {
+        if (!slot.cached) continue;
+        nLife += slot.cached->bundle.lifetimeMethods.size();
+        nInstM += slot.cached->bundle.instanceMethods.size();
+        nInstF += slot.cached->bundle.instanceFields.size();
+        nStatM += slot.cached->bundle.staticMethods.size();
+        nStatF += slot.cached->bundle.staticFields.size();
+    }
+    outBundle.lifetimeMethods.reserve(nLife);
+    outBundle.instanceMethods.reserve(nInstM);
+    outBundle.instanceFields.reserve(nInstF);
+    outBundle.staticMethods.reserve(nStatM);
+    outBundle.staticFields.reserve(nStatF);
+    for (auto& slot : slots)
+    {
+        if (!slot.cached) continue;
+        auto& b = slot.cached->bundle;
+        outBundle.lifetimeMethods.insert(outBundle.lifetimeMethods.end(),
+            std::make_move_iterator(b.lifetimeMethods.begin()), std::make_move_iterator(b.lifetimeMethods.end()));
+        outBundle.instanceMethods.insert(outBundle.instanceMethods.end(),
+            std::make_move_iterator(b.instanceMethods.begin()), std::make_move_iterator(b.instanceMethods.end()));
+        outBundle.instanceFields.insert(outBundle.instanceFields.end(),
+            std::make_move_iterator(b.instanceFields.begin()), std::make_move_iterator(b.instanceFields.end()));
+        outBundle.staticMethods.insert(outBundle.staticMethods.end(),
+            std::make_move_iterator(b.staticMethods.begin()), std::make_move_iterator(b.staticMethods.end()));
+        outBundle.staticFields.insert(outBundle.staticFields.end(),
+            std::make_move_iterator(b.staticFields.begin()), std::make_move_iterator(b.staticFields.end()));
+    }
+    return true;
+}
+
 // EN: Builds the member model with the accepted snapshots (plan 3.3) and, in the reference
 //     compilation of a producer, with the FileId of the captured API unit.
 // ES: Construye el modelo de miembros con los snapshots aceptados (plan 3.3) y, en la compilación
@@ -339,38 +639,9 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
             (experimentalCppInstanceFieldProvider_ ? 4U : 0U) |
             (experimentalCppStaticMethodProvider_ ? 8U : 0U) |
             (experimentalCppStaticFieldProvider_ ? 16U : 0U);
-        const auto cacheKey = activeMask != 0
-            ? CppMemberProjectionCache::computeKey(*projectGraph_, cppProjectSessions_, *nameLookup_, activeMask)
-            : std::nullopt;
         CppMemberProjectionBundle bundle;
-        bool cacheHit = false;
-        if (cacheKey)
-            cacheHit = CppMemberProjectionCache::lookup(*cacheKey, bundle);
-        if (!cacheHit)
-        {
-            if (experimentalCppLifetimeMethodProvider_ &&
-                !experimentalCppLifetimeMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                        bundle.lifetimeMethods, error))
-                return false;
-            if (experimentalCppInstanceMethodProvider_ &&
-                !experimentalCppInstanceMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                        bundle.instanceMethods, error))
-                return false;
-            if (experimentalCppInstanceFieldProvider_ &&
-                !experimentalCppInstanceFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                       bundle.instanceFields, error))
-                return false;
-            if (experimentalCppStaticMethodProvider_ &&
-                !experimentalCppStaticMethodProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                      bundle.staticMethods, error))
-                return false;
-            if (experimentalCppStaticFieldProvider_ &&
-                !experimentalCppStaticFieldProvider_(*projectGraph_, cppProjectSessions_, *nameLookup_,
-                                                     bundle.staticFields, error))
-                return false;
-            if (cacheKey)
-                CppMemberProjectionCache::store(*cacheKey, bundle);
-        }
+        if (!projectCppMembersPerLibrary(activeMask, bundle, error))
+            return false;
         if (experimentalCppLifetimeMethodProvider_ &&
             !memberModel_->setExperimentalCppLifetimeMethods(std::move(bundle.lifetimeMethods), error))
             return false;
