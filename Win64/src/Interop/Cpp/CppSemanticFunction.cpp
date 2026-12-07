@@ -13,6 +13,8 @@
 #include "nativesharp/Compilation/ProjectGraph.h"
 #include "nativesharp/Interop/CppSemanticRecord.h"
 #include "nativesharp/Interop/CppScalarTypeMapping.h"
+#include "nativesharp/Frontend/CppMemberProjectionCache.h"
+#include "nativesharp/Frontend/ProjectCompilation.h"
 #include "nativesharp/Frontend/ProjectMemberModel.h"
 #include "nativesharp/Interop/CppSemanticEnumType.h"
 #include "nativesharp/Language/CallableSemantics.h"
@@ -1810,6 +1812,58 @@ namespace
 CppRecordGroups visibleMethodRecords(const CppRecordInventoryCache& cache, const frontend::ProjectNameLookup& lookup);
 std::vector<std::size_t> importedRecordGroupIndices(
     const CppRecordInventoryCache& cache, const frontend::ProjectNameLookup& lookup);
+
+std::vector<std::size_t> filterGroupsByMemberProjectionScope(
+    const CppRecordInventoryCache& cache,
+    std::span<const std::size_t> selectedGroups)
+{
+    const auto* scope = frontend::ProjectCompilation::activeCppMemberProjectionScope();
+    if (!scope || (!scope->includedSessions && !scope->ownerToSession && !scope->sharedRecordPeers))
+        return std::vector<std::size_t>(selectedGroups.begin(), selectedGroups.end());
+    std::vector<std::size_t> filtered;
+    filtered.reserve(selectedGroups.size());
+    const auto& entries = cache.inventory;
+    const auto& groups = cache.groups.groups;
+    for (const std::size_t groupIndex : selectedGroups)
+    {
+        const auto& group = groups[groupIndex];
+        std::optional<std::size_t> firstRef;
+        std::optional<std::size_t> completeRef;
+        for (const auto idx : group.inventoryIndices)
+        {
+            if (idx >= entries.size()) continue;
+            if (!firstRef) firstRef = entries[idx].referenceIndex;
+            if (!completeRef && entries[idx].declaration.complete)
+                completeRef = entries[idx].referenceIndex;
+        }
+        const auto ownerRef = completeRef ? completeRef : firstRef;
+        if (!ownerRef) continue;
+        const std::pair<std::size_t, std::size_t> ownerSession{group.projectOrdinal, *ownerRef};
+        if (scope->ownerToSession)
+            scope->ownerToSession->insert_or_assign(group.identity.key(), ownerSession);
+        if (scope->sharedRecordPeers)
+        {
+            for (const auto idx : group.inventoryIndices)
+            {
+                if (idx >= entries.size()) continue;
+                const auto& peer = entries[idx];
+                if (peer.projectOrdinal == ownerSession.first && peer.referenceIndex == ownerSession.second)
+                    continue;
+                scope->sharedRecordPeers->push_back(
+                    frontend::ProjectCompilation::CppSharedRecordPeerObservation{
+                        group.identity.key(),
+                        peer.projectOrdinal,
+                        peer.referenceIndex,
+                        peer.declaration.qualifiedName,
+                        frontend::CppMemberProjectionCache::computeRecordPeerDigest(
+                            peer.declaration, peer.microsoftVolatileSemantics)});
+            }
+        }
+        if (!scope->includedSessions || scope->includedSessions->contains(ownerSession))
+            filtered.push_back(groupIndex);
+    }
+    return filtered;
+}
 }
 
 bool collectCppSemanticLifetimeFamilies(
@@ -1821,7 +1875,7 @@ bool collectCppSemanticLifetimeFamilies(
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
-    const auto selectedGroups = importedRecordGroupIndices(cache, lookup);
+    const auto selectedGroups = filterGroupsByMemberProjectionScope(cache, importedRecordGroupIndices(cache, lookup));
     if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
@@ -1835,6 +1889,7 @@ bool collectCppSemanticLifetimeFamilies(
         const auto& entry = entries[*selected];
         CppSemanticLifetimeFamily family{group.projectOrdinal, group.identity.key(), {}, {}, false,
                                          entry.declaration.implicitLifetimeMembers, std::nullopt};
+        family.ownerReferenceIndex = entry.referenceIndex;
         if (entry.declaration.hasVirtualBases && entry.declaration.clangUsr)
             family.virtualBaseRecordUsr = *entry.declaration.clangUsr; // X3-03
         const CppInteropSession* definingSession = nullptr;
@@ -1968,6 +2023,7 @@ bool provideExperimentalCppLifetimeMethods(
         if (const auto* cache = std::get_if<std::shared_ptr<const CppRecordInventoryCache>>(&cached))
             factoryRecords = visibleMethodRecords(**cache, lookup);
     }
+    const auto* memberScope = frontend::ProjectCompilation::activeCppMemberProjectionScope();
     // EN: X2-05. Each factory function (a non-trivial record returned by value) is also a constructor of that record,
     //     so a local is constructed in place by its adapter and destroyed by the record's destructor.
     // ES: X2-05. Cada funcion fabrica (un record no trivial devuelto por valor) es tambien un constructor de ese
@@ -1982,9 +2038,13 @@ bool provideExperimentalCppLifetimeMethods(
         }
         if (!owner) continue;
         const auto ownerModule = graph.projects()[*owner].moduleName();
-        for (const auto& session : group.sessions)
+        for (std::size_t refIndex = 0; refIndex < group.sessions.size(); ++refIndex)
         {
+            const auto& session = group.sessions[refIndex];
             if (!session) continue;
+            if (memberScope && memberScope->includedSessions &&
+                !memberScope->includedSessions->contains({*owner, refIndex}))
+                continue;
             const auto declarations = session->freeFunctionsSnapshotShared();
             if (!declarations) continue;
             for (const auto& declaration : *declarations)
@@ -2019,6 +2079,8 @@ bool provideExperimentalCppLifetimeMethods(
                 method.factory = true;
                 method.templateSpecialization = declaration.templateSpecialization;
                 result.push_back(std::move(method));
+                if (memberScope && memberScope->lifetimeMethodSessions)
+                    memberScope->lifetimeMethodSessions->emplace_back(*owner, refIndex);
             }
         }
     }
@@ -2027,8 +2089,18 @@ bool provideExperimentalCppLifetimeMethods(
         if (!family.deferred.empty() || family.hasProjectedSignatureCollision || !family.implicitDeclarations ||
             std::any_of(family.projectedUsrs.begin(), family.projectedUsrs.end(), [&](const std::string& usr) {
                 return family.blockingSiblings.contains(usr); })) continue;
-        for (const auto& method : family.methods) result.push_back(toCppImportedLifetimeMethod(method));
-        for (const auto& method : family.deducedMethods) result.push_back(toCppImportedLifetimeMethod(method)); // T6
+        for (const auto& method : family.methods)
+        {
+            result.push_back(toCppImportedLifetimeMethod(method));
+            if (memberScope && memberScope->lifetimeMethodSessions)
+                memberScope->lifetimeMethodSessions->emplace_back(family.projectOrdinal, family.ownerReferenceIndex);
+        }
+        for (const auto& method : family.deducedMethods)
+        {
+            result.push_back(toCppImportedLifetimeMethod(method)); // T6
+            if (memberScope && memberScope->lifetimeMethodSessions)
+                memberScope->lifetimeMethodSessions->emplace_back(family.projectOrdinal, family.ownerReferenceIndex);
+        }
         for (const auto& method : *family.implicitDeclarations)
         {
             if ((method.kind != CppImplicitLifetimeKind::DefaultConstructor &&
@@ -2048,6 +2120,8 @@ bool provideExperimentalCppLifetimeMethods(
                 {}, virtualBases ? false : method.dllImport,
                 method.exceptionSpecification == CppExceptionSpecification::NonThrowing, !virtualBases, method.isTrivial,
                 {}});
+            if (memberScope && memberScope->lifetimeMethodSessions)
+                memberScope->lifetimeMethodSessions->emplace_back(family.projectOrdinal, family.ownerReferenceIndex);
         }
     }
     output = std::move(result);
@@ -2346,7 +2420,7 @@ bool provideExperimentalCppStaticMethods(
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
-    const auto selectedGroups = importedRecordGroupIndices(cache, lookup);
+    const auto selectedGroups = filterGroupsByMemberProjectionScope(cache, importedRecordGroupIndices(cache, lookup));
     if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
@@ -2821,7 +2895,7 @@ bool provideExperimentalCppInstanceMethods(
     if (const auto* failure = std::get_if<std::string>(&cached))
     { error = *failure; return false; }
     const auto& cache = *std::get<std::shared_ptr<const CppRecordInventoryCache>>(cached);
-    const auto selectedGroups = importedRecordGroupIndices(cache, lookup);
+    const auto selectedGroups = filterGroupsByMemberProjectionScope(cache, importedRecordGroupIndices(cache, lookup));
     if (!ensureCppRecordGroupsRefined(cache, projects, selectedGroups, error)) return false;
     const auto& entries = cache.inventory;
     const auto& groups = cache.groups;
