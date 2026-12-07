@@ -197,12 +197,29 @@ private:
         CppMacroCallSite site;
     };
 
-    void ensureLiveBaselineLocked(const CppInteropSession& clang, bool needRecords, bool needFunctions) const;
-    CppIncrementalTemplateCache::InstantiationDelta captureLiveDeltaLocked(
+    struct PendingLiveCapture
+    {
+        std::string key;
+        bool captureRecords = false;
+        bool captureFunctions = false;
+        std::optional<CppTemplateInstantiation> inst;
+        std::string requestName;
+        MutationRecord mutation;
+        std::vector<CppNativeStructLayout> newLayouts;
+    };
+
+    std::vector<CppNativeStructLayout> captureNewNativeLayoutsLocked(
         const CppInteropSession& clang,
+        const CppTemplateInstantiation* inst) const;
+    void recordPendingLiveCaptureLocked(
+        std::string key,
         bool captureRecords,
         bool captureFunctions,
-        const CppTemplateInstantiation* inst = nullptr) const;
+        const CppInteropSession& clang,
+        const CppTemplateInstantiation* inst,
+        std::string_view requestName,
+        MutationRecord mutation) const;
+    void materializePendingLiveCapturesLocked() const;
     void applyOverlayDeltaLocked(std::string_view key,
                                  const CppIncrementalTemplateCache::InstantiationDelta& delta) const;
     void replayDeferredRequestsLocked(CppInteropSession& clang) const;
@@ -234,15 +251,10 @@ private:
     mutable std::vector<DeferredReplayRequest> deferredReplays_;
     mutable std::vector<std::string> appliedDeltaKeys_;
 
-    // Baseline fingerprints for fast per-call delta capture when clangSession_ is live.
-    mutable bool liveRecordsBaselineInitialized_ = false;
-    mutable bool liveFunctionsBaselineInitialized_ = false;
+    // Deferred delta captures recorded in O(mutated decls) on live Clang calls and materialized once at flush.
     mutable bool liveLayoutsBaselineInitialized_ = false;
-    mutable const void* lastScannedRecordsPtr_ = nullptr;
-    mutable const void* lastScannedFunctionsPtr_ = nullptr;
-    mutable std::unordered_map<std::string, std::uint64_t, basic::TransparentStringHash, std::equal_to<>> seenLiveRecords_;
-    mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seenLiveFunctions_;
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seenLiveNativeLayouts_;
+    mutable std::vector<PendingLiveCapture> pendingLiveCaptures_;
 
     mutable bool metadataLoaded_ = false;
     mutable CppHeaderIndexSessionMetadata metadata_;
