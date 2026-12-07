@@ -244,6 +244,8 @@ endfunction()
 
 add_library(nsc_basic STATIC
     src/Basic/ArtifactTransaction.cpp
+    src/Basic/DiagnosticTrace.cpp
+    src/Basic/HeapIntegrityCheck.cpp
     src/Basic/PhaseCounters.cpp
     src/Basic/PhaseTraceLog.cpp
     src/Basic/Version.cpp)
@@ -1266,6 +1268,7 @@ add_library(nsc_driver STATIC
     src/Driver/CompilerActionDispatcher.cpp
     src/Driver/CppIndexDump.cpp
     src/Driver/CompilerConsole.cpp
+    src/Driver/CrashDiagnostics.cpp
     src/Driver/CompilerInvocation.cpp
     src/Driver/CompilerOptionParser.cpp
     src/Driver/CompilerSession.cpp

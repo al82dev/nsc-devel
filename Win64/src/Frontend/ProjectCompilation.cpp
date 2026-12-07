@@ -7,6 +7,7 @@
 #include "../Basic/PhaseCounters.h"
 #include "../Basic/PhaseTraceLog.h"
 #include "nativesharp/Basic/ScopedSubPhaseTimer.h"
+#include "nativesharp/Basic/DiagnosticTrace.h"
 #include "Internal/IndexShadowCheckSwitch.h"
 #include "Internal/IndexShadowMismatch.h"
 #include "nativesharp/Frontend/ComptimeEngine.h"
@@ -1614,8 +1615,17 @@ bool ProjectCompilation::compileProjectMembers(
     if (cancellationRequested(loadError, "members")) return false;
 
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "members");
-    if (!buildMemberModel(loadError)) return false;
-    if (!memberModel_->buildModuleInitializationPlan(*projectGraph_, loadError)) return false;
+    // AB0 V1 (B4): the members phase was one number. These two are the parts that come before the long
+    //     reconciliation of precompiled members and generic specializations below, so what is left of the
+    //     phase total after them is that reconciliation.
+    {
+        const basic::ScopedSubPhaseTimer memberTimer(phaseTimingSink_, "members.member-model");
+        if (!buildMemberModel(loadError)) return false;
+    }
+    {
+        const basic::ScopedSubPhaseTimer planTimer(phaseTimingSink_, "members.module-initialization-plan");
+        if (!memberModel_->buildModuleInitializationPlan(*projectGraph_, loadError)) return false;
+    }
 
     std::vector<PrecompiledMemberIdentity> precompiledMembers;
     std::vector<std::pair<std::string, std::string>> specializationTypeAliases;
@@ -2493,6 +2503,12 @@ bool ProjectCompilation::compileProjectMethodBodies(
     const auto analyzeBodies = [&]() -> bool {
         // AB0 S0 (T021): one full analysis of every method body (the first one plus one per deduction round).
         basic::PhaseCounters::add("frontend.analyze-bodies");
+        // AB0 V1 (B4): the body model is thrown away and rebuilt whole on every round. The trace names
+        //     each rebuild, because a round is both the longest stretch of work in the phase and the
+        //     largest single churn of the heap in the whole compiler.
+        basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Model,
+            "rebuild method-body-model round=" +
+            std::to_string(basic::PhaseCounters::get("frontend.analyze-bodies")));
         methodBodyModel_ = std::make_unique<ProjectMethodBodyModel>();
         if (experimentalCppLifetimeAnalysisForTests_ && experimentalCppLifetimeMethodProvider_)
             methodBodyModel_->enableCppLifetimeAnalysisForTests();

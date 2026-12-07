@@ -1,4 +1,5 @@
 #include "nativesharp/Frontend/ProjectCompilation.h"
+#include "nativesharp/Basic/DiagnosticTrace.h"
 
 #include "Internal/ProjectPhaseTimer.h"
 #include "../Basic/PhaseCounters.h"
@@ -421,6 +422,9 @@ bool ProjectCompilation::buildMemberModel(std::string& error)
 bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
 {
     const ScopedCppRecordInventoryCacheSlot recordCacheScope(*this);
+    // AB0 V1 (B4): the namespace function model is rebuilt whole on every deduction round too; the trace
+    //     names each rebuild so the rounds can be counted against the time the phase took.
+    basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Model, "rebuild namespace-function-model");
     namespaceFunctionModel_ = std::make_unique<ProjectNamespaceFunctionModel>();
     cppTemplateDemands_.clear();
     namespaceDiagnosticsBegin_ = diagnostics_.diagnostics().size();
