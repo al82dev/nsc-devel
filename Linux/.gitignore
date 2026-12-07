@@ -1,2 +1,7 @@
 # Build outputs of the self-hosting projects and their tests.
 /selfhost/**/obj/
+# Generated beside every dynamic product: the runtime shared library and the incremental link state.
+libnativesharp.so*
+*.nslinc
+# Build outputs of the test projects.
+/tests/**/obj/
