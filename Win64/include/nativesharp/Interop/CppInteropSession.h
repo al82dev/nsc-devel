@@ -9,6 +9,7 @@
 #include "nativesharp/Interop/CppTypeAliasDeclaration.h"
 #include "nativesharp/Interop/CppEnumDeclaration.h"
 #include "nativesharp/Interop/CppAbiPlan.h"
+#include "nativesharp/Interop/CppInteropProjectCache.h"
 #include "nativesharp/Basic/Sha256.h"
 
 #include <cstdint>
@@ -721,6 +722,12 @@ public:
     virtual std::optional<std::string> preprocessedSourceWithMacros() const { return std::nullopt; }
     virtual void releaseAst() {}
     virtual CppSessionCloseResult close() = 0;
+
+    std::optional<CppInteropLibraryIdentity> cacheIdentity() const { return cacheIdentity_; }
+    void setCacheIdentity(CppInteropLibraryIdentity identity) { cacheIdentity_ = std::move(identity); }
+
+private:
+    std::optional<CppInteropLibraryIdentity> cacheIdentity_;
 };
 
 struct CppSessionOpenFailure

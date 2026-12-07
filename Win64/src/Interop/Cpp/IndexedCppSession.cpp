@@ -116,7 +116,11 @@ void IndexedCppSession::flushIncrementalCacheLocked() const
         return;
     std::string saveErr;
     if (incrementalCache_.saveAtomic(*incrementalCachePath_, saveErr))
+    {
         incrementalCache_.markClean();
+        if (const auto id = cacheIdentity())
+            CppInteropProjectCache::updateManifestIncremental(*id, incrementalCache_);
+    }
 }
 
 bool IndexedCppSession::usrExistsInIndexLocked(std::string_view usr) const

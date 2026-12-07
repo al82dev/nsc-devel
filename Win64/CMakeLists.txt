@@ -896,6 +896,7 @@ if(LLVM_FOUND)
             src/Interop/Cpp/CppHeaderIndexReader.cpp
             src/Interop/Cpp/CppIncrementalTemplateCache.cpp src/Interop/Cpp/IndexedCppSession.cpp
             src/Interop/Cpp/CppCachedSessionFactory.cpp
+            src/Interop/Cpp/CppInteropProjectCache.cpp
             src/Interop/Cpp/CppBasePrecompiledHeader.cpp
             src/Interop/Cpp/CppVagueLinkageIndex.cpp
             src/Interop/Cpp/CppPathTokens.cpp

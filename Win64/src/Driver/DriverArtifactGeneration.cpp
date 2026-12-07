@@ -30,6 +30,7 @@
 #include "nativesharp/Interop/CppCachedSessionFactory.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 #include "nativesharp/Interop/CppHeaderCacheKey.h"
+#include "nativesharp/Interop/CppInteropProjectCache.h"
 #include "nativesharp/Interop/CppProjectSessions.h"
 #include "nativesharp/Interop/CppSemanticInventory.h"
 #include "nativesharp/Interop/CppSemanticFunction.h"
@@ -110,6 +111,133 @@ static bool collectBundleUndefinedSymbols(
     for (auto &symbol : raw) undefined.insert(std::move(symbol));
     return true;
 }
+
+static std::string_view cppDebugInfoCacheTag(interop::CppDebugInformation info) noexcept
+{
+    switch (info)
+    {
+        case interop::CppDebugInformation::None: return "none";
+        case interop::CppDebugInformation::LineTables: return "line-tables";
+        case interop::CppDebugInformation::Full: return "full";
+    }
+    return "none";
+}
+
+static void appendHashU64(std::vector<std::uint8_t>& out, std::uint64_t value)
+{
+    for (unsigned i = 0; i < 8; ++i)
+        out.push_back(static_cast<std::uint8_t>((value >> (i * 8)) & 0xFFU));
+}
+
+static void appendHashStr(std::vector<std::uint8_t>& out, std::string_view value)
+{
+    appendHashU64(out, value.size());
+    out.insert(out.end(), value.begin(), value.end());
+}
+
+static std::string hashStringListRequest(std::string_view tag,
+                                         std::span<const std::string> items,
+                                         bool flag = false,
+                                         std::string_view requiredPrefix = {})
+{
+    std::vector<std::string_view> sorted;
+    sorted.reserve(items.size());
+    for (const auto& item : items)
+        if (requiredPrefix.empty() || std::string_view(item).starts_with(requiredPrefix))
+            sorted.push_back(item);
+    std::sort(sorted.begin(), sorted.end());
+    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(64 + sorted.size() * 24);
+    appendHashStr(bytes, tag);
+    appendHashU64(bytes, flag ? 1ULL : 0ULL);
+    appendHashU64(bytes, sorted.size());
+    for (const auto item : sorted) appendHashStr(bytes, item);
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+
+static std::string hashCStaticInlineRequest(
+    std::span<const interop::CppCInlineIRExport> exports,
+    std::span<const interop::CppCInlineIRExport> globals)
+{
+    std::vector<std::pair<std::string_view, std::string_view>> sortedExports;
+    sortedExports.reserve(exports.size());
+    for (const auto& e : exports) sortedExports.emplace_back(e.name, e.symbol);
+    std::sort(sortedExports.begin(), sortedExports.end());
+    std::vector<std::pair<std::string_view, std::string_view>> sortedGlobals;
+    sortedGlobals.reserve(globals.size());
+    for (const auto& g : globals) sortedGlobals.emplace_back(g.name, g.symbol);
+    std::sort(sortedGlobals.begin(), sortedGlobals.end());
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(64 + (sortedExports.size() + sortedGlobals.size()) * 32);
+    appendHashStr(bytes, "c-static-inline");
+    appendHashU64(bytes, sortedExports.size());
+    for (const auto& [name, symbol] : sortedExports) { appendHashStr(bytes, name); appendHashStr(bytes, symbol); }
+    appendHashU64(bytes, sortedGlobals.size());
+    for (const auto& [name, symbol] : sortedGlobals) { appendHashStr(bytes, name); appendHashStr(bytes, symbol); }
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+
+static std::string hashInterfaceAdapterBatchRequest(
+    std::span<const interop::CppInteropSession::CppInterfaceAdapterRequest> batch)
+{
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(128 + batch.size() * 96);
+    appendHashStr(bytes, "cpp-interface-adapter");
+    appendHashU64(bytes, batch.size());
+    for (const auto& req : batch)
+    {
+        appendHashStr(bytes, req.interfaceUsr);
+        appendHashStr(bytes, req.adapterName);
+        appendHashU64(bytes, req.storageOffset);
+        appendHashU64(bytes, req.methods.size());
+        for (const auto& [mName, mSym] : req.methods)
+        {
+            appendHashStr(bytes, mName);
+            appendHashStr(bytes, mSym);
+        }
+        appendHashU64(bytes, req.methodParameterSpellings.size());
+        for (const auto& params : req.methodParameterSpellings)
+        {
+            appendHashU64(bytes, params.size());
+            for (const auto& p : params) appendHashStr(bytes, p);
+        }
+    }
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+
+static std::string hashImplicitLifetimeRequest(
+    std::span<const interop::CppImplicitLifetimeEmissionRequest> requests)
+{
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(64 + requests.size() * 40);
+    appendHashStr(bytes, "cpp-implicit-lifetime");
+    appendHashU64(bytes, requests.size());
+    for (const auto& req : requests)
+    {
+        appendHashStr(bytes, req.qualifiedType);
+        appendHashU64(bytes, static_cast<std::uint64_t>(req.kind));
+    }
+    return basic::sha256Hex(basic::sha256(bytes));
+}
+
+static bool appendCachedObjectsToBundle(
+    llvm_backend::ProjectOopObjectBundle& bundle,
+    const std::vector<std::vector<std::uint8_t>>& objectBytes,
+    std::size_t* streamedCount,
+    std::string& error)
+{
+    for (const auto& bytes : objectBytes)
+    {
+        const bool ok = bundle.appendGeneratedObject(
+            [&](const std::filesystem::path& path, std::string& emitError) {
+                if (streamedCount) ++(*streamedCount);
+                return interop::CppInteropProjectCache::writeFileBytes(path, bytes, emitError);
+            }, error);
+        if (!ok) return false;
+    }
+    return true;
+}
 #endif
 
 // EN: Item 6.1. Each C reference with Implementation="MACRO" contributes the object of its whole translation unit,
@@ -157,11 +285,27 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
         });
         if (sessions.empty()) { error.clear(); return true; }
     }
+    const std::string_view optTag = llvm_backend::llvmOptimizationLevelName(level);
     return bundle.appendGeneratedObjects(sessions.size(),
         [&](std::span<const std::filesystem::path> paths, std::string &emitError)
         {
             for (std::size_t i = 0; i < sessions.size(); ++i)
             {
+                const auto cacheId = sessions[i]->cacheIdentity();
+                std::string specHash;
+                if (cacheId)
+                {
+                    specHash = interop::CppInteropProjectCache::computeSpecializationHash(
+                        *sessions[i], "c-implementation", "tu");
+                    if (auto hit = interop::CppInteropProjectCache::lookupObjects(
+                            *cacheId, "c-implementation", specHash, optTag, "none");
+                        hit && hit->objectBytes.size() == 1U)
+                    {
+                        if (!interop::CppInteropProjectCache::writeFileBytes(paths[i], hit->objectBytes[0], emitError))
+                            return false;
+                        continue;
+                    }
+                }
                 const auto ir = sessions[i]->emitCTranslationUnitIR();
                 if (!ir)
                 {
@@ -169,6 +313,18 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
                     return false;
                 }
                 if (!llvm_backend::emitCppInlineObject(*ir, level, paths[i], emitError)) return false;
+                if (cacheId)
+                {
+                    std::vector<std::uint8_t> bytes;
+                    std::string cacheErr;
+                    if (interop::CppInteropProjectCache::readFileBytes(paths[i], bytes, cacheErr))
+                    {
+                        std::vector<std::vector<std::uint8_t>> objs;
+                        objs.push_back(std::move(bytes));
+                        (void)interop::CppInteropProjectCache::storeObjects(
+                            *cacheId, "c-implementation", specHash, optTag, "none", {}, std::move(objs), cacheErr);
+                    }
+                }
             }
             return true;
         }, error);
@@ -304,12 +460,43 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
                                                                           : entry.declaration.cMacroStorage, symbol});
     }
     if (groups.empty()) { error.clear(); return true; }
+    const std::string_view optTag = llvm_backend::llvmOptimizationLevelName(level);
     return bundle.appendGeneratedObjects(groups.size(),
         [&](std::span<const std::filesystem::path> paths, std::string& emitError)
         {
             for (std::size_t i = 0; i < groups.size(); ++i)
+            {
+                const auto cacheId = groups[i].session->cacheIdentity();
+                std::string specHash;
+                if (cacheId)
+                {
+                    const auto reqDigest = hashCStaticInlineRequest(groups[i].exports, groups[i].globals);
+                    specHash = interop::CppInteropProjectCache::computeSpecializationHash(
+                        *groups[i].session, "c-static-inline", reqDigest);
+                    if (auto hit = interop::CppInteropProjectCache::lookupObjects(
+                            *cacheId, "c-static-inline", specHash, optTag, "none");
+                        hit && hit->objectBytes.size() == 1U)
+                    {
+                        if (!interop::CppInteropProjectCache::writeFileBytes(paths[i], hit->objectBytes[0], emitError))
+                            return false;
+                        continue;
+                    }
+                }
                 if (!llvm_backend::emitCStaticInlineObject(*groups[i].session, groups[i].exports, groups[i].globals,
                         level, paths[i], emitError)) return false;
+                if (cacheId)
+                {
+                    std::vector<std::uint8_t> bytes;
+                    std::string cacheErr;
+                    if (interop::CppInteropProjectCache::readFileBytes(paths[i], bytes, cacheErr))
+                    {
+                        std::vector<std::vector<std::uint8_t>> objs;
+                        objs.push_back(std::move(bytes));
+                        (void)interop::CppInteropProjectCache::storeObjects(
+                            *cacheId, "c-static-inline", specHash, optTag, "none", {}, std::move(objs), cacheErr);
+                    }
+                }
+            }
             return true;
         }, error);
 #else
@@ -468,6 +655,9 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     const bool recordTiming = activeExecutionScope != nullptr && activeExecutionScope->reportTiming;
     std::chrono::steady_clock::duration optDuration{};
     std::size_t streamedObjectCount = 0;
+    const std::string_view optTag = llvm_backend::llvmOptimizationLevelName(level);
+    const std::string_view debugTag = cppDebugInfoCacheTag(cppDebugInformation);
+    std::vector<std::vector<std::uint8_t>>* activeCaptureObjects = nullptr;
     const auto streamBitcodeObject = [&](std::span<const std::uint8_t> bitcode,
                                          std::span<const std::string> preservedSymbols,
                                          std::string& streamError) -> bool
@@ -482,7 +672,16 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                     std::fprintf(stderr, "-- NSC cpp-emit: streamed object %zu\n", streamedObjectCount);
                     std::fflush(stderr);
                 }
-                return llvm_backend::emitCppInlineBitcodeObject(bitcode, preservedSymbols, level, path, emitError);
+                if (!llvm_backend::emitCppInlineBitcodeObject(bitcode, preservedSymbols, level, path, emitError))
+                    return false;
+                if (activeCaptureObjects != nullptr)
+                {
+                    std::vector<std::uint8_t> bytes;
+                    std::string readErr;
+                    if (interop::CppInteropProjectCache::readFileBytes(path, bytes, readErr))
+                        activeCaptureObjects->push_back(std::move(bytes));
+                }
+                return true;
             }, streamError);
         if (recordTiming) optDuration += std::chrono::steady_clock::now() - optStart;
         return ok;
@@ -501,7 +700,16 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                     std::fprintf(stderr, "-- NSC cpp-emit: streamed object %zu\n", streamedObjectCount);
                     std::fflush(stderr);
                 }
-                return llvm_backend::emitCppInlineObject(ir, preservedSymbols, level, path, emitError);
+                if (!llvm_backend::emitCppInlineObject(ir, preservedSymbols, level, path, emitError))
+                    return false;
+                if (activeCaptureObjects != nullptr)
+                {
+                    std::vector<std::uint8_t> bytes;
+                    std::string readErr;
+                    if (interop::CppInteropProjectCache::readFileBytes(path, bytes, readErr))
+                        activeCaptureObjects->push_back(std::move(bytes));
+                }
+                return true;
             }, streamError);
         if (recordTiming) optDuration += std::chrono::steady_clock::now() - optStart;
         return ok;
@@ -532,18 +740,48 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                 basic::PhaseCounters::add("cpp.inline-objects.inline-sessions");
                 basic::PhaseCounters::add("cpp.inline-objects.inline-symbols-offered", offered.size());
                 noteRepeatedInlineRequest(*session, "inline", offered);
-                if (session->supportsBitcodeEmission())
+                const auto cacheId = session->cacheIdentity();
+                std::string specHash;
+                bool cacheHit = false;
+                if (cacheId)
                 {
-                    if (!session->emitCppInlineBitcodeChunks(
-                            offered, emitted, cppDebugInformation,
-                            streamBitcodeObject, error))
-                        return false;
+                    const auto reqDigest = hashStringListRequest("cpp-inline", offered);
+                    specHash = interop::CppInteropProjectCache::computeSpecializationHash(
+                        *session, "cpp-inline", reqDigest);
+                    if (auto hit = interop::CppInteropProjectCache::lookupObjects(
+                            *cacheId, "cpp-inline", specHash, optTag, debugTag))
+                    {
+                        if (!appendCachedObjectsToBundle(bundle, hit->objectBytes, &streamedObjectCount, error))
+                            return false;
+                        emitted = std::move(hit->emittedSymbols);
+                        cacheHit = true;
+                    }
                 }
-                else
+                if (!cacheHit)
                 {
-                    auto ir = session->emitCppInlineIR(offered, emitted, cppDebugInformation);
-                    if (ir && !emitted.empty() && !streamTextObject(*ir, emitted, error))
-                        return false;
+                    std::vector<std::vector<std::uint8_t>> capturedObjects;
+                    activeCaptureObjects = cacheId ? &capturedObjects : nullptr;
+                    bool emittedOk = true;
+                    if (session->supportsBitcodeEmission())
+                    {
+                        emittedOk = session->emitCppInlineBitcodeChunks(
+                            offered, emitted, cppDebugInformation, streamBitcodeObject, error);
+                    }
+                    else
+                    {
+                        auto ir = session->emitCppInlineIR(offered, emitted, cppDebugInformation);
+                        if (ir && !emitted.empty() && !streamTextObject(*ir, emitted, error))
+                            emittedOk = false;
+                    }
+                    activeCaptureObjects = nullptr;
+                    if (!emittedOk) return false;
+                    if (cacheId && session->cppInstantiationFailures().empty())
+                    {
+                        std::string storeErr;
+                        (void)interop::CppInteropProjectCache::storeObjects(
+                            *cacheId, "cpp-inline", specHash, optTag, debugTag,
+                            emitted, std::move(capturedObjects), storeErr);
+                    }
                 }
                 basic::PhaseCounters::add("cpp.inline-objects.inline-symbols-emitted", emitted.size());
                 if (emitted.empty()) continue;
@@ -603,19 +841,50 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                 basic::PhaseCounters::add("cpp.inline-objects.thunk-sessions");
                 basic::PhaseCounters::add("cpp.inline-objects.thunk-symbols-offered", offered.size());
                 noteRepeatedInlineRequest(*session, "thunk", offered);
-                if (session->supportsBitcodeEmission())
+                const auto cacheId = session->cacheIdentity();
+                std::string specHash;
+                bool cacheHit = false;
+                if (cacheId)
                 {
-                    // UM1: a library requests the adapter of every member.
-                    if (!session->emitCppMemberThunkBitcodeChunks(
-                            offered, emitted, !referencedOnly,
-                            streamBitcodeObject, error))
-                        return false;
+                    const auto reqDigest = hashStringListRequest(
+                        "cpp-thunk", offered, !referencedOnly, interop::cppMemberThunkPrefix);
+                    specHash = interop::CppInteropProjectCache::computeSpecializationHash(
+                        *session, "cpp-thunk", reqDigest);
+                    if (auto hit = interop::CppInteropProjectCache::lookupObjects(
+                            *cacheId, "cpp-thunk", specHash, optTag, "none"))
+                    {
+                        if (!appendCachedObjectsToBundle(bundle, hit->objectBytes, &streamedObjectCount, error))
+                            return false;
+                        emitted = std::move(hit->emittedSymbols);
+                        cacheHit = true;
+                    }
                 }
-                else
+                if (!cacheHit)
                 {
-                    auto irs = session->emitCppMemberThunkIR(offered, emitted, !referencedOnly);
-                    for (const auto& ir : irs)
-                        if (!streamTextObject(ir, emitted, error)) return false;
+                    std::vector<std::vector<std::uint8_t>> capturedObjects;
+                    activeCaptureObjects = cacheId ? &capturedObjects : nullptr;
+                    bool emittedOk = true;
+                    if (session->supportsBitcodeEmission())
+                    {
+                        // UM1: a library requests the adapter of every member.
+                        emittedOk = session->emitCppMemberThunkBitcodeChunks(
+                            offered, emitted, !referencedOnly, streamBitcodeObject, error);
+                    }
+                    else
+                    {
+                        auto irs = session->emitCppMemberThunkIR(offered, emitted, !referencedOnly);
+                        for (const auto& ir : irs)
+                            if (!streamTextObject(ir, emitted, error)) { emittedOk = false; break; }
+                    }
+                    activeCaptureObjects = nullptr;
+                    if (!emittedOk) return false;
+                    if (cacheId && session->cppInstantiationFailures().empty())
+                    {
+                        std::string storeErr;
+                        (void)interop::CppInteropProjectCache::storeObjects(
+                            *cacheId, "cpp-thunk", specHash, optTag, "none",
+                            emitted, std::move(capturedObjects), storeErr);
+                    }
                 }
                 basic::PhaseCounters::add("cpp.inline-objects.thunk-symbols-emitted", emitted.size());
                 // AB0 T203: the session's last module is emitted here when it appears in no later position.
@@ -768,10 +1037,42 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                     batched.push_back(index);
                 }
                 if (batch.empty()) continue;
+                const auto cacheId = session->cacheIdentity();
+                std::string specHash;
+                bool batchCacheHit = false;
+                if (cacheId)
+                {
+                    const auto reqDigest = hashInterfaceAdapterBatchRequest(batch);
+                    specHash = interop::CppInteropProjectCache::computeSpecializationHash(
+                        *session, "cpp-interface-adapter", reqDigest);
+                    if (auto hit = interop::CppInteropProjectCache::lookupObjects(
+                            *cacheId, "cpp-interface-adapter", specHash, optTag, "none");
+                        hit && !hit->objectBytes.empty())
+                    {
+                        if (!appendCachedObjectsToBundle(bundle, hit->objectBytes, &streamedObjectCount, error))
+                            return false;
+                        for (const std::size_t index : batched) adapterEmitted[index] = true;
+                        basic::PhaseCounters::add("cpp.interface-adapters.batch-objects");
+                        basic::PhaseCounters::add("cpp.interface-adapters.batch-adapters", batched.size());
+                        batchCacheHit = true;
+                    }
+                }
+                if (batchCacheHit) continue;
                 std::string batchError;
                 if (auto bitcode = session->emitCppInterfaceAdapterBatchBitcode(batch, batchError))
                 {
-                    if (!streamBitcodeObject(*bitcode, {}, error)) return false;
+                    std::vector<std::vector<std::uint8_t>> capturedObjects;
+                    activeCaptureObjects = cacheId ? &capturedObjects : nullptr;
+                    const bool ok = streamBitcodeObject(*bitcode, {}, error);
+                    activeCaptureObjects = nullptr;
+                    if (!ok) return false;
+                    if (cacheId && !capturedObjects.empty())
+                    {
+                        std::string storeErr;
+                        (void)interop::CppInteropProjectCache::storeObjects(
+                            *cacheId, "cpp-interface-adapter", specHash, optTag, "none",
+                            {}, std::move(capturedObjects), storeErr);
+                    }
                     for (const std::size_t index : batched) adapterEmitted[index] = true;
                     basic::PhaseCounters::add("cpp.interface-adapters.batch-objects");
                     basic::PhaseCounters::add("cpp.interface-adapters.batch-adapters", batched.size());
@@ -863,11 +1164,51 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
     for (const auto &request : plan)
         if (std::find(sessions.begin(), sessions.end(), request.session) == sessions.end())
             sessions.push_back(request.session);
+    const std::string_view optTag = llvm_backend::llvmOptimizationLevelName(level);
     return bundle.appendGeneratedObjects(sessions.size(),
         [&](std::span<const std::filesystem::path> paths, std::string &emitError)
         {
-            std::vector<std::filesystem::path> generated;
-            return llvm_backend::emitCppImplicitLifetimeObjects(plan, paths, level, generated, emitError);
+            for (std::size_t i = 0; i < sessions.size(); ++i)
+            {
+                std::vector<interop::CppImplicitLifetimeEmissionRequest> sessionPlan;
+                for (const auto& req : plan)
+                    if (req.session == sessions[i]) sessionPlan.push_back(req);
+                const auto cacheId = sessions[i]->cacheIdentity();
+                std::string specHash;
+                if (cacheId)
+                {
+                    const auto reqDigest = hashImplicitLifetimeRequest(sessionPlan);
+                    specHash = interop::CppInteropProjectCache::computeSpecializationHash(
+                        *sessions[i], "cpp-implicit-lifetime", reqDigest);
+                    if (auto hit = interop::CppInteropProjectCache::lookupObjects(
+                            *cacheId, "cpp-implicit-lifetime", specHash, optTag, "none");
+                        hit && hit->objectBytes.size() == 1U)
+                    {
+                        if (!interop::CppInteropProjectCache::writeFileBytes(paths[i], hit->objectBytes[0], emitError))
+                            return false;
+                        continue;
+                    }
+                }
+                std::vector<std::filesystem::path> generated;
+                const std::array<std::filesystem::path, 1> singlePath{paths[i]};
+                if (!llvm_backend::emitCppImplicitLifetimeObjects(
+                        sessionPlan, singlePath, level, generated, emitError))
+                    return false;
+                if (cacheId)
+                {
+                    std::vector<std::uint8_t> bytes;
+                    std::string cacheErr;
+                    if (interop::CppInteropProjectCache::readFileBytes(paths[i], bytes, cacheErr))
+                    {
+                        std::vector<std::vector<std::uint8_t>> objs;
+                        objs.push_back(std::move(bytes));
+                        (void)interop::CppInteropProjectCache::storeObjects(
+                            *cacheId, "cpp-implicit-lifetime", specHash, optTag, "none",
+                            {}, std::move(objs), cacheErr);
+                    }
+                }
+            }
+            return true;
         }, error);
 #else
     (void)compilation; (void)mir; (void)bundle; (void)level;
@@ -2871,7 +3212,7 @@ ExitCode Driver::runBuildCppCache(
                 //     every consumer took it as a miss (T181, cpp-session-index-miss no-fingerprint). The key
                 //     normalizes the flag away, so it is the key the consumer computes.
                 options.capturePreprocessingFingerprint = true;
-                auto key = interop::computeCppHeaderCacheKey(options, kCompilerBuildId, clangVersion);
+                auto key = interop::computeCppHeaderCacheKey(options, kCompilerReleaseVersion, clangVersion);
                 if (!seenKeys.insert(key).second) continue;
                 std::string label = reference.headerPath.empty()
                     ? key
@@ -2920,7 +3261,7 @@ ExitCode Driver::runBuildCppCache(
         bool emittedPch = false;
         std::string publishErr;
         if (!interop::CppCachedSessionFactory::publishSessionCacheEntry(
-                *session, outCacheDirectory, true, kCompilerBuildId, keyOut, emittedPch, publishErr))
+                *session, outCacheDirectory, true, kCompilerReleaseVersion, keyOut, emittedPch, publishErr))
         {
             jobErrors[idx] = "failed to publish cache entry for '" + jobs[idx].displayName +
                              "': " + publishErr;

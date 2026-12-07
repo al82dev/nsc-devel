@@ -9,6 +9,7 @@
 #include "nativesharp/Interop/CppHeaderCacheKey.h"
 #include "nativesharp/Interop/CppHeaderIndexReader.h"
 #include "nativesharp/Interop/CppHeaderIndexWriter.h"
+#include "nativesharp/Interop/CppInteropProjectCache.h"
 #include "nativesharp/Interop/CppPrecompiledHeader.h"
 #include "nativesharp/Interop/IndexedCppSession.h"
 
@@ -43,14 +44,38 @@ bool sessionHasTemplatesOrInlineCode(const CppInteropSession& session)
     return false;
 }
 
-// AB0 S3 (T055): the .pch of an index entry is named after the cache key and the first 16 hex digits of the
-// index's dependency digest. The key alone does not change when a header changes, so a .pch built from older
-// headers kept its name, was never rebuilt (it already existed) and was loaded with no check of nsc's own.
-std::filesystem::path pchPathFor(const std::filesystem::path& dir, std::string_view key,
-                                 const CppHeaderIndexReader& reader)
+std::filesystem::path libraryPchPathFor(const std::filesystem::path& libraryDir,
+                                        const CppHeaderIndexReader& reader)
+{
+    const std::string digestHex = basic::sha256Hex(reader.dependencyTableDigest());
+    return libraryDir / ("session-" + digestHex.substr(0, 16) + ".pch");
+}
+
+std::filesystem::path flatPchPathFor(const std::filesystem::path& dir, std::string_view key,
+                                     const CppHeaderIndexReader& reader)
 {
     const std::string digestHex = basic::sha256Hex(reader.dependencyTableDigest());
     return dir / (std::string(key) + "-" + digestHex.substr(0, 16) + ".pch");
+}
+
+CppInteropDeclarationSummary summarizeDeclarations(const CppHeaderIndexReader& reader,
+                                                   std::string_view indexFile,
+                                                   std::string_view pchFile)
+{
+    CppInteropDeclarationSummary summary;
+    summary.indexFile = std::string(indexFile);
+    summary.pchFile = std::string(pchFile);
+    if (const auto* hdr = reader.header())
+    {
+        summary.recordCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::RecordSummaryTable)].count;
+        summary.functionCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::FunctionTable)].count;
+        summary.enumCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::EnumTable)].count;
+        summary.typeAliasCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::TypeAliasTable)].count;
+        summary.globalCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::GlobalAndMacroTable)].count;
+        summary.templateCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::TemplateSummaryTable)].count;
+        summary.macroCount = reader.readAllMacros().size();
+    }
+    return summary;
 }
 
 // AB0 S3 (T055): the identity of the .nscppinc that goes with an index entry: its configHash plus the index's
@@ -74,7 +99,7 @@ CppCachedSessionFactory::CppCachedSessionFactory(
     : underlying_(std::move(underlying)), config_(std::move(config))
 {
     if (config_.compilerBuildId.empty())
-        config_.compilerBuildId = std::string(kCompilerBuildId);
+        config_.compilerBuildId = std::string(kCompilerReleaseVersion);
 }
 
 bool CppCachedSessionFactory::publishSessionCacheEntry(
@@ -85,7 +110,8 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
     std::string& outKey,
     bool& outEmittedPch,
     std::string& error,
-    const std::filesystem::path* prebuiltPch)
+    const std::filesystem::path* prebuiltPch,
+    CppInteropLibraryIdentity* outIdentity)
 {
     outKey.clear();
     outEmittedPch = false;
@@ -96,37 +122,44 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
         return false;
     }
 
-    const auto buildId = compilerBuildId.empty() ? kCompilerBuildId : compilerBuildId;
+    const auto buildId = compilerBuildId.empty() ? kCompilerReleaseVersion : compilerBuildId;
     const auto clangVer = cppHeaderIndexClangVersion();
     const auto options = session.optionsSnapshot();
     outKey = computeCppHeaderCacheKey(options, buildId, clangVer);
 
-    const auto indexPath = outDir / (outKey + ".nscppidx");
+    const auto libraryDir = CppInteropProjectCache::libraryDirectoryFor(outDir, options, outKey);
+    std::error_code dirEc;
+    std::filesystem::create_directories(libraryDir, dirEc);
+    if (dirEc)
+    {
+        error = "failed to create CppInterop library cache directory: " + dirEc.message();
+        return false;
+    }
+
+    const auto indexPath = libraryDir / std::string(CppInteropProjectCache::kDeclarationsFileName);
     if (!CppHeaderIndexWriter::writeFromSession(session, indexPath, buildId, clangVer, error))
         return false;
 
-    if (emitPch && sessionHasTemplatesOrInlineCode(session))
+    // Load written index bytes into memory (populating the experimental RAM store and keeping the file unlocked).
+    std::vector<std::uint8_t> indexBytes;
+    std::string readErr;
+    CppHeaderIndexReader writtenIndex;
+    bool indexOpened = false;
+    if (CppInteropProjectCache::readFileBytes(indexPath, indexBytes, readErr))
     {
-        // AB0 S3 (T055): the .pch name carries the dependency digest of the index just written, read back from
-        // that index so it is the same digest the hit path computes.
-        CppHeaderIndexReader writtenIndex;
-        std::string readError;
-        if (!writtenIndex.open(indexPath, CppHeaderIndexValidation{}, readError))
-            return true; // The index is published; the PCH is only a load accelerator.
-        const auto pchPath = pchPathFor(outDir, outKey, writtenIndex);
-        writtenIndex.close();
+        CppInteropProjectCache::putIndexBytes(indexPath, indexBytes);
+        indexOpened = writtenIndex.openFromBytes(std::move(indexBytes), CppHeaderIndexValidation{}, readErr);
+    }
+
+    std::string pchFileName;
+    if (indexOpened && emitPch && sessionHasTemplatesOrInlineCode(session))
+    {
+        const auto pchPath = libraryPchPathFor(libraryDir, writtenIndex);
         std::error_code ec;
         if (!std::filesystem::is_regular_file(pchPath, ec) || ec)
         {
             std::string pchError;
-            // EN: AB0 S8 (T211-T214), only with NSC_CPP_BASE_PCH: the group's .pch is stacked on the base .pch of
-            //     its leading angle includes, built once and published in the same cache directory. When the
-            //     buffer has no base, or building or stacking fails, the complete .pch is built as before.
-            // ES: AB0 S8 (T211-T214), solo con NSC_CPP_BASE_PCH: el .pch del grupo se apila sobre el base.
             bool stacked = false;
-            // EN: AB0 V1: the .pch open built in parallel from these same options takes the final name; a rename
-            //     in the same directory, so the hit path finds it exactly as if it had been built here.
-            // ES: AB0 V1: el .pch que open construyo en paralelo con estas mismas opciones toma el nombre final.
             if (prebuiltPch != nullptr && !prebuiltPch->empty() && !cppBasePchEnabled())
             {
                 std::error_code renameError;
@@ -135,10 +168,9 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
                 {
                     basic::PhaseCounters::add("cpp.session.pch-prebuilt");
                     outEmittedPch = true;
-                    return true;
                 }
             }
-            if (cppBasePchEnabled())
+            if (!outEmittedPch && cppBasePchEnabled())
             {
                 if (const auto plan = planCppBasePch(options, buildId, clangVer))
                 {
@@ -147,20 +179,40 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
                     std::string stackError;
                     stacked = ensureCppBasePch(options, *plan, basePath, baseBuilt, stackError) &&
                         emitStackedCppGroupPch(options, *plan, basePath, pchPath, stackError);
-                    // T214: the fallback below, counted.
                     if (!stacked) basic::PhaseCounters::add("cpp.base-pch.fallback");
                 }
                 else basic::PhaseCounters::add("cpp.base-pch.no-base");
             }
-            if (stacked) outEmittedPch = true;
-            else if (emitClangPrecompiledHeader(options, pchPath, pchError))
-                outEmittedPch = true;
-            // PCH is a pure load accelerator; non-fatal if Clang declines PCH for a synthetic input.
+            if (!outEmittedPch)
+            {
+                if (stacked) outEmittedPch = true;
+                else if (emitClangPrecompiledHeader(options, pchPath, pchError))
+                    outEmittedPch = true;
+            }
         }
         else
         {
             outEmittedPch = true;
         }
+        if (outEmittedPch)
+        {
+            const auto pchU8 = pchPath.filename().u8string();
+            pchFileName.assign(reinterpret_cast<const char*>(pchU8.data()), pchU8.size());
+        }
+    }
+
+    if (indexOpened)
+    {
+        const std::string optionsHash = basic::sha256Hex(computeCppHeaderConfigHash(options));
+        const std::string headersHash = basic::sha256Hex(writtenIndex.dependencyTableDigest());
+        const auto identity = CppInteropProjectCache::makeLibraryIdentity(
+            outDir, options, outKey, optionsHash, headersHash, clangVer, buildId);
+        const auto headers = writtenIndex.readDependencies();
+        const auto summary = summarizeDeclarations(
+            writtenIndex, CppInteropProjectCache::kDeclarationsFileName, pchFileName);
+        writtenIndex.close();
+        CppInteropProjectCache::syncLibraryManifest(identity, headers, summary);
+        if (outIdentity) *outIdentity = identity;
     }
     return true;
 }
@@ -181,20 +233,21 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         return underlying_->open(std::move(options), std::move(cancellation));
     }
 
-    // AB0 V1 (C2): every session this factory opens may keep its snippet .pch beside its .nscppidx in the
-    //     project-local cache, so the adapters and the inline emission compile over it instead of parsing
-    //     the whole text of the headers again. Without a local cache the field stays empty and nothing is
-    //     written anywhere.
-    if (config_.localCacheDir && !config_.localCacheDir->empty())
-        options.snippetCacheDirectory = *config_.localCacheDir;
     const auto clangVer = cppHeaderIndexClangVersion();
     const auto key = computeCppHeaderCacheKey(options, config_.compilerBuildId, clangVer);
+    std::filesystem::path localLibraryDir;
+    if (config_.localCacheDir && !config_.localCacheDir->empty())
+    {
+        localLibraryDir = CppInteropProjectCache::libraryDirectoryFor(*config_.localCacheDir, options, key);
+        options.snippetCacheDirectory = localLibraryDir / "snippets";
+    }
     // AB0 V1: opening a session is the single most expensive thing in a cold build, and the trace needs
     //     to name which session it was, not only that one was opened. The key is what the caches are
     //     indexed by, so it is the name a reader can follow across the counters and the cache files.
     const basic::DiagnosticTraceScope openScope(basic::DiagnosticTrace::Channel::Session,
         "open " + key);
     const auto configHash = computeCppHeaderConfigHash(options);
+    const std::string optionsHashHex = basic::sha256Hex(configHash);
 
     CppHeaderIndexValidation validation;
     validation.expectedCompilerBuildHash = cppHeaderIndexHashString(config_.compilerBuildId);
@@ -219,22 +272,47 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         basic::PhaseTraceLog::record(line);
     };
 
-    auto tryCacheDir = [&](const std::filesystem::path& dir) -> std::unique_ptr<CppInteropSession> {
+    auto tryCacheDir = [&](const std::filesystem::path& dir, bool isLocalRoot) -> std::unique_ptr<CppInteropSession> {
         if (dir.empty()) return nullptr;
-        const auto indexPath = dir / (key + ".nscppidx");
         std::error_code ec;
-        if (!std::filesystem::is_regular_file(indexPath, ec) || ec)
+        const auto libDir = CppInteropProjectCache::libraryDirectoryFor(dir, options, key);
+        const auto structuredIndexPath = libDir / std::string(CppInteropProjectCache::kDeclarationsFileName);
+        const auto legacyFlatIndexPath = dir / (key + ".nscppidx");
+        bool structuredLayout = false;
+        std::filesystem::path indexPath;
+        if (std::filesystem::is_regular_file(structuredIndexPath, ec) && !ec)
+        {
+            structuredLayout = true;
+            indexPath = structuredIndexPath;
+        }
+        else if (!isLocalRoot && std::filesystem::is_regular_file(legacyFlatIndexPath, ec) && !ec)
+        {
+            indexPath = legacyFlatIndexPath;
+        }
+        else
         {
             traceSessionMiss("no-entry", dir, {});
             return nullptr;
         }
+
         CppHeaderIndexReader reader;
         std::string openErr;
-        if (!reader.open(indexPath, validation, openErr))
+        if (auto indexBytes = CppInteropProjectCache::loadIndexBytes(indexPath))
+        {
+            if (!reader.openFromBytes(std::move(*indexBytes), validation, openErr))
+            {
+                traceSessionMiss("open-failed", dir, openErr);
+                basic::PhaseCounters::add("cpp.interop-cache.fallback");
+                return nullptr;
+            }
+        }
+        else if (!reader.open(indexPath, validation, openErr))
         {
             traceSessionMiss("open-failed", dir, openErr);
+            basic::PhaseCounters::add("cpp.interop-cache.fallback");
             return nullptr;
         }
+
         std::string freshReason;
         // AB0 I3 (T151): symbolic dependencies resolve against this session's prefixes.
         const CppPathTokens dependencyTokens = CppPathTokens::fromSessionOptions(options);
@@ -247,11 +325,6 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         //     just verified the dependencies.
         reader.setPathTokens(dependencyTokens);
 
-        // AB0 S1 (T039): the cache key normalizes the capture flag away (CppHeaderCacheKey.cpp), so an entry
-        // written by a session without capture looks like a hit here. Such an entry has no preprocessing
-        // fingerprint and possibly no dependencies, and serving it would leave the .cppdeps sidecar incomplete.
-        // It is treated as a miss: the miss path below opens the session with capture and republishes the entry
-        // over it (atomic temporary file and rename in CppHeaderIndexWriter).
         if (options.capturePreprocessingFingerprint)
         {
             CppHeaderIndexSessionMetadata metadata;
@@ -264,37 +337,55 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         }
 
         std::optional<std::filesystem::path> pchPath;
-        // AB0 S3 (T055): only the .pch built from these exact dependencies (see pchPathFor).
-        const auto candidatePch = pchPathFor(dir, key, reader);
+        const auto candidatePch = structuredLayout
+            ? libraryPchPathFor(libDir, reader)
+            : flatPchPathFor(dir, key, reader);
         if (std::filesystem::is_regular_file(candidatePch, ec) && !ec)
             pchPath = candidatePch;
-        // AB0 S3 (T055): computed before the reader moves into the session.
+
         const basic::Sha256Digest incrementalIdentity = incrementalCacheIdentity(configHash, reader);
+        const std::string headersHashHex = basic::sha256Hex(reader.dependencyTableDigest());
 
         std::optional<std::filesystem::path> incrementalPath;
+        std::optional<CppInteropLibraryIdentity> identity;
         if (config_.localCacheDir && !config_.localCacheDir->empty())
-            incrementalPath = *config_.localCacheDir / (key + ".nscppinc");
+        {
+            incrementalPath = localLibraryDir / std::string(CppInteropProjectCache::kSpecializationsFileName);
+            identity = CppInteropProjectCache::makeLibraryIdentity(
+                *config_.localCacheDir, options, key, optionsHashHex, headersHashHex, clangVer, config_.compilerBuildId);
+            std::string pchFileName;
+            if (pchPath)
+            {
+                const auto u8 = pchPath->filename().u8string();
+                pchFileName.assign(reinterpret_cast<const char*>(u8.data()), u8.size());
+            }
+            const auto summary = summarizeDeclarations(
+                reader, CppInteropProjectCache::kDeclarationsFileName, pchFileName);
+            CppInteropProjectCache::syncLibraryManifest(*identity, reader.readDependencies(), summary);
+        }
 
         // AB0 S0 (T015): the session is served from the header index instead of a full Clang parse.
         basic::PhaseCounters::add("cpp.session.index-hit");
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
             "index-hit " + key + " pch=" + (pchPath ? "yes" : "no"));
-        return std::make_unique<IndexedCppSession>(
+        auto session = std::make_unique<IndexedCppSession>(
             options, std::move(reader), indexPath, std::move(pchPath),
             std::move(incrementalPath), incrementalIdentity, underlying_);
+        if (identity) session->setCacheIdentity(std::move(*identity));
+        return session;
     };
 
     // Level 1: read-only shared SDK header caches (--cpp-header-cache).
     for (const auto& dir : config_.readOnlyCacheDirs)
     {
-        if (auto hit = tryCacheDir(dir))
+        if (auto hit = tryCacheDir(dir, false))
             return hit;
     }
 
-    // Level 2: project-local header cache (<project>/obj/nativesharp/cpp-cache/).
+    // Level 2: project-local CppInterop cache (<artifacts>/CppInterop/<lib>-<key8>/).
     if (config_.localCacheDir)
     {
-        if (auto hit = tryCacheDir(*config_.localCacheDir))
+        if (auto hit = tryCacheDir(*config_.localCacheDir, true))
             return hit;
     }
 
@@ -303,28 +394,20 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     basic::PhaseCounters::add("cpp.session.full-parse");
     basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
         "full-parse " + key);
-    // EN: AB0 V1: the .pch this entry publishes is built from the options alone, not from the opened session, yet
-    //     it used to be built only after the session had finished its own reparses (macro probes, synthetic
-    //     declarations): one more full parse of the same headers at the end of the slowest session. It is built
-    //     here on another thread while the session parses, into a temporary name beside the cache, and
-    //     publishSessionCacheEntry moves it into place. Not with NSC_CPP_BASE_PCH, which builds it its own way.
-    // ES: AB0 V1: el .pch que publica esta entrada se construye solo con las opciones; antes se construia despues de
-    //     los reanalisis de la sesion, un analisis completo mas al final de la sesion mas lenta. Se construye aqui
-    //     en otro hilo mientras la sesion analiza, y publishSessionCacheEntry lo mueve a su lugar.
     std::filesystem::path earlyPchPath;
     std::future<bool> earlyPch;
-    if (config_.localCacheDir && !config_.localCacheDir->empty() && config_.emitPchForTemplatesOrInline &&
-        !cppBasePchEnabled())
+    if (!localLibraryDir.empty() && config_.emitPchForTemplatesOrInline && !cppBasePchEnabled())
     {
+        std::error_code dirEc;
+        std::filesystem::create_directories(localLibraryDir, dirEc);
         static std::atomic<std::uint64_t> earlyOrdinal{0};
-        earlyPchPath = *config_.localCacheDir /
-            (key + "-early-" + std::to_string(earlyOrdinal.fetch_add(1, std::memory_order_relaxed)) + ".pch");
+        earlyPchPath = localLibraryDir /
+            ("session-early-" + std::to_string(earlyOrdinal.fetch_add(1, std::memory_order_relaxed)) + ".pch");
         earlyPch = std::async(std::launch::async, [earlyOptions = options, path = earlyPchPath]() {
             std::string earlyError;
             return emitClangPrecompiledHeader(earlyOptions, path, earlyError);
         });
     }
-    // The early .pch never outlives this call under its temporary name. / Nunca sobrevive con su nombre temporal.
     struct EarlyPchCleanup
     {
         std::future<bool>& pending;
@@ -348,16 +431,18 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         std::string outKey;
         bool emittedPch = false;
         std::string publishErr;
-        // AB0 V1: the early .pch counts only if it was built and these are the options it was built from.
+        CppInteropLibraryIdentity publishedIdentity;
         const bool earlyBuilt = earlyPch.valid() && earlyPch.get();
         const bool earlyUsable = earlyBuilt &&
             computeCppHeaderCacheKey((*sessionPtr)->optionsSnapshot(), config_.compilerBuildId, clangVer) == key;
         const bool published = publishSessionCacheEntry(
             **sessionPtr, *config_.localCacheDir, config_.emitPchForTemplatesOrInline,
-            config_.compilerBuildId, outKey, emittedPch, publishErr, earlyUsable ? &earlyPchPath : nullptr);
+            config_.compilerBuildId, outKey, emittedPch, publishErr,
+            earlyUsable ? &earlyPchPath : nullptr, &publishedIdentity);
         if (published)
         {
-            // AB0 S0 (T016): a new index entry reached the project-local cache.
+            if (!publishedIdentity.libraryDir.empty())
+                (*sessionPtr)->setCacheIdentity(std::move(publishedIdentity));
             basic::PhaseCounters::add("cpp.session.index-publish");
         }
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,

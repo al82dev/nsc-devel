@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nativesharp/Interop/CppInteropProjectCache.h"
 #include "nativesharp/Interop/CppInteropSessionFactory.h"
 
 #include <filesystem>
@@ -15,11 +16,11 @@ struct CppHeaderCacheConfig
 {
     // Level 1 (read-only): shared SDK/prebuilt header caches passed via --cpp-header-cache=<dir>.
     std::vector<std::filesystem::path> readOnlyCacheDirs;
-    // Level 2 (read/write): per-project local header cache (<project>/obj/nativesharp/cpp-cache/).
+    // Level 2 (read/write): per-project local CppInterop cache (<artifacts>/CppInterop/<lib>-<key8>/).
     std::optional<std::filesystem::path> localCacheDir;
-    // Emit companion <key>.pch on cache miss when the header has templates or inline C/C++ bodies.
+    // Emit companion session-<headers16>.pch on cache miss when the header has templates or inline C/C++ bodies.
     bool emitPchForTemplatesOrInline = true;
-    // Compiler build hash used to key/validate .nscppidx files (defaults to kCompilerBuildId).
+    // Compiler release identity used to key/validate .nscppidx and manifests (defaults to kCompilerReleaseVersion).
     std::string compilerBuildId;
 };
 
@@ -45,7 +46,8 @@ public:
                                          std::string& outKey,
                                          bool& outEmittedPch,
                                          std::string& error,
-                                         const std::filesystem::path* prebuiltPch = nullptr);
+                                         const std::filesystem::path* prebuiltPch = nullptr,
+                                         CppInteropLibraryIdentity* outIdentity = nullptr);
 
 private:
     std::shared_ptr<CppInteropSessionFactory> underlying_;
