@@ -14,7 +14,7 @@ namespace
 std::string verifiedCacheContract()
 {
     std::string material = "nsc-verified-library-metadata\n";
-    material += kCompilerBuildId;
+    material += kCompilerReleaseVersion;
     const std::span<const std::uint8_t> bytes{
         reinterpret_cast<const std::uint8_t*>(material.data()), material.size()};
     return basic::sha256Hex(basic::sha256(bytes));
