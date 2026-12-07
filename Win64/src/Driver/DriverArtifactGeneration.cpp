@@ -542,7 +542,9 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                                    const frontend::ProjectOopMirModel &mir,
                                    llvm_backend::ProjectOopObjectBundle &bundle,
                                    llvm_backend::LlvmOptimizationLevel level,
-                                   llvm_backend::DebugInformationKind debugInformation, std::string &error,
+                                   llvm_backend::DebugInformationKind debugInformation,
+                                   const std::unordered_set<std::string> &alreadyEmittedSymbols,
+                                   std::string &error,
                                    bool referencedOnly)
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
@@ -608,6 +610,13 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
         if (std::string_view(name).starts_with(interop::cppMemberThunkPrefix)) remaining.push_back(name);
     std::sort(remaining.begin(), remaining.end());
     remaining.erase(std::unique(remaining.begin(), remaining.end()), remaining.end());
+    // Exclude symbols already emitted into the bundle by cpp-implicit-lifetime-objects.
+    // On cold runs, implicit-lifetime emission defines bodies in the live Clang AST, which would
+    // otherwise cause cpp-inline emission to redundantly re-emit them, whereas warm runs that hit
+    // the implicit-lifetime object cache leave those bodies un-synthesized and change remaining
+    // symbol digests for downstream sessions.
+    if (!alreadyEmittedSymbols.empty())
+        std::erase_if(remaining, [&](const std::string& symbol) { return alreadyEmittedSymbols.contains(symbol); });
     });
     // EN: L-020/L-026. The imported model lists every C++ function and member of the referenced headers (thousands
     //     with the standard library behind GLM or Assimp), used or not. Only a definition some generated object
@@ -1138,7 +1147,8 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     basic::PhaseCounters::add("cpp.inline-objects.objects", streamedObjectCount);
     return true;
 #else
-    (void)compilation; (void)mir; (void)bundle; (void)level; (void)debugInformation; (void)referencedOnly;
+    (void)compilation; (void)mir; (void)bundle; (void)level; (void)debugInformation;
+    (void)alreadyEmittedSymbols; (void)referencedOnly;
     error.clear(); return true;
 #endif
 }
@@ -1146,8 +1156,11 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
 bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
                                       const frontend::ProjectOopMirModel &mir,
                                       llvm_backend::ProjectOopObjectBundle &bundle,
-                                      llvm_backend::LlvmOptimizationLevel level, std::string &error)
+                                      llvm_backend::LlvmOptimizationLevel level,
+                                      std::unordered_set<std::string> &emittedSymbols,
+                                      std::string &error)
 {
+    emittedSymbols.clear();
 #ifdef NSC_ENABLE_CPP_INTEROP
     if (compilation.cppProjectSessions().empty()) { error.clear(); return true; }
     if (!compilation.projectGraph() || !compilation.nameLookup() || !compilation.memberModel() ||
@@ -1165,14 +1178,24 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
         if (std::find(sessions.begin(), sessions.end(), request.session) == sessions.end())
             sessions.push_back(request.session);
     const std::string_view optTag = llvm_backend::llvmOptimizationLevelName(level);
-    return bundle.appendGeneratedObjects(sessions.size(),
+    const bool ok = bundle.appendGeneratedObjects(sessions.size(),
         [&](std::span<const std::filesystem::path> paths, std::string &emitError)
         {
             for (std::size_t i = 0; i < sessions.size(); ++i)
             {
                 std::vector<interop::CppImplicitLifetimeEmissionRequest> sessionPlan;
+                std::vector<std::string> sessionSymbols;
                 for (const auto& req : plan)
-                    if (req.session == sessions[i]) sessionPlan.push_back(req);
+                {
+                    if (req.session == sessions[i])
+                    {
+                        sessionPlan.push_back(req);
+                        if (!req.abiSymbol.empty()) sessionSymbols.push_back(req.abiSymbol);
+                    }
+                }
+                std::sort(sessionSymbols.begin(), sessionSymbols.end());
+                sessionSymbols.erase(std::unique(sessionSymbols.begin(), sessionSymbols.end()),
+                                     sessionSymbols.end());
                 const auto cacheId = sessions[i]->cacheIdentity();
                 std::string specHash;
                 if (cacheId)
@@ -1204,12 +1227,16 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation &compilation,
                         objs.push_back(std::move(bytes));
                         (void)interop::CppInteropProjectCache::storeObjects(
                             *cacheId, "cpp-implicit-lifetime", specHash, optTag, "none",
-                            {}, std::move(objs), cacheErr);
+                            sessionSymbols, std::move(objs), cacheErr);
                     }
                 }
             }
             return true;
         }, error);
+    if (!ok) return false;
+    for (const auto &request : plan)
+        if (!request.abiSymbol.empty()) emittedSymbols.insert(request.abiSymbol);
+    return true;
 #else
     (void)compilation; (void)mir; (void)bundle; (void)level;
     error.clear();
@@ -1380,9 +1407,11 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
     if (objectBundle == nullptr)
         return nullptr;
     // Each step that emits Clang objects is a measured phase, so --verbose and --time name the one that fails.
+    std::unordered_set<std::string> emittedImplicitLifetimeSymbols;
     if (!measureDriverPhase("cpp-implicit-lifetime-objects", [&] {
             return appendCppImplicitLifetimeObjects(compilation, *compilation.oopMirModel(),
-                                                    *objectBundle, optimizationLevel, error);
+                                                    *objectBundle, optimizationLevel,
+                                                    emittedImplicitLifetimeSymbols, error);
         }))
         return nullptr;
     if (!measureDriverPhase("c-static-inline-objects", [&] {
@@ -1397,7 +1426,8 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
         return nullptr;
     if (!measureDriverPhase("cpp-inline-objects", [&] {
             return appendCppInlineObjects(compilation, *compilation.oopMirModel(), *objectBundle,
-                                          optimizationLevel, debugInformation, error, referencedCppInlineOnly);
+                                          optimizationLevel, debugInformation,
+                                          emittedImplicitLifetimeSymbols, error, referencedCppInlineOnly);
         }))
         return nullptr;
 #ifdef NSC_ENABLE_CPP_INTEROP
