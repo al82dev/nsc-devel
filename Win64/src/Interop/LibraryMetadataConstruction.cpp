@@ -1688,9 +1688,13 @@ void appendPublishedMemberEdges(
 {
     for (const frontend::ClassMemberSymbol& member : members)
     {
+        const bool dispatchSlotMethod =
+            member.kind == frontend::ClassMemberKind::Method &&
+            (member.isVirtual || member.isOverride || member.isAbstract);
         if (member.declaringTypeOrdinal != typeOrdinal ||
             (member.accessibility != frontend::ClassMemberAccessibility::Public &&
-             member.accessibility != frontend::ClassMemberAccessibility::Protected))
+             member.accessibility != frontend::ClassMemberAccessibility::Protected &&
+             !dispatchSlotMethod))
         {
             continue;
         }
@@ -2889,6 +2893,9 @@ void collectMetadataMemberOrdinals(
         const bool contractAccessibility =
             member.accessibility == frontend::ClassMemberAccessibility::Public ||
             member.accessibility == frontend::ClassMemberAccessibility::Protected;
+        const bool dispatchSlotMethod =
+            member.kind == frontend::ClassMemberKind::Method &&
+            (member.isVirtual || member.isOverride || member.isAbstract);
         const bool templateStaticField = member.kind == frontend::ClassMemberKind::Field &&
             member.isStatic && genericOwnerKeys.contains(typeKeyForOrdinal(types, member.declaringTypeOrdinal));
         const auto candidates = ownerMemberCandidates.find(typeKeyForOrdinal(types, member.declaringTypeOrdinal));
@@ -2898,8 +2905,8 @@ void collectMetadataMemberOrdinals(
         const bool templateInternalDependency = member.kind == frontend::ClassMemberKind::Method &&
             member.accessibility == frontend::ClassMemberAccessibility::Internal &&
             internalCandidates != ownerMemberCandidates.end() && internalCandidates->second.contains(member.name);
-        if ((contractAccessibility || templateStaticField || templateMethodCandidate || templateInternalDependency ||
-             templateDependencies.contains(ordinal)) &&
+        if ((contractAccessibility || dispatchSlotMethod || templateStaticField || templateMethodCandidate ||
+             templateInternalDependency || templateDependencies.contains(ordinal)) &&
             !member.isControlledSpecializationFamily &&
             // EN: BM1. A method declared without a definition has no code to publish.
             !frontend::ProjectMemberModel::isUndefinedMethodDeclaration(member) &&
@@ -3169,7 +3176,9 @@ void validateMemberPhysicalIdentity(
 {
     const bool callableAccessibility =
         member.accessibility == frontend::ClassMemberAccessibility::Public ||
-        member.accessibility == frontend::ClassMemberAccessibility::Protected;
+        member.accessibility == frontend::ClassMemberAccessibility::Protected ||
+        (member.kind == frontend::ClassMemberKind::Method &&
+         (member.isVirtual || member.isOverride || member.isAbstract));
     const bool nativeCallable =
         (member.kind == frontend::ClassMemberKind::Method ||
          member.kind == frontend::ClassMemberKind::Constructor) &&

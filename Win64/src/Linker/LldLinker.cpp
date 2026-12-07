@@ -1433,12 +1433,48 @@ std::vector<std::string> dynamicLibraryArguments(
     std::span<const std::filesystem::path> importLibraries,
     std::span<const std::string> exportSymbols,
     const LinkerProductSpelling& spelling,
-    bool removeUnreferencedSections)
+    bool removeUnreferencedSections,
+    bool lldLink)
 {
     std::vector<std::string> arguments = {
         "/dll", "/noentry", "/nodefaultlib", "/machine:x64", "/dynamicbase", "/nxcompat",
         "/highentropyva", responsePathArgument("/out:", spelling.output)};
     if (removeUnreferencedSections) arguments.push_back("/opt:ref");
+    // When a /noentry DLL links msvcrt.lib (for static /MD C++ libraries such as ImGui calling atexit),
+    // msvcrt.lib(utility.obj) references the 11 CRT init/term symbols whose weak aliases normally live in
+    // msvcrt.lib(dll_dllmain.obj). Because /noentry never pulls dll_dllmain.obj, supply the same /MD
+    // stub aliases to lld-link so utility.obj resolves against msvcrt.lib's own __scrt_stub_for_* stubs.
+    if (lldLink)
+    {
+        bool linksMsvcrt = false;
+        for (const std::filesystem::path& path : importLibraries)
+        {
+            std::string name = path.filename().string();
+            for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (name == "msvcrt.lib" || name == "msvcrtd.lib")
+            {
+                linksMsvcrt = true;
+                break;
+            }
+        }
+        if (linksMsvcrt)
+        {
+            static constexpr const char* kMsvcrtStubAliases[] = {
+                "/alternatename:__acrt_initialize=__scrt_stub_for_acrt_initialize",
+                "/alternatename:__acrt_uninitialize=__scrt_stub_for_acrt_uninitialize",
+                "/alternatename:__acrt_uninitialize_critical=__scrt_stub_for_acrt_uninitialize_critical",
+                "/alternatename:__acrt_thread_attach=__scrt_stub_for_acrt_thread_attach",
+                "/alternatename:__acrt_thread_detach=__scrt_stub_for_acrt_thread_detach",
+                "/alternatename:__vcrt_initialize=__scrt_stub_for_acrt_initialize",
+                "/alternatename:__vcrt_uninitialize=__scrt_stub_for_acrt_uninitialize",
+                "/alternatename:__vcrt_uninitialize_critical=__scrt_stub_for_acrt_uninitialize_critical",
+                "/alternatename:__vcrt_thread_attach=__scrt_stub_for_acrt_thread_attach",
+                "/alternatename:__vcrt_thread_detach=__scrt_stub_for_acrt_thread_detach",
+                "/alternatename:_is_c_termination_complete=__scrt_stub_for_is_c_termination_complete",
+            };
+            for (const char* alias : kMsvcrtStubAliases) arguments.emplace_back(alias);
+        }
+    }
     // NSLink ya fija TimeDateStamp=0 y deliberadamente rechaza switches desconocidos. /Brepro
     // sólo pertenece a lld-link; allí elimina el reloj de pared sin reescribir el PE después.
     appendPdbArguments(arguments, spelling);
@@ -1548,7 +1584,7 @@ bool LldLinker::linkDynamicLibrary(
     const LinkerProductSpelling spelling =
         linkerProductSpelling(nsLinkDirectory, outputPath, importLibraryPath, pdbPath);
     const std::vector<std::string> arguments = dynamicLibraryArguments(
-        stableObjects, stableLibraries, exportSymbols, spelling, removeUnreferencedSections_);
+        stableObjects, stableLibraries, exportSymbols, spelling, removeUnreferencedSections_, !nsLink);
     std::error_code cleanupError;
     if (!writeResponseFile(responsePath, arguments, error))
         return finishStableLinkInputs(linkDirectory, {}, {}, false, error);
