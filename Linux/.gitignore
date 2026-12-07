@@ -1,0 +1,2 @@
+# Build outputs of the self-hosting projects and their tests.
+/selfhost/**/obj/
