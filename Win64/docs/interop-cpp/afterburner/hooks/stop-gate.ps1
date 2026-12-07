@@ -9,7 +9,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-$total      = 188
+$total      = 232
 $blockLimit = 400
 
 $stateDir = 'A:\nsc-devel\Win64\docs\interop-cpp\afterburner\state'
@@ -86,7 +86,9 @@ Add-Content -LiteralPath $logPath -Value "$stamp block #$blocks at $done/$total,
 $tandas = @(
     @(1, 1, 8), @(2, 9, 25), @(3, 26, 34), @(4, 35, 40), @(5, 41, 43), @(6, 44, 52),
     @(7, 53, 68), @(8, 69, 73), @(9, 74, 79), @(10, 80, 90), @(11, 91, 102), @(12, 103, 112),
-    @(13, 113, 113), @(14, 114, 136), @(15, 137, 157), @(16, 158, 188)
+    @(13, 113, 113), @(14, 114, 136), @(15, 137, 157), @(16, 158, 188), @(17, 189, 196),
+    @(18, 197, 203), @(19, 204, 208), @(20, 209, 214), @(21, 215, 219), @(22, 220, 224),
+    @(23, 225, 229), @(24, 230, 232)
 )
 $nextNumber = [int]$next.Substring(1)
 $tanda = $tandas | Where-Object { $nextNumber -ge $_[1] -and $nextNumber -le $_[2] } | Select-Object -First 1
@@ -98,8 +100,8 @@ $reason = "Faltan $($total - $done) items de $total. Sigue con el $next, de la $
           "nada. Al cerrar el ultimo item de la tanda ($lastOfTanda) compila nsc en Release O3 con " +
           "afterburner\scripts\ab-build-nsc.ps1, y si hay errores regresa a los items de esa tanda, " +
           "corrigelos todos y vuelve a compilar hasta que compile limpio. Una compilacion por tanda, nunca " +
-          "por item. Nada de baterias de pruebas, suites, sondas, bancos ni mediciones: todo eso es la " +
-          "tanda 16. Si un item necesita una decision de diseno, escribe las opciones, toma la acotada y " +
+          "por item. Nada de pruebas, suites, sondas, bancos ni mediciones: solo codigo y compilar. " +
+          "Si un item necesita una decision de diseno, escribe las opciones, toma la acotada y " +
           "sigue: no te detengas."
 
 $payload = @{ decision = 'block'; reason = $reason }

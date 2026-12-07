@@ -286,6 +286,53 @@ Inferencia: el tiempo que el índice ahorra se gasta en materializar las 7 sesio
 fases de miembros y C/C++; no se midió por fase de materialización. El frío del nsc nuevo es más lento que el del
 congelado en SimpleOpenGL3 (57,0 contra 50,1 s): no explicado.
 
+### T182-bis — Números tras las tandas 17-24 (binario `f8f11fc9dfa8636f` contra el congelado `C:\native-sharp`)
+
+2026-12-06. Misma línea que la T182 (`--emit-project-oop-exe -O3 --cpp-clang-root=C:\clang-llvm --time`), solo la
+variante nueva, cada proyecto sobre una copia fría nueva (`probe-work\T182bis-new-<proyecto>`, `ab-copy-project.py`;
+las copias `T182-new-*` ya tenían `obj\` caliente). Una corrida por celda. Instalación: `ab-install-private.ps1`
+(prefijo privado). Logs: `runs\T182bis-new-<proyecto>-<corrida>.log(.summary)`. Las columnas del congelado son
+las de la T182 (no se volvieron a correr). `cpp.base-pch.*` no aparece en ninguna corrida: el PCH base es opt-in
+(`NSC_CPP_BASE_PCH`, tanda 20) y no se activó.
+
+| Proyecto | Corrida | Nuevo: s / MB | Congelado: s / MB | Contadores (nuevo) |
+|---|---|---|---|---|
+| Voronoi | frío | 78,71 / 3817,1 | 49,7 / 2104,9 (**se cayó**, `0xC0000374`) | `full-parse 7`, `index-publish 7`, `tu-walk 73`, providers 116464, `lifetime.objects 2`, 1 `cppdeps-miss`; `demands.projected 116464` → `distinct 6420` (`lookup-input 127008` → `lookup-distinct 12598`, `name-absent 5754`, `select-replayed 4324`); `inline-objects`: `objects 10`, `inline-sessions 7`, `symbols-requested 548`, `inline-symbols-offered 1974` → `emitted 311`, `thunk-sessions 1`, `thunk-symbols-offered 237` → `emitted 127`, `ast-released-early` 0; sin `record-compare.*` |
+| Voronoi | caliente | 0,98 / 20,8 (bundle `hit`) | 68,6 / 3715,1 (`not-found`: fue frío) | ninguna sesión |
+| Voronoi | caliente sin caché de artefactos | **se cayó**: exit `-1073740940` (`0xC0000374`), 59,72 / 2114,9 | 72,5 / 3719,2 | ninguno: el proceso murió antes de imprimir `--time`; la última línea es `[217/217] Compiling ...VoronoiFractureDemoStandaloneExample.ns` |
+| SimpleOpenGL3 | frío | 55,99 / 3413,9 | 50,1 / 3337,5 | `full-parse 6`, `index-publish 6`, `tu-walk 59`, providers 97373, `lifetime.objects 2`, 1 `cppdeps-miss`; `demands.projected 97373` → `distinct 4610` (`lookup-input 105269` → `lookup-distinct 9004`, `name-absent 4084`, `select-replayed 3464`); `inline-objects`: `objects 3`, `inline-sessions 6`, `symbols-requested 200`, `inline-symbols-offered 642` → `emitted 112`, `thunk-symbols-offered 88` → `emitted 18`, `ast-released-early 6`; sin `record-compare.*` |
+| SimpleOpenGL3 | caliente | 0,50 / 19,1 (bundle `hit`) | 1,15 / 21,5 (bundle `hit`) | ninguna sesión |
+| SimpleOpenGL3 | caliente sin caché de artefactos | 52,41 / 3407,4 | 53,0 / 3343,5 | `index-hit 6`, `pch-materialize 6`, `full-parse 0`, `tu-walk 59`; `record-compare.index-hit 40`, `.live 84`, `.materialize 0`; `demands` e `inline-objects` iguales al frío |
+
+Subfases `codegen.cpp-*` (s): Voronoi frío `inline-ir 2,17`, `inline-opt 1,08`, `thunk-ir 2,04`,
+`interface-adapters 8,97`, `inline-symbols 0,02`, `inline-undefined-scan 0,00`, `inline-failures 0,00`
+(`cpp-inline-objects` 14,3 en total). SimpleOpenGL3 frío `inline-ir 1,92`, `inline-opt 0,29`, `thunk-ir 1,98`,
+`interface-adapters 0,00`, `inline-symbols 0,02`; caliente sin caché de artefactos casi igual (`inline-ir 1,89`).
+
+**Diferencias contra la T182 (nuevo contra nuevo; negativo = bajó):**
+
+| Proyecto | Corrida | Δ s | Δ MB | Fase que más cambió |
+|---|---|---|---|---|
+| Voronoi | frío | **+2,0** (76,7 → 78,71) | −2,3 (3819,4 → 3817,1) | `precompiled-metadata` 18,6 → 21,0 (+2,3): `open-cpp-sessions` 12,9 → 15,1 (+2,2), `bundle-lookup` 1,2 → 3,1 (+1,9); `cpp-inline-objects` 14,0 → 14,3; `tu-walk` 69 → 73 |
+| Voronoi | caliente | −0,19 (1,17 → 0,98) | −0,1 | — |
+| Voronoi | caliente sin caché de artefactos | **no comparable: se cayó** (76,7 → caída a 59,72) | (3814,3 → 2114,9 al caer) | se cayó durante la compilación de los `.ns`, antes del final de `--time` |
+| SimpleOpenGL3 | frío | −1,0 (57,0 → 55,99) | +0,1 | `precompiled-metadata` 16,8 → 16,0 |
+| SimpleOpenGL3 | caliente | 0,0 (0,50 → 0,50) | −0,5 | — |
+| SimpleOpenGL3 | caliente sin caché de artefactos | −0,5 (52,9 → 52,41) | −7,5 (3414,9 → 3407,4) | `names` 1,8 → 1,1; `syntax-parse` 18,0 → 18,5 |
+
+Hechos: (1) ninguna corrida bajó más de 1 s; las diferencias de SimpleOpenGL3 están dentro de lo que una sola
+corrida puede variar (no se repitió). (2) Voronoi frío subió 2,0 s, casi todo en `precompiled-metadata` (`open-cpp-sessions` +2,2 s, `bundle-lookup` +1,9 s). (3) Voronoi
+caliente sin caché de artefactos se cayó con `0xC0000374` (corrupción de heap), el mismo código con que el congelado
+se cayó en frío en la T182; no se investigó ni se repitió. (4) Tanda 17: el índice resolvió 40 comparaciones de
+records sin materializar Clang (`index-hit 40`, `materialize 0`) y 84 fueron por la vía viva, solo en SimpleOpenGL3
+caliente; en frío no hay comparaciones contadas. (5) Tanda 19: las demandas proyectadas bajan a distintas 18 veces
+en Voronoi (116464 → 6420) y 21 veces en SimpleOpenGL3 (97373 → 4610), pero los tiempos de `members` y
+`method-bodies` no bajan (14,0 → 14,1 y 10,3 → 10,4 en Voronoi). (6) Tanda 18: en Voronoi, 9 de los 14,3 s de
+`cpp-inline-objects` son `interface-adapters`; la liberación temprana del AST solo ocurre en SimpleOpenGL3 (6). (7)
+Tanda 20: sin datos (opt-in apagado).
+Sin verificar: la varianza entre corridas; si la caída de Voronoi se repite; por qué crecen `open-cpp-sessions` y
+`bundle-lookup` (una sola corrida; puede ser ruido del disco).
+
 ### T183 — Sección 8, punto por punto
 
 1. Cumple: las 157 tandas tienen renglón y build limpio; `state\done.txt` tenía 157 renglones al empezar la tanda 16.
