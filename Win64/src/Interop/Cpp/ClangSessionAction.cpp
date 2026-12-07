@@ -1,6 +1,8 @@
 #include "ClangSessionSupport.h"
 #include "CppPathTokens.h"
 #include "../../Basic/PhaseCounters.h"
+#include "nativesharp/Basic/DiagnosticTrace.h"
+#include "nativesharp/Basic/HeapIntegrityCheck.h"
 #include "nativesharp/Interop/CppPrecompiledHeader.h"
 
 #include <clang/Basic/FileManager.h>
@@ -26,6 +28,7 @@
 #include <cstdint>
 #include <fstream>
 #include <sstream>
+#include <string>
 #include <utility>
 
 #ifdef _WIN32
@@ -262,6 +265,24 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
     clang::tooling::ToolInvocation invocation(std::move(args), &action, files.get(),
         std::make_shared<clang::PCHContainerOperations>());
     invocation.setDiagnosticConsumer(consumer);
+    // AB0 V1: every parse is named before it starts, with its ordinal, the unit it parses and how much source
+    //     it was given. This is the choke point of all C++ work in NSC: twenty-five call sites reach it, and
+    //     until now the only thing kept of them was a total. The trace of a cold build is therefore the list
+    //     of parses in the order they happened, and the last one in a crashed run is where it died.
+    static std::atomic<std::uint64_t> actionOrdinal{0};
+    const std::uint64_t ordinal = actionOrdinal.fetch_add(1U, std::memory_order_relaxed) + 1U;
+    const bool tracedAction = basic::DiagnosticTrace::enabled(basic::DiagnosticTrace::Channel::Action);
+    if (tracedAction)
+    {
+        std::string entering = "parse#" + std::to_string(ordinal) + " unit=" + input +
+            " bytes=" + std::to_string(source.size()) + " args=" + std::to_string(arguments.size()) +
+            " in=[" + basic::DiagnosticTrace::currentStack() + "]";
+        if (const std::size_t prefix = basic::DiagnosticTrace::sourcePrefixLength(); prefix != 0U)
+            entering += " source={" + basic::DiagnosticTrace::sourceExcerpt(source, prefix) + "}";
+        basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Action, entering);
+    }
+    basic::HeapIntegrityCheck::verify(basic::HeapIntegrityCheck::Level::Action,
+        "parse-enter#" + std::to_string(ordinal));
     // AB0 S0 (T025): every Clang parse of a source (a session or a snippet appended to it), and its wall time.
     const auto actionStarted = std::chrono::steady_clock::now();
     const bool ran = invocation.run();
@@ -269,6 +290,12 @@ std::unique_ptr<clang::ASTUnit> runClangSessionAction(
         std::chrono::steady_clock::now() - actionStarted).count();
     basic::PhaseCounters::add("cpp.snippet.actions");
     basic::PhaseCounters::add("cpp.snippet.us", static_cast<std::uint64_t>(actionMicros));
+    basic::HeapIntegrityCheck::verify(basic::HeapIntegrityCheck::Level::Action,
+        "parse-leave#" + std::to_string(ordinal));
+    if (tracedAction)
+        basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Action,
+            "parse#" + std::to_string(ordinal) + " done ran=" + (ran ? "yes" : "no") +
+            " ast=" + (ast ? "yes" : "no") + " " + std::to_string(actionMicros) + "us");
     if (!ran) return nullptr;
     if (trace && !trace->hasUnstableBuiltin) *preprocessingFingerprint = trace->hash.result();
     return ast;

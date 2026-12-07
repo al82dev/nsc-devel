@@ -2,6 +2,8 @@
 #include "CppPathTokens.h"
 #include "../../Basic/PhaseCounters.h"
 #include "../../Basic/PhaseTraceLog.h"
+#include "nativesharp/Basic/DiagnosticTrace.h"
+#include "nativesharp/Basic/DiagnosticTraceScope.h"
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 
 #include <utility>
@@ -131,6 +133,12 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
     if (clangSession_) return clangSession_.get();
     if (materializationFailed_ || !fallbackFactory_) return nullptr;
 
+    // AB0 V1 (B2): whether the live session came up from the .pch or by reading the headers again.
+    //     The two cost very different amounts of time and the counters could not tell them apart.
+    bool usedPch = false;
+    const basic::DiagnosticTraceScope materializeScope(basic::DiagnosticTrace::Channel::Session,
+        "materialize-open " + std::string(operation));
+
     // Fast path: reuse <key>.pch via -include-pch with an empty virtual consumer unit so Clang
     // loads the header AST lazily from the PCH instead of re-parsing the header tree.
     std::error_code ec;
@@ -152,6 +160,7 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
             sessionPtr && *sessionPtr)
         {
             clangSession_ = std::move(*sessionPtr);
+            usedPch = true;
         }
     }
 
@@ -180,13 +189,16 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
     basic::PhaseCounters::add("cpp.materialize.by-operation." + std::string(operation));
     // AB0 S9 (T045): which session (its index key) and which operation forced it. Reached only on a real
     // materialization: the early returns above cover an already live session and a failed one.
+    const auto sessionStem = indexPath_.stem().u8string();
+    const std::string sessionName(reinterpret_cast<const char*>(sessionStem.data()), sessionStem.size());
     if (basic::PhaseTraceLog::enabled())
-    {
-        const auto sessionName = indexPath_.stem().u8string();
-        basic::PhaseTraceLog::record(
-            "cpp-materialize " + std::string(reinterpret_cast<const char*>(sessionName.data()), sessionName.size()) +
-            " " + std::string(operation));
-    }
+        basic::PhaseTraceLog::record("cpp-materialize " + sessionName + " " + std::string(operation));
+    // AB0 V1 (B2): the same fact, written as it happens. The PhaseTraceLog line above is only printed at
+    //     the end of the --time report, so a run that dies during a materialization loses it, and a
+    //     materialization is one of the longest single things the compiler does.
+    basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
+        "materialize " + sessionName + " for=" + std::string(operation) +
+        " from=" + (usedPch ? "pch" : "headers"));
 
     // Advance generation and invalidate cached index-only snapshots so live Clang mutations
     // (such as newly instantiated templates) become immediately visible.
@@ -721,6 +733,21 @@ std::optional<std::vector<std::uint8_t>> IndexedCppSession::emitCppInterfaceAdap
     return clang->emitCppInterfaceAdapterBitcode(request, error);
 }
 
+// AB0 V1 (C1): every adapter of this session in one object. The index holds no code, so the live session is
+// materialized exactly as for a single adapter; the saving is in the one translation unit, not in avoiding it.
+std::optional<std::vector<std::uint8_t>> IndexedCppSession::emitCppInterfaceAdapterBatchBitcode(
+    std::span<const CppInterfaceAdapterRequest> requests, std::string& error) const
+{
+    std::lock_guard lock(mutex_);
+    auto* clang = ensureClangMaterializedLocked("emitCppInterfaceAdapterBatchBitcode");
+    if (!clang)
+    {
+        error = "failed to materialize Clang session for a batch of C++ interface adapters";
+        return std::nullopt;
+    }
+    return clang->emitCppInterfaceAdapterBatchBitcode(requests, error);
+}
+
 std::vector<CppNativeStructLayout> IndexedCppSession::nativeStructLayoutsSnapshot() const
 {
     std::lock_guard lock(mutex_);
@@ -1103,7 +1130,22 @@ std::optional<bool> IndexedCppSession::compareRecordFromIndex(
     }
     // T192: one count per comparison answered without Clang.
     if (answer) basic::PhaseCounters::add("cpp.record-compare.index-hit");
+    if (basic::DiagnosticTrace::enabled(basic::DiagnosticTrace::Channel::Compare))
+        basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Compare,
+            "index " + std::string(name) + " answer=" +
+            (answer ? (*answer ? "equal" : "different") : "none") +
+            (reason.empty() ? std::string() : " reason=" + std::string(reason)));
     return answer;
+}
+
+// AB0 IA1: from the index while Clang is not materialized; once it is, the live AST answers.
+std::optional<bool> IndexedCppSession::declaresRecordUsr(std::string_view usr) const
+{
+    std::lock_guard lock(mutex_);
+    if (state_ != CppSessionState::Ready || usr.empty()) return std::nullopt;
+    if (clangSession_) return clangSession_->declaresRecordUsr(usr);
+    if (!reader_.isOpen()) return std::nullopt;
+    return usrExistsInIndexLocked(usr);
 }
 
 std::optional<bool> IndexedCppSession::structurallyEquivalentRecordFromIndex(

@@ -6,6 +6,9 @@
 #include "CppVagueLinkageIndex.h"
 #include "nativesharp/Interop/CppPrecompiledHeader.h"
 #include "../../Basic/PhaseCounters.h"
+#include "nativesharp/Basic/DiagnosticTrace.h"
+#include "nativesharp/Basic/DiagnosticTraceScope.h"
+#include "nativesharp/Basic/HeapIntegrityCheck.h"
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Basic/TransparentStringHash.h"
 
@@ -74,6 +77,7 @@
 #include <span>
 #include <string_view>
 #include <tuple>
+#include <future>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -4135,7 +4139,7 @@ public:
     //     `directory` (the index directory of the session), named after the digest of source_. On failure the
     //     snippet keeps the current path and `cpp.snippet.fallback` counts it. Not called by the snippet sites yet
     //     (bounded option, AB0-results.md T104-T112).
-    bool ensureSnippetPchLocked(const std::filesystem::path& directory) const
+    bool ensureSnippetPchLocked(const std::filesystem::path& directory, bool allowReuse = true) const
     {
         if (snippetPchLocked()) return true;
         if (directory.empty() || source_.empty())
@@ -4145,19 +4149,253 @@ public:
         }
         const auto digest = basic::sha256(std::span<const std::uint8_t>(
             reinterpret_cast<const std::uint8_t*>(source_.data()), source_.size()));
-        const auto path = directory / ("snippet-" + basic::sha256Hex(digest).substr(0, 16) + ".pch");
+        // AB0 V1 (C2): the interface adapter units, the only units compiled over this .pch, are compiled with
+        //     -fno-rtti, and Clang refuses a .pch whose RTTI setting differs from the unit's ("run-time type
+        //     information was enabled in precompiled file ... but is currently disabled"). The .pch is therefore
+        //     built without RTTI, as the reparsed source_ of the adapter unit always was; the name says so.
         CppSessionOptions pchOptions = options_;
         pchOptions.precompiledHeaderPath.reset();
-        pchOptions.input = CppBufferInput{std::filesystem::path(std::u8string(inputPath_.begin(), inputPath_.end())),
-                                         source_};
+        pchOptions.rtti = false;
+        // AB0 V1 (C2): the file is named after source_ and the configuration identity of the options it is built
+        //     with (target, language, flags, include paths, macros), so a later run of the same session finds it
+        //     and a run with other options does not. Header contents are not in the name: Clang checks them when
+        //     the .pch is loaded (-Xclang -fmodules-validate-system-headers), and a stale one is rebuilt once.
+        std::string nameInput = source_;
+        nameInput.push_back('\0');
+        nameInput += cppSessionConfigurationIdentity(pchOptions);
+        const auto nameDigest = basic::sha256(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(nameInput.data()), nameInput.size()));
+        const auto path = directory / ("snippet-nortti-" + basic::sha256Hex(nameDigest).substr(0, 16) + ".pch");
+        // AB0 V1 (C2): built by an earlier run of this project (obj\nativesharp\cpp-cache). Building it costs about
+        //     as much as parsing source_ once, so a .pch built in every run never paid for itself.
+        std::error_code existing;
+        if (allowReuse && std::filesystem::is_regular_file(path, existing) && !existing)
+        {
+            snippetPch_ = SnippetPch{path, digest, astGeneration_, true};
+            basic::PhaseCounters::add("cpp.snippet.pch-reused");
+            return true;
+        }
+        // AB0 V1 (C2): the .pch records its main buffer by name, size and time. The adapter unit compiled over it
+        //     is a different buffer under inputPath_, so a .pch built under that same name is refused as "modified
+        //     since the precompiled header was built". It is built under its own name in the same directory, which
+        //     keeps the quoted includes of source_ resolving where they did (as CppBasePrecompiledHeader does).
+        pchOptions.input = CppBufferInput{snippetPchInputPathLocked(), source_};
         std::string error;
         if (!emitClangPrecompiledHeader(pchOptions, path, error))
         {
             basic::PhaseCounters::add("cpp.snippet.fallback");
             return false;
         }
-        snippetPch_ = SnippetPch{path, digest, astGeneration_};
+        snippetPch_ = SnippetPch{path, digest, astGeneration_, false};
+        basic::PhaseCounters::add("cpp.snippet.pch-built");
         return true;
+    }
+    // AB0 V1 (C2): the name the snippet .pch gives its main buffer: beside inputPath_, so the quoted includes
+    //     of source_ resolve where they did, and different from it, so the adapter unit (another buffer under
+    //     inputPath_) is not taken for a modified copy of the .pch's input.
+    std::filesystem::path snippetPchInputPathLocked() const
+    {
+        const std::filesystem::path sessionPath(std::u8string(inputPath_.begin(), inputPath_.end()));
+        return sessionPath.parent_path() / "nsc-snippet-pch.h";
+    }
+    // AB0 V1 (C2): `base` with the main buffer of the snippet .pch laid over it. That buffer exists only in
+    //     memory (emitClangPrecompiledHeader gives it time 0), and Clang opens the input files a .pch names when
+    //     it loads it: without the same name, size and time it reports the .pch as malformed. source_ is what
+    //     the .pch was built from (snippetPchCoversSourceLocked), so the same text is offered again.
+    llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> withSnippetPchInputLocked(
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> base) const
+    {
+        auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(base));
+        auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+        overlay->pushOverlay(memory);
+        memory->addFile(utf8(snippetPchInputPathLocked()), 0,
+                        llvm::MemoryBuffer::getMemBufferCopy(llvm::StringRef(source_.data(), source_.size())));
+        return overlay;
+    }
+    // AB0 V1 (C2): true when snippetPch_ was built from exactly this source_, so a snippet compiled with
+    //     `-include-pch <that pch>` already holds every declaration of source_ and does not need its text
+    //     again. The .pch of an indexed materialization does not qualify: source_ is then the small consumer
+    //     buffer plus the accepted wrappers, which that .pch does not carry.
+    bool snippetPchCoversSourceLocked() const
+    {
+        if (!snippetPch_ || snippetPch_->generation != astGeneration_ || source_.empty()) return false;
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(snippetPch_->path, ec) || ec) return false;
+        const auto digest = basic::sha256(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(source_.data()), source_.size()));
+        return digest == snippetPch_->sourceDigest;
+    }
+    // AB0 V1 (C2): the directory this session keeps its snippet .pch in, as the options carry it: the
+    //     project-local C++ cache, beside the .nscppidx of the same session. Empty (a session opened
+    //     without a cache) turns the reuse off and the snippets keep parsing the text of source_.
+    const std::filesystem::path& snippetPchDirectoryLocked() const
+    {
+        static const std::filesystem::path none;
+        if (options_.snippetCacheDirectory.empty()) return none;
+        if (!snippetPchDirectoryReady_)
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(options_.snippetCacheDirectory, ec);
+            snippetPchDirectoryReady_ = !ec || std::filesystem::is_directory(
+                options_.snippetCacheDirectory, ec);
+            if (!snippetPchDirectoryReady_) return none;
+        }
+        return options_.snippetCacheDirectory;
+    }
+    // AB0 V1 (C2): makes sure the snippet .pch of this session exists, when one was asked for. True means a
+    //     snippet may be compiled over it instead of over the text of source_.
+    bool prepareSnippetPchLocked() const
+    {
+        const std::filesystem::path& directory = snippetPchDirectoryLocked();
+        if (directory.empty()) return false;
+        if (snippetPchCoversSourceLocked()) return true;
+        if (!ensureSnippetPchLocked(directory)) return false;
+        return snippetPchCoversSourceLocked();
+    }
+    // AB0 V1 (C2): when the snippet .pch in use was reused from an earlier run and Clang refused a unit over it
+    //     (a header changed since, another Clang build), it is built again from source_ in place. True when a
+    //     fresh .pch now covers source_ and the unit is worth parsing once more.
+    bool rebuildReusedSnippetPchLocked() const
+    {
+        if (!snippetPch_ || !snippetPch_->reused) return false;
+        const std::filesystem::path& directory = snippetPchDirectoryLocked();
+        if (directory.empty()) return false;
+        snippetPch_.reset();
+        basic::PhaseCounters::add("cpp.snippet.pch-rebuilt");
+        if (!ensureSnippetPchLocked(directory, false)) return false;
+        return snippetPchCoversSourceLocked();
+    }
+    // EN: AB0 V1 (C2 for the probes): the read-only snippet units (the macro probes of initialize, and the macro and
+    //     constant evaluations after it) compile source_ plus a few lines, and each one used to parse every header
+    //     of the session again. They compile instead over a .pch of originalSource_, the text the session was
+    //     opened with, which source_ always starts with. It is built on another thread while initialize parses
+    //     the same text, with the options of the session as they are (RTTI included, so the units keep their own
+    //     arguments) and under its own main-buffer name, as the adapter .pch is. The rest of source_ and the
+    //     snippet become the main buffer after a `#line` that gives them the line numbers they had in the whole
+    //     text, since the probes tell their lines apart by number. Units that replace the session's AST keep
+    //     parsing the text.
+    // ES: AB0 V1 (C2 para los sondeos): las unidades de snippet de solo lectura compilan source_ mas unas lineas, y
+    //     cada una volvia a analizar todos los encabezados. Ahora compilan sobre un .pch de originalSource_, que
+    //     source_ siempre tiene al inicio, construido en otro hilo mientras initialize analiza el mismo texto. El
+    //     resto de source_ y el snippet van tras un `#line` que les deja los numeros de linea que tenian.
+    std::filesystem::path probePchInputPathLocked() const
+    {
+        const std::filesystem::path sessionPath(std::u8string(inputPath_.begin(), inputPath_.end()));
+        return sessionPath.parent_path() / "nsc-probe-pch.h";
+    }
+    // AB0 V1: starts the .pch of the probes, or takes the one an earlier run of this project left in the cache.
+    void startProbePchLocked()
+    {
+        if (options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty()) return;
+        const std::filesystem::path& directory = snippetPchDirectoryLocked();
+        if (directory.empty() || originalSource_.empty()) return;
+        CppSessionOptions pchOptions = options_;
+        pchOptions.precompiledHeaderPath.reset();
+        pchOptions.input = CppBufferInput{probePchInputPathLocked(), originalSource_};
+        std::string nameInput = originalSource_;
+        nameInput.push_back('\0');
+        nameInput += cppSessionConfigurationIdentity(pchOptions);
+        const auto nameDigest = basic::sha256(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(nameInput.data()), nameInput.size()));
+        probePchPath_ = directory / ("snippet-probe-" + basic::sha256Hex(nameDigest).substr(0, 16) + ".pch");
+        probePchOptions_ = pchOptions;
+        std::error_code existing;
+        if (std::filesystem::is_regular_file(probePchPath_, existing) && !existing)
+        {
+            probePchReused_ = true;
+            basic::PhaseCounters::add("cpp.snippet.probe-pch-reused");
+            return;
+        }
+        probePchBuild_ = std::async(std::launch::async, [pchOptions, path = probePchPath_]() {
+            std::string error;
+            return emitClangPrecompiledHeader(pchOptions, path, error);
+        }).share();
+    }
+    // AB0 V1: compiles `rest` (what follows originalSource_ in a probe) over the .pch of the probes.
+    std::unique_ptr<clang::ASTUnit> runOverProbePchLocked(std::string_view rest, std::vector<std::string> arguments,
+                                                          clang::DiagnosticConsumer* consumer) const
+    {
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return nullptr;
+        arguments.push_back("-include-pch");
+        arguments.push_back(utf8(probePchPath_));
+        // As for the adapter .pch: a header changed since the .pch was built, system headers included, refuses it.
+        arguments.push_back("-Xclang");
+        arguments.push_back("-fmodules-validate-system-headers");
+        const auto firstLine = std::count(originalSource_.begin(), originalSource_.end(), '\n') + 1;
+        std::string code = "#line " + std::to_string(firstLine) + "\n";
+        code.append(rest);
+        // The main buffer of the .pch exists only in memory: offered again under its name, as for the adapters.
+        auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(std::move(filesystem));
+        auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+        overlay->pushOverlay(memory);
+        memory->addFile(utf8(probePchInputPathLocked()), 0, llvm::MemoryBuffer::getMemBufferCopy(
+            llvm::StringRef(originalSource_.data(), originalSource_.size())));
+        return detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
+                                             consumer, std::move(overlay), CppCancellationToken{});
+    }
+    // AB0 V1: whether the probes may use the .pch: built (waits for the build), and loaded once without an error.
+    //     A reused one that Clang refuses is built again once; any other failure leaves the probes on the text.
+    bool probePchReadyLocked() const
+    {
+        if (probePchState_ != 0) return probePchState_ > 0;
+        probePchState_ = -1;
+        if (probePchPath_.empty()) return false;
+        bool built = true;
+        if (probePchBuild_.valid())
+        {
+            built = probePchBuild_.get();
+            probePchBuild_ = {};
+            if (built) basic::PhaseCounters::add("cpp.snippet.probe-pch-built");
+        }
+        const auto loads = [this]() {
+            std::vector<CppSessionDiagnostic> diagnostics;
+            detail::DiagnosticCollector collector(diagnostics);
+            auto unit = runOverProbePchLocked({}, detail::buildClangInvocationArguments(options_), &collector);
+            return unit && !unit->getDiagnostics().hasErrorOccurred();
+        };
+        if (built && loads())
+        {
+            probePchState_ = 1;
+            return true;
+        }
+        if (built && probePchReused_)
+        {
+            basic::PhaseCounters::add("cpp.snippet.probe-pch-rebuilt");
+            std::string error;
+            if (emitClangPrecompiledHeader(probePchOptions_, probePchPath_, error) && loads())
+            {
+                probePchState_ = 1;
+                return true;
+            }
+        }
+        basic::PhaseCounters::add("cpp.snippet.probe-pch-unusable");
+        return false;
+    }
+    // AB0 V1: one read-only probe unit. `code` is source_ plus the probe's lines; over the .pch when it covers the
+    //     start of `code`, otherwise (or when Clang fails to load it: a fatal error) as before, over the whole text.
+    //     `diagnostics` is the probe's own list, emptied before the text is parsed again.
+    std::unique_ptr<clang::ASTUnit> runSourceProbeLocked(const std::string& code,
+        const std::vector<std::string>& arguments, clang::DiagnosticConsumer* consumer,
+        std::vector<CppSessionDiagnostic>* diagnostics) const
+    {
+        const std::string_view text(code);
+        if (!originalSource_.empty() && text.starts_with(originalSource_) && probePchReadyLocked())
+        {
+            auto unit = runOverProbePchLocked(text.substr(originalSource_.size()), arguments, consumer);
+            if (unit && !unit->getDiagnostics().hasFatalErrorOccurred())
+            {
+                basic::PhaseCounters::add("cpp.snippet.probe-over-pch");
+                return unit;
+            }
+            basic::PhaseCounters::add("cpp.snippet.probe-pch-fallback");
+            probePchState_ = -1;
+            if (diagnostics != nullptr) diagnostics->clear();
+        }
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return nullptr;
+        return detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
+                                             consumer, std::move(filesystem), CppCancellationToken{});
     }
     // AB0 S6 (T105-T112): one snippet compilation at `site`: counted, and counted as one that a .pch could serve
     //     (`cpp.snippet.pch-ready`) or as one that has to keep parsing source_ (`cpp.snippet.fallback`).
@@ -6050,12 +6288,11 @@ public:
             std::string code = source_ + "\n" + nativeStructMirrorSource();
             std::set<std::string> names;
             for (const auto& [index, snippet] : selected) { code += snippet; names.insert(requests[index].symbol); }
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-            if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
             detail::DiagnosticCollector collector(thunkDiagnostics);
             noteSnippetSiteLocked("thunks"); // AB0 S6 (T105)
-            auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
-                utf8(options_.driverReferencePath), &collector, std::move(filesystem), CppCancellationToken{});
+            // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+            auto unit = runSourceProbeLocked(code, detail::buildClangInvocationArguments(options_), &collector,
+                                             &thunkDiagnostics);
             if (!unit || unit->getDiagnostics().hasErrorOccurred()) return false;
             auto& thunkContext = unit->getASTContext();
             llvm::LLVMContext llvmContext;
@@ -6223,14 +6460,35 @@ public:
         serializeModuleToBitcode(*module, bitcode);
         return bitcode;
     }
-    std::unique_ptr<llvm::Module> emitCppInterfaceAdapterModuleLocked(
-        const CppInterfaceAdapterRequest& request, std::string& error,
-        llvm::LLVMContext& llvmContext) const
+    // AB0 V1 (C1): see CppInteropSession::emitCppInterfaceAdapterBatchBitcode. One object for every
+    //     adapter of this session instead of one each.
+    std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBatchBitcode(
+        std::span<const CppInterfaceAdapterRequest> requests, std::string& error) const override
     {
+        if (requests.empty()) { error = "no interface adapter was requested"; return std::nullopt; }
+        std::lock_guard lock(mutex_);
+        llvm::LLVMContext llvmContext;
+        auto module = emitCppInterfaceAdapterBatchModuleLocked(requests, error, llvmContext);
+        if (!module) return std::nullopt;
+        std::vector<std::uint8_t> bitcode;
+        serializeModuleToBitcode(*module, bitcode);
+        return bitcode;
+    }
+    // AB0 V1 (C1): the text of one interface adapter, without the preamble of the unit and without source_,
+    //     so that a single adapter and a whole batch of them are built by exactly this code. declarationsOut
+    //     is the body of the `extern "C"` block the caller opens once for the whole unit; definitionOut is
+    //     everything that follows it: the adapter struct, its constructor entries, its bind and its destroy.
+    bool buildCppInterfaceAdapterTextLocked(const CppInterfaceAdapterRequest& request,
+        std::string& declarationsOut, std::string& definitionOut, std::string& bindOut,
+        std::set<std::string>& constructorEntriesOut, std::string& error) const
+    {
+        basic::PhaseCounters::add("cpp.interface-adapters.requests");
+        basic::PhaseCounters::add("cpp.interface-adapters.methods", request.methods.size());
         if (!ast_ || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly)
-        { error = "not a C++ session"; return nullptr; }
+        { error = "not a C++ session"; return false; }
         auto& context = ast_->getASTContext();
         const clang::CXXRecordDecl* interface = nullptr;
+        const auto lookupStarted = std::chrono::steady_clock::now();
         std::vector<const clang::DeclContext*> pending{context.getTranslationUnitDecl()};
         while (!pending.empty() && !interface)
         {
@@ -6246,7 +6504,17 @@ public:
                     pending.push_back(llvm::cast<clang::DeclContext>(declaration));
             }
         }
-        if (!interface) { error = "the interface is not declared in this translation unit"; return nullptr; }
+        basic::PhaseCounters::add("cpp.interface-adapters.lookup-us", static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - lookupStarted).count()));
+        if (!interface)
+        {
+            basic::PhaseCounters::add("cpp.interface-adapters.interface-not-declared");
+            basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Adapter,
+                "interface not declared here: " + request.interfaceUsr);
+            error = "the interface is not declared in this translation unit";
+            return false;
+        }
         // The pure virtual methods of the interface and its bases, by name. / Los virtuales puros por nombre.
         std::multimap<std::string, const clang::CXXMethodDecl*> methods;
         std::vector<const clang::CXXRecordDecl*> records{interface};
@@ -6284,7 +6552,11 @@ public:
                         .unqualifiedCanonicalSpelling == spellings[parameter];
                 if (same) method = candidate->second;
             }
-            if (!method) { error = "the interface has no virtual method '" + name + "' with these parameters"; return nullptr; }
+            if (!method)
+            {
+                error = "the interface has no virtual method '" + name + "' with these parameters";
+                return false;
+            }
             const std::string result = method->getReturnType().getAsString(policy);
             const std::string callee = request.adapterName + "_m" + std::to_string(index);
             std::string parameters;
@@ -6338,14 +6610,13 @@ public:
         if (ast_->hasSema())
             if (auto* constructor = postParseSema().LookupDefaultConstructor(const_cast<clang::CXXRecordDecl*>(interface)))
                 defaultConstructible = !constructor->isDeleted() && constructor->getAccess() == clang::AS_public;
-        const std::string code = source_ + "\nstruct __nsc_iface_place_t {};\n"
-            "inline void* operator new(decltype(sizeof(0)), void* p, __nsc_iface_place_t) noexcept { return p; }\n"
-            "extern \"C\" {\n" + declarations + "}\n"
-            "struct " + request.adapterName + " final : " + interfaceName + " {\n  using " + interfaceName + "::" +
-            interface->getNameAsString() + ";\n  void* __nsc_self;\n" + overrides + "};\n" + constructors +
-            // X3-01: constructed once, while its vtable pointer is still null (a new object is zeroed), by default when
-            //     `base(args)` did not construct it. / Construido una vez, mientras su puntero de vtable sigue nulo,
-            //     por defecto si `base(args)` no lo construyo.
+        definitionOut =
+            "struct " + request.adapterName + " final : " + interfaceName + " {\n  using " + interfaceName +
+            "::" + interface->getNameAsString() + ";\n  void* __nsc_self;\n" + overrides + "};\n" +
+            constructors +
+            // X3-01: constructed once, while its vtable pointer is still null (a new object is zeroed), by
+            //     default when `base(args)` did not construct it. / Construido una vez, mientras su puntero de
+            //     vtable sigue nulo, por defecto si `base(args)` no lo construyo.
             "extern \"C\" void* " + bind + "(void* storage, void* self) { if (!*static_cast<void**>(storage)) " +
             (defaultConstructible ? "::new (storage, __nsc_iface_place_t{}) " + request.adapterName + ";"
                                   : std::string("__builtin_trap();")) + " auto* a = static_cast<" +
@@ -6353,9 +6624,40 @@ public:
             "*>(a); }\n"
             // X3-01: destroyed with the NativeSharp object, when it was constructed. / Destruido con el objeto
             //     NativeSharp, si se construyo.
-            "extern \"C\" void " + request.adapterName + "_destroy(void* object) { void* s = static_cast<char*>(object) + " +
-            std::to_string(request.storageOffset) + "; if (*static_cast<void**>(s)) { static_cast<" + request.adapterName +
-            "*>(s)->~" + request.adapterName + "(); *static_cast<void**>(s) = nullptr; } }\n";
+            "extern \"C\" void " + request.adapterName + "_destroy(void* object) { void* s = "
+            "static_cast<char*>(object) + " + std::to_string(request.storageOffset) +
+            "; if (*static_cast<void**>(s)) { static_cast<" + request.adapterName + "*>(s)->~" +
+            request.adapterName + "(); *static_cast<void**>(s) = nullptr; } }\n";
+        declarationsOut = declarations;
+        bindOut = bind;
+        constructorEntriesOut = constructorEntries;
+        return true;
+    }
+    std::unique_ptr<llvm::Module> emitCppInterfaceAdapterModuleLocked(
+        const CppInterfaceAdapterRequest& request, std::string& error,
+        llvm::LLVMContext& llvmContext) const
+    {
+        // AB0 V1 (B3): one adapter, in three parts: finding the interface in this translation unit, parsing
+        //     the adapter source, and generating its code. The whole emission was one opaque subphase before,
+        //     so which of the three carried the time was unknown.
+        const basic::DiagnosticTraceScope adapterScope(basic::DiagnosticTrace::Channel::Adapter,
+            "adapter " + request.adapterName);
+        std::string declarations;
+        std::string definition;
+        std::string bind;
+        std::set<std::string> constructorEntries;
+        if (!buildCppInterfaceAdapterTextLocked(request, declarations, definition, bind, constructorEntries,
+                                                error))
+            return nullptr;
+        // AB0 V1 (C2): the adapter unit is source_ plus the adapter, unless a .pch of this session already
+        //     carries source_, in which case the text is left out and the .pch is given to Clang below. Five
+        //     adapters in one project parsed source_ five times before this.
+        const bool adapterOverPch = prepareSnippetPchLocked();
+        const std::string code = (adapterOverPch ? std::string() : source_) +
+            "\nstruct __nsc_iface_place_t {};\n"
+            "inline void* operator new(decltype(sizeof(0)), void* p, __nsc_iface_place_t) noexcept "
+            "{ return p; }\n"
+            "extern \"C\" {\n" + declarations + "}\n" + definition;
         llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) { error = "no working directory"; return nullptr; }
         std::vector<CppSessionDiagnostic> adapterDiagnostics;
@@ -6364,9 +6666,65 @@ public:
         //     la vtable del adaptador no necesita `type_info` del runtime de C; sus entradas son las mismas.
         auto adapterArguments = detail::buildClangInvocationArguments(options_);
         adapterArguments.push_back("-fno-rtti");
+        // AB0 V1: a session materialized over its indexed .pch (options_.precompiledHeaderPath) carries that .pch
+        //     into the adapter unit, and the .pch was built with the session's RTTI. Clang refuses it under
+        //     -fno-rtti ("run-time type information was enabled in precompiled file"), so every rebuild of such a
+        //     project failed here, the frozen compiler included. That .pch was loaded and validated by this
+        //     process when the session was materialized; its checks are skipped for the adapter unit only, which
+        //     declares nothing that depends on RTTI (its vtable is emitted without the RTTI component).
+        if (options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty())
+        {
+            adapterArguments.push_back("-Xclang");
+            adapterArguments.push_back("-fno-validate-pch");
+        }
+        // AB0 V1 (C2): when a .pch of this session covers source_, the adapter unit is compiled over it
+        //     and `code` above already left the text of source_ out. Only one -include-pch may be given,
+        //     so this is skipped when the options already carry one.
+        if (adapterOverPch && !options_.precompiledHeaderPath)
+        {
+            adapterArguments.push_back("-include-pch");
+            adapterArguments.push_back(utf8(*snippetPchLocked()));
+            // A reused .pch must be refused when a header it read changed, system headers included. Clang
+            //     checks user headers by default and system headers only with this cc1 option; the driver
+            //     spelling of it is dropped when modules are off, so it is passed through -Xclang.
+            adapterArguments.push_back("-Xclang");
+            adapterArguments.push_back("-fmodules-validate-system-headers");
+            filesystem = withSnippetPchInputLocked(std::move(filesystem));
+        }
+        basic::PhaseCounters::add(adapterOverPch ? "cpp.interface-adapters.used-pch"
+                                                 : "cpp.interface-adapters.reparse-source");
+        basic::PhaseCounters::add("cpp.interface-adapters.source-bytes", code.size());
         noteSnippetSiteLocked("interface-adapters"); // AB0 S6 (T106)
-        auto unit = detail::runClangSessionAction(code, adapterArguments, inputPath_,
-            utf8(options_.driverReferencePath), &collector, std::move(filesystem), CppCancellationToken{});
+        std::unique_ptr<clang::ASTUnit> unit;
+        {
+            const basic::DiagnosticTraceScope parseScope(basic::DiagnosticTrace::Channel::Adapter,
+                "adapter-parse " + request.adapterName + " bytes=" + std::to_string(code.size()) +
+                (adapterOverPch ? " over-pch" : " reparse-source"));
+            const auto parseStarted = std::chrono::steady_clock::now();
+            unit = detail::runClangSessionAction(code, adapterArguments, inputPath_,
+                utf8(options_.driverReferencePath), &collector, std::move(filesystem),
+                CppCancellationToken{});
+            basic::PhaseCounters::add("cpp.interface-adapters.parse-us", static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - parseStarted).count()));
+        }
+        // AB0 V1 (C2): a .pch reused from an earlier run that Clang refuses is rebuilt and the unit parsed again.
+        if ((!unit || unit->getDiagnostics().hasErrorOccurred()) && adapterOverPch && !options_.precompiledHeaderPath &&
+            rebuildReusedSnippetPchLocked())
+        {
+            unit.reset();
+            adapterDiagnostics.clear();
+            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> retryFilesystem(
+                llvm::vfs::createPhysicalFileSystem().release());
+            if (retryFilesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
+            {
+                error = "no working directory";
+                return nullptr;
+            }
+            unit = detail::runClangSessionAction(code, adapterArguments, inputPath_,
+                utf8(options_.driverReferencePath), &collector, withSnippetPchInputLocked(std::move(retryFilesystem)),
+                CppCancellationToken{});
+        }
         if (!unit || unit->getDiagnostics().hasErrorOccurred())
         {
             error = "Clang rejects the adapter";
@@ -6377,6 +6735,9 @@ public:
             return nullptr;
         }
         auto& adapterContext = unit->getASTContext();
+        const basic::DiagnosticTraceScope codegenScope(basic::DiagnosticTrace::Channel::Adapter,
+            "adapter-codegen " + request.adapterName);
+        const auto codegenStarted = std::chrono::steady_clock::now();
         auto generator = clang::CreateLLVMCodeGen(unit->getDiagnostics(), "nsc.cpp.interface",
             unit->getVirtualFileSystemPtr(), unit->getHeaderSearchOpts(), unit->getPreprocessorOpts(),
             unit->getCodeGenOpts(), llvmContext);
@@ -6414,6 +6775,9 @@ public:
         }
         generator->HandleTranslationUnit(adapterContext);
         auto module = generator->ReleaseModule();
+        basic::PhaseCounters::add("cpp.interface-adapters.codegen-us", static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - codegenStarted).count()));
         if (!module) { error = "Clang emitted no module"; return nullptr; }
         std::vector<std::string> exported(constructorEntries.begin(), constructorEntries.end());
         exported.push_back(request.adapterName + "_destroy");
@@ -6449,6 +6813,213 @@ public:
             replaced->eraseFromParent();
         }
         if (llvm::verifyModule(*module, &llvm::errs())) { error = "the adapter module is invalid"; return nullptr; }
+        return module;
+    }    // AB0 V1 (C1): every interface adapter of this session in one translation unit. One Clang action instead
+    //     of one per class: the unit is parsed once, the placement-new operator is declared once, and the
+    //     inline definitions the adapters reach are offered once.
+    std::unique_ptr<llvm::Module> emitCppInterfaceAdapterBatchModuleLocked(
+        std::span<const CppInterfaceAdapterRequest> requests, std::string& error,
+        llvm::LLVMContext& llvmContext) const
+    {
+        const basic::DiagnosticTraceScope adapterScope(basic::DiagnosticTrace::Channel::Adapter,
+            "adapter-batch " + std::to_string(requests.size()) + " adapters");
+        basic::PhaseCounters::add("cpp.interface-adapters.batches");
+        basic::PhaseCounters::add("cpp.interface-adapters.batched", requests.size());
+        std::string declarations;
+        std::string definitions;
+        std::vector<std::string> binds;
+        std::vector<std::string> exported;
+        std::set<std::string> wanted;
+        for (const CppInterfaceAdapterRequest& request : requests)
+        {
+            std::string adapterDeclarations;
+            std::string adapterDefinition;
+            std::string bind;
+            std::set<std::string> constructorEntries;
+            if (!buildCppInterfaceAdapterTextLocked(request, adapterDeclarations, adapterDefinition, bind,
+                                                    constructorEntries, error))
+                return nullptr;
+            declarations += adapterDeclarations;
+            definitions += adapterDefinition;
+            binds.push_back(bind);
+            wanted.insert(bind);
+            wanted.insert(request.adapterName + "_destroy");
+            exported.push_back(request.adapterName + "_destroy");
+            for (const std::string& entry : constructorEntries)
+            {
+                wanted.insert(entry);
+                exported.push_back(entry);
+            }
+        }
+        const bool adapterOverPch = prepareSnippetPchLocked();
+        const std::string code = (adapterOverPch ? std::string() : source_) +
+            "\nstruct __nsc_iface_place_t {};\n"
+            "inline void* operator new(decltype(sizeof(0)), void* p, __nsc_iface_place_t) noexcept "
+            "{ return p; }\n"
+            "extern \"C\" {\n" + declarations + "}\n" + definitions;
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) { error = "no working directory"; return nullptr; }
+        std::vector<CppSessionDiagnostic> adapterDiagnostics;
+        detail::DiagnosticCollector collector(adapterDiagnostics);
+        // Without RTTI the adapter's vtable needs no `type_info` from the C runtime; its slots are the same. / Sin RTTI
+        //     la vtable del adaptador no necesita `type_info` del runtime de C; sus entradas son las mismas.
+        auto adapterArguments = detail::buildClangInvocationArguments(options_);
+        adapterArguments.push_back("-fno-rtti");
+        // AB0 V1: a session materialized over its indexed .pch (options_.precompiledHeaderPath) carries that .pch
+        //     into the adapter unit, and the .pch was built with the session's RTTI. Clang refuses it under
+        //     -fno-rtti ("run-time type information was enabled in precompiled file"), so every rebuild of such a
+        //     project failed here, the frozen compiler included. That .pch was loaded and validated by this
+        //     process when the session was materialized; its checks are skipped for the adapter unit only, which
+        //     declares nothing that depends on RTTI (its vtable is emitted without the RTTI component).
+        if (options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty())
+        {
+            adapterArguments.push_back("-Xclang");
+            adapterArguments.push_back("-fno-validate-pch");
+        }
+        // AB0 V1 (C2): when a .pch of this session covers source_, the adapter unit is compiled over it
+        //     and `code` above already left the text of source_ out. Only one -include-pch may be given,
+        //     so this is skipped when the options already carry one.
+        if (adapterOverPch && !options_.precompiledHeaderPath)
+        {
+            adapterArguments.push_back("-include-pch");
+            adapterArguments.push_back(utf8(*snippetPchLocked()));
+            // A reused .pch must be refused when a header it read changed, system headers included. Clang
+            //     checks user headers by default and system headers only with this cc1 option; the driver
+            //     spelling of it is dropped when modules are off, so it is passed through -Xclang.
+            adapterArguments.push_back("-Xclang");
+            adapterArguments.push_back("-fmodules-validate-system-headers");
+            filesystem = withSnippetPchInputLocked(std::move(filesystem));
+        }
+        basic::PhaseCounters::add(adapterOverPch ? "cpp.interface-adapters.used-pch"
+                                                 : "cpp.interface-adapters.reparse-source");
+        basic::PhaseCounters::add("cpp.interface-adapters.source-bytes", code.size());
+        noteSnippetSiteLocked("interface-adapters"); // AB0 S6 (T106)
+        std::unique_ptr<clang::ASTUnit> unit;
+        {
+            const basic::DiagnosticTraceScope parseScope(basic::DiagnosticTrace::Channel::Adapter,
+                "adapter-batch-parse " + std::to_string(requests.size()) + " adapters bytes=" +
+                std::to_string(code.size()) +
+                (adapterOverPch ? " over-pch" : " reparse-source"));
+            const auto parseStarted = std::chrono::steady_clock::now();
+            unit = detail::runClangSessionAction(code, adapterArguments, inputPath_,
+                utf8(options_.driverReferencePath), &collector, std::move(filesystem),
+                CppCancellationToken{});
+            basic::PhaseCounters::add("cpp.interface-adapters.parse-us", static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - parseStarted).count()));
+        }
+        // AB0 V1 (C2): a .pch reused from an earlier run that Clang refuses is rebuilt and the unit parsed again.
+        if ((!unit || unit->getDiagnostics().hasErrorOccurred()) && adapterOverPch && !options_.precompiledHeaderPath &&
+            rebuildReusedSnippetPchLocked())
+        {
+            unit.reset();
+            adapterDiagnostics.clear();
+            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> retryFilesystem(
+                llvm::vfs::createPhysicalFileSystem().release());
+            if (retryFilesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
+            {
+                error = "no working directory";
+                return nullptr;
+            }
+            unit = detail::runClangSessionAction(code, adapterArguments, inputPath_,
+                utf8(options_.driverReferencePath), &collector, withSnippetPchInputLocked(std::move(retryFilesystem)),
+                CppCancellationToken{});
+        }
+        if (!unit || unit->getDiagnostics().hasErrorOccurred())
+        {
+            error = "Clang rejects the batch of adapters";
+            for (const auto& diagnostic : adapterDiagnostics)
+                if (diagnostic.severity == CppSessionDiagnosticSeverity::Error ||
+                    diagnostic.severity == CppSessionDiagnosticSeverity::Fatal)
+                { error += ": " + describeCppDiagnostic(diagnostic); break; }
+            return nullptr;
+        }
+        auto& adapterContext = unit->getASTContext();
+        const basic::DiagnosticTraceScope codegenScope(basic::DiagnosticTrace::Channel::Adapter,
+            "adapter-batch-codegen " + std::to_string(requests.size()) + " adapters");
+        const auto codegenStarted = std::chrono::steady_clock::now();
+        auto generator = clang::CreateLLVMCodeGen(unit->getDiagnostics(), "nsc.cpp.interface",
+            unit->getVirtualFileSystemPtr(), unit->getHeaderSearchOpts(), unit->getPreprocessorOpts(),
+            unit->getCodeGenOpts(), llvmContext);
+        if (!generator) { error = "Clang has no code generator"; return nullptr; }
+        generator->Initialize(adapterContext);
+        // AB0 S4 (T098): as the thunk unit, the functions in unit order from an index of the adapter unit.
+        CppVagueLinkageIndex adapterIndex;
+        adapterIndex.refresh(adapterContext, 0);
+        for (const auto& entry : adapterIndex.topLevelAndLinkageFunctions())
+        {
+            if (!entry.insideLinkageSpecification)
+            {
+                if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                    place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
+                    place->getParamDecl(2)->getType().getAsString().find("__nsc_iface_place_t") != std::string::npos)
+                    generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place)));
+                continue;
+            }
+            if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                function && function->getIdentifier() && function->hasBody() &&
+                wanted.contains(function->getName().str()))
+            {
+                generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function)));
+                generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
+            }
+        }
+        // EN: EK1. The inline definitions the adapter reaches, as for a member adapter (X2-05): the destructor of a
+        //     base defined `inline` outside its class is emitted with the adapter whose destructor calls it.
+        adapterIndex.refresh(adapterContext, 0);
+        if (!offerVagueLinkageDefinitions(*generator, adapterContext, nullptr, &adapterIndex))
+        {
+            error = "Clang rejects an inline definition the adapter reaches";
+            return nullptr;
+        }
+        generator->HandleTranslationUnit(adapterContext);
+        auto module = generator->ReleaseModule();
+        basic::PhaseCounters::add("cpp.interface-adapters.codegen-us", static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - codegenStarted).count()));
+        if (!module) { error = "Clang emitted no module"; return nullptr; }
+        for (const auto& name : exported)
+            if (auto* entry = module->getFunction(name); entry && !entry->isDeclaration())
+            {
+                entry->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+                if (!entry->hasComdat()) entry->setComdat(module->getOrInsertComdat(entry->getName()));
+            }
+        // AB0 V1 (C1): every adapter of the batch must have produced its bind function, or a class would
+        //     be left without the symbol that binds it and the failure would only appear at link time.
+        for (const std::string& name : binds)
+        {
+            auto* function = module->getFunction(name);
+            if (!function || function->isDeclaration())
+            {
+                error = "Clang did not emit the bind function of " + name;
+                return nullptr;
+            }
+            function->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+            if (!function->hasComdat()) function->setComdat(module->getOrInsertComdat(name));
+        }
+        // The vtables of the abstract bases, which the adapter's constructor installs for an instant, point at the C
+        // runtime's `_purecall`; a private trap stands for it. / Las vtables de las bases abstractas apuntan al
+        // `_purecall` del runtime de C; lo sustituye una trampa privada.
+        // The same for the `operator delete` of a virtual destructor's deleting variant: C++ must not delete a
+        // NativeSharp object. / Lo mismo para el `operator delete` del destructor virtual de borrado.
+        std::vector<llvm::Function*> runtime;
+        for (auto& candidate : *module)
+            if (candidate.isDeclaration() &&
+                (candidate.getName() == "_purecall" || candidate.getName().starts_with("??3@")))
+                runtime.push_back(&candidate);
+        for (std::size_t index = 0; index < runtime.size(); ++index)
+        {
+            auto* replaced = runtime[index];
+            auto* trap = llvm::Function::Create(replaced->getFunctionType(), llvm::GlobalValue::InternalLinkage,
+                requests.front().adapterName + "_batch_trap" + std::to_string(index), module.get());
+            llvm::IRBuilder<> builder(llvm::BasicBlock::Create(module->getContext(), "entry", trap));
+            builder.CreateIntrinsic(builder.getVoidTy(), llvm::Intrinsic::trap, llvm::ArrayRef<llvm::Value*>{});
+            builder.CreateUnreachable();
+            replaced->replaceAllUsesWith(trap);
+            replaced->eraseFromParent();
+        }
+        if (llvm::verifyModule(*module, &llvm::errs()))
+        { error = "the batched adapter module is invalid"; return nullptr; }
         return module;
     }
     // EN: T13-006. The class and function templates declared at namespace scope, by their qualified C++ names,
@@ -6489,6 +7060,13 @@ public:
     {
         std::lock_guard lock(mutex_);
         return nativeStructLayouts_;
+    }
+    // AB0 IA1: answered from the live AST, with the same USR index `recordHasMemberTemplates` uses. No parse.
+    std::optional<bool> declaresRecordUsr(std::string_view usr) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (!ast_ || options_.macroExpansionOnly) return std::nullopt;
+        return findTagByUsrLocked(usr) != nullptr;
     }
     bool recordHasMemberTemplates(std::string_view usr) const override
     {
@@ -8180,15 +8758,12 @@ public:
                 macroCode += wrapper->snippet;
                 wantedWrapperNames.insert(wrapper->wrapperName);
             }
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
-                llvm::vfs::createPhysicalFileSystem().release());
-            if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
             {
                 macroWrapperDiagnostics_.clear();
                 noteSnippetSiteLocked("macro-wrappers"); // AB0 S6 (T107)
-                auto macroUnit = detail::runClangSessionAction(macroCode, detail::buildClangInvocationArguments(options_),
-                    inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
-                    CppCancellationToken{});
+                // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+                auto macroUnit = runSourceProbeLocked(macroCode, detail::buildClangInvocationArguments(options_),
+                    &macroWrapperConsumer_, &macroWrapperDiagnostics_);
                 if (macroUnit && !macroUnit->getDiagnostics().hasErrorOccurred())
                 {
                     auto& macroContext = macroUnit->getASTContext();
@@ -8346,14 +8921,11 @@ public:
             std::string code = source_ + "\n";
             for (const auto& wrapper : acceptedMacroWrappers_)
                 if (requestedNames.contains(wrapper.wrapperName)) code += wrapper.snippet;
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
-                llvm::vfs::createPhysicalFileSystem().release());
-            if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
             macroWrapperDiagnostics_.clear();
             noteSnippetSiteLocked("macro-batches"); // AB0 S6 (T108)
-            macroUnit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_),
-                inputPath_, utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem),
-                CppCancellationToken{});
+            // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+            macroUnit = runSourceProbeLocked(code, detail::buildClangInvocationArguments(options_),
+                &macroWrapperConsumer_, &macroWrapperDiagnostics_);
             if (!macroUnit || macroUnit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
         }
         clang::ASTUnit& activeUnit = macroUnit ? *macroUnit : *ast_;
@@ -8485,8 +9057,21 @@ public:
     std::optional<bool> structurallyEquivalentRecord(
         const CppInteropSession& other, std::string_view name) const override
     {
+        // AB0 V1 (B1): the comparison a live session answers. Until now only IndexedCppSession
+        //     counted comparisons, so a cold build -- where every session is a live one -- reported
+        //     zero of them, and "no comparisons" could not be told apart from "no index to count
+        //     them". This counter is the other half.
+        basic::PhaseCounters::add("cpp.record-compare.clang-direct");
         const auto* rhs = dynamic_cast<const ClangSession*>(&other);
-        if (!rhs || name.empty()) return std::nullopt;
+        if (!rhs || name.empty())
+        {
+            basic::PhaseCounters::add("cpp.record-compare.clang-direct.unanswerable");
+            return std::nullopt;
+        }
+        if (basic::DiagnosticTrace::enabled(basic::DiagnosticTrace::Channel::Compare))
+            basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Compare,
+                std::string("clang-direct ") + std::string(name) +
+                (rhs == this ? " same-session" : " cross-session"));
         auto compare = [&]() -> std::optional<bool> {
             if (!ast_ || !rhs->ast_ || options_.targetTriple != rhs->options_.targetTriple ||
                 options_.language != rhs->options_.language ||
@@ -8621,14 +9206,12 @@ public:
         const std::string code = source_ + (cpp ? "\nconstexpr auto __nsc_macro_single = (" :
                                                    "\nstatic const __auto_type __nsc_macro_single = (") +
             std::string(name) + ");\n";
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         std::vector<CppSessionDiagnostic> diagnostics;
         detail::DiagnosticCollector collector(diagnostics);
         noteSnippetSiteLocked("object-macro-constant"); // AB0 S6 (T109)
-        auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
-                                                  utf8(options_.driverReferencePath), &collector,
-                                                  std::move(filesystem), CppCancellationToken{});
+        // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+        auto unit = runSourceProbeLocked(code, detail::buildClangInvocationArguments(options_), &collector,
+                                         &diagnostics);
         if (!unit || unit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
         auto& context = unit->getASTContext();
         for (const auto* declaration : context.getTranslationUnitDecl()->decls())
@@ -8705,15 +9288,13 @@ public:
             code += (cpp ? "constexpr auto __nsc_macro_b_" : "static const __auto_type __nsc_macro_b_") +
                 std::to_string(slot) + " = (" + valid[slot].second + ");\n";
         }
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return results;
         std::vector<CppSessionDiagnostic> diagnostics;
         detail::DiagnosticCollector collector(diagnostics);
         auto arguments = detail::buildClangInvocationArguments(options_);
         arguments.push_back("-ferror-limit=0");
         noteSnippetSiteLocked("object-macro-constants-batch"); // AB0 S6 (T109)
-        auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
-                                                  &collector, std::move(filesystem), CppCancellationToken{});
+        // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+        auto unit = runSourceProbeLocked(code, arguments, &collector, &diagnostics);
         if (!unit) return results;
         auto& context = unit->getASTContext();
         constexpr std::string_view prefix = "__nsc_macro_b_";
@@ -8756,8 +9337,6 @@ public:
         //     inicializador static en C debe ser una expresion constante, asi que Clang rechaza lo demas.
         const std::string code = source_ + "\nstatic const __auto_type __nsc_integer_constant_probe = (" +
             std::string(expression) + ");\n";
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         std::vector<CppSessionDiagnostic> diagnostics;
         detail::DiagnosticCollector collector(diagnostics);
         auto arguments = detail::buildClangInvocationArguments(options_);
@@ -8766,8 +9345,8 @@ public:
         if (cpp)
             adjusted = source_ + "\nconstexpr auto __nsc_integer_constant_probe = (" + std::string(expression) + ");\n";
         noteSnippetSiteLocked("integer-constant-probe"); // AB0 S6 (T110)
-        auto unit = detail::runClangSessionAction(adjusted, arguments, inputPath_, utf8(options_.driverReferencePath),
-                                                  &collector, std::move(filesystem), CppCancellationToken{});
+        // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+        auto unit = runSourceProbeLocked(adjusted, arguments, &collector, &diagnostics);
         if (!unit || unit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
         auto& context = unit->getASTContext();
         for (const auto* declaration : context.getTranslationUnitDecl()->decls())
@@ -8797,10 +9376,13 @@ public:
         //     nombre como simbolo de la accesora.
         const std::string code = source_ + "\nextern \"C\" { inline auto* " + accessor + "() { return &(" +
             std::string(spelling) + "); } }\n";
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         macroWrapperDiagnostics_.clear();
         noteSnippetSiteLocked("variable-template-accessor"); // AB0 S6 (T110)
+        // AB0 V1: not over the .pch of the probes: the unit becomes ast_, and a session AST read from a .pch
+        //     publishes other ODR hashes and another order of specializations in its index (see
+        //     adoptSyntheticDeclarations).
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return std::nullopt;
         auto unit = detail::runClangSessionAction(code, detail::buildClangInvocationArguments(options_), inputPath_,
             utf8(options_.driverReferencePath), &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
         if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return std::nullopt;
@@ -9025,6 +9607,7 @@ public:
         source_ = source;
         originalSource_ = source;
         inputPath_ = utf8(inputPath);
+        startProbePchLocked(); // AB0 V1: built while the parse below runs.
 
         noteSnippetSiteLocked("initialize"); // AB0 S6 (T111)
         ast_ = detail::runClangSessionAction(
@@ -9796,27 +10379,23 @@ private:
                 probe += "static const " + value.first + " __nsc_brace_probe_" + element + " = " + value.second + ";\n";
                 ordered.push_back(element);
             }
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> probeFilesystem(
-                llvm::vfs::createPhysicalFileSystem().release());
             std::vector<CppSessionDiagnostic> probeDiagnostics;
             detail::DiagnosticCollector probeCollector(probeDiagnostics);
             auto probeArguments = detail::buildClangInvocationArguments(options_);
             probeArguments.push_back("-ferror-limit=0");
             std::set<std::string> rejected(ordered.begin(), ordered.end());
             noteSnippetSiteLocked("macro-constant-probe"); // AB0 S6 (T112)
-            if (!probeFilesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
-                if (detail::runClangSessionAction(probe, probeArguments, inputPath_,
-                        utf8(options_.driverReferencePath), &probeCollector, std::move(probeFilesystem),
-                        CppCancellationToken{}))
-                {
-                    rejected.clear();
-                    for (const auto& diagnostic : probeDiagnostics)
-                        if (diagnostic.severity == CppSessionDiagnosticSeverity::Error && diagnostic.location &&
-                            diagnostic.location->file.filename() == "__nsc_brace_probe" &&
-                            diagnostic.location->line >= firstLine &&
-                            diagnostic.location->line < firstLine + ordered.size())
-                            rejected.insert(ordered[diagnostic.location->line - firstLine]);
-                }
+            // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+            if (runSourceProbeLocked(probe, probeArguments, &probeCollector, &probeDiagnostics))
+            {
+                rejected.clear();
+                for (const auto& diagnostic : probeDiagnostics)
+                    if (diagnostic.severity == CppSessionDiagnosticSeverity::Error && diagnostic.location &&
+                        diagnostic.location->file.filename() == "__nsc_brace_probe" &&
+                        diagnostic.location->line >= firstLine &&
+                        diagnostic.location->line < firstLine + ordered.size())
+                        rejected.insert(ordered[diagnostic.location->line - firstLine]);
+            }
             for (const auto& element : rejected)
             {
                 braceElements_.erase(element);
@@ -9933,15 +10512,13 @@ private:
                 code += (cpp ? "constexpr auto __nsc_macro_" : "static const __auto_type __nsc_macro_") + name + " = (" +
                     name + ");\n";
             }
-            llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
             std::vector<CppSessionDiagnostic> macroDiagnostics;
             detail::DiagnosticCollector collector(macroDiagnostics);
             auto arguments = detail::buildClangInvocationArguments(options_);
             arguments.push_back("-ferror-limit=0");
             noteSnippetSiteLocked("macro-constant-batch"); // AB0 S6 (T112)
-            if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
-                unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
-                                                     &collector, std::move(filesystem), CppCancellationToken{});
+            // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+            unit = runSourceProbeLocked(code, arguments, &collector, &macroDiagnostics);
             if (unit)
             {
                 auto& context = unit->getASTContext();
@@ -10020,12 +10597,19 @@ private:
     {
         if (snippet.empty()) return true;
         const std::string code = source_ + "\n" + snippet;
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
         macroWrapperDiagnostics_.clear();
         auto arguments = detail::buildClangInvocationArguments(options_);
         if (unlimitedErrors) arguments.push_back("-ferror-limit=0");
         noteSnippetSiteLocked("synthetic-declarations"); // AB0 S6 (T112)
+        // EN: AB0 V1: not over the .pch of the probes, unlike the read-only units: this unit becomes ast_, and the
+        //     index published from an AST whose declarations come from a .pch differs from the one published from
+        //     the text (other ODR hashes of the records, another order of template specializations; measured on
+        //     the Bullet and imgui sessions). The session keeps parsing the whole text here.
+        // ES: AB0 V1: no sobre el .pch de los sondeos: esta unidad pasa a ser ast_, y el indice publicado desde un
+        //     AST leido de un .pch difiere del publicado desde el texto (otros hashes ODR, otro orden de
+        //     especializaciones). Aqui la sesion sigue analizando el texto completo.
+        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
+        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return false;
         auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
             &macroWrapperConsumer_, std::move(filesystem), CppCancellationToken{});
         if (!unit || !unit->hasSema() || unit->getDiagnostics().hasErrorOccurred()) return false;
@@ -10365,16 +10949,13 @@ private:
             if (!typedefSnippet.empty())
             {
                 const std::string code = source_ + "\n" + typedefSnippet;
-                llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(
-                    llvm::vfs::createPhysicalFileSystem().release());
                 std::vector<CppSessionDiagnostic> typeDiagnostics;
                 detail::DiagnosticCollector collector(typeDiagnostics);
                 auto arguments = detail::buildClangInvocationArguments(options_);
                 arguments.push_back("-ferror-limit=0");
-                std::unique_ptr<clang::ASTUnit> unit;
-                if (!filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory)))
-                    unit = detail::runClangSessionAction(code, arguments, inputPath_,
-                        utf8(options_.driverReferencePath), &collector, std::move(filesystem), CppCancellationToken{});
+                // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+                std::unique_ptr<clang::ASTUnit> unit =
+                    runSourceProbeLocked(code, arguments, &collector, &typeDiagnostics);
                 // EN: T19-003. Clang keeps a typedef valid after some errors on its line, such as the implicit `int`
                 //     of `typedef __declspec(dllimport) T;`; one with an error on its appended line is not a type.
                 // ES: T19-003. Clang conserva valido un typedef tras algunos errores en su linea, como el `int`
@@ -10507,14 +11088,12 @@ private:
     std::set<std::string> acceptedMacroAccessors(const std::string& code, std::string_view prefix) const
     {
         std::set<std::string> accepted;
-        llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> filesystem(llvm::vfs::createPhysicalFileSystem().release());
-        if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) return accepted;
         std::vector<CppSessionDiagnostic> probeDiagnostics;
         detail::DiagnosticCollector collector(probeDiagnostics);
         auto arguments = detail::buildClangInvocationArguments(options_);
         arguments.push_back("-ferror-limit=0");
-        auto unit = detail::runClangSessionAction(code, arguments, inputPath_, utf8(options_.driverReferencePath),
-                                                  &collector, std::move(filesystem), CppCancellationToken{});
+        // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
+        auto unit = runSourceProbeLocked(code, arguments, &collector, &probeDiagnostics);
         if (!unit) return accepted;
         const auto sourceLines = static_cast<unsigned>(std::count(source_.begin(), source_.end(), '\n')) + 1;
         const auto& sources = unit->getSourceManager();
@@ -12065,8 +12644,20 @@ private:
         std::filesystem::path path;
         basic::Sha256Digest sourceDigest{};
         std::uint64_t generation = 0;
+        // AB0 V1 (C2): found on disk from an earlier run instead of built by this one.
+        bool reused = false;
     };
     mutable std::optional<SnippetPch> snippetPch_;
+    // AB0 V1 (C2): whether the snippet .pch directory of the options was created already.
+    mutable bool snippetPchDirectoryReady_ = false;
+    // AB0 V1 (C2 for the probes): the .pch of originalSource_ the read-only probes compile over, the build still
+    //     running (if any), the options it is built with, whether an earlier run left it, and whether it is usable
+    //     (0 not known yet, 1 usable, -1 not). See runSourceProbeLocked.
+    std::filesystem::path probePchPath_;
+    mutable std::shared_future<bool> probePchBuild_;
+    CppSessionOptions probePchOptions_;
+    bool probePchReused_ = false;
+    mutable int probePchState_ = 0;
     std::optional<basic::Sha256Digest> preprocessingFingerprint_;
     // T13-005: the function template specializations NativeSharp requested. / Las que pidio NativeSharp.
     mutable CppFunctionSpecializationNames functionSpecializationNames_;

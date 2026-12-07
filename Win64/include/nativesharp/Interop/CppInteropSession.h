@@ -559,6 +559,12 @@ public:
     virtual std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBitcode(
         const CppInterfaceAdapterRequest&, std::string& error) const
     { error = "the session cannot generate C++ interface adapters"; return std::nullopt; }
+    // AB0 V1 (C1): every interface adapter this session declares, emitted as one object instead of one
+    //     each. A session that answers nullopt without writing an error does not support the batch, and
+    //     the caller emits the adapters one by one as before; an error means the batch itself failed.
+    virtual std::optional<std::vector<std::uint8_t>> emitCppInterfaceAdapterBatchBitcode(
+        std::span<const CppInterfaceAdapterRequest>, std::string&) const
+    { return std::nullopt; }
     // T13-006: the class and function templates declared at namespace scope.
     virtual std::vector<CppTemplateName> templatesSnapshot() const { return {}; }
     // NSMeta X4-06: whether the record with this Clang USR (or a public base) declares a member function template.
@@ -682,6 +688,10 @@ public:
     //     never materializing Clang; nullopt means it cannot decide and structurallyEquivalentRecord must be asked.
     virtual std::optional<bool> structurallyEquivalentRecordFromIndex(
         const CppInteropSession&, std::string_view) const { return std::nullopt; }
+    // AB0 IA1: whether this session declares the record with this Clang USR, answered without parsing anything:
+    //     a live session looks in its own AST, an indexed one in its header index. nullopt means it cannot tell,
+    //     so the caller must try the session. It lets a caller skip the sessions that would only fail.
+    virtual std::optional<bool> declaresRecordUsr(std::string_view) const { return std::nullopt; }
     // Named namespace/file variables; nullopt means closed.
     virtual std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const = 0;
     virtual std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const
