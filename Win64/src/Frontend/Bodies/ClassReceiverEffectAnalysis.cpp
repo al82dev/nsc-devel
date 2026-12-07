@@ -220,6 +220,7 @@ std::optional<std::size_t> ProjectMethodBodyModel::classInterfaceTargetForExactT
 bool ProjectMethodBodyModel::classReceiverMayEscape(std::size_t callableOrdinal, std::optional<std::size_t> exactType,
     const ProjectVirtualDispatchModel* dispatch, bool deferVirtual) const
 {
+    const auto replayLock = lockReplaySharedCaches(); // AB0 V1: see replaySharedCacheMutex_.
     const auto key = std::make_tuple(callableOrdinal, exactType.value_or(std::size_t(-1)),
         dispatch != nullptr ? 1 : (deferVirtual ? 2 : 0));
     if (const auto found = classReceiverEscapeCache_.find(key); found != classReceiverEscapeCache_.end())
@@ -375,6 +376,7 @@ bool ProjectMethodBodyModel::classReceiverMayEscape(std::size_t callableOrdinal,
 bool ProjectMethodBodyModel::classParameterMayEscape(std::size_t callableOrdinal, std::size_t parameterOrdinal,
     std::optional<std::size_t> exactType, const ProjectVirtualDispatchModel* dispatch, bool deferVirtual) const
 {
+    const auto replayLock = lockReplaySharedCaches(); // AB0 V1: see replaySharedCacheMutex_.
     const auto key = std::make_tuple(callableOrdinal, parameterOrdinal, exactType.value_or(std::size_t(-1)),
         dispatch != nullptr ? 1 : (deferVirtual ? 2 : 0));
     if (const auto found = classParameterEscapeCache_.find(key); found != classParameterEscapeCache_.end())
