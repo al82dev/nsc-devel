@@ -1,4 +1,5 @@
 #include "nativesharp/Driver/CrashBoundary.h"
+#include "nativesharp/Driver/CrashDiagnostics.h"
 #include "Internal/CompilerRunConfiguration.h"
 #include "Internal/TeeBuffer.h"
 #include "nativesharp/Driver/CompilerConsole.h"
@@ -490,6 +491,9 @@ bool publishCompilerRun(
 
 int runCompiler(int argc, char** argv)
 {
+    // AB0 V1: the fault report and the dump are installed before any compiler code runs, so a defect in
+    //     the very first phase is still named instead of ending the process in silence.
+    nativesharp::driver::CrashDiagnostics::install();
     const bool traceWorker = std::any_of(argv + 1, argv + argc, isTraceWorkerArgument);
     std::vector<std::string_view> rawArguments;
     rawArguments.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0U);

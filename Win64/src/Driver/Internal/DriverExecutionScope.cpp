@@ -1,4 +1,5 @@
 #include "DriverExecutionScope.h"
+#include "nativesharp/Basic/HeapIntegrityCheck.h"
 
 #include "../../Basic/PhaseCounters.h"
 #include "../../Basic/PhaseTraceLog.h"
@@ -49,6 +50,13 @@ DriverExecutionScope::~DriverExecutionScope()
     {
         output << "trace " << trace << '\n';
     }
+    // AB0 V1: how many heap integrity checks ran and whether any of them found the heap damaged. Printed
+    //     even when none ran, so a report says plainly that the run was not looking.
+    output << "heap checks=" << basic::HeapIntegrityCheck::checkCount()
+           << " failures=" << basic::HeapIntegrityCheck::failureCount();
+    if (const std::string failure = basic::HeapIntegrityCheck::lastFailure(); !failure.empty())
+        output << " last=" << failure;
+    output << '\n';
     // AB0 S0 (T013): the named event counters go last, one per line, sorted by name.
     for (const basic::PhaseCounters::Entry &counter : basic::PhaseCounters::snapshot())
     {
