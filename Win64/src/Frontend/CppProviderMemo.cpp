@@ -81,6 +81,11 @@ void CppProviderMemo::storeFunctions(std::string key, FunctionResult result)
     functions_.emplace(std::move(key), std::move(result));
 }
 
+void CppProviderMemo::storeIncrementalFunctionBase(IncrementalFunctionBase base)
+{
+    incrementalBase_ = std::move(base);
+}
+
 void CppProviderMemo::storeGlobals(std::string key, std::vector<NamespaceStateSymbol> result)
 {
     globals_.emplace(std::move(key), std::move(result));
@@ -89,6 +94,7 @@ void CppProviderMemo::storeGlobals(std::string key, std::vector<NamespaceStateSy
 void CppProviderMemo::clear()
 {
     functions_.reset();
+    incrementalBase_.reset();
     globals_.reset();
 }
 }
