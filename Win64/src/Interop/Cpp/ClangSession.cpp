@@ -536,6 +536,44 @@ clang::QualType flattenVariableArrayPointers(clang::QualType type, clang::ASTCon
 //     `, ##__VA_ARGS__`), turned into a string (`#x`) or pasted to another token (`a##b`).
 // ES: T19-040. Como usa una macro de funcion cada parametro: como valor (una aparicion ordinaria, tambien el
 //     `, ##__VA_ARGS__` de GNU), convertido en cadena (`#x`) o pegado a otro token (`a##b`).
+// EN: AB0 I3. The C++ that nsc emits is linked into a NativeSharp artifact, and a NativeSharp DLL does not start
+//     the C runtime. A thread-safe local static compiled for MSVC references `_Init_thread_header`,
+//     `_Init_thread_footer`, `_Init_thread_abort` and `_Init_thread_epoch`, which only the C runtime startup
+//     libraries define, and linking those drags the whole startup in. Code generation turns the guarantee off for
+//     its own emission, as `/Zc:threadSafeInit-` does, so a local static of a header
+//     (`btTransform::getIdentity()`, `btMatrix3x3::getIdentity()`, `btQuaternion::getIdentity()`) is initialized on
+//     first use with no C runtime. Only code generation reads the option, so parsing, the AST, the ODR hashes and
+//     every cache identity stay as they were; the value is restored when the emission ends.
+// ES: AB0 I3. El C++ que nsc emite se enlaza en un artefacto de NativeSharp, y una DLL de NativeSharp no arranca
+//     el runtime de C. Un static local con seguridad de hilos compilado para MSVC referencia
+//     `_Init_thread_header`, `_Init_thread_footer`, `_Init_thread_abort` y `_Init_thread_epoch`, que solo definen
+//     las bibliotecas de arranque del runtime de C, y enlazarlas arrastra todo el arranque. La generacion de
+//     codigo apaga la garantia para su propia emision, como lo hace `/Zc:threadSafeInit-`, asi que un static local
+//     de un header (`btTransform::getIdentity()`, `btMatrix3x3::getIdentity()`,
+//     `btQuaternion::getIdentity()`) se inicializa al primer uso sin runtime de C. Solo la generacion de codigo
+//     lee la opcion, asi que el parseo, el AST, los hashes ODR y las identidades de cache quedan igual; el valor
+//     se restaura al terminar la emision.
+struct ScopedNonThreadsafeStatics
+{
+    explicit ScopedNonThreadsafeStatics(const clang::LangOptions& options)
+        : options_(const_cast<clang::LangOptions&>(options)), previous_(options.ThreadsafeStatics)
+    {
+        options_.ThreadsafeStatics = false;
+    }
+
+    ScopedNonThreadsafeStatics(const ScopedNonThreadsafeStatics&) = delete;
+    ScopedNonThreadsafeStatics& operator=(const ScopedNonThreadsafeStatics&) = delete;
+
+    ~ScopedNonThreadsafeStatics()
+    {
+        options_.ThreadsafeStatics = previous_;
+    }
+
+private:
+    clang::LangOptions& options_;
+    bool previous_;
+};
+
 struct MacroParameterUses
 {
     std::vector<bool> value;
@@ -2067,6 +2105,21 @@ void addAlternateFunctionNames(clang::ASTContext& context, std::vector<CppFuncti
 // AB0 S4 (T095): the definitions come from a CppVagueLinkageIndex (its walk is the one that was here, T092): the
 // session's own index when the context is the session AST, a fresh one for any other unit (thunk, adapter or macro
 // snippet). Same definitions, same order.
+// EN: AB0 I3. A file-scope or inline variable with a dynamic initializer (e.g. Bullet's `static btInfMaskConverter
+//     btInfinityMask = 0x7F800000;`) or a non-trivial destructor cannot be deferred by Clang's CodeGenModule: calling
+//     HandleTopLevelDecl on it unconditionally emits `.CRT$XCU` (`_GLOBAL__sub_I_...`) into every generated object
+//     even when nothing in that object references the variable. Such variables must not be eagerly offered in closure.
+// ES: AB0 I3. Una variable de ambito de archivo o inline con inicializador dinamico (p. ej. `btInfinityMask` de
+//     Bullet) o destructor no trivial no puede diferirse en CodeGenModule de Clang: llamar HandleTopLevelDecl sobre
+//     ella emite `.CRT$XCU` incondicionalmente en cada objeto aunque nadie la referencie. No debe ofrecerse en closure.
+bool varHasDynamicInitOrDestruction(const clang::VarDecl& variable, const clang::ASTContext& context)
+{
+    if (variable.isTemplated() || variable.getType()->isDependentType()) return false;
+    if (variable.needsDestruction(context) != clang::QualType::DK_none) return true;
+    if (!variable.hasInit()) return false;
+    return !variable.hasConstantInitialization();
+}
+
 bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTContext& context,
                                   const std::set<const clang::Decl*>& alreadyOffered,
                                   CppVagueLinkageIndex* index = nullptr)
@@ -2080,7 +2133,13 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
     }
     std::vector<clang::Decl*> closure;
     for (auto* declaration : index->vagueLinkageDefinitions())
-        if (!alreadyOffered.contains(declaration)) closure.push_back(declaration);
+    {
+        if (alreadyOffered.contains(declaration)) continue;
+        if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+            variable && varHasDynamicInitOrDestruction(*variable, context))
+            continue;
+        closure.push_back(declaration);
+    }
     // AB0 S0 (T022): how often the deferred definitions are offered, and how many definitions in total.
     basic::PhaseCounters::add("cpp.offer.calls");
     basic::PhaseCounters::add("cpp.offer.decls", closure.size());
@@ -8361,6 +8420,8 @@ public:
         clearEarlierErrorsLocked();
         const auto emissionDiagnostics = diagnostics_.size();
         auto& context = ast_->getASTContext();
+        // AB0 I3: this emission generates no thread-safe local statics, so it needs no C runtime startup.
+        const ScopedNonThreadsafeStatics nonThreadsafeStatics(context.getLangOpts());
         const std::set<std::string> wanted(mainSymbols.begin(), mainSymbols.end());
         clang::CodeGenOptions codeGenOptions = ast_->getCodeGenOpts();
         if (debugInformation != CppDebugInformation::None)
@@ -8411,6 +8472,7 @@ public:
         //     cuando compila la unidad entera; si no, una funcion inline de la biblioteca estandar que llama a otra
         //     (`std::current_exception`, `std::swap<int*>`) la dejaria sin definir.
         std::vector<clang::Decl*> closure;
+        std::vector<clang::VarDecl*> dynamicVars;
         const auto offer = [&](const clang::Decl* declaration) {
             if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(declaration))
             {
@@ -8430,7 +8492,12 @@ public:
                     variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm()) return;
                 if (variable->isInline() || !variable->isExternallyVisible() ||
                     variable->getTemplateSpecializationKind() == clang::TSK_ImplicitInstantiation)
-                    closure.push_back(const_cast<clang::VarDecl*>(variable));
+                {
+                    if (varHasDynamicInitOrDestruction(*variable, context))
+                        dynamicVars.push_back(const_cast<clang::VarDecl*>(variable));
+                    else
+                        closure.push_back(const_cast<clang::VarDecl*>(variable));
+                }
             }
         };
         std::function<void(const clang::DeclContext&)> visit = [&](const clang::DeclContext& scope) {
@@ -8659,8 +8726,10 @@ public:
         // T15-014: the deferred definitions the emitted bodies may reach, collected after Sema instantiated the
         //     requested members and what their bodies use. / Las definiciones diferidas que pueden alcanzar los
         //     cuerpos emitidos, reunidas despues de que Sema instancio los miembros pedidos y lo que usan.
+        std::vector<std::pair<clang::VarDecl*, std::string>> deferredDynamicVars;
         {
             closure.clear();
+            dynamicVars.clear();
             // AB0 S4 (T096): the walk that was here (scopes, function template specializations, complete class
             //     template specializations, namespaces, linkage specifications, export declarations, defined
             //     non-dependent records) is CppVagueLinkageIndex::memberClosureVisitSequence, kept by the session
@@ -8674,6 +8743,11 @@ public:
                 if (!streamed.insert(decl).second) continue;
                 if (cppEmissionTraced()) traceCppEmission("defer " + declarationNameForDiagnostic(*decl));
                 if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return nullptr;
+            }
+            for (auto* var : dynamicVars)
+            {
+                if (!streamed.insert(var).second) continue;
+                deferredDynamicVars.emplace_back(var, generator->GetMangledName(clang::GlobalDecl(var)).str());
             }
         }
         // EN: X2. The specializations of function templates that are never defined (std's `_Returns_exactly<T>()`,
@@ -8706,6 +8780,47 @@ public:
         traceCppEmission("generate the translation unit");
         generator->HandleTranslationUnit(context);
         auto emittedModule = generator->ReleaseModule();
+        // AB0 I3: only emit dynamic-init / non-trivial-dtor closure variables that the emitted module actually
+        //     references as undefined globals, avoiding spurious `.CRT$XCU` initializers (such as Bullet's
+        //     `btInfinityMask`) in unrelated objects.
+        if (emittedModule && !deferredDynamicVars.empty())
+        {
+            std::vector<clang::VarDecl*> neededDynamicVars;
+            for (const auto& [var, mangled] : deferredDynamicVars)
+                if (auto* global = emittedModule->getGlobalVariable(mangled, true); global && global->isDeclaration())
+                    neededDynamicVars.push_back(var);
+            if (!neededDynamicVars.empty())
+            {
+                auto retryGenerator = clang::CreateLLVMCodeGen(ast_->getDiagnostics(), "nsc.cpp.inline",
+                    ast_->getVirtualFileSystemPtr(), ast_->getHeaderSearchOpts(), ast_->getPreprocessorOpts(),
+                    codeGenOptions, llvmContext);
+                if (!retryGenerator) return nullptr;
+                retryGenerator->Initialize(context);
+                std::set<const clang::Decl*> retryStreamed;
+                for (auto& [declaration, name] : selected)
+                {
+                    auto* decl = const_cast<clang::Decl*>(declaration.getDecl());
+                    if (auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(decl);
+                        method && method->isExplicitlyDefaulted() && !method->doesThisDeclarationHaveABody())
+                        continue;
+                    retryStreamed.insert(decl);
+                    if (!retryGenerator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return nullptr;
+                    if (!retryGenerator->GetAddrOfGlobal(declaration, false)) return nullptr;
+                }
+                for (auto* decl : closure)
+                {
+                    if (!retryStreamed.insert(decl).second) continue;
+                    if (!retryGenerator->HandleTopLevelDecl(clang::DeclGroupRef(decl))) return nullptr;
+                }
+                for (auto* var : neededDynamicVars)
+                {
+                    if (!retryStreamed.insert(var).second) continue;
+                    if (!retryGenerator->HandleTopLevelDecl(clang::DeclGroupRef(var))) return nullptr;
+                }
+                retryGenerator->HandleTranslationUnit(context);
+                emittedModule = retryGenerator->ReleaseModule();
+            }
+        }
         traceCppEmission("translation unit generated");
         if (!emittedModule)
         {

@@ -278,23 +278,18 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
     if (threadLocalSharedPointerCache_.size() < namedTypeCount * 2U)
         threadLocalSharedPointerCache_.assign(namedTypeCount * 2U, 0);
 
-    struct QueryResult
-    {
-        bool found = false;
-        bool dependedOnCycle = false;
-    };
-    std::vector<std::size_t> unsettledStates;
+    std::vector<std::size_t> visitedInThisCall;
 
-    const auto checkOrdinal = [&](auto&& self, std::size_t ordinal, bool includeDerived) -> QueryResult
+    const auto checkOrdinal = [&](auto&& self, std::size_t ordinal, bool includeDerived) -> bool
     {
-        if (ordinal >= namedTypeCount) return {};
+        if (ordinal >= namedTypeCount) return false;
         const std::size_t stateIndex = ordinal * 2U + (includeDerived ? 1U : 0U);
         const std::uint8_t cached = threadLocalSharedPointerCache_[stateIndex];
-        if (cached == 3U) return {true, false};
-        if (cached == 2U) return {false, false};
-        if (cached == 1U) return {false, true};
+        if (cached == 3U) return true;
+        if (cached == 2U || cached == 1U) return false;
 
         threadLocalSharedPointerCache_[stateIndex] = 1U;
+        visitedInThisCall.push_back(stateIndex);
         const auto& declaration = nameLookup_->namedTypes()[ordinal];
         if (genericModel_ != nullptr)
         {
@@ -311,13 +306,12 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
                     declaration.identity.key() == expected && specialization->templateKey == original.canonicalKey)
                 {
                     threadLocalSharedPointerCache_[stateIndex] = 3U;
-                    return {true, false};
+                    return true;
                 }
             }
         }
 
-        bool dependedOnCycle = false;
-        const auto checkKey = [&](auto&& selfKey, std::string_view candidate, bool childIncludeDerived) -> QueryResult
+        const auto checkKey = [&](auto&& selfKey, std::string_view candidate, bool childIncludeDerived) -> bool
         {
             if (candidate.starts_with("ref:") || candidate.starts_with("refmut:"))
             {
@@ -337,17 +331,14 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
             }
             if (const auto elements = ProjectTypeConversion::tupleElementTypeKeys(candidate))
             {
-                bool tupleCycle = false;
                 for (const auto& element : *elements)
                 {
-                    const QueryResult sub = selfKey(selfKey, element, childIncludeDerived);
-                    if (sub.found) return {true, false};
-                    tupleCycle = tupleCycle || sub.dependedOnCycle;
+                    if (selfKey(selfKey, element, childIncludeDerived)) return true;
                 }
-                return {false, tupleCycle};
+                return false;
             }
             const auto childOrdinal = typeOrdinalForKey(candidate);
-            if (!childOrdinal.has_value()) return {};
+            if (!childOrdinal.has_value()) return false;
             return self(self, *childOrdinal, childIncludeDerived);
         };
 
@@ -355,13 +346,11 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
         {
             for (const std::size_t derived : sharedStaticDerivedByType_[ordinal])
             {
-                const QueryResult sub = self(self, derived, true);
-                if (sub.found)
+                if (self(self, derived, true))
                 {
                     threadLocalSharedPointerCache_[stateIndex] = 3U;
-                    return {true, false};
+                    return true;
                 }
-                dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
             }
         }
         if (declaration.kind == NamedTypeDeclarationKind::Class)
@@ -373,25 +362,20 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
                 {
                     for (const ast::TypeSyntax* base : part.syntax->typeSyntaxes())
                     {
-                        const QueryResult sub = checkKey(checkKey, canonicalTypeKey(base, *nameLookup_), false);
-                        if (sub.found)
+                        if (checkKey(checkKey, canonicalTypeKey(base, *nameLookup_), false))
                         {
                             threadLocalSharedPointerCache_[stateIndex] = 3U;
-                            return {true, false};
+                            return true;
                         }
-                        dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
                     }
                 }
                 else if (part.syntax->typeSyntax() != nullptr)
                 {
-                    const QueryResult sub = checkKey(
-                        checkKey, canonicalTypeKey(part.syntax->typeSyntax(), *nameLookup_), false);
-                    if (sub.found)
+                    if (checkKey(checkKey, canonicalTypeKey(part.syntax->typeSyntax(), *nameLookup_), false))
                     {
                         threadLocalSharedPointerCache_[stateIndex] = 3U;
-                        return {true, false};
+                        return true;
                     }
-                    dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
                 }
             }
         }
@@ -402,26 +386,15 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
                 if (memberOrdinal >= members_.size()) continue;
                 const auto& field = members_[memberOrdinal];
                 if (field.kind != ClassMemberKind::Field || field.isStatic) continue;
-                const QueryResult sub = checkKey(checkKey, field.declaredTypeKey, true);
-                if (sub.found)
+                if (checkKey(checkKey, field.declaredTypeKey, true))
                 {
                     threadLocalSharedPointerCache_[stateIndex] = 3U;
-                    return {true, false};
+                    return true;
                 }
-                dependedOnCycle = dependedOnCycle || sub.dependedOnCycle;
             }
         }
 
-        if (!dependedOnCycle)
-        {
-            threadLocalSharedPointerCache_[stateIndex] = 2U;
-        }
-        else
-        {
-            threadLocalSharedPointerCache_[stateIndex] = 0U;
-            unsettledStates.push_back(stateIndex);
-        }
-        return {false, dependedOnCycle};
+        return false;
     };
 
     const auto checkRootKey = [&](auto&& selfKey, std::string_view candidate) -> bool
@@ -442,16 +415,14 @@ bool ProjectMemberModel::typeContainsThreadLocalSharedPointer(std::string_view t
         }
         const auto ordinal = typeOrdinalForKey(candidate);
         if (!ordinal.has_value()) return false;
-        return checkOrdinal(checkOrdinal, *ordinal, true).found;
+        return checkOrdinal(checkOrdinal, *ordinal, true);
     };
 
     const bool found = checkRootKey(checkRootKey, typeKey);
-    if (!found)
-    {
-        for (const std::size_t stateIndex : unsettledStates)
-            if (threadLocalSharedPointerCache_[stateIndex] == 0U)
-                threadLocalSharedPointerCache_[stateIndex] = 2U;
-    }
+    const std::uint8_t finalState = found ? 0U : 2U;
+    for (const std::size_t stateIndex : visitedInThisCall)
+        if (threadLocalSharedPointerCache_[stateIndex] == 1U)
+            threadLocalSharedPointerCache_[stateIndex] = finalState;
     return found;
 }
 

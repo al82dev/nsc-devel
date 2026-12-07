@@ -7,6 +7,30 @@ namespace nativesharp::driver
 {
 using target::BuiltinLayoutKind;
 
+static bool isPublishedDispatchSlotMethod(const interop::LibraryMetadata& metadata,
+                                          const interop::LibraryMetadataMember& member)
+{
+    constexpr std::uint8_t kMethodKind = 2U;
+    constexpr std::uint8_t kPublicAccessibility = 3U;
+    constexpr std::uint32_t kVirtual = 1U << 3U;
+    constexpr std::uint32_t kOverride = 1U << 4U;
+    constexpr std::uint32_t kAbstract = 1U << 5U;
+    constexpr std::uint32_t kExternC = 1U << 8U;
+    constexpr std::uint32_t kExportedC = 1U << 9U;
+    constexpr std::uint32_t kCompilerGenerated = 1U << 10U;
+    constexpr std::uint32_t kImportedC = 1U << 20U;
+    if (member.kind != kMethodKind || member.mangledName.empty() ||
+        (member.flags & (kVirtual | kOverride)) == 0U ||
+        (member.flags & (kAbstract | kCompilerGenerated | kImportedC)) != 0U ||
+        ((member.flags & kExternC) != 0U && (member.flags & kExportedC) == 0U))
+        return false;
+    const interop::LibraryMetadataType* declaringType = metadataTypeForKey(metadata, member.declaringTypeKey);
+    if (declaringType == nullptr || declaringType->accessibility != kPublicAccessibility ||
+        !isPubliclyReachableMetadataType(metadata, *declaringType))
+        return false;
+    return canMaterializePrecompiledDeclaration(metadata, member);
+}
+
 static bool isInternalTemplateDependency(const interop::LibraryMetadata& metadata,
                                          const interop::LibraryMetadataMember& member)
 {
@@ -317,8 +341,12 @@ bool canMaterializePrecompiledDeclaration(const interop::LibraryMetadata &metada
         return false;
     }
 
+    constexpr std::uint32_t kVirtual = 1U << 3U;
+    constexpr std::uint32_t kOverride = 1U << 4U;
+    const bool isDispatchSlotMethod = (member.flags & (kVirtual | kOverride | kAbstract)) != 0U;
     if (!hasConsumerCallableAccessibility(member.accessibility) && !isTemplateOwner() &&
         !isInternalTemplateDependency(metadata, member) &&
+        !isDispatchSlotMethod &&
         declaringType->kind != interop::LibraryMetadataTypeKind::Interface)
     {
         return false;
@@ -556,7 +584,8 @@ std::vector<std::string> publishedNativeSymbols(const interop::LibraryMetadata &
         // does not reconstruct as `new` declarations.
         if ((isConsumerCallableNativeMethod(member) && canMaterializeNativeMethod(metadata, member)) ||
             (isInternalTemplateDependency(metadata, member) && !member.mangledName.empty() &&
-             canMaterializePrecompiledDeclaration(metadata, member)))
+             canMaterializePrecompiledDeclaration(metadata, member)) ||
+            isPublishedDispatchSlotMethod(metadata, member))
         {
             symbols.push_back(member.mangledName);
         }

@@ -39,6 +39,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <optional>
@@ -50,15 +51,56 @@ namespace nativesharp::llvm_backend
 {
 namespace
 {
+// EN: AB0 I3. The partitioned code-generation directory holds the C++ nsc emits for the external groups and the
+//     objects it compiles from them. nsc removes it when the bundle dies, so a rejected link (T16-003) loses the
+//     very input it names. NSC_KEEP_LINK_TEMPS=<directory>, the variable the link temporaries already use, places
+//     this directory under that root and keeps it after the run. Unset: nothing changes.
+// ES: AB0 I3. La carpeta de generacion de codigo particionada guarda el C++ que nsc emite para los grupos
+//     externos y los objetos que compila de el. nsc la borra al morir el paquete, asi que un enlace rechazado
+//     (T16-003) pierde la entrada misma que nombra. NSC_KEEP_LINK_TEMPS=<carpeta>, la variable que ya usan los
+//     temporales del enlace, la coloca bajo esa raiz y la conserva despues de la corrida. Sin poner: nada cambia.
+std::string keepCodeGenerationTemporariesRoot()
+{
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "NSC_KEEP_LINK_TEMPS") != 0 || value == nullptr) return std::string();
+    std::string result(value);
+    std::free(value);
+    return result;
+#else
+    const char* value = std::getenv("NSC_KEEP_LINK_TEMPS");
+    if (value == nullptr) return std::string();
+    return std::string(value);
+#endif
+}
+
 std::optional<std::filesystem::path> createTemporaryDirectory(std::string& error)
 {
     std::error_code filesystemError;
-    const std::filesystem::path root = std::filesystem::temp_directory_path(filesystemError);
-    if (filesystemError)
+    const std::string keepRoot = keepCodeGenerationTemporariesRoot();
+    std::filesystem::path root;
+    if (!keepRoot.empty())
     {
-        error = "could not resolve the system temporary directory for partitioned code generation: " +
-            filesystemError.message();
-        return std::nullopt;
+        root = std::filesystem::path(keepRoot);
+        std::filesystem::create_directories(root, filesystemError);
+        if (filesystemError)
+        {
+            error = "could not create the NSC_KEEP_LINK_TEMPS directory '" + keepRoot + "' for partitioned code "
+                "generation: " + filesystemError.message();
+            return std::nullopt;
+        }
+        filesystemError.clear();
+    }
+    else
+    {
+        root = std::filesystem::temp_directory_path(filesystemError);
+        if (filesystemError)
+        {
+            error = "could not resolve the system temporary directory for partitioned code generation: " +
+                filesystemError.message();
+            return std::nullopt;
+        }
     }
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     for (std::uint32_t attempt = 0; attempt < 100; ++attempt)
@@ -1302,6 +1344,8 @@ ProjectOopObjectBundle::ProjectOopObjectBundle(
 ProjectOopObjectBundle::~ProjectOopObjectBundle()
 {
     if (temporaryDirectory_.empty()) return;
+    // AB0 I3: NSC_KEEP_LINK_TEMPS keeps the emitted C++ and its objects for inspection after the run.
+    if (!keepCodeGenerationTemporariesRoot().empty()) return;
     std::error_code error;
     std::filesystem::remove_all(temporaryDirectory_, error);
 }
