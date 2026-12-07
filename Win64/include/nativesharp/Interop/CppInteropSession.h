@@ -731,6 +731,16 @@ public:
     // Deterministic digest of specializations/deductions materialized in this session (empty when none).
     virtual std::string activeSpecializationDigest() const { return {}; }
 
+    // Lightweight summary of declarations created or mutated by the most recent template/macro call,
+    // allowing incremental caches to attribute deltas in O(mutated decls) without rescanning the TU.
+    struct MutationRecord
+    {
+        std::vector<std::string> recordUsrs;
+        std::vector<std::string> functionUsrs;
+        std::vector<std::string> macroWrappers;
+    };
+    virtual MutationRecord takeLastMutationRecord() const { return {}; }
+
 private:
     std::optional<CppInteropLibraryIdentity> cacheIdentity_;
 };

@@ -203,7 +203,8 @@ std::optional<std::string> cppEnclosingRecordName(const clang::RecordDecl& enclo
 //     las restricciones y calcula el layout; una instanciacion que rechaza queda incompleta y no se importa.
 // T13-006: with a seed, only the types that the seed record names. / Con semilla, solo los que nombra ese record.
 void instantiateNamedSpecializations(clang::ASTContext& context, clang::Sema& sema,
-                                     clang::QualType seed = {}, clang::SourceLocation seedLocation = {})
+                                     clang::QualType seed = {}, clang::SourceLocation seedLocation = {},
+                                     std::vector<const clang::CXXRecordDecl*>* touchedSpecializations = nullptr)
 {
     std::vector<std::pair<clang::QualType, clang::SourceLocation>> pending;
     std::set<const clang::Type*> visited;
@@ -269,11 +270,14 @@ void instantiateNamedSpecializations(clang::ASTContext& context, clang::Sema& se
         // ES: T19-036. Las clases miembro publicas de una especializacion se pueden nombrar desde NativeSharp
         //     (`Box<int>.Item`); se instancian con ella.
         if (llvm::isa<clang::ClassTemplateSpecializationDecl>(record) || record->getInstantiatedFromMemberClass())
+        {
+            if (touchedSpecializations) touchedSpecializations->push_back(record);
             for (const auto* member : record->decls())
                 if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(member);
                     nested && !nested->isImplicit() && nested->getAccess() == clang::AS_public &&
                     nested->getInstantiatedFromMemberClass() && !nested->isDependentContext())
                     add(context.getCanonicalTagType(nested), location);
+        }
         for (const auto& base : record->bases()) add(base.getType(), location);
         for (const auto* field : record->fields()) add(field->getType(), location);
         for (const auto* method : record->methods())
@@ -7140,12 +7144,19 @@ public:
         std::string_view qualifiedName, bool function, std::span<const CppTemplateArgument> arguments) const override
     {
         std::lock_guard lock(mutex_);
+        lastMutation_ = {};
         auto result = instantiateTemplateLocked(qualifiedName, function, arguments);
         // T19-003: repeated after a reparse that adds a C++ macro wrapper. / Se repite tras un nuevo analisis que
         //     agrega un envoltorio de macro C++.
         if (result && result->instantiated)
             templateUses_.push_back({std::string(qualifiedName), function, {arguments.begin(), arguments.end()}});
         return result;
+    }
+
+    MutationRecord takeLastMutationRecord() const override
+    {
+        std::lock_guard lock(mutex_);
+        return std::exchange(lastMutation_, {});
     }
 
     // EN: T5. The template and arguments of a class template specialization this translation unit declares, so
@@ -7329,7 +7340,10 @@ public:
         if (!usr || *usr != expectedUsr) return nullptr;
         if (sema.RequireCompleteType(location, type, clang::diag::err_incomplete_type)) return nullptr;
         // The types the specialization names, as for one the header names.
-        instantiateNamedSpecializations(context, sema, type.getCanonicalType(), location);
+        std::vector<const clang::CXXRecordDecl*> touched;
+        instantiateNamedSpecializations(context, sema, type.getCanonicalType(), location, &touched);
+        recordTouchedRecordLocked(specialization);
+        for (const auto* rec : touched) recordTouchedRecordLocked(rec);
         invalidateAstCachesLocked(false);
         return specialization;
     }
@@ -7339,6 +7353,7 @@ public:
         std::string_view qualifiedName, std::span<const CppTemplateArgument> arguments) const override
     {
         std::lock_guard lock(mutex_);
+        lastMutation_ = {};
         if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus || options_.macroExpansionOnly)
             return std::nullopt;
         auto& context = ast_->getASTContext();
@@ -7606,7 +7621,10 @@ public:
             }
             // The types that the specialization names, as for one the header names.
             // Los tipos que nombra la especializacion, como para una que nombra el encabezado.
-            instantiateNamedSpecializations(context, sema, type.getCanonicalType(), location);
+            std::vector<const clang::CXXRecordDecl*> touched;
+            instantiateNamedSpecializations(context, sema, type.getCanonicalType(), location, &touched);
+            recordTouchedRecordLocked(specialization);
+            for (const auto* rec : touched) recordTouchedRecordLocked(rec);
             invalidateAstCachesLocked(false);
             result.instantiated = true;
             result.name = *name;
@@ -7687,7 +7705,12 @@ public:
             target.path.push_back(result.name);
             result.aliasTarget = std::move(target);
         }
-        for (auto* specialization : found) functionSpecializationNames_.emplace(specialization->getCanonicalDecl(), result.name);
+        for (auto* specialization : found)
+        {
+            functionSpecializationNames_.emplace(specialization->getCanonicalDecl(), result.name);
+            if (const auto usr = declarationUsr(specialization))
+                lastMutation_.functionUsrs.push_back(*usr);
+        }
         invalidateAstCachesLocked(false);
         return result;
     }
@@ -7706,6 +7729,7 @@ public:
     {
         {
             std::lock_guard lock(mutex_);
+            lastMutation_ = {};
             if (ast_)
                 if (auto expanded = expandCFunctionMacroCall(name, argumentTypes, &site)) return expanded;
         }
@@ -7715,15 +7739,31 @@ public:
         std::span<const CppMacroCallRequest> requests) const override
     {
         std::vector<std::optional<CppTemplateInstantiation>> results;
+        MutationRecord batchMutation;
         {
             std::lock_guard lock(mutex_);
+            lastMutation_ = {};
             if (!ast_) return std::vector<std::optional<CppTemplateInstantiation>>(requests.size());
             results = expandCFunctionMacroCallsBatchLocked(requests);
+            batchMutation = std::exchange(lastMutation_, {});
         }
         for (std::size_t index = 0; index < requests.size(); ++index)
         {
             if (!results[index])
+            {
                 results[index] = deduceFunctionTemplateCall(requests[index].name, requests[index].arguments);
+                auto sub = takeLastMutationRecord();
+                batchMutation.recordUsrs.insert(
+                    batchMutation.recordUsrs.end(), sub.recordUsrs.begin(), sub.recordUsrs.end());
+                batchMutation.functionUsrs.insert(
+                    batchMutation.functionUsrs.end(), sub.functionUsrs.begin(), sub.functionUsrs.end());
+                batchMutation.macroWrappers.insert(
+                    batchMutation.macroWrappers.end(), sub.macroWrappers.begin(), sub.macroWrappers.end());
+            }
+        }
+        {
+            std::lock_guard lock(mutex_);
+            lastMutation_ = std::move(batchMutation);
         }
         return results;
     }
@@ -7788,6 +7828,7 @@ public:
         std::span<const CppTemplateArgument> explicitTypes) const override
     {
         std::lock_guard lock(mutex_);
+        lastMutation_ = {};
         auto result = deduceFunctionTemplateCallWithExplicitLocked(qualifiedName, argumentTypes, explicitTypes);
         // STL: repeated after a reparse, as the instantiations are (a call deduced before the members are
         //     imported). / Se repite tras un nuevo analisis, como las instanciaciones.
@@ -8128,13 +8169,21 @@ public:
         // T6: the records snapshot captures these as constructors of their record. / El snapshot los captura.
         if (qualifiedName.starts_with("@constructor:"))
             for (auto* specialization : found)
+            {
                 if (const auto usr = declarationUsr(specialization)) deducedConstructorUsrs_.insert(*usr);
+                if (const auto* ctor = llvm::dyn_cast<clang::CXXMethodDecl>(specialization))
+                    recordTouchedRecordLocked(ctor->getParent());
+            }
         // X2: each specialization keeps its own template's name (a `!=` request also deduces `==` ones). / Cada
         //     especializacion conserva el nombre de su propia plantilla.
         for (auto* specialization : found)
+        {
             functionSpecializationNames_.emplace(specialization->getCanonicalDecl(),
                 specialization->getPrimaryTemplate() ? specialization->getPrimaryTemplate()->getNameAsString()
                                                      : result.name);
+            if (const auto usr = declarationUsr(specialization))
+                lastMutation_.functionUsrs.push_back(*usr);
+        }
         invalidateAstCachesLocked(false);
         return result;
     }
@@ -9765,7 +9814,10 @@ private:
                 if (!name) return reject("a specialization that cannot be imported as a NativeSharp type");
                 path.push_back(*name);
                 result.clangUsr = declarationUsr(specialization);
-                instantiateNamedSpecializations(context, sema, current, location);
+                std::vector<const clang::CXXRecordDecl*> touched;
+                instantiateNamedSpecializations(context, sema, current, location, &touched);
+                recordTouchedRecordLocked(specialization);
+                for (const auto* rec : touched) recordTouchedRecordLocked(rec);
             }
             else
             {
@@ -11265,6 +11317,7 @@ private:
         macroWrapperByCall_.emplace(key, wrapperName);
         macroOfWrapper_.emplace(wrapperName, macroName);
         macroWrapperReferences_.emplace(wrapperName, std::move(references));
+        lastMutation_.macroWrappers.push_back(wrapperName);
         cache_.freeFunctions.reset();
         return true;
     }
@@ -12699,7 +12752,10 @@ private:
         if (!completed) return false;
         const auto* def = record->getDefinition();
         if (!def || def->isInvalidDecl()) return false;
-        instantiateNamedSpecializations(context, sema, type, location);
+        std::vector<const clang::CXXRecordDecl*> touched;
+        instantiateNamedSpecializations(context, sema, type, location, &touched);
+        recordTouchedRecordLocked(def);
+        for (const auto* rec : touched) recordTouchedRecordLocked(rec);
         if (std::find(recordAliasInstantiations_.begin(), recordAliasInstantiations_.end(), qualifiedAliasName) ==
             recordAliasInstantiations_.end())
             recordAliasInstantiations_.emplace_back(qualifiedAliasName);
@@ -12709,7 +12765,26 @@ private:
     bool instantiateRecordAliasTarget(std::string_view qualifiedAliasName) const override
     {
         std::lock_guard lock(mutex_);
+        lastMutation_ = {};
         return instantiateRecordAliasTargetLocked(qualifiedAliasName);
+    }
+
+    void recordTouchedRecordLocked(const clang::RecordDecl* record) const
+    {
+        if (!record) return;
+        if (const auto* def = record->getDefinition()) record = def;
+        if (record->isInvalidDecl()) return;
+        if (const auto usr = declarationUsr(record); usr && !usr->empty())
+            lastMutation_.recordUsrs.push_back(*usr);
+        for (const auto* member : record->decls())
+        {
+            if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(member);
+                nested && !nested->isImplicit() && nested->isCompleteDefinition() &&
+                !nested->isDependentContext() && !nested->isInvalidDecl())
+            {
+                recordTouchedRecordLocked(nested);
+            }
+        }
     }
 
     mutable std::vector<TemplateUse> templateUses_;
@@ -12768,6 +12843,7 @@ private:
     //     allocations, errors; CppVagueLinkageIndex.h). Reached through vagueLinkageIndexLocked().
     mutable CppVagueLinkageIndex vagueLinkageIndex_;
     mutable CachedSnapshots cache_;
+    mutable MutationRecord lastMutation_;
     CppSessionState state_ = CppSessionState::Closed;
 };
 }

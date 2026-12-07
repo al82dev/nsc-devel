@@ -64,17 +64,6 @@ std::string recordIdentityKey(const CppRecordDeclaration& r)
     return r.qualifiedName;
 }
 
-std::uint64_t recordStateFingerprint(const CppRecordDeclaration& r)
-{
-    std::uint64_t h = r.complete ? 1ULL : 0ULL;
-    h ^= static_cast<std::uint64_t>(r.fields.size()) * 1315423911ULL;
-    h ^= static_cast<std::uint64_t>(r.methods.size()) * 2654435761ULL;
-    h ^= static_cast<std::uint64_t>(r.bases.size()) * 97531ULL;
-    h ^= r.sizeBits.value_or(0ULL) * 17ULL;
-    h ^= static_cast<std::uint64_t>(r.odrHash.value_or(0U)) * 31ULL;
-    return h;
-}
-
 std::string functionIdentityKey(const CppFunctionDeclaration& fn)
 {
     std::string k;
@@ -187,180 +176,265 @@ std::string IndexedCppSession::activeSpecializationDigest() const
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
-void IndexedCppSession::ensureLiveBaselineLocked(const CppInteropSession& clang,
-                                                 bool needRecords,
-                                                 bool needFunctions) const
+std::vector<CppNativeStructLayout> IndexedCppSession::captureNewNativeLayoutsLocked(
+    const CppInteropSession& clang,
+    const CppTemplateInstantiation* inst) const
 {
-    if (needRecords && !liveRecordsBaselineInitialized_)
-    {
-        liveRecordsBaselineInitialized_ = true;
-        if (const auto records = clang.recordsSnapshotShared())
-        {
-            lastScannedRecordsPtr_ = records.get();
-            seenLiveRecords_.reserve(records->size() * 2 + 16);
-            for (const auto& r : *records)
-                seenLiveRecords_.insert_or_assign(recordIdentityKey(r), recordStateFingerprint(r));
-        }
-    }
-    if (needFunctions && !liveFunctionsBaselineInitialized_)
-    {
-        liveFunctionsBaselineInitialized_ = true;
-        if (const auto functions = clang.freeFunctionsSnapshotShared())
-        {
-            lastScannedFunctionsPtr_ = functions.get();
-            seenLiveFunctions_.reserve(functions->size() * 2 + 16);
-            for (const auto& fn : *functions)
-                seenLiveFunctions_.insert(functionIdentityKey(fn));
-        }
-    }
     if (!liveLayoutsBaselineInitialized_)
     {
         liveLayoutsBaselineInitialized_ = true;
         for (const auto& l : clang.nativeStructLayoutsSnapshot())
             seenLiveNativeLayouts_.insert(nativeLayoutIdentityKey(l));
     }
-}
-
-CppIncrementalTemplateCache::InstantiationDelta IndexedCppSession::captureLiveDeltaLocked(
-    const CppInteropSession& clang,
-    bool captureRecords,
-    bool captureFunctions,
-    const CppTemplateInstantiation* inst) const
-{
-    CppIncrementalTemplateCache::InstantiationDelta delta;
-    if (captureRecords)
-    {
-        if (const auto records = clang.recordsSnapshotShared();
-            records && records.get() != lastScannedRecordsPtr_)
-        {
-            lastScannedRecordsPtr_ = records.get();
-            for (const auto& r : *records)
-            {
-                const std::string key = recordIdentityKey(r);
-                const std::uint64_t fp = recordStateFingerprint(r);
-                const auto it = seenLiveRecords_.find(key);
-                if (it == seenLiveRecords_.end() || it->second != fp)
-                {
-                    seenLiveRecords_.insert_or_assign(key, fp);
-                    CppHeaderIndexRecordExtra extra;
-                    extra.valueOperations = clang.recordValueOperations(r.qualifiedName);
-                    extra.implicitLifetimeDeclarations = clang.implicitLifetimeDeclarations(r.qualifiedName);
-                    extra.cPlainReplaySyntax = clang.cRecordHasPlainReplaySyntax(r.qualifiedName);
-                    extra.cppPlainReplaySyntax = clang.cppRecordHasPlainReplaySyntax(r.qualifiedName);
-                    extra.cPackedReplaySyntax = clang.cRecordHasPackedReplaySyntax(r.qualifiedName);
-                    if (r.clangUsr && !r.clangUsr->empty())
-                    {
-                        extra.hasMemberTemplates = clang.recordHasMemberTemplates(*r.clangUsr);
-                        if (auto desc = clang.describeRecordSpecialization(*r.clangUsr))
-                        {
-                            incrementalCache_.recordRecordSpecialization(*r.clangUsr, desc);
-                            delta.recordSpecializations.emplace_back(*r.clangUsr, std::move(*desc));
-                        }
-                    }
-                    delta.records.push_back(r);
-                    delta.recordExtras.push_back(std::move(extra));
-                }
-            }
-        }
-        // Ensure the primary instantiated record is always present in this key's delta even if
-        // an earlier call in the same session had already instantiated it.
-        if (inst && inst->clangUsr && !inst->clangUsr->empty() && delta.records.empty())
-        {
-            if (const auto records = clang.recordsSnapshotShared())
-            {
-                for (const auto& r : *records)
-                {
-                    if (r.clangUsr && *r.clangUsr == *inst->clangUsr)
-                    {
-                        CppHeaderIndexRecordExtra extra;
-                        extra.valueOperations = clang.recordValueOperations(r.qualifiedName);
-                        extra.implicitLifetimeDeclarations = clang.implicitLifetimeDeclarations(r.qualifiedName);
-                        extra.cPlainReplaySyntax = clang.cRecordHasPlainReplaySyntax(r.qualifiedName);
-                        extra.cppPlainReplaySyntax = clang.cppRecordHasPlainReplaySyntax(r.qualifiedName);
-                        extra.cPackedReplaySyntax = clang.cRecordHasPackedReplaySyntax(r.qualifiedName);
-                        extra.hasMemberTemplates = clang.recordHasMemberTemplates(*r.clangUsr);
-                        if (auto desc = clang.describeRecordSpecialization(*r.clangUsr))
-                        {
-                            incrementalCache_.recordRecordSpecialization(*r.clangUsr, desc);
-                            delta.recordSpecializations.emplace_back(*r.clangUsr, std::move(*desc));
-                        }
-                        delta.records.push_back(r);
-                        delta.recordExtras.push_back(std::move(extra));
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    if (captureFunctions)
-    {
-        if (const auto functions = clang.freeFunctionsSnapshotShared();
-            functions && functions.get() != lastScannedFunctionsPtr_)
-        {
-            lastScannedFunctionsPtr_ = functions.get();
-            for (const auto& fn : *functions)
-            {
-                const std::string key = functionIdentityKey(fn);
-                if (seenLiveFunctions_.insert(key).second)
-                    delta.freeFunctions.push_back(fn);
-            }
-        }
-        // If a deduced function template or macro wrapper was already registered earlier in the same
-        // session, attach matching declarations so this key stays self-contained across warm runs.
-        if (inst && inst->instantiated && delta.freeFunctions.empty() && !inst->name.empty())
-        {
-            if (const auto functions = clang.freeFunctionsSnapshotShared())
-            {
-                for (const auto& fn : *functions)
-                {
-                    if (!inst->cMacroWrapper.empty())
-                    {
-                        if (fn.cMacroWrapper == inst->cMacroWrapper)
-                            delta.freeFunctions.push_back(fn);
-                    }
-                    else if ((fn.templateSpecialization || fn.cppMemberTemplate) &&
-                             (fn.name == inst->name || fn.qualifiedName == inst->name))
-                    {
-                        delta.freeFunctions.push_back(fn);
-                    }
-                }
-            }
-        }
-    }
+    std::vector<CppNativeStructLayout> result;
     for (const auto& l : clang.nativeStructLayoutsSnapshot())
     {
         const std::string key = nativeLayoutIdentityKey(l);
         if (seenLiveNativeLayouts_.insert(key).second)
-            delta.nativeStructLayouts.push_back(l);
+            result.push_back(l);
     }
     if (inst)
     {
         for (const auto& l : inst->nativeLayouts)
         {
             const std::string key = nativeLayoutIdentityKey(l);
-            const bool already = std::any_of(delta.nativeStructLayouts.begin(), delta.nativeStructLayouts.end(),
+            const bool already = std::any_of(result.begin(), result.end(),
                 [&](const auto& existing) { return nativeLayoutIdentityKey(existing) == key; });
             if (!already)
             {
                 seenLiveNativeLayouts_.insert(key);
-                delta.nativeStructLayouts.push_back(l);
+                result.push_back(l);
             }
         }
     }
-    if (inst && inst->clangUsr && !inst->clangUsr->empty())
+    return result;
+}
+
+void IndexedCppSession::recordPendingLiveCaptureLocked(
+    std::string key,
+    bool captureRecords,
+    bool captureFunctions,
+    const CppInteropSession& clang,
+    const CppTemplateInstantiation* inst,
+    std::string_view requestName,
+    MutationRecord mutation) const
+{
+    PendingLiveCapture entry;
+    entry.key = std::move(key);
+    entry.captureRecords = captureRecords;
+    entry.captureFunctions = captureFunctions;
+    if (inst) entry.inst = *inst;
+    entry.requestName = std::string(requestName);
+    entry.mutation = std::move(mutation);
+    entry.newLayouts = captureNewNativeLayoutsLocked(clang, inst);
+    pendingLiveCaptures_.push_back(std::move(entry));
+}
+
+void IndexedCppSession::materializePendingLiveCapturesLocked() const
+{
+    if (pendingLiveCaptures_.empty() || !clangSession_) return;
+    auto pending = std::move(pendingLiveCaptures_);
+    pendingLiveCaptures_.clear();
+
+    bool needRecords = false;
+    bool needFunctions = false;
+    for (const auto& item : pending)
     {
-        const bool alreadyCaptured = std::any_of(delta.recordSpecializations.begin(), delta.recordSpecializations.end(),
-            [&](const auto& pair) { return pair.first == *inst->clangUsr; });
-        if (!alreadyCaptured)
+        if (item.captureRecords || !item.mutation.recordUsrs.empty()) needRecords = true;
+        if (item.captureFunctions || !item.mutation.functionUsrs.empty() || !item.mutation.macroWrappers.empty())
+            needFunctions = true;
+    }
+
+    const auto records = needRecords ? clangSession_->recordsSnapshotShared() : nullptr;
+    const auto functions = needFunctions ? clangSession_->freeFunctionsSnapshotShared() : nullptr;
+
+    // Build O(N) lookup indices once for all pending captures in this session.
+    std::unordered_map<std::string_view, const CppRecordDeclaration*, basic::TransparentStringHash, std::equal_to<>>
+        recordByUsr;
+    if (records)
+    {
+        recordByUsr.reserve(records->size() * 2 + 16);
+        for (const auto& r : *records)
         {
-            if (auto desc = clang.describeRecordSpecialization(*inst->clangUsr))
+            if (r.clangUsr && !r.clangUsr->empty())
+                recordByUsr.emplace(*r.clangUsr, &r);
+        }
+    }
+
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
+                       basic::TransparentStringHash, std::equal_to<>> funcsByUsr;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
+                       basic::TransparentStringHash, std::equal_to<>> funcsByBaseUsr;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
+                       basic::TransparentStringHash, std::equal_to<>> funcsByMacroWrapper;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
+                       basic::TransparentStringHash, std::equal_to<>> specialFuncsByName;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
+                       basic::TransparentStringHash, std::equal_to<>> memberFuncsByRecordUsr;
+    if (functions)
+    {
+        funcsByUsr.reserve(functions->size() * 2 + 16);
+        funcsByBaseUsr.reserve(functions->size() * 2 + 16);
+        for (const auto& fn : *functions)
+        {
+            if (fn.clangUsr && !fn.clangUsr->empty())
             {
-                incrementalCache_.recordRecordSpecialization(*inst->clangUsr, desc);
-                delta.recordSpecializations.emplace_back(*inst->clangUsr, std::move(*desc));
+                const std::string_view usr = *fn.clangUsr;
+                funcsByUsr[usr].push_back(&fn);
+                if (const auto hashPos = usr.find('#'); hashPos != std::string_view::npos)
+                    funcsByBaseUsr[usr.substr(0, hashPos)].push_back(&fn);
+            }
+            if (!fn.cMacroWrapper.empty())
+                funcsByMacroWrapper[fn.cMacroWrapper].push_back(&fn);
+            if (fn.templateSpecialization || fn.cppMemberTemplate || !fn.cMacroWrapper.empty())
+            {
+                if (!fn.name.empty()) specialFuncsByName[fn.name].push_back(&fn);
+                if (!fn.qualifiedName.empty() && fn.qualifiedName != fn.name)
+                    specialFuncsByName[fn.qualifiedName].push_back(&fn);
+            }
+            if (fn.cppMemberTemplateOwnerUsr && !fn.cppMemberTemplateOwnerUsr->empty())
+            {
+                memberFuncsByRecordUsr[*fn.cppMemberTemplateOwnerUsr].push_back(&fn);
+            }
+            else if (!fn.parameters.empty() && fn.parameters[0].name == "self" &&
+                     fn.parameters[0].type.element &&
+                     fn.parameters[0].type.element->recordIdentity &&
+                     fn.parameters[0].type.element->recordIdentity->clangUsr &&
+                     !fn.parameters[0].type.element->recordIdentity->clangUsr->empty())
+            {
+                memberFuncsByRecordUsr[*fn.parameters[0].type.element->recordIdentity->clangUsr].push_back(&fn);
             }
         }
     }
-    return delta;
+
+    // Deduplicate per-record extra and specialization queries across all pending captures.
+    std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>>
+        extraByRecordKey;
+    std::unordered_map<std::string, std::optional<CppRecordSpecialization>,
+                       basic::TransparentStringHash, std::equal_to<>> specByUsr;
+
+    const auto getExtra = [&](const CppRecordDeclaration& r) -> const CppHeaderIndexRecordExtra& {
+        const std::string rKey = recordIdentityKey(r);
+        if (const auto it = extraByRecordKey.find(rKey); it != extraByRecordKey.end()) return it->second;
+        CppHeaderIndexRecordExtra extra;
+        extra.valueOperations = clangSession_->recordValueOperations(r.qualifiedName);
+        extra.implicitLifetimeDeclarations = clangSession_->implicitLifetimeDeclarations(r.qualifiedName);
+        extra.cPlainReplaySyntax = clangSession_->cRecordHasPlainReplaySyntax(r.qualifiedName);
+        extra.cppPlainReplaySyntax = clangSession_->cppRecordHasPlainReplaySyntax(r.qualifiedName);
+        extra.cPackedReplaySyntax = clangSession_->cRecordHasPackedReplaySyntax(r.qualifiedName);
+        if (r.clangUsr && !r.clangUsr->empty())
+            extra.hasMemberTemplates = clangSession_->recordHasMemberTemplates(*r.clangUsr);
+        return extraByRecordKey.emplace(rKey, std::move(extra)).first->second;
+    };
+
+    const auto getSpec = [&](std::string_view usr) -> const std::optional<CppRecordSpecialization>& {
+        if (const auto it = specByUsr.find(usr); it != specByUsr.end()) return it->second;
+        auto desc = clangSession_->describeRecordSpecialization(usr);
+        if (desc) incrementalCache_.recordRecordSpecialization(std::string(usr), desc);
+        return specByUsr.emplace(std::string(usr), std::move(desc)).first->second;
+    };
+
+    for (auto& item : pending)
+    {
+        CppIncrementalTemplateCache::InstantiationDelta delta;
+        std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedRecKeys;
+        std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedFnKeys;
+        std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedSpecUsrs;
+
+        const auto addFunction = [&](const CppFunctionDeclaration& fn) {
+            if (addedFnKeys.insert(functionIdentityKey(fn)).second)
+                delta.freeFunctions.push_back(fn);
+        };
+
+        const auto addRecordByUsr = [&](std::string_view usr) {
+            if (usr.empty()) return;
+            const auto it = recordByUsr.find(usr);
+            if (it == recordByUsr.end()) return;
+            const CppRecordDeclaration& r = *it->second;
+            if (!addedRecKeys.insert(recordIdentityKey(r)).second) return;
+            delta.records.push_back(r);
+            delta.recordExtras.push_back(getExtra(r));
+            if (r.clangUsr && !r.clangUsr->empty())
+            {
+                if (const auto& desc = getSpec(*r.clangUsr); desc && addedSpecUsrs.insert(*r.clangUsr).second)
+                    delta.recordSpecializations.emplace_back(*r.clangUsr, *desc);
+                if (item.captureFunctions)
+                {
+                    if (const auto mfIt = memberFuncsByRecordUsr.find(*r.clangUsr);
+                        mfIt != memberFuncsByRecordUsr.end())
+                    {
+                        for (const auto* fn : mfIt->second) addFunction(*fn);
+                    }
+                }
+            }
+        };
+
+        if (item.captureRecords || !item.mutation.recordUsrs.empty())
+        {
+            for (const auto& usr : item.mutation.recordUsrs) addRecordByUsr(usr);
+            if (item.inst && item.inst->clangUsr && !item.inst->clangUsr->empty())
+                addRecordByUsr(*item.inst->clangUsr);
+        }
+
+        if (item.captureFunctions || !item.mutation.functionUsrs.empty() || !item.mutation.macroWrappers.empty())
+        {
+            const auto addFuncsByUsr = [&](std::string_view usr) {
+                if (usr.empty()) return;
+                if (const auto it = funcsByUsr.find(usr); it != funcsByUsr.end())
+                    for (const auto* fn : it->second) addFunction(*fn);
+                if (const auto it = funcsByBaseUsr.find(usr); it != funcsByBaseUsr.end())
+                    for (const auto* fn : it->second) addFunction(*fn);
+            };
+            for (const auto& usr : item.mutation.functionUsrs) addFuncsByUsr(usr);
+            if (item.inst && item.inst->clangUsr && !item.inst->clangUsr->empty())
+                addFuncsByUsr(*item.inst->clangUsr);
+            for (const auto& wrapper : item.mutation.macroWrappers)
+            {
+                if (const auto it = funcsByMacroWrapper.find(wrapper); it != funcsByMacroWrapper.end())
+                    for (const auto* fn : it->second) addFunction(*fn);
+            }
+            if (item.inst && !item.inst->cMacroWrapper.empty())
+            {
+                if (const auto it = funcsByMacroWrapper.find(item.inst->cMacroWrapper);
+                    it != funcsByMacroWrapper.end())
+                {
+                    for (const auto* fn : it->second) addFunction(*fn);
+                }
+            }
+            if (item.captureFunctions && delta.freeFunctions.empty() && item.inst && item.inst->instantiated)
+            {
+                const std::string_view lookupName = !item.inst->name.empty()
+                    ? std::string_view(item.inst->name)
+                    : std::string_view(item.requestName);
+                if (!lookupName.empty())
+                {
+                    if (const auto it = specialFuncsByName.find(lookupName); it != specialFuncsByName.end())
+                    {
+                        for (const auto* fn : it->second)
+                        {
+                            if (!item.inst->cMacroWrapper.empty())
+                            {
+                                if (fn->cMacroWrapper == item.inst->cMacroWrapper) addFunction(*fn);
+                            }
+                            else
+                            {
+                                addFunction(*fn);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        delta.nativeStructLayouts = std::move(item.newLayouts);
+        if (item.inst && item.inst->clangUsr && !item.inst->clangUsr->empty() &&
+            !addedSpecUsrs.contains(*item.inst->clangUsr))
+        {
+            if (const auto& desc = getSpec(*item.inst->clangUsr))
+                delta.recordSpecializations.emplace_back(*item.inst->clangUsr, *desc);
+        }
+        incrementalCache_.recordInstantiationDelta(item.key, std::move(delta));
+    }
 }
 
 void IndexedCppSession::applyOverlayDeltaLocked(
@@ -490,11 +564,7 @@ void IndexedCppSession::replayDeferredRequestsLocked(CppInteropSession& clang) c
         }
     }
     flushMacroBatch();
-    liveRecordsBaselineInitialized_ = false;
-    liveFunctionsBaselineInitialized_ = false;
     liveLayoutsBaselineInitialized_ = false;
-    lastScannedRecordsPtr_ = nullptr;
-    lastScannedFunctionsPtr_ = nullptr;
 }
 
 void IndexedCppSession::ensureMetadataLoadedLocked() const
@@ -514,6 +584,7 @@ void IndexedCppSession::ensureMetadataLoadedLocked() const
 
 void IndexedCppSession::flushIncrementalCacheLocked() const
 {
+    materializePendingLiveCapturesLocked();
     if (!incrementalCachePath_ || incrementalCachePath_->empty() || !incrementalCache_.isDirty())
         return;
     std::string saveErr;
@@ -1353,7 +1424,6 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
     }
     auto* clang = ensureClangMaterializedLocked("instantiateTemplate");
     if (!clang) return std::nullopt;
-    ensureLiveBaselineLocked(*clang, true, true);
     auto result = clang->instantiateTemplate(name, isFunction, arguments);
     if (!result)
     {
@@ -1361,9 +1431,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
     }
     else if (result->instantiated && !result->nonCacheable)
     {
+        auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
-        incrementalCache_.recordInstantiationDelta(
-            key, captureLiveDeltaLocked(*clang, true, true, &*result));
+        recordPendingLiveCaptureLocked(
+            key, !isFunction || !mutation.recordUsrs.empty(), true, *clang, &*result, name, std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return result;
@@ -1406,7 +1477,6 @@ bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName)
     }
     auto* clang = ensureClangMaterializedLocked("instantiateRecordAliasTarget");
     if (!clang) return false;
-    ensureLiveBaselineLocked(*clang, true, true);
     const bool ok = clang->instantiateRecordAliasTarget(aliasName);
     if (!ok)
     {
@@ -1414,12 +1484,13 @@ bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName)
     }
     else
     {
+        auto mutation = clang->takeLastMutationRecord();
         CppTemplateInstantiation inst;
         inst.instantiated = true;
         inst.name = std::string(aliasName);
-        incrementalCache_.recordInstantiation(key, std::move(inst));
-        incrementalCache_.recordInstantiationDelta(
-            key, captureLiveDeltaLocked(*clang, true, true, nullptr));
+        incrementalCache_.recordInstantiation(key, inst);
+        recordPendingLiveCaptureLocked(
+            key, true, true, *clang, &inst, aliasName, std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return ok;
@@ -1469,7 +1540,6 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
     }
     auto* clang = ensureClangMaterializedLocked("deduceClassTemplate");
     if (!clang) return std::nullopt;
-    ensureLiveBaselineLocked(*clang, true, true);
     auto result = clang->deduceClassTemplate(name, arguments);
     if (!result)
     {
@@ -1477,9 +1547,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
     }
     else if (result->instantiated && !result->nonCacheable)
     {
+        auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
-        incrementalCache_.recordInstantiationDelta(
-            key, captureLiveDeltaLocked(*clang, true, true, &*result));
+        recordPendingLiveCaptureLocked(
+            key, true, true, *clang, &*result, name, std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return result;
@@ -1555,7 +1626,6 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCall");
     if (!clang) return std::nullopt;
-    ensureLiveBaselineLocked(*clang, true, true);
     auto result = clang->deduceFunctionTemplateCall(name, arguments);
     if (!result)
     {
@@ -1563,12 +1633,14 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     }
     else if (!result->nonCacheable)
     {
+        auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            const bool touchesRecords = result->memberNamespace.has_value() || result->clangUsr.has_value();
-            incrementalCache_.recordInstantiationDelta(
-                key, captureLiveDeltaLocked(*clang, touchesRecords, true, &*result));
+            const bool touchesRecords = !mutation.recordUsrs.empty() ||
+                result->memberNamespace.has_value();
+            recordPendingLiveCaptureLocked(
+                key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
@@ -1620,7 +1692,6 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCallWithExplicit");
     if (!clang) return std::nullopt;
-    ensureLiveBaselineLocked(*clang, true, true);
     auto result = clang->deduceFunctionTemplateCallWithExplicit(name, arguments, explicitArguments);
     if (!result)
     {
@@ -1628,12 +1699,14 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
     }
     else if (!result->nonCacheable)
     {
+        auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            const bool touchesRecords = result->memberNamespace.has_value() || result->clangUsr.has_value();
-            incrementalCache_.recordInstantiationDelta(
-                key, captureLiveDeltaLocked(*clang, touchesRecords, true, &*result));
+            const bool touchesRecords = !mutation.recordUsrs.empty() ||
+                result->memberNamespace.has_value();
+            recordPendingLiveCaptureLocked(
+                key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
@@ -1683,7 +1756,6 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
     }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCall");
     if (!clang) return std::nullopt;
-    ensureLiveBaselineLocked(*clang, false, true);
     auto result = clang->deduceFunctionMacroCall(name, arguments, site);
     if (!result)
     {
@@ -1691,11 +1763,12 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
     }
     else if (!result->nonCacheable)
     {
+        auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            incrementalCache_.recordInstantiationDelta(
-                key, captureLiveDeltaLocked(*clang, false, true, &*result));
+            recordPendingLiveCaptureLocked(
+                key, !mutation.recordUsrs.empty(), true, *clang, &*result, name, std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
@@ -1761,10 +1834,8 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
     if (pending.empty()) return results;
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCallsBatch");
     if (!clang) return results;
-    ensureLiveBaselineLocked(*clang, false, true);
     auto fresh = clang->deduceFunctionMacroCallsBatch(pendingRequests);
-    // Capture ONLY newly-added macro wrapper functions from this batch (macro calls never add records!).
-    const auto batchDelta = captureLiveDeltaLocked(*clang, false, true);
+    const auto batchMutation = clang->takeLastMutationRecord();
     for (std::size_t j = 0; j < pending.size() && j < fresh.size(); ++j)
     {
         const std::size_t i = pending[j];
@@ -1777,38 +1848,20 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
             incrementalCache_.recordInstantiation(keys[i], *fresh[j]);
             if (fresh[j]->instantiated)
             {
-                CppIncrementalTemplateCache::InstantiationDelta itemDelta;
-                for (const auto& fn : batchDelta.freeFunctions)
+                MutationRecord itemMutation;
+                if (!fresh[j]->cMacroWrapper.empty())
                 {
-                    if (!fresh[j]->cMacroWrapper.empty())
-                    {
-                        if (fn.cMacroWrapper == fresh[j]->cMacroWrapper)
-                            itemDelta.freeFunctions.push_back(fn);
-                    }
-                    else if (fn.name == requests[i].name && !fn.cMacroWrapper.empty())
-                    {
-                        itemDelta.freeFunctions.push_back(fn);
-                    }
+                    itemMutation.macroWrappers.push_back(fresh[j]->cMacroWrapper);
                 }
-                if (itemDelta.freeFunctions.empty())
+                else
                 {
-                    if (const auto allFns = clang->freeFunctionsSnapshotShared())
-                    {
-                        for (const auto& fn : *allFns)
-                        {
-                            if (!fresh[j]->cMacroWrapper.empty())
-                            {
-                                if (fn.cMacroWrapper == fresh[j]->cMacroWrapper)
-                                    itemDelta.freeFunctions.push_back(fn);
-                            }
-                            else if (fn.name == requests[i].name && !fn.cMacroWrapper.empty())
-                            {
-                                itemDelta.freeFunctions.push_back(fn);
-                            }
-                        }
-                    }
+                    if (fresh[j]->clangUsr && !fresh[j]->clangUsr->empty())
+                        itemMutation.functionUsrs.push_back(*fresh[j]->clangUsr);
+                    itemMutation.recordUsrs = batchMutation.recordUsrs;
                 }
-                incrementalCache_.recordInstantiationDelta(keys[i], std::move(itemDelta));
+                recordPendingLiveCaptureLocked(
+                    keys[i], !itemMutation.recordUsrs.empty(), true, *clang, &*fresh[j],
+                    requests[i].name, std::move(itemMutation));
                 appliedDeltaKeys_.push_back(keys[i]);
             }
         }
