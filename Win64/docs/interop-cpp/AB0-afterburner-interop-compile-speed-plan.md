@@ -2,11 +2,12 @@
 
 Repositorio: `A:\nsc-devel\Win64`, rama `interop-sdk-tandas`. Revisión del 2026-12-05, hecha leyendo el código en
 disco. Este documento reemplaza todas las versiones anteriores de AB0. Lo ejecuta el Claude CLI, tanda por tanda,
-desde la T001 hasta la T188, sin saltarse ninguna.
+desde la T001 hasta la T232, sin saltarse ninguna.
 
 **Protocolo, en una línea:** se implementa una tanda, se valida de forma estática, se compila nsc, y si hay
 errores se regresa y se corrigen todos hasta que compile limpio; entonces y solo entonces sigue la siguiente.
-**Durante las tandas no se mide ni se prueba nada.** Las pruebas son la fase final, las tandas T158 a T188.
+**Durante las tandas no se mide ni se prueba nada.** La tanda 16 (T158 a T188) fue la unica fase de
+medicion y ya se cerro; las tandas 17 a 24 son solo codigo.
 
 Contenido:
 
@@ -16,7 +17,7 @@ Contenido:
 4. Diseño de cada corrección (S0 a S12, I2).
 5. Las decisiones que quedan, que se resuelven leyendo código.
 6. La fase final.
-7. Lista plana de tandas indivisibles (T001 a T188).
+7. Lista plana de tandas indivisibles (T001 a T232).
 8. Qué significa "terminado".
 
 Tres investigaciones completas viven aparte y este plan recoge su resultado. No tienen listas de tandas propias:
@@ -66,7 +67,7 @@ cambiaría la salida observable, se implementa la parte de registro o instrument
 escrita como punto de la fase final, nombrando el archivo y la función. El CLI solo se detiene cuando falta un
 dato real que nadie puede inventar.
 
-### 1.2 Las 16 tandas
+### 1.2 Las 24 tandas
 
 
 | Tanda | Ítems | Qué es |
@@ -87,6 +88,14 @@ dato real que nadie puede inventar.
 | 14 | T114-T136 | I2, NSLink como enlazador |
 | 15 | T137-T157 | I3, SDK portable y caché preparada |
 | 16 | T158-T188 | Fase final |
+| 17 | T189-T196 | Comparar registros sin materializar Clang |
+| 18 | T197-T203 | `cpp-inline-objects` |
+| 19 | T204-T208 | Providers |
+| 20 | T209-T214 | S8, PCH base compartido |
+| 21 | T215-T219 | Lo profundo de S3 |
+| 22 | T220-T224 | NSLink |
+| 23 | T225-T229 | Portabilidad del sysroot |
+| 24 | T230-T232 | Deudas y limpieza |
 
 ### 1.3 Durante las tandas no se mide ni se prueba
 
@@ -1000,6 +1009,106 @@ prueba nada.
   Bullet. No hacer ninguna de las dos sin su respuesta.
 
 ---
+
+### Tanda 17 (189-196) — Dejar de materializar Clang para comparar registros
+
+- **T189.** En `structurallyEquivalentRecord` (`IndexedCppSession.cpp:784-828`), responder `false` desde el
+  índice cuando los dos lados están completos, tienen `sourceProvenance` y su `odrHash` difiere, en vez de caer
+  a materializar Clang. Hoy el camino rápido solo responde cuando son iguales.
+- **T190.** Responder `false` desde el índice también cuando coinciden los `odrHash` pero difieren `sizeBits` o
+  `alignmentBits`.
+- **T191.** Cuando el otro lado no es un `IndexedCppSession`, comparar contra su `recordsSnapshot()` antes de
+  materializar el propio.
+- **T192.** Contadores `cpp.record-compare.index-hit` y `cpp.record-compare.materialize`, con el motivo de la
+  materialización: incompleto, sin provenance, otro no indexado, o detalle ilegible.
+- **T193.** En `CppSemanticRecord.cpp:1687`, pedir primero la comparación por índice y solo después la que
+  materializa.
+- **T194.** Lo mismo en `CppProjectSessions.cpp:454`.
+- **T195.** Lo mismo en `CppProjectSessions.cpp:959`.
+- **T196.** Lo mismo en `CppProjectSessions.cpp:2564`.
+
+### Tanda 18 (197-203) — `cpp-inline-objects`, 14 s con 8,8 s sin explicar
+
+De los 14,05 s de `appendCppInlineObjects` (`DriverArtifactGeneration.cpp:887`) solo 5,2 s están medidos:
+`codegen.cpp-inline-ir` 2,13 s, `codegen.cpp-thunk-ir` 2,01 s, `codegen.cpp-inline-opt` 1,06 s.
+
+- **T197.** Leer `appendCppInlineObjects` completo y registrar en `AB0-results.md` qué hace por módulo y qué
+  partes no tienen subfase.
+- **T198.** Agregar subfases con `measureDriverPhase` a cada bloque que hoy no la tiene, hasta que las subfases
+  sumen el total de la fase.
+- **T199.** Contadores de módulos y objetos emitidos en esa fase, y de símbolos ofrecidos por módulo.
+- **T200.** Agrupar por sesión la emisión de IR inline, como hizo S5 con los objetos de ciclo de vida, si la
+  lectura de T197 muestra que hoy va de uno en uno.
+- **T201.** Reutilizar el `CppVagueLinkageIndex` en esa fase si todavía hace recorridos propios del TU.
+- **T202.** Evitar reemitir un módulo cuyo conjunto de símbolos pedidos no cambió, con clave de generación.
+- **T203.** Liberar el AST de cada sesión en cuanto su último módulo quedó emitido, no al final de la fase.
+
+### Tanda 19 (204-208) — Providers: 116.464 llamadas en una sola ronda
+
+El memo de S3a solo ayuda entre rondas, y estos proyectos hacen una (`cpp.deduction.rounds 1`).
+
+- **T204.** Contador de demandas distintas contra demandas proyectadas, para ver cuántas de las 116.464 son
+  repetidas dentro de la misma ronda.
+- **T205.** Deduplicar `effectiveDemands` por clave canónica antes de proyectarlas
+  (`ProjectCompilationSnapshots.cpp:450-470`).
+- **T206.** Indexar las demandas por nombre calificado en vez de recorrer la lista completa por cada una.
+- **T207.** Lo mismo en el provider de globales (`ProjectCompilationSnapshots.cpp:615`).
+- **T208.** Cortar la proyección de una demanda cuyo nombre no existe en ninguna sesión, usando el índice de
+  nombres del `.nscppidx`.
+
+### Tanda 20 (209-214) — S8, PCH base compartido, para la RAM
+
+La RAM subió: Voronoi 3819 MB contra 3715 MB del congelado, `ExampleBrowser` 5388 MB contra 4836 MB.
+
+- **T209.** Registrar, leyendo el código, cuántos `.pch` se construyen por proyecto y qué comparten sus grupos
+  de headers.
+- **T210.** Definir el PCH base por proyecto (STL, CRT y Windows) y su clave de identidad, con las reglas de los
+  cuatro gates.
+- **T211.** Construir ese PCH base una vez por proyecto y publicarlo en la caché.
+- **T212.** Apilar el `.pch` de cada grupo sobre el base con `-include-pch`.
+- **T213.** Contadores de PCH base construidos, reutilizados y apilados.
+- **T214.** Respaldo: si apilar falla, construir el `.pch` del grupo completo como hoy, y contarlo.
+
+### Tanda 21 (215-219) — Lo profundo de S3
+
+- **T215.** Diseñar la API incremental de `ProjectNamespaceFunctionModel`: qué método agrega una especialización
+  deducida sin reconstruir el modelo, y qué invariantes debe mantener.
+- **T216.** Implementarla, dejando el camino de reconstrucción completa intacto detrás de una bandera.
+- **T217.** Usarla en el bucle de rondas de `ProjectCompilation.cpp:2466-2516` solo cuando la bandera está
+  activa.
+- **T218.** Guardar el grafo de llamadas que necesita el reanálisis acotado, a partir del `callableSyntax` que
+  ya guarda cada petición de deducción.
+- **T219.** Implementar el `build` por subconjunto de `ProjectMethodBodyModel`, detrás de la misma bandera.
+
+### Tanda 22 (220-224) — NSLink
+
+- **T220.** En `src\pdb\CodeViewDatabase.cpp` de `A:\nslink-devel`, separar los ids de una `.debug$T` mixta con
+  el mismo índice de registro que usa la tabla de tipos, según el diseño escrito para `NSL1061`.
+- **T221.** Procesar cada `.debug$S` asociativa por COMDAT contra la tabla de tipos de su propio objeto.
+- **T222.** Escribir la sonda que reproduce el caso con `probe-work\nsl1061\utility.obj`. No se ejecuta.
+- **T223.** Registrar de dónde salen los 29-38 % de más en el `.exe` de NSLink, comparando secciones y tamaños
+  contra el de lld con los volcados ya guardados.
+- **T224.** Aplicar la causa que salga de T223 si es acotada; si no, dejar su diseño escrito.
+
+### Tanda 23 (225-229) — Portabilidad del sysroot
+
+Mover la caché de ruta sigue siendo acierto; mover el sysroot es fallo limpio.
+
+- **T225.** Registrar qué campo exacto de la identidad rompe el acierto al mover el sysroot.
+- **T226.** Llevar ese campo a su forma simbólica con `CppPathTokens`.
+- **T227.** Resolverlo contra la tabla local al verificar frescura.
+- **T228.** Subir la versión del formato que cambie.
+- **T229.** Extender `probe-sdk-cache.ps1` con el caso del sysroot movido. No se ejecuta.
+
+### Tanda 24 (230-232) — Deudas y limpieza
+
+- **T230.** Decirle a Alberto exactamente qué borrar y esperar su confirmación: el fichero vacío
+  `A:\nsc-devel\Win64\CppCachedSessionFactory.cpp` y los `obj\` que las corridas T159-T161 escribieron en los
+  originales de `Z:\nsc-tutorials`.
+- **T231.** Hacer que los scripts de corrida copien el proyecto antes de compilar, para que ninguna corrida
+  vuelva a escribir en los originales.
+- **T232.** Quitar de los scripts cualquier uso de `C:\WINDOWS\TEMP`, como el de T176.
+
 
 ## 8. Qué significa "terminado"
 
