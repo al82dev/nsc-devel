@@ -2573,15 +2573,17 @@ bool provideExperimentalCppStaticMethods(
     {
         if (blocked.contains(family)) continue;
         // T19-006: the C++ spelling suffix keeps `g(int)` and `g(long)` apart. / Separa `g(int)` de `g(long)`.
-        std::set<std::tuple<std::vector<std::string>, bool, std::string>> signatures;
-        bool ambiguous = false;
-        for (const auto& method : methods)
-            if (!signatures.emplace(method.parameterTypeKeys,
+        using StaticSigKey = std::tuple<std::vector<std::string>, bool, std::string>;
+        std::map<StaticSigKey, std::size_t> signatureCounts;
+        const auto staticSigKey = [](const frontend::CppImportedStaticMethod& method) -> StaticSigKey {
+            return {method.parameterTypeKeys,
                 method.parameterTypeKeys.size() == 1 && method.parameterTypeKeys[0].ends_with('*') &&
-                !method.parameterPointeeReadonly.empty() && method.parameterPointeeReadonly[0],
-                method.cppSignatureSuffix).second) ambiguous = true;
-        if (ambiguous) continue;
-        for (auto& method : methods) result.push_back(std::move(method));
+                    !method.parameterPointeeReadonly.empty() && method.parameterPointeeReadonly[0],
+                method.cppSignatureSuffix};
+        };
+        for (const auto& method : methods) ++signatureCounts[staticSigKey(method)];
+        for (auto& method : methods)
+            if (signatureCounts[staticSigKey(method)] == 1) result.push_back(std::move(method));
     }
     output = std::move(result);
     error.clear();
@@ -3022,15 +3024,17 @@ bool provideExperimentalCppInstanceMethods(
                 return found->second.contains(usr); })) continue;
         // T19-006: the C++ spelling suffix keeps `f(int)` and `f(long)` apart. / Separa `f(int)` de `f(long)`.
         // X2: the receiver's ref qualifier tells `value() &` from `value() &&`. / Distingue `&` de `&&`.
-        std::set<std::tuple<std::vector<std::string>, bool, bool, std::string, bool>> signatures;
-        bool ambiguous = false;
-        for (const auto& method : methods)
-            if (!signatures.emplace(method.parameterTypeKeys,
+        using InstanceSigKey = std::tuple<std::vector<std::string>, bool, bool, std::string, bool>;
+        std::map<InstanceSigKey, std::size_t> signatureCounts;
+        const auto instanceSigKey = [](const frontend::CppImportedInstanceMethod& method) -> InstanceSigKey {
+            return {method.parameterTypeKeys,
                 method.parameterTypeKeys.size() == 1 && method.parameterTypeKeys[0].ends_with('*') &&
-                !method.parameterPointeeReadonly.empty() && method.parameterPointeeReadonly[0],
-                method.receiverConst, method.cppSignatureSuffix, method.receiverRvalue).second) ambiguous = true;
-        if (ambiguous) continue;
-        for (auto& method : methods) result.push_back(std::move(method));
+                    !method.parameterPointeeReadonly.empty() && method.parameterPointeeReadonly[0],
+                method.receiverConst, method.cppSignatureSuffix, method.receiverRvalue};
+        };
+        for (const auto& method : methods) ++signatureCounts[instanceSigKey(method)];
+        for (auto& method : methods)
+            if (signatureCounts[instanceSigKey(method)] == 1) result.push_back(std::move(method));
     }
     output = std::move(result);
     error.clear();

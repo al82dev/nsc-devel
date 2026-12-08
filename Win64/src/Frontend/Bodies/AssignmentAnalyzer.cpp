@@ -1960,7 +1960,9 @@ bool ProjectMethodBodyModel::preparePropertySetterValue(
         ProjectTypeConversion::isIntegral(left.typeKey) &&
         ProjectTypeConversion::isIntegral(right.typeKey) &&
         left.typeKey != "builtin:bool" && right.typeKey != "builtin:bool";
-    const std::optional<std::string> common = sameEnumBitwise || shiftAssignment
+    const bool sameBoolBitwise = left.typeKey == "builtin:bool" && right.typeKey == "builtin:bool" &&
+        (baseOperator == TokenKind::Amp || baseOperator == TokenKind::Pipe || baseOperator == TokenKind::Caret);
+    const std::optional<std::string> common = sameEnumBitwise || sameBoolBitwise || shiftAssignment
         ? std::optional<std::string>(left.typeKey)
         : ProjectTypeConversion::commonNumericType(
               left.typeKey, right.typeKey, left.integerConstant, right.integerConstant);
@@ -2757,7 +2759,8 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishNumericCo
     const auto rightCEnum = cppImportedCEnumUnderlying(nameLookup_, right.typeKey);
     const bool cEnumCompound = leftCEnum && !cAtomicEnum && !narrowCppAtomic &&
         (rightCEnum || (ProjectTypeConversion::isIntegral(right.typeKey) && right.typeKey != "builtin:bool"));
-    const std::optional<std::string> common = sameEnumBitwise || shiftAssignment
+    const bool sameBoolBitwise = left.typeKey == "builtin:bool" && boolBitwise;
+    const std::optional<std::string> common = sameEnumBitwise || sameBoolBitwise || shiftAssignment
         ? std::optional<std::string>(left.typeKey)
         : cEnumCompound
         ? ProjectTypeConversion::commonNumericType(
@@ -4343,8 +4346,16 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
     const auto operation = expression->tokenKind();
     const bool dereference = operation == lexer::TokenKind::Star;
     const bool temporary = cppNonTrivialTemporary(operand); // X2-05: `*lib.make(0)`, `++lib.make(1)`
+    bool cppPrvalueDeref = false;
+    if (dereference && !operand.addressable && nameLookup_ != nullptr && operand.typeKey.starts_with("type:"))
+    {
+        const auto ord = nameLookup_->typeOrdinalForIdentity(std::string_view(operand.typeKey).substr(5));
+        const auto* imp = ord ? nameLookup_->cppImportedType(*ord) : nullptr;
+        cppPrvalueDeref = imp != nullptr && imp->origin == CppImportedTypeOrigin::CppRecord;
+    }
     if (namespaceFunctionModel_ == nullptr || !operand.typeKey.starts_with("type:") ||
-        !(operand.assignable || temporary || (dereference && operand.addressable)) || expression->first() == nullptr ||
+        !(operand.assignable || temporary || (dereference && (operand.addressable || cppPrvalueDeref))) ||
+        expression->first() == nullptr ||
         (operation != lexer::TokenKind::PlusPlus && operation != lexer::TokenKind::MinusMinus && !dereference))
         return false;
     const std::string name = dereference ? "__nsc_cpp_deref"
@@ -4359,7 +4370,8 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
               (dereference && function.parameters[0].passKind == ParameterPassKind::In)) ||
             function.parameters[0].pointeeTypeKey != operand.typeKey) continue;
         // A const receiver only reaches a const operator. / Un receptor const solo alcanza un operador const.
-        if (function.parameters[0].passKind == ParameterPassKind::Ref && !operand.assignable && !temporary) continue;
+        if (function.parameters[0].passKind == ParameterPassKind::Ref && !operand.assignable &&
+            !temporary && !cppPrvalueDeref) continue;
         if (selected) return false;
         selected = ordinal;
     }
@@ -4470,7 +4482,8 @@ bool ProjectMethodBodyModel::tryCppAssignment(
         }
     }
     const auto& functions = namespaceFunctionModel_->functions();
-    const auto find = [&](std::string_view name) -> std::optional<std::size_t> {
+    ProjectImplicitConversion rhsConversion;
+    const auto find = [&](std::string_view name, bool allowStringLiteral) -> std::optional<std::size_t> {
         for (std::size_t index = 0; index < functions.size(); ++index)
         {
             const auto& function = functions[index];
@@ -4487,15 +4500,59 @@ bool ProjectMethodBodyModel::tryCppAssignment(
                 // BA1: overloaded `operator=(const Other&)` or `operator=(Other)` taking a different RHS type.
                 const std::string& rhsTarget = function.parameters[1].passKind == ParameterPassKind::Value
                     ? function.parameters[1].typeKey : function.parameters[1].pointeeTypeKey;
-                if (rhsTarget != right.typeKey) continue;
+                if (rhsTarget != right.typeKey)
+                {
+                    if (allowStringLiteral && right.typeKey == "string-literal" &&
+                        function.parameters[1].passKind == ParameterPassKind::Value &&
+                        function.parameters[1].pointerPointeeReadonly &&
+                        (rhsTarget == "builtin:sbyte*" || rhsTarget == "builtin:byte*" ||
+                         rhsTarget == "builtin:char*"))
+                    {
+                        rhsConversion = ProjectImplicitConversion{
+                            ProjectConversionKind::StringLiteralToCharPointer, 5, right.typeKey, rhsTarget,
+                            std::nullopt};
+                        return index;
+                    }
+                    continue;
+                }
             }
             return index;
         }
         return std::nullopt;
     };
     const bool prvalue = !right.addressable;
-    std::optional<std::size_t> selected = prvalue ? find("__nsc_cpp_assign_move") : std::nullopt;
-    if (!selected) selected = find("__nsc_cpp_assign_copy");
+    std::optional<std::size_t> selected = prvalue ? find("__nsc_cpp_assign_move", false) : std::nullopt;
+    if (!selected) selected = find("__nsc_cpp_assign_copy", false);
+    if (!selected && !sameType)
+    {
+        selected = find("__nsc_cpp_assign_move", true);
+        if (!selected) selected = find("__nsc_cpp_assign_copy", true);
+    }
+    if (!selected && !sameType)
+    {
+        // N-4: fall back to a C++ converting constructor + move/copy assignment when no direct operator= matches.
+        const ProjectImplicitConversion converted =
+            classifyImplicit(right.typeKey, left.typeKey, right.integerConstant);
+        if (converted.exists() && converted.kind == ProjectConversionKind::UserDefinedImplicit)
+        {
+            const auto findSame = [&](std::string_view name) -> std::optional<std::size_t> {
+                for (std::size_t index = 0; index < functions.size(); ++index)
+                {
+                    const auto& fn = functions[index];
+                    if (fn.name == name && fn.parameters.size() == 2 &&
+                        fn.parameters[0].passKind == ParameterPassKind::Ref &&
+                        fn.parameters[0].pointeeTypeKey == left.typeKey &&
+                        fn.parameters[1].passKind != ParameterPassKind::Value &&
+                        fn.parameters[1].pointeeTypeKey == left.typeKey)
+                        return index;
+                }
+                return std::nullopt;
+            };
+            selected = findSame("__nsc_cpp_assign_move");
+            if (!selected) selected = findSame("__nsc_cpp_assign_copy");
+            if (selected) rhsConversion = converted;
+        }
+    }
     if (!selected)
     {
         if (!sameType) return false;
@@ -4519,9 +4576,11 @@ bool ProjectMethodBodyModel::tryCppAssignment(
     call.selectedConversions = {
         ProjectImplicitConversion{ProjectConversionKind::Identity, 0, left.typeKey + "*", left.typeKey + "*",
                                   std::nullopt},
-        ProjectImplicitConversion{ProjectConversionKind::Identity, 0,
-                                  rhsByValue ? right.typeKey : right.typeKey + "*",
-                                  functions[*selected].parameters[1].typeKey, std::nullopt}};
+        rhsConversion.exists()
+            ? rhsConversion
+            : ProjectImplicitConversion{ProjectConversionKind::Identity, 0,
+                                        rhsByValue ? right.typeKey : right.typeKey + "*",
+                                        functions[*selected].parameters[1].typeKey, std::nullopt}};
     call.selectedArgumentParameterOrdinals = {0, 1};
     call.selectedArgumentSyntaxes = {expression->first(), expression->second()};
     call.resultTypeKey = functions[*selected].declaredTypeKey;
