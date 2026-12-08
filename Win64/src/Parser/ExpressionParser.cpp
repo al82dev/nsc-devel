@@ -1167,6 +1167,13 @@ ast::AstNode* Parser::parseArgument()
         }
         else if (at(TokenKind::LeftBrace)) argument = parseAggregateInitializer();
         else argument = parseAssignmentExpression();
+        // Value packs: `args...` expands a pack parameter into the argument list.
+        if (argument != nullptr && argument->kind() == ast::AstNodeKind::IdentifierExpression &&
+            at(TokenKind::Ellipsis))
+        {
+            argument->setRange(join(argument->range(), consume().range()));
+            argument->setVariadic(true);
+        }
     }
     if (argument != nullptr && !argumentName.empty())
     {

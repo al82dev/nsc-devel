@@ -1286,6 +1286,13 @@ void Parser::PostfixIterationMachine::continuePostfix(
 ast::AstNode* Parser::PostfixIterationMachine::finishArgument(Work& work)
 {
     ast::AstNode* argument = results_[work.childSlot].value;
+    // Value packs: `args...` expands a pack parameter into the argument list.
+    if (argument != nullptr && argument->kind() == ast::AstNodeKind::IdentifierExpression &&
+        parser_.at(TokenKind::Ellipsis))
+    {
+        argument->setRange(parser_.join(argument->range(), parser_.consume().range()));
+        argument->setVariadic(true);
+    }
     if (work.flag)
     {
         ast::AstNode* wrapper = parser_.arena_.make<ast::AstNode>(

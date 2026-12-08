@@ -1624,6 +1624,13 @@ private:
         std::string_view originalContainingTypeName);
     // NSC305-G06. Copies a node's direct scalar fields and modifiers into a fresh result of
     // `clonedKind` (the non-recursive part of the generic clone path).
+    bool expandValuePackChild(
+        ast::AstArena& arena,
+        const ast::AstNode* source,
+        ast::AstNode* parent,
+        const std::unordered_map<std::string, const ast::TypeSyntax*>& substitutions,
+        std::string_view rewrittenContainingTypeName,
+        std::string_view originalContainingTypeName);
     ast::AstNode* cloneNodeCopyFields(
         ast::AstArena& arena,
         const ast::AstNode* source,
@@ -1867,6 +1874,8 @@ private:
     // NSC305-G09. Per-worker (thread-local) clone state, see the associated-projection members.
     thread_local static inline std::unordered_map<std::string, std::vector<const ast::TypeSyntax*>>
         activePackSubstitutions_;
+    // Value packs: a `Args... args` parameter name -> the type pack its expansion follows.
+    thread_local static inline std::unordered_map<std::string, std::string> activeValuePacks_;
     thread_local static inline std::string packMaterializationError_;
     thread_local static inline SourceRange packMaterializationErrorRange_{};
     // NSC305-G06. Recursion depth of the mutually-recursive cloneType/cloneNode pair, guarded so a
