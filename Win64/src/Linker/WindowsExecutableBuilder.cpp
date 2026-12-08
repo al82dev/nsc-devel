@@ -472,6 +472,28 @@ bool discoverExecutableImports(
     if (independentRuntime) importLibraries.push_back(runtimeLibrary);
     importLibraries.insert(
         importLibraries.end(), extraLinkLibraries.begin(), extraLinkLibraries.end());
+    // L06: Ensure canonical MSVC /MD order (msvcrt.lib before vcruntime.lib) even across multiple
+    // CppLibraryReferences so lld-link /debug:full resolves __report_gsfailure and
+    // __report_rangecheckfailure from msvcrt.lib(gs_report.obj) without symbol replacement.
+    auto lowerFilename = [](const std::filesystem::path& path) {
+        std::string name = path.filename().string();
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return name;
+    };
+    auto vcruntimeIt = std::find_if(importLibraries.begin(), importLibraries.end(), [&](const auto& p) {
+        const auto name = lowerFilename(p);
+        return name == "vcruntime.lib" || name == "vcruntimed.lib";
+    });
+    auto msvcrtIt = std::find_if(importLibraries.begin(), importLibraries.end(), [&](const auto& p) {
+        const auto name = lowerFilename(p);
+        return name == "msvcrt.lib" || name == "msvcrtd.lib";
+    });
+    if (vcruntimeIt != importLibraries.end() && msvcrtIt != importLibraries.end() && vcruntimeIt < msvcrtIt)
+    {
+        std::filesystem::path msvcrtPath = std::move(*msvcrtIt);
+        importLibraries.erase(msvcrtIt);
+        importLibraries.insert(vcruntimeIt, std::move(msvcrtPath));
+    }
     return true;
 }
 
