@@ -487,6 +487,34 @@ ast::AstNode* Parser::parseAssignmentExpression()
     return ExpressionIterationMachine(*this, false).parse();
 }
 
+// L-108: `ref` before a conditional branch. / `ref` antes de una rama de un condicional.
+bool Parser::consumeConditionalBranchReference()
+{
+    if (!atContextualKeyword("ref")) return false;
+    const TokenKind next = peek().kind();
+    if (next == TokenKind::Colon || next == TokenKind::RightParen || next == TokenKind::Semicolon ||
+        next == TokenKind::Comma || next == TokenKind::Question || next == TokenKind::RightBracket ||
+        next == TokenKind::RightBrace || next == TokenKind::EndOfFile)
+        return false;
+    consume();
+    return true;
+}
+
+void Parser::finishReferenceConditional(ast::AstNode* conditional, bool whenTrue, bool whenFalse)
+{
+    if (conditional == nullptr || (!whenTrue && !whenFalse)) return;
+    if (whenTrue && whenFalse)
+    {
+        conditional->setReference(true);
+        return;
+    }
+    diagnostics_.report(
+        diagnostics::DiagnosticId::ExpectedExpression,
+        diagnostics::DiagnosticSeverity::Error,
+        conditional->range(),
+        "both branches of a ref conditional expression must be 'ref'");
+}
+
 // `condition ? whenTrue : whenFalse`, between assignment and logical-or in precedence, and
 // RIGHT-associative -- so `a ? b : c ? d : e` is `a ? b : (c ? d : e)`, and the false branch
 // accepts an assignment (`c ? x : y = z` is `c ? x : (y = z)`), which is what C# does.

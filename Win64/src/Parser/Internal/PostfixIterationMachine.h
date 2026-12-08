@@ -67,6 +67,8 @@ private:
         SourceRange range;
         std::string text;
         bool flag = false;
+        // L-108: the false branch of a conditional is `ref`. / La rama falsa de un condicional es `ref`.
+        bool secondFlag = false;
         std::uint8_t precedence = 0;
         lexer::TokenKind tokenKind = lexer::TokenKind::Invalid;
         std::string auxiliaryText;

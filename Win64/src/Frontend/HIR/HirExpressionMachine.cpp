@@ -3257,6 +3257,33 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerConditionalExpressio
     // ES: CQ1. El unico condicional que el modelo de cuerpos deja llegar a un contexto de direccion es el inicializador
     //     de un local record C++ construido por copia desde uno de dos lugares: sus ramas se bajan como lugares y la
     //     declaracion construye `c ? &a : &b` con ellas.
+    // EN: L-108. A ref conditional (`c ? ref a : ref b`) is the place `*(c ? &a : &b)`, in any context.
+    // ES: L-108. Un condicional ref es el lugar `*(c ? &a : &b)`, en cualquier contexto.
+    if (expression->isReference() && expression->second() != nullptr && expression->third() != nullptr)
+    {
+        const MethodExpressionTypeBinding* typeBinding = expressionType(expression);
+        if (typeBinding == nullptr)
+        {
+            error = "a ref conditional expression has no type";
+            return nullptr;
+        }
+        auto condition = lowerExpression(expression->first(), memberOrdinal, false, error);
+        if (condition == nullptr) return nullptr;
+        convertForeignCondition(condition, expression->first());
+        auto pointer = makeNode(ProjectOopHirNodeKind::Conditional, expression, typeBinding->typeKey + "*");
+        pointer->children.push_back(std::move(condition));
+        for (const ast::AstNode* branchSyntax : {expression->second(), expression->third()})
+        {
+            auto place = lowerExpression(branchSyntax, memberOrdinal, true, error);
+            if (place == nullptr) return nullptr;
+            auto address = makeNode(ProjectOopHirNodeKind::AddressValue, branchSyntax, typeBinding->typeKey + "*");
+            address->children.push_back(std::move(place));
+            pointer->children.push_back(std::move(address));
+        }
+        auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, expression, typeBinding->typeKey);
+        load->children.push_back(std::move(pointer));
+        return load;
+    }
     const bool placeBranches = addressContext && expression->second() != nullptr && expression->third() != nullptr;
     if (addressContext && !placeBranches)
     {

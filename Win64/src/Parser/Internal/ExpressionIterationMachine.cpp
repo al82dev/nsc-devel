@@ -69,7 +69,9 @@ void Parser::ExpressionIterationMachine::parseConditional()
     }
 
     parser_.consume();
-    continuations_.push_back({ContinuationKind::ConditionalTrue, condition});
+    const bool trueReference = parser_.consumeConditionalBranchReference(); // L-108
+    continuations_.push_back(
+        {ContinuationKind::ConditionalTrue, condition, nullptr, TokenKind::Invalid, trueReference});
     work_ = WorkKind::Assignment;
 }
 
@@ -112,8 +114,11 @@ void Parser::ExpressionIterationMachine::deliverContinuation(
         return;
     case ContinuationKind::ConditionalTrue:
         parser_.expect(TokenKind::Colon, "':' in a conditional expression");
-        continuations_.push_back(
-            {ContinuationKind::ConditionalFalse, continuation.first, value_});
+        {
+            const bool falseReference = parser_.consumeConditionalBranchReference(); // L-108
+            continuations_.push_back({ContinuationKind::ConditionalFalse, continuation.first, value_,
+                TokenKind::Invalid, continuation.reference, falseReference});
+        }
         work_ = WorkKind::Assignment;
         return;
     case ContinuationKind::ConditionalFalse:
@@ -145,6 +150,7 @@ void Parser::ExpressionIterationMachine::buildConditional(const Continuation& co
     node->setFirst(continuation.first);
     node->setSecond(continuation.second);
     node->setThird(value_);
+    parser_.finishReferenceConditional(node, continuation.reference, continuation.secondReference); // L-108
     value_ = node;
 }
 }
