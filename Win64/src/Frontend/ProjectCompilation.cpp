@@ -4562,6 +4562,25 @@ public:
     //     / El escalar builtin que nombra un alias C/C++ importado, o vacio.
     using BuiltinAlias = std::function<std::string(const std::string& dottedName)>;
     CppTemplateUseRewriter& builtinAlias(BuiltinAlias value) { builtinAlias_ = std::move(value); return *this; }
+    // L08: file-local NativeSharp `using Alias = Target;` directives in the current unit.
+    using LocalAliasMap = std::unordered_map<std::string, std::string>;
+    CppTemplateUseRewriter& localAliases(const LocalAliasMap* value) { localAliases_ = value; return *this; }
+    static std::string_view builtinNameFromSpelling(std::string_view spelling)
+    {
+        if (spelling == "bool") return "bool";
+        if (spelling == "sbyte") return "signed char";
+        if (spelling == "byte") return "unsigned char";
+        if (spelling == "short") return "short";
+        if (spelling == "ushort") return "unsigned short";
+        if (spelling == "int") return "int";
+        if (spelling == "uint") return "unsigned int";
+        if (spelling == "long" || spelling == "nint") return "long long";
+        if (spelling == "ulong" || spelling == "nuint") return "unsigned long long";
+        if (spelling == "float") return "float";
+        if (spelling == "double") return "double";
+        if (spelling == "void") return "void";
+        return {};
+    }
 
     // A specialization use whose qualified name starts at index, or nullopt when the tokens are not one.
     std::optional<Use> match(std::size_t index, unsigned depth = 0) const
@@ -5065,6 +5084,33 @@ private:
                     path += tokens_[index + 1].lexeme();
                     index += 2;
                 }
+                // L08: expand file-local `using Alias = Target;` chains before resolving the template argument.
+                if (localAliases_ != nullptr && !localAliases_->empty())
+                {
+                    for (unsigned hops = 0; hops < 16; ++hops)
+                    {
+                        const auto aliasIt = localAliases_->find(path);
+                        if (aliasIt == localAliases_->end() || aliasIt->second == path) break;
+                        path = aliasIt->second;
+                    }
+                    if (const auto builtinFromAlias = builtinNameFromSpelling(path); !builtinFromAlias.empty())
+                    {
+                        value.builtin = std::string(builtinFromAlias);
+                        if (index + 1 < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::KwConst &&
+                            tokens_[index + 1].kind() == lexer::TokenKind::Star)
+                        {
+                            value.pointeeConst = true;
+                            ++index;
+                        }
+                        while (index < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Star)
+                        {
+                            ++value.pointerDepth;
+                            ++index;
+                        }
+                        result.next = Position{index, false};
+                        return result;
+                    }
+                }
                 // T13-013: a class template named without arguments. / Una plantilla de clase sin argumentos.
                 if (const auto named = templates_.find(path); named != templates_.end() && !named->second &&
                     (index >= tokens_.size() || tokens_[index].kind() != lexer::TokenKind::Less))
@@ -5165,6 +5211,7 @@ private:
     PreDeduce preDeduce_;
     FieldType fieldType_;
     BuiltinAlias builtinAlias_; // NA5
+    const LocalAliasMap* localAliases_ = nullptr; // L08
 };
 }
 
@@ -6200,6 +6247,44 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
             return retryExpanded();
         };
         auto& tokens = unit->tokens_;
+        // L08: collect file-local `using Alias = Target;` directives (builtin keywords or qualified type names)
+        // so C++ template arguments such as `std.numeric_limits<Float>` resolve before generic parsing.
+        CppTemplateUseRewriter::LocalAliasMap unitLocalAliases;
+        for (std::size_t ti = 0; ti + 4 < tokens.size(); ++ti)
+        {
+            if (tokens[ti].kind() != lexer::TokenKind::KwUsing ||
+                tokens[ti + 1].kind() != lexer::TokenKind::Identifier ||
+                tokens[ti + 2].kind() != lexer::TokenKind::Equal)
+                continue;
+            const std::string aliasName(tokens[ti + 1].lexeme());
+            std::size_t cursor = ti + 3;
+            std::string targetSpelling;
+            if (!CppTemplateUseRewriter::builtinNameFromSpelling(tokens[cursor].lexeme()).empty())
+            {
+                targetSpelling = std::string(tokens[cursor].lexeme());
+                ++cursor;
+            }
+            else if (tokens[cursor].kind() == lexer::TokenKind::Identifier)
+            {
+                targetSpelling = std::string(tokens[cursor].lexeme());
+                ++cursor;
+                while (cursor + 1 < tokens.size() && tokens[cursor].kind() == lexer::TokenKind::Dot &&
+                       (tokens[cursor + 1].kind() == lexer::TokenKind::Identifier ||
+                        tokens[cursor + 1].kind() == lexer::TokenKind::KwSet ||
+                        tokens[cursor + 1].kind() == lexer::TokenKind::KwGet ||
+                        tokens[cursor + 1].kind() == lexer::TokenKind::KwString))
+                {
+                    targetSpelling.push_back('.');
+                    targetSpelling.append(tokens[cursor + 1].lexeme());
+                    cursor += 2;
+                }
+            }
+            if (!targetSpelling.empty() && cursor < tokens.size() &&
+                tokens[cursor].kind() == lexer::TokenKind::Semicolon)
+            {
+                unitLocalAliases[aliasName] = std::move(targetSpelling);
+            }
+        }
         std::vector<lexer::Token> rewritten;
         bool changed = false;
         for (std::size_t index = 0; index < tokens.size();)
@@ -6261,7 +6346,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                     }).builtinAlias([&](const std::string& dottedName) -> std::string { // NA5
                         const auto aliased = cppMirrorFieldType(projectOrdinal, dottedName);
                         return aliased && !aliased->first.empty() ? aliased->first : std::string();
-                    }).fieldType([&](std::string_view typeName, std::string_view member) -> std::string {
+                    }).localAliases(&unitLocalAliases).fieldType([&](std::string_view typeName, std::string_view member) -> std::string {
                         // A struct of the project by its simple name; one builtin, non-pointer instance field. / Un
                         //     struct del proyecto por su nombre simple; un campo builtin de instancia.
                         const auto types = nativeTypes.find(projectOrdinal);
