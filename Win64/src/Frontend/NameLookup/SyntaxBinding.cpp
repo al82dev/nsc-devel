@@ -310,8 +310,13 @@ void ProjectNameLookup::bindNode(
                 // Inference can originate at an authored local or parameter type rather than
                 // at an explicit type argument. Capture only successful lexical bindings here;
                 // the regular pass remains responsible for diagnostics.
+                // A field type or a `new` expression also writes generic arguments that are
+                // substituted into a specialization (`PtrVector<SavedGPKart, ...> m_karts`), and
+                // a nested type among them is visible only from this lexical scope.
                 if ((node->kind() == ast::AstNodeKind::VariableDeclarationStatement ||
-                     node->kind() == ast::AstNodeKind::ParameterDeclaration) &&
+                     node->kind() == ast::AstNodeKind::ParameterDeclaration ||
+                     node->kind() == ast::AstNodeKind::FieldDeclaration ||
+                     node->kind() == ast::AstNodeKind::ObjectCreationExpression) &&
                     node->typeSyntax() != nullptr &&
                     !dependsOnOpenGenericParameter(node->typeSyntax(), scope.openConstraintParameters))
                 {
@@ -495,6 +500,13 @@ void ProjectNameLookup::bindChildTypeSyntaxes(
 {
     for (const ast::TypeSyntax* argument : syntax->typeArguments())
         bindTypeSyntax(unit, argument, namespaceSegments, environment, diagnostics, index);
+    // A specialized generic type (`PtrVector<SavedGPKart, ...>` rewritten to its specialization)
+    // no longer lists its written arguments. The prepass still binds them here, in the lexical
+    // scope where they were written, so that their clones inside the specialization resolve to
+    // the same type: a nested type of an enclosing class is only visible from this scope.
+    if (genericArgumentPrepass_ && genericModel_ != nullptr)
+        for (const ast::TypeSyntax* argument : genericModel_->rewrittenTypeArguments(syntax))
+            bindTypeSyntax(unit, argument, namespaceSegments, environment, diagnostics, index);
     // EN: LKF-388: a tuple element has no ownership contract, so `(owned P, int)` dropped `owned`
     //     silently and the object was never destroyed.
     // ES: LKF-388: un elemento de tupla no tiene contrato de propiedad, así que `(owned P, int)`
