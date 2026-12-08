@@ -186,6 +186,8 @@ public:
     // Resolution now goes entirely through this dedicated override (read only by
     // ProjectNameLookup::bindTypeSyntax), leaving baseName() -- and therefore every specialization
     // key derived from it -- untouched.
+    const std::string& nestedTypeSuffix() const noexcept;
+    void setNestedTypeSuffix(std::string suffix);
     const std::optional<std::string>& originNamespace() const noexcept;
     void setOriginNamespace(std::string namespaceName) noexcept;
 
@@ -222,6 +224,7 @@ private:
     AstNode* constExpression_ = nullptr;
     bool isPackExpansion_ = false;
     std::vector<TypeModifierSyntax> modifiers_;
+    std::string nestedTypeSuffix_;
     std::optional<std::size_t> originProjectOrdinal_;
     std::optional<std::string> originNamespace_;
 };

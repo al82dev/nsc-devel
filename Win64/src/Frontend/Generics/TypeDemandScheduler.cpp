@@ -641,6 +641,38 @@ bool ProjectGenericModel::processTypeSyntax(
     {
         if (!syntax->typeArguments().empty())
         {
+            // L-099/L-100: C++ class templates used inside NativeSharp generic specializations (e.g.
+            // `std.map<T, U>`, `std.map<T, U>.const_iterator`) are instantiated after generic substitution.
+            if (!cppClassTemplateNames_.empty())
+            {
+                const std::string& written = syntax->baseName();
+                bool isCppClassTemplate = cppClassTemplateNames_.contains(written);
+                if (!isCppClassTemplate)
+                {
+                    for (const std::string& ns : scope.importedNamespaces.read())
+                    {
+                        if (!ns.empty() && cppClassTemplateNames_.contains(ns + "." + written))
+                        {
+                            isCppClassTemplate = true;
+                            break;
+                        }
+                    }
+                }
+                if (!isCppClassTemplate)
+                {
+                    const auto& aliases = scope.aliases.read();
+                    const std::size_t dot = written.find('.');
+                    const std::string first = dot == std::string::npos ? written : written.substr(0, dot);
+                    if (const auto aliasIt = aliases.find(first); aliasIt != aliases.end())
+                    {
+                        const std::string expanded = dot == std::string::npos
+                            ? aliasIt->second
+                            : aliasIt->second + written.substr(dot);
+                        isCppClassTemplate = cppClassTemplateNames_.contains(expanded);
+                    }
+                }
+                if (isCppClassTemplate) return true;
+            }
             diagnostics.report(
                 diagnostics::DiagnosticId::InvalidType,
                 diagnostics::DiagnosticSeverity::Error,

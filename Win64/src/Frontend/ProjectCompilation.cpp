@@ -1560,6 +1560,11 @@ bool ProjectCompilation::compileProjectGenerics(
                 if (session)
                     for (auto& name : session->memberTemplateNames()) names.insert(std::move(name));
         genericModel_->setCppFunctionTemplateNames(std::move(names));
+        std::set<std::string> classNames;
+        for (const auto& [project, dottedNames] : cppClassTemplates_)
+            for (const auto& name : dottedNames)
+                classNames.insert(name);
+        genericModel_->setCppClassTemplateNames(std::move(classNames));
     }
     // EN: The generic model's C1 record cache and C3 clone cache stay disconnected. C3 persists a
     //     clone after its nested references were rewritten, keys it only
@@ -1601,6 +1606,10 @@ bool ProjectCompilation::compileProjectGenerics(
     }
     if (!genericModel_->build(
             *projectGraph_, units_, precompiledSpecializations, diagnostics_))
+    {
+        return false;
+    }
+    if (!instantiateCppTemplatesAfterGenerics(loadError))
     {
         return false;
     }
@@ -6146,6 +6155,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
 bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
 {
     cppFunctionTemplates_.clear();
+    cppClassTemplates_.clear();
     cppNativeMirrorTypes_.clear();
     cppNativeMirrorLayouts_.clear();
     cppNativeMirrorState_.reset(); // MM1: the token shapes are read again. / Las formas de tokens se leen otra vez.
@@ -6236,8 +6246,9 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                         if (end == std::string::npos) break;
                         start = end + 2;
                     }
-                    templates.names.emplace(std::move(dotted), name.function);
                     if (name.function) cppFunctionTemplates_[ordinal].insert(name.qualifiedName);
+                    else cppClassTemplates_[ordinal].insert(dotted);
+                    templates.names.emplace(std::move(dotted), name.function);
                 }
                 if (!names.empty()) templates.sessions.push_back(session.get());
             }
@@ -6769,6 +6780,412 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
         if (changed) tokens = std::move(rewritten);
     }
     // The diagnostics carry the rejection, as a parse error does. / Los diagnosticos llevan el rechazo.
+    if (failed) return false;
+    return !classInstantiated || refreshCppImportedTypes(loadError);
+}
+
+bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadError)
+{
+    if (cppProjectSessions_.empty() || cppClassTemplates_.empty() || !projectGraph_) return true;
+
+    std::map<std::size_t, std::vector<interop::CppInteropSession*>> sessionsByProject;
+    for (std::size_t ordinal = 0; ordinal < projectGraph_->projects().size(); ++ordinal)
+    {
+        const auto& project = projectGraph_->projects()[ordinal];
+        for (const auto& group : cppProjectSessions_)
+        {
+            std::error_code ec;
+            if (!std::filesystem::equivalent(group.projectFile, project.projectFile(), ec) || ec) continue;
+            auto& list = sessionsByProject[ordinal];
+            for (const auto& session : group.sessions)
+                if (session) list.push_back(session.get());
+            break;
+        }
+    }
+    if (sessionsByProject.empty()) return true;
+
+    struct InstantiationResult
+    {
+        std::string name;
+        std::optional<std::string> clangUsr;
+        std::optional<interop::CppTemplateAliasTarget> alias;
+    };
+    std::map<std::string, std::optional<InstantiationResult>> instantiated;
+    bool classInstantiated = false;
+    bool failed = false;
+
+    const auto typeUsrForDotted = [&](std::size_t projectOrdinal, const std::string& dottedName)
+        -> std::optional<std::string> {
+        for (const auto& type : experimentalCppImportedTypes_)
+            if (type.projectOrdinal == projectOrdinal && type.clangUsr &&
+                (type.origin == CppImportedTypeOrigin::CppRecord || type.origin == CppImportedTypeOrigin::CppEnum) &&
+                type.identity.fullyQualifiedName() == dottedName)
+                return type.clangUsr;
+        for (const auto& alias : cppImportedTypeAliases_)
+        {
+            if (alias.projectOrdinal != projectOrdinal) continue;
+            const auto& target = alias.declaration.underlyingType;
+            if (target.kind != interop::CppTypeKind::Record || !target.recordIdentity ||
+                !target.recordIdentity->clangUsr) continue;
+            std::string dotted = alias.declaration.qualifiedName;
+            for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;) dotted.replace(at, 2, ".");
+            if (dotted == dottedName) return target.recordIdentity->clangUsr;
+        }
+        if (const auto sit = sessionsByProject.find(projectOrdinal); sit != sessionsByProject.end())
+        {
+            for (auto* session : sit->second)
+                if (const auto records = session->recordsSnapshotShared())
+                    for (const auto& record : *records)
+                    {
+                        if (!record.clangUsr) continue;
+                        std::string dotted = record.qualifiedName;
+                        for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;)
+                            dotted.replace(at, 2, ".");
+                        if (dotted == dottedName) return record.clangUsr;
+                    }
+        }
+        return std::nullopt;
+    };
+
+    const auto resolveTemplateDotted = [&](std::size_t projectOrdinal,
+                                           const std::string& baseName,
+                                           const std::vector<std::string>& importedNamespaces,
+                                           const std::map<std::string, std::string>& aliases)
+        -> std::optional<std::string> {
+        const auto tit = cppClassTemplates_.find(projectOrdinal);
+        if (tit == cppClassTemplates_.end()) return std::nullopt;
+        const auto& known = tit->second;
+        if (known.contains(baseName)) return baseName;
+        for (const std::string& ns : importedNamespaces)
+        {
+            if (ns.empty()) continue;
+            std::string candidate = ns + "." + baseName;
+            if (known.contains(candidate)) return candidate;
+        }
+        const std::size_t dot = baseName.find('.');
+        const std::string first = dot == std::string::npos ? baseName : baseName.substr(0, dot);
+        if (const auto ait = aliases.find(first); ait != aliases.end())
+        {
+            std::string expanded = dot == std::string::npos
+                ? ait->second
+                : ait->second + baseName.substr(dot);
+            if (known.contains(expanded)) return expanded;
+        }
+        return std::nullopt;
+    };
+
+    const auto buildTemplateArg = [&](std::size_t projectOrdinal,
+                                      const ast::TypeSyntax* arg,
+                                      const std::vector<std::string>& importedNamespaces,
+                                      const std::map<std::string, std::string>& aliases,
+                                      interop::CppTemplateArgument& out) -> bool {
+        if (arg == nullptr) return false;
+        if (arg->constExpression() != nullptr)
+        {
+            const ast::AstNode* expr = arg->constExpression();
+            bool negative = false;
+            if (expr->kind() == ast::AstNodeKind::UnaryExpression &&
+                expr->tokenKind() == lexer::TokenKind::Minus && expr->first() != nullptr)
+            {
+                negative = true;
+                expr = expr->first();
+            }
+            if (expr->kind() == ast::AstNodeKind::IntegerLiteralExpression)
+            {
+                std::string text = expr->text();
+                std::erase(text, '_');
+                while (!text.empty() && (text.back() == 'u' || text.back() == 'U' ||
+                       text.back() == 'l' || text.back() == 'L'))
+                    text.pop_back();
+                try
+                {
+                    const long long parsed = std::stoll(text, nullptr, 0);
+                    out.kind = interop::CppTemplateArgument::Kind::Integral;
+                    out.integral = negative ? -parsed : parsed;
+                    return true;
+                }
+                catch (...) { return false; }
+            }
+            if (expr->kind() == ast::AstNodeKind::BooleanLiteralExpression)
+            {
+                out.kind = interop::CppTemplateArgument::Kind::Boolean;
+                out.boolean = expr->text() == "true";
+                return true;
+            }
+            return false;
+        }
+
+        out.kind = interop::CppTemplateArgument::Kind::Type;
+        out.pointeeConst = arg->isPointeeConst();
+        for (const auto& mod : arg->modifiers())
+            if (mod.kind == ast::TypeModifierSyntaxKind::Pointer) ++out.pointerDepth;
+
+        std::string name = arg->baseName();
+        if (!arg->nestedTypeSuffix().empty()) name += arg->nestedTypeSuffix();
+        if (const auto ait = aliases.find(name); ait != aliases.end()) name = ait->second;
+        else if (const std::size_t dot = name.find('.'); dot != std::string::npos)
+        {
+            if (const auto firstIt = aliases.find(name.substr(0, dot)); firstIt != aliases.end())
+                name = firstIt->second + name.substr(dot);
+        }
+
+        if (const auto builtin = CppTemplateUseRewriter::builtinNameFromSpelling(name); !builtin.empty())
+        {
+            out.builtin = std::string(builtin);
+            return true;
+        }
+        if (name == "void")
+        {
+            out.builtin = "void";
+            return true;
+        }
+
+        const auto resolveWithNested = [&](const std::string& candidate) -> bool {
+            if (const auto usr = typeUsrForDotted(projectOrdinal, candidate))
+            {
+                out.recordUsr = *usr;
+                return true;
+            }
+            std::vector<std::string> trailing;
+            std::string prefix = candidate;
+            while (true)
+            {
+                const std::size_t lastDot = prefix.rfind('.');
+                if (lastDot == std::string::npos) break;
+                trailing.push_back(prefix.substr(lastDot + 1));
+                prefix.resize(lastDot);
+                if (const auto usr = typeUsrForDotted(projectOrdinal, prefix))
+                {
+                    out.recordUsr = *usr;
+                    std::reverse(trailing.begin(), trailing.end());
+                    out.nestedMembers = std::move(trailing);
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        if (resolveWithNested(name)) return true;
+        for (const std::string& ns : importedNamespaces)
+        {
+            if (!ns.empty() && resolveWithNested(ns + "." + name)) return true;
+        }
+        if (const auto native = resolveCppNativeStruct(projectOrdinal, name, importedNamespaces, 17,
+                                                       out.pointerDepth > 0))
+        {
+            if (const auto* ptr = std::get_if<std::shared_ptr<const interop::CppNativeStruct>>(&*native))
+            {
+                out.nativeStruct = *ptr;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    std::function<void(std::size_t, ast::TypeSyntax*, const std::vector<std::string>&,
+                       const std::map<std::string, std::string>&)> rewriteType;
+    rewriteType = [&](std::size_t projectOrdinal,
+                      ast::TypeSyntax* type,
+                      const std::vector<std::string>& importedNamespaces,
+                      const std::map<std::string, std::string>& aliases) {
+        if (type == nullptr) return;
+        for (ast::TypeSyntax* argument : type->typeArguments())
+            rewriteType(projectOrdinal, argument, importedNamespaces, aliases);
+        rewriteType(projectOrdinal, type->functionReturnType(), importedNamespaces, aliases);
+        rewriteType(projectOrdinal, type->functionErrorType(), importedNamespaces, aliases);
+
+        if (type->typeArguments().empty())
+        {
+            if (!type->nestedTypeSuffix().empty())
+            {
+                type->setBaseName(type->baseName() + type->nestedTypeSuffix());
+                type->setNestedTypeSuffix({});
+            }
+            return;
+        }
+
+        const auto resolvedDotted = resolveTemplateDotted(projectOrdinal, type->baseName(),
+                                                          importedNamespaces, aliases);
+        if (!resolvedDotted) return;
+
+        const auto sit = sessionsByProject.find(projectOrdinal);
+        if (sit == sessionsByProject.end() || sit->second.empty()) return;
+
+        std::vector<interop::CppTemplateArgument> args;
+        args.reserve(type->typeArguments().size());
+        for (const ast::TypeSyntax* argSyntax : type->typeArguments())
+        {
+            interop::CppTemplateArgument arg;
+            if (!buildTemplateArg(projectOrdinal, argSyntax, importedNamespaces, aliases, arg))
+                return;
+            args.push_back(std::move(arg));
+        }
+
+        std::string qualifiedName = *resolvedDotted;
+        for (std::size_t at = 0; (at = qualifiedName.find('.', at)) != std::string::npos;)
+        {
+            qualifiedName.replace(at, 1, "::");
+            at += 2;
+        }
+
+        std::string key = std::to_string(projectOrdinal) + "|c|" + qualifiedName;
+        for (const auto& argument : args)
+        {
+            key += "|" + std::to_string(static_cast<int>(argument.kind)) + ":" + argument.builtin + ":" +
+                argument.recordUsr.value_or("") + ":" + std::to_string(argument.pointerDepth) + ":" +
+                std::to_string(argument.integral) + ":" + (argument.boolean ? "1" : "0") + ":" +
+                (argument.nativeStruct ? argument.nativeStruct->moduleName + "::" +
+                    argument.nativeStruct->name : std::string());
+            for (const auto& nested : argument.nestedMembers) key += "::" + nested;
+        }
+
+        std::optional<InstantiationResult> spec;
+        if (const auto cached = instantiated.find(key); cached != instantiated.end())
+        {
+            spec = cached->second;
+        }
+        else
+        {
+            std::vector<std::string> notes;
+            bool rejected = false;
+            for (auto* session : sit->second)
+            {
+                const auto result = session->instantiateTemplate(qualifiedName, false, args);
+                if (!result) continue;
+                if (!result->instantiated)
+                {
+                    rejected = true;
+                    notes.insert(notes.end(), result->diagnostics.begin(), result->diagnostics.end());
+                    continue;
+                }
+                if (spec && spec->name != result->name) rejected = true;
+                spec = InstantiationResult{result->name, result->clangUsr, result->aliasTarget};
+                cppClassTemplateSessions_.emplace(projectOrdinal, session);
+                for (const auto& layout : result->nativeLayouts)
+                    cppNativeMirrorLayouts_.emplace(
+                        compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments, {}, layout.name).key(),
+                        layout);
+            }
+            if (!spec || rejected)
+            {
+                diagnostics_.reportStructured(diagnostics::DiagnosticId::UnknownTypeName,
+                    diagnostics::DiagnosticSeverity::Error, type->range(),
+                    "Clang cannot instantiate the C++ template '" + qualifiedName + "' with these arguments",
+                    {}, std::move(notes));
+                failed = true;
+                spec.reset();
+            }
+            else
+            {
+                classInstantiated = true;
+            }
+            instantiated.emplace(key, spec);
+        }
+        if (!spec) return;
+
+        const std::string suffix = type->nestedTypeSuffix();
+        if (spec->alias)
+        {
+            const auto& target = *spec->alias;
+            if (!target.builtin.empty())
+            {
+                static const std::map<std::string, std::pair<lexer::TokenKind, const char*>> keywords{
+                    {"bool", {lexer::TokenKind::KwBool, "bool"}},
+                    {"signed char", {lexer::TokenKind::KwSByte, "sbyte"}},
+                    {"unsigned char", {lexer::TokenKind::KwByte, "byte"}},
+                    {"short", {lexer::TokenKind::KwShort, "short"}},
+                    {"unsigned short", {lexer::TokenKind::KwUShort, "ushort"}},
+                    {"int", {lexer::TokenKind::KwInt, "int"}},
+                    {"unsigned int", {lexer::TokenKind::KwUInt, "uint"}},
+                    {"long long", {lexer::TokenKind::KwLong, "long"}},
+                    {"unsigned long long", {lexer::TokenKind::KwULong, "ulong"}},
+                    {"float", {lexer::TokenKind::KwFloat, "float"}},
+                    {"double", {lexer::TokenKind::KwDouble, "double"}},
+                    {"void", {lexer::TokenKind::KwVoid, "void"}}};
+                if (const auto kw = keywords.find(target.builtin); kw != keywords.end())
+                {
+                    type->setBaseTokenKind(kw->second.first);
+                    type->setBaseName(kw->second.second);
+                }
+            }
+            else
+            {
+                std::string joined;
+                for (const std::string& segment : target.path)
+                {
+                    if (!joined.empty()) joined.push_back('.');
+                    joined += segment;
+                }
+                type->setBaseTokenKind(lexer::TokenKind::Identifier);
+                type->setBaseName(joined + suffix);
+            }
+            if (target.pointerDepth > 0)
+            {
+                std::vector<ast::TypeModifierSyntax> ptrs;
+                ptrs.reserve(target.pointerDepth);
+                for (unsigned d = 0; d < target.pointerDepth; ++d)
+                {
+                    ast::TypeModifierSyntax mod;
+                    mod.kind = ast::TypeModifierSyntaxKind::Pointer;
+                    ptrs.push_back(mod);
+                }
+                type->prependModifiers(ptrs);
+            }
+        }
+        else
+        {
+            std::string nsPrefix;
+            if (const std::size_t lastDot = resolvedDotted->rfind('.'); lastDot != std::string::npos)
+                nsPrefix = resolvedDotted->substr(0, lastDot + 1);
+            type->setBaseTokenKind(lexer::TokenKind::Identifier);
+            type->setBaseName(nsPrefix + spec->name + suffix);
+        }
+        type->setNestedTypeSuffix({});
+        type->clearTypeArguments();
+    };
+
+    std::function<void(std::size_t, ast::AstNode*, std::vector<std::string>,
+                       std::map<std::string, std::string>)> walkNode;
+    walkNode = [&](std::size_t projectOrdinal,
+                   ast::AstNode* node,
+                   std::vector<std::string> importedNamespaces,
+                   std::map<std::string, std::string> aliases) {
+        if (node == nullptr) return;
+        // Skip open generic templates; only process concrete code and cloned specializations.
+        if (!node->genericParameters().empty()) return;
+
+        if (node->kind() == ast::AstNodeKind::CompilationUnit ||
+            node->kind() == ast::AstNodeKind::NamespaceDeclaration)
+        {
+            for (const ast::AstNode* child : node->children())
+            {
+                if (child == nullptr) continue;
+                if (child->kind() == ast::AstNodeKind::UsingNamespaceDirective && !child->text().empty())
+                    importedNamespaces.push_back(child->text());
+                else if (child->kind() == ast::AstNodeKind::UsingAliasDirective &&
+                         !child->text().empty() && !child->auxiliaryText().empty())
+                    aliases[child->text()] = child->auxiliaryText();
+            }
+        }
+
+        rewriteType(projectOrdinal, node->typeSyntax(), importedNamespaces, aliases);
+        for (ast::TypeSyntax* syntax : node->typeSyntaxes())
+            rewriteType(projectOrdinal, syntax, importedNamespaces, aliases);
+
+        walkNode(projectOrdinal, node->first(), importedNamespaces, aliases);
+        walkNode(projectOrdinal, node->second(), importedNamespaces, aliases);
+        walkNode(projectOrdinal, node->third(), importedNamespaces, aliases);
+        for (ast::AstNode* child : node->children())
+            walkNode(projectOrdinal, child, importedNamespaces, aliases);
+    };
+
+    for (const auto& unit : units_)
+    {
+        if (unit == nullptr || unit->syntaxTree() == nullptr) continue;
+        if (!sessionsByProject.contains(unit->projectOrdinal())) continue;
+        walkNode(unit->projectOrdinal(), unit->syntaxTree(), {}, {});
+    }
+
     if (failed) return false;
     return !classInstantiated || refreshCppImportedTypes(loadError);
 }

@@ -218,6 +218,8 @@ TypeSyntax* cloneType(
     result->setFunctionErrorType(cloneType(
         arena, source->functionErrorType(), substitutions));
     result->setPackExpansion(source->isPackExpansion());
+    if (!source->nestedTypeSuffix().empty())
+        result->setNestedTypeSuffix(source->nestedTypeSuffix());
     if (source->originProjectOrdinal().has_value())
         result->setOriginProjectOrdinal(*source->originProjectOrdinal());
     if (source->originNamespace().has_value())

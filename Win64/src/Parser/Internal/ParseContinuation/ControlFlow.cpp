@@ -229,7 +229,8 @@ void Parser::ParseContinuationCoordinator::startFor(const Work& work)
     work_.push_back(finish);
     if (parser_.at(TokenKind::KwRaii) || parser_.at(TokenKind::KwConst) ||
         parser_.at(TokenKind::KwVolatile) || parser_.at(TokenKind::KwVar) ||
-        parser_.canStartTypeAt(parser_.index_))
+        parser_.canStartTypeAt(parser_.index_) ||
+        (parser_.looksLikeVariableDeclaration() && !parser_.looksLikeClosedGenericTypeReference()))
         startVariableDeclaration(Work{WorkKind::Statement, childSlot}, false, false);
     else
         startForExpressionList(childSlot, frame.state.beginIndex);

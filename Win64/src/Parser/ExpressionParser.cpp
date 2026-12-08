@@ -1178,7 +1178,10 @@ ast::AstNode* Parser::parsePostfixBaseExpression()
 {
     if (!looksLikeClosedGenericTypeReference()) return nullptr;
     const SourceRange start = current().range();
+    const bool previousPostfixBase = inPostfixExpressionBase_;
+    inPostfixExpressionBase_ = true;
     ast::TypeSyntax* type = parseType();
+    inPostfixExpressionBase_ = previousPostfixBase;
     if (type == nullptr) return nullptr;
     ast::AstNode* expression = arena_.make<ast::AstNode>(
         ast::AstNodeKind::IdentifierExpression,

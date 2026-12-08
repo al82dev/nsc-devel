@@ -1105,11 +1105,43 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerIncrementDecrementEx
         error = "Stage 34 ++/-- operand has no resolved semantic type";
         return nullptr;
     }
+    const MethodCallBinding* overload = callBinding(expression);
+    if (overload != nullptr && overload->resolution == MethodCallResolutionKind::Resolved &&
+        overload->selectedMemberOrdinal.has_value() && !overload->staticCall &&
+        (overload->methodName == "op_PostIncrement" || overload->methodName == "op_PostDecrement" ||
+         overload->methodName == "op_InstanceIncrement" || overload->methodName == "op_InstanceDecrement"))
+    {
+        const ClassMemberSymbol* target = callableSymbol(*overload->selectedMemberOrdinal);
+        if (target == nullptr)
+        {
+            error = "instance increment/decrement operator target is missing";
+            return nullptr;
+        }
+        auto receiver = lowerReceiver(expression->first(), targetType->typeKey, memberOrdinal, error);
+        if (receiver == nullptr) return nullptr;
+        auto call = makeNode(ProjectOopHirNodeKind::InstanceCall, expression, overload->resultTypeKey);
+        call->memberOrdinal = *overload->selectedMemberOrdinal;
+        call->children.push_back(std::move(receiver));
+        if (!target->parameters.empty())
+        {
+            auto dummy = makeNode(
+                ProjectOopHirNodeKind::IntegerConstant, expression, target->parameters[0].typeKey);
+            dummy->integerValue = 0;
+            call->children.push_back(std::move(dummy));
+            call->argumentParameterOrdinals = {0};
+            call->argumentTypeKeys = {target->parameters[0].typeKey};
+            call->argumentCount = 1;
+        }
+        else
+        {
+            call->argumentCount = 0;
+        }
+        return call;
+    }
     auto address = lowerExpression(expression->first(), memberOrdinal, true, error);
     if (address == nullptr) return nullptr;
     auto step = makeNode(
         ProjectOopHirNodeKind::CompoundStore, expression, targetType->typeKey);
-    const MethodCallBinding* overload = callBinding(expression);
     if (overload != nullptr && overload->resolution == MethodCallResolutionKind::Resolved &&
         overload->selectedMemberOrdinal.has_value())
     {
@@ -2726,6 +2758,87 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssignmentExpression
         call->children.push_back(std::move(receiver));
         call->argumentCount = 0;
         return call;
+    }
+    // L-090: `obj = value` on a NativeSharp class/struct declaring instance `operator=`.
+    if (const MethodCallBinding* assignCall = callBinding(expression);
+        assignCall != nullptr && assignCall->resolution == MethodCallResolutionKind::Resolved &&
+        assignCall->selectedMemberOrdinal.has_value() && assignCall->methodName == "op_Assign" &&
+        memberModel_ != nullptr && *assignCall->selectedMemberOrdinal < memberModel_->members().size())
+    {
+        if (addressContext)
+        {
+            error = "the result of an instance operator= call is not addressable storage";
+            return nullptr;
+        }
+        const ClassMemberSymbol& target = memberModel_->members()[*assignCall->selectedMemberOrdinal];
+        if (target.parameters.size() != 1)
+        {
+            error = "instance operator= requires one parameter";
+            return nullptr;
+        }
+        const std::string_view receiverTypeKey = !assignCall->receiverTypeKey.empty()
+            ? std::string_view(assignCall->receiverTypeKey)
+            : (expressionType(expression->first()) != nullptr
+                ? std::string_view(expressionType(expression->first())->typeKey)
+                : std::string_view());
+        if (receiverTypeKey.empty())
+        {
+            error = "instance operator= receiver has no resolved semantic type";
+            return nullptr;
+        }
+        auto receiver = lowerReceiver(expression->first(), receiverTypeKey, memberOrdinal, error);
+        if (receiver == nullptr) return nullptr;
+
+        const MethodParameterSymbol& param = target.parameters[0];
+        const bool hasConversion = !assignCall->selectedConversions.empty() &&
+            assignCall->selectedConversions[0].kind != ProjectConversionKind::Identity;
+        bool hasOwnedTemporary = false;
+        std::unique_ptr<ProjectOopHirNode> rhsNode;
+        if (param.passKind == ParameterPassKind::Value)
+        {
+            rhsNode = lowerExpression(expression->second(), memberOrdinal, false, error);
+            if (rhsNode == nullptr) return nullptr;
+            if (hasConversion)
+                rhsNode = wrapImplicitConversion(
+                    std::move(rhsNode), assignCall->selectedConversions[0], expression->second());
+        }
+        else if (!hasConversion && isNaturallyAddressable(expression->second()))
+        {
+            rhsNode = lowerExpression(expression->second(), memberOrdinal, true, error);
+            if (rhsNode == nullptr) return nullptr;
+        }
+        else
+        {
+            rhsNode = lowerExpression(expression->second(), memberOrdinal, false, error);
+            if (rhsNode == nullptr) return nullptr;
+            if (hasConversion)
+                rhsNode = wrapImplicitConversion(
+                    std::move(rhsNode), assignCall->selectedConversions[0], expression->second());
+            const bool needsDrop = memberModel_->typeRequiresValueDrop(rhsNode->typeKey);
+            auto temporary = makeNode(
+                needsDrop ? ProjectOopHirNodeKind::OwnedTemporaryBorrow : ProjectOopHirNodeKind::TemporaryAddress,
+                expression->second(), rhsNode->typeKey);
+            temporary->elementTypeKey = rhsNode->typeKey;
+            if (needsDrop)
+            {
+                temporary->localOrdinal = nextSyntheticLocalOrdinal_++;
+                temporary->cleanupRegionOrdinal = nextSyntheticCleanupRegionOrdinal_++;
+                temporary->referenceResult = true;
+                temporary->automaticDestruction = true;
+                hasOwnedTemporary = true;
+            }
+            temporary->children.push_back(std::move(rhsNode));
+            rhsNode = std::move(temporary);
+        }
+
+        auto call = makeNode(ProjectOopHirNodeKind::InstanceCall, expression, assignCall->resultTypeKey);
+        call->memberOrdinal = *assignCall->selectedMemberOrdinal;
+        call->children.push_back(std::move(receiver));
+        call->children.push_back(std::move(rhsNode));
+        call->argumentParameterOrdinals = {0};
+        call->argumentTypeKeys = {param.typeKey};
+        call->argumentCount = 1;
+        return wrapFullExpressionCleanup(std::move(call), expression, hasOwnedTemporary);
     }
 
     // NS304-T10-F05/F06: the receiver remains the first child so LLVM can branch before

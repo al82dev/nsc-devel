@@ -166,6 +166,8 @@ void TypeSyntax::setOriginProjectOrdinal(std::size_t projectOrdinal) noexcept
 {
     originProjectOrdinal_ = projectOrdinal;
 }
+const std::string& TypeSyntax::nestedTypeSuffix() const noexcept { return nestedTypeSuffix_; }
+void TypeSyntax::setNestedTypeSuffix(std::string suffix) { nestedTypeSuffix_ = std::move(suffix); }
 const std::optional<std::string>& TypeSyntax::originNamespace() const noexcept { return originNamespace_; }
 void TypeSyntax::setOriginNamespace(std::string namespaceName) noexcept
 {

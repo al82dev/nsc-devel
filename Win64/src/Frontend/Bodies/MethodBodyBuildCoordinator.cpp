@@ -282,7 +282,7 @@ bool ProjectMethodBodyModel::isDeferredGenericMethod(
     if (ordinal >= memberModel.members().size()) return false;
     const ClassMemberSymbol& candidate = memberModel.members()[ordinal];
     const bool deferredMethod = candidate.kind == ClassMemberKind::Method && !candidate.isVirtual &&
-        !candidate.isOverride && !candidate.isAbstract;
+        !candidate.isOverride && !candidate.isAbstract && !candidate.isUserConversion;
     // EN: Freeze (item 130a): an instance constructor of a closed generic type is demand-driven too.
     // ES: Congelamiento (elemento 130a): un constructor de instancia de un tipo generico cerrado
     //     tambien es bajo demanda.

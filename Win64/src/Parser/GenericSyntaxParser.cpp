@@ -1038,9 +1038,24 @@ bool Parser::looksLikeClosedGenericTypeReference() const noexcept
         {
             genericDepth -= kind == TokenKind::GreaterGreater ? 2 : 1;
             if (genericDepth == 0)
-                return cursor + 2U < tokens_.size() &&
-                    tokens_[cursor + 1U].kind() == TokenKind::Dot &&
-                    tokens_[cursor + 2U].kind() == TokenKind::Identifier;
+            {
+                if (cursor + 2U >= tokens_.size() ||
+                    tokens_[cursor + 1U].kind() != TokenKind::Dot ||
+                    tokens_[cursor + 2U].kind() != TokenKind::Identifier)
+                    return false;
+                std::size_t afterMember = cursor + 3U;
+                while (afterMember + 1U < tokens_.size() &&
+                       tokens_[afterMember].kind() == TokenKind::Dot &&
+                       tokens_[afterMember + 1U].kind() == TokenKind::Identifier)
+                    afterMember += 2U;
+                // L-099: `std.map<T, U>.const_iterator kv` is a variable declaration with a nested type,
+                // not a closed generic static member reference (`Foo<T>.Bar()`).
+                if (afterMember < tokens_.size() &&
+                    (tokens_[afterMember].kind() == TokenKind::Identifier ||
+                     tokens_[afterMember].kind() == TokenKind::KwConst))
+                    return false;
+                return true;
+            }
             if (genericDepth < 0) return false;
         }
         ++cursor;

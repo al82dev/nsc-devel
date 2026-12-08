@@ -1481,7 +1481,83 @@ ProjectMethodBodyModel::analyzeOverloadedUnary(
         const std::string trait = stage38OperatorTraitKey(operation, 1);
         std::vector<std::size_t> candidates =
             stage38OperatorCandidates(trait, name, operand.typeKey, std::nullopt);
-        if (candidates.empty()) return std::nullopt;
+        if (candidates.empty())
+        {
+            // L-090: instance `operator++()` / `operator++(int)` / `operator--()` / `operator--(int)`.
+            if (memberModel_ != nullptr && nameLookup_ != nullptr && operand.typeKey.starts_with("type:"))
+            {
+                const auto ordinal = nameLookup_->typeOrdinalForIdentity(
+                    std::string_view(operand.typeKey).substr(5));
+                if (ordinal.has_value() && nameLookup_->cppImportedType(*ordinal) == nullptr)
+                {
+                    const bool isPostfix = expression->kind() == ast::AstNodeKind::PostfixExpression;
+                    const bool isInc = operation == TokenKind::PlusPlus;
+                    const std::string_view targetName = isPostfix
+                        ? (isInc ? std::string_view("op_PostIncrement") : std::string_view("op_PostDecrement"))
+                        : (isInc ? std::string_view("op_InstanceIncrement") : std::string_view("op_InstanceDecrement"));
+                    std::optional<std::size_t> selectedOrdinal;
+                    std::optional<std::size_t> cursor = *ordinal;
+                    std::unordered_set<std::size_t> visited;
+                    while (cursor.has_value() && visited.insert(*cursor).second && !selectedOrdinal.has_value())
+                    {
+                        for (const std::size_t memberOrd : memberModel_->findMembers(*cursor, targetName))
+                        {
+                            if (memberOrd >= memberModel_->members().size()) continue;
+                            const ClassMemberSymbol& sym = memberModel_->members()[memberOrd];
+                            if (sym.kind != ClassMemberKind::Method || sym.isStatic ||
+                                sym.accessibility != ClassMemberAccessibility::Public)
+                                continue;
+                            if (isPostfix && sym.parameters.size() == 1 &&
+                                ProjectTypeConversion::isIntegral(sym.parameters[0].typeKey))
+                            {
+                                selectedOrdinal = memberOrd;
+                                break;
+                            }
+                            if (!isPostfix && sym.parameters.empty())
+                            {
+                                selectedOrdinal = memberOrd;
+                                break;
+                            }
+                        }
+                        if (inheritanceModel_ == nullptr) break;
+                        cursor = inheritanceModel_->baseTypeOrdinal(*cursor);
+                    }
+                    if (selectedOrdinal.has_value())
+                    {
+                        if (!isReferenceTypeKey(operand.typeKey) && (!operand.assignable || operand.readonlyReceiver))
+                        {
+                            diagnostics.report(diagnostics::DiagnosticId::InvalidAssignmentTarget,
+                                diagnostics::DiagnosticSeverity::Error, expression->range(),
+                                "increment/decrement requires a modifiable operand");
+                            return ExpressionResult{};
+                        }
+                        const ClassMemberSymbol& sym = memberModel_->members()[*selectedOrdinal];
+                        MethodCallBinding binding;
+                        binding.resolution = MethodCallResolutionKind::Resolved;
+                        binding.syntax = expression;
+                        binding.callerMethodMemberOrdinal = methodMemberOrdinal;
+                        binding.scopeOrdinal = scopeOrdinal;
+                        binding.methodName = sym.name;
+                        binding.receiverSyntax = expression->first();
+                        binding.receiverTypeKey = operand.typeKey;
+                        binding.receiverTypeOrdinal = *ordinal;
+                        binding.candidateMemberOrdinals = {*selectedOrdinal};
+                        binding.viableCandidateMemberOrdinals = {*selectedOrdinal};
+                        binding.selectedMemberOrdinal = *selectedOrdinal;
+                        binding.resultTypeKey = sym.declaredTypeKey;
+                        recordCallBinding(std::move(binding));
+                        ExpressionResult result;
+                        result.valid = true;
+                        result.typeKey = sym.declaredTypeKey;
+                        result.assignable = false;
+                        result.addressable = false;
+                        result.ownership = sym.declaredOwnership;
+                        return result;
+                    }
+                }
+            }
+            return std::nullopt;
+        }
         if (!operand.assignable)
         {
             diagnostics.report(diagnostics::DiagnosticId::InvalidAssignmentTarget,

@@ -351,6 +351,13 @@ bool Parser::scanNamedTypeAt(
         tokens_[cursor].kind() == TokenKind::Less &&
         !scanGenericTypeArgumentsAt(cursor))
         return false;
+    // L-099: trailing nested member type on a generic type (e.g. `std.map<T, U>.const_iterator`).
+    while (!builtin && cursor + 1U < tokens_.size() &&
+           tokens_[cursor].kind() == TokenKind::Dot &&
+           tokens_[cursor + 1U].kind() == TokenKind::Identifier)
+    {
+        cursor += 2U;
+    }
     if (!scanTypeSuffixesAt(cursor)) return false;
     afterType = cursor;
     return true;
@@ -1184,6 +1191,21 @@ Parser::TypeParseStep Parser::finishNamedTypeArgument(TypeParseFrame& frame)
             frame.type->addTypeArgument(argument);
         if (index_ > 0)
             frame.completeRange = join(frame.completeRange, tokens_[index_ - 1U].range());
+        // L-099: capture nested member type suffix after generic arguments (`std.map<T, U>.const_iterator`).
+        if (!inPostfixExpressionBase_)
+        {
+            std::string nestedSuffix;
+            while (at(TokenKind::Dot) && peek().kind() == TokenKind::Identifier)
+            {
+                consume();
+                const lexer::Token& member = consume();
+                nestedSuffix.push_back('.');
+                nestedSuffix.append(member.lexeme());
+                frame.completeRange = join(frame.completeRange, member.range());
+            }
+            if (!nestedSuffix.empty())
+                frame.type->setNestedTypeSuffix(std::move(nestedSuffix));
+        }
     }
     else
     {

@@ -2618,6 +2618,10 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishPlainAssi
     if (ExpressionResult cppAssignment;
         tryCppAssignment(expression, left, right, methodMemberOrdinal, scopeOrdinal, diagnostics, cppAssignment))
         return cppAssignment;
+    if (ExpressionResult instanceAssignment;
+        tryInstanceAssignOperator(
+            expression, left, right, methodMemberOrdinal, scopeOrdinal, diagnostics, instanceAssignment))
+        return instanceAssignment;
     if (!validatePlainAssignmentConversion(expression, left, right, diagnostics)) return {};
     rejectOwnedTemporaryBorrowEscape(right, expression->second(), "the assignment", diagnostics);
     // EN: Freeze C-01: `x = new T();` into a local that is neither raii nor owned leaves the
@@ -3520,6 +3524,8 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
     // ES: Congelamiento P10: un parametro de excepcion es un prestamo que se queda en su llamada.
     if (rejectExceptionLoanAssignment(
             expression, assignmentTargetLocal, methodMemberOrdinal, scopeOrdinal, diagnostics)) return false;
+    // L-090: an instance `operator=` call mutates the target object without replacing an owning local/field slot.
+    if (hasInstanceAssignOperatorCandidate(expression, left, right)) return true;
     if (rejectOwnerCopyAssignment(
             expression, borrowedReassignment, borrowedArrayElementTarget, raiiTargetLocal,
             methodMemberOrdinal, scopeOrdinal, diagnostics)) return false;
@@ -3617,6 +3623,13 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::finishAssignmen
             expression, left, right, ownedFieldOwnsStorage, diagnostics);
     if (!left.assignable)
     {
+        if (expression->tokenKind() == TokenKind::Equal && isReferenceTypeKey(left.typeKey))
+        {
+            if (ExpressionResult instanceAssignment;
+                tryInstanceAssignOperator(
+                    expression, left, right, methodMemberOrdinal, scopeOrdinal, diagnostics, instanceAssignment))
+                return instanceAssignment;
+        }
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidAssignmentTarget,
             diagnostics::DiagnosticSeverity::Error,
@@ -4425,6 +4438,161 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
 //     operator= que C++ elige para un rvalue (movimiento, o copia si no hay), un lvalue el de un lvalue const. La
 //     llamada recibe la direccion de o y la del valor (un prvalue se vuelve un temporal destruido al final de la
 //     expresion completa). Si el operador elegido esta borrado o es inaccesible, se rechaza con ese motivo.
+bool ProjectMethodBodyModel::hasInstanceAssignOperatorCandidate(
+    const ast::AstNode* expression,
+    const ExpressionResult& left,
+    const ExpressionResult& right) const
+{
+    if (memberModel_ == nullptr || nameLookup_ == nullptr || !left.valid || !right.valid ||
+        expression->tokenKind() != lexer::TokenKind::Equal || expression->isReference() ||
+        !left.typeKey.starts_with("type:") || right.typeKey == "builtin:null")
+        return false;
+    if (isReferenceTypeKey(left.typeKey) && isFreshObjectCreation(expression->second(), right))
+        return false;
+    if (expression->auxiliaryText() == "namespace-state-initializer")
+        return false;
+    const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(left.typeKey).substr(5));
+    if (!ordinal.has_value() || nameLookup_->cppImportedType(*ordinal) != nullptr)
+        return false;
+    std::optional<std::size_t> cursor = *ordinal;
+    std::unordered_set<std::size_t> visited;
+    while (cursor.has_value() && visited.insert(*cursor).second)
+    {
+        for (const std::size_t memberOrd : memberModel_->findMembers(*cursor, "op_Assign"))
+        {
+            if (memberOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& sym = memberModel_->members()[memberOrd];
+            if (sym.kind != ClassMemberKind::Method || sym.isStatic ||
+                sym.accessibility != ClassMemberAccessibility::Public ||
+                sym.parameters.size() != 1)
+                continue;
+            const MethodParameterSymbol& param = sym.parameters[0];
+            if (param.passKind == ParameterPassKind::Out) continue;
+            if (param.passKind == ParameterPassKind::Ref && (!right.assignable || right.readonlyReceiver))
+                continue;
+            const std::string_view targetKey = param.passKind == ParameterPassKind::Value
+                ? std::string_view(param.typeKey)
+                : std::string_view(param.pointeeTypeKey);
+            if (classifyImportedFlexibleConversion(right, targetKey).exists()) return true;
+        }
+        if (inheritanceModel_ == nullptr) break;
+        cursor = inheritanceModel_->baseTypeOrdinal(*cursor);
+    }
+    return false;
+}
+
+bool ProjectMethodBodyModel::tryInstanceAssignOperator(
+    const ast::AstNode* expression,
+    const ExpressionResult& left,
+    const ExpressionResult& right,
+    std::size_t methodMemberOrdinal,
+    std::size_t scopeOrdinal,
+    diagnostics::DiagnosticEngine& diagnostics,
+    ExpressionResult& out)
+{
+    if (memberModel_ == nullptr || nameLookup_ == nullptr || !left.valid || !right.valid ||
+        expression->tokenKind() != lexer::TokenKind::Equal || expression->isReference() ||
+        !left.typeKey.starts_with("type:") || right.typeKey == "builtin:null")
+        return false;
+    // Reference initialization/reassignment with `new SameType(...)` always assigns the reference itself.
+    if (isReferenceTypeKey(left.typeKey) && isFreshObjectCreation(expression->second(), right))
+        return false;
+    // Do not invoke instance operator= on uninitialized static/namespace-state storage.
+    if (expression->auxiliaryText() == "namespace-state-initializer")
+        return false;
+    const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(left.typeKey).substr(5));
+    if (!ordinal.has_value()) return false;
+    if (nameLookup_->cppImportedType(*ordinal) != nullptr) return false;
+    if (!isReferenceTypeKey(left.typeKey) && (!left.assignable || left.readonlyReceiver))
+        return false;
+
+    std::vector<std::size_t> candidates;
+    std::optional<std::size_t> cursor = *ordinal;
+    std::unordered_set<std::size_t> visited;
+    while (cursor.has_value() && visited.insert(*cursor).second)
+    {
+        for (const std::size_t memberOrd : memberModel_->findMembers(*cursor, "op_Assign"))
+        {
+            if (memberOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& sym = memberModel_->members()[memberOrd];
+            if (sym.kind != ClassMemberKind::Method || sym.isStatic ||
+                sym.accessibility != ClassMemberAccessibility::Public ||
+                sym.parameters.size() != 1)
+                continue;
+            candidates.push_back(memberOrd);
+        }
+        if (!candidates.empty() || inheritanceModel_ == nullptr) break;
+        cursor = inheritanceModel_->baseTypeOrdinal(*cursor);
+    }
+    if (candidates.empty()) return false;
+
+    std::vector<std::size_t> viable;
+    std::optional<std::size_t> bestOrdinal;
+    ProjectImplicitConversion bestConversion;
+    bool ambiguous = false;
+
+    for (const std::size_t candOrd : candidates)
+    {
+        const ClassMemberSymbol& sym = memberModel_->members()[candOrd];
+        const MethodParameterSymbol& param = sym.parameters[0];
+        if (param.passKind == ParameterPassKind::Out) continue;
+        if (param.passKind == ParameterPassKind::Ref && (!right.assignable || right.readonlyReceiver))
+            continue;
+        const std::string_view targetKey = param.passKind == ParameterPassKind::Value
+            ? std::string_view(param.typeKey)
+            : std::string_view(param.pointeeTypeKey);
+        const ProjectImplicitConversion conv = classifyImportedFlexibleConversion(right, targetKey);
+        if (!conv.exists()) continue;
+        viable.push_back(candOrd);
+        if (!bestOrdinal.has_value() || conv.rank < bestConversion.rank)
+        {
+            bestOrdinal = candOrd;
+            bestConversion = conv;
+            ambiguous = false;
+        }
+        else if (conv.rank == bestConversion.rank)
+        {
+            ambiguous = true;
+        }
+    }
+
+    if (!bestOrdinal.has_value()) return false;
+    if (ambiguous)
+    {
+        diagnostics.report(
+            diagnostics::DiagnosticId::InvalidCall,
+            diagnostics::DiagnosticSeverity::Error,
+            expression->range(),
+            "ambiguous instance 'operator=' overload for assignment");
+        out = {};
+        return true;
+    }
+
+    const ClassMemberSymbol& selected = memberModel_->members()[*bestOrdinal];
+    MethodCallBinding assignCall;
+    assignCall.resolution = MethodCallResolutionKind::Resolved;
+    assignCall.syntax = expression;
+    assignCall.callerMethodMemberOrdinal = methodMemberOrdinal;
+    assignCall.scopeOrdinal = scopeOrdinal;
+    assignCall.methodName = "op_Assign";
+    assignCall.receiverSyntax = expression->first();
+    assignCall.receiverTypeKey = left.typeKey;
+    assignCall.receiverTypeOrdinal = *ordinal;
+    assignCall.candidateMemberOrdinals = std::move(candidates);
+    assignCall.viableCandidateMemberOrdinals = std::move(viable);
+    assignCall.selectedMemberOrdinal = *bestOrdinal;
+    assignCall.selectedConversions = {bestConversion};
+    assignCall.resultTypeKey = selected.declaredTypeKey;
+    recordCallBinding(std::move(assignCall));
+    invalidateAssignedStorage(expression->first(), scopeOrdinal);
+    out.typeKey = selected.declaredTypeKey;
+    out.valid = true;
+    out.assignable = false;
+    out.addressable = false;
+    out.ownership = selected.declaredOwnership;
+    return true;
+}
+
 bool ProjectMethodBodyModel::tryCppAssignment(
     const ast::AstNode* expression, const ExpressionResult& left, const ExpressionResult& right,
     std::size_t methodMemberOrdinal, std::size_t scopeOrdinal, diagnostics::DiagnosticEngine& diagnostics,

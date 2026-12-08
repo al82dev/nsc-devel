@@ -449,6 +449,8 @@ private:
         std::string& loadError);
     bool refreshCppImportedTypes(std::string& loadError);
     bool applyCppTemplateUses(std::string& loadError);
+    // L-099/L-100: instantiate C++ class templates whose arguments became concrete after generic substitution.
+    bool instantiateCppTemplatesAfterGenerics(std::string& loadError);
     bool buildNamespaceFunctions(std::string& loadError);
     bool deduceCppTemplateCalls(std::span<const CppTemplateDeductionRequest> requests);
     // T6: appends the deduced C++ constructor template specializations to the member model.
@@ -484,6 +486,8 @@ private:
     // T13-005: the C++ function templates of each project, and whether their calls were already deduced.
     // T13-005: las plantillas de funcion C++ de cada proyecto, y si sus llamadas ya se dedujeron.
     std::map<std::size_t, std::set<std::string>> cppFunctionTemplates_;
+    // L-099/L-100: dotted names of C++ class/alias templates per project (`std.map`, `std.vector`, ...).
+    std::map<std::size_t, std::set<std::string>> cppClassTemplates_;
     // EN: T19-003. Deduction runs in rounds: a call whose argument is another template or macro call is deduced
     //     once the inner call has a type. The calls already deduced are not deduced again.
     // ES: T19-003. La deduccion corre en rondas: una llamada cuyo argumento es otra llamada a una plantilla o
