@@ -1479,12 +1479,24 @@ bool ProjectCompilation::buildObjectLayoutModel()
         //     parametros, tambien con el nombre decorado del espejo.
         if (ordinal)
             for (const auto& [name, parameterCount, symbol] : mirror.methodSymbols)
+            {
+                // L-105: `~` is the struct's destructor. / `~` es el destructor del struct.
+                if (name == "~")
+                {
+                    const auto& members = memberModel_->members();
+                    for (std::size_t member = 0; member < members.size(); ++member)
+                        if (members[member].kind == ClassMemberKind::Destructor &&
+                            members[member].declaringTypeOrdinal == *ordinal)
+                            memberModel_->addCppMirrorSymbol(member, symbol);
+                    continue;
+                }
                 for (const std::size_t member : memberModel_->findMembers(*ordinal, name))
                     if (member < memberModel_->members().size() &&
                         memberModel_->members()[member].kind == ClassMemberKind::Method &&
                         !memberModel_->members()[member].isStatic &&
                         memberModel_->members()[member].parameters.size() == parameterCount)
                         memberModel_->addCppMirrorSymbol(member, symbol);
+            }
         const auto* layout = ordinal ? objectLayoutModel_->structLayoutForType(*ordinal) : nullptr;
         if (!built || (layout && layout->size == mirror.sizeBytes && layout->alignment == mirror.alignmentBytes &&
             layout->fields.size() == mirror.fieldOffsets.size() &&

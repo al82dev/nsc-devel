@@ -13039,6 +13039,9 @@ private:
                         field->getType().getCanonicalType().print(out, policy, field->getName());
                         out << ";\n";
                     }
+                    else if (const auto* destructor = llvm::dyn_cast<clang::CXXDestructorDecl>(member);
+                             destructor && !destructor->isImplicit())
+                        out << "~" << record->getName() << "() noexcept;\n"; // L-105
                     else if (const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(member);
                              method && !method->isImplicit())
                     {
@@ -13177,7 +13180,9 @@ private:
         }
         // MM1: a struct with no fields but methods (a functor) is an empty C++ struct. / Un struct sin campos pero con
         //     metodos (un functor) es un struct C++ vacio.
-        if (!recordName || (fields.empty() && !opaque && structure.methods.empty() && !baseRecord)) return {};
+        if (!recordName ||
+            (fields.empty() && !opaque && structure.methods.empty() && !baseRecord && !structure.hasDestructor))
+            return {};
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
         clang::DeclContext* scope = context.getTranslationUnitDecl();
@@ -13301,6 +13306,24 @@ private:
             record->addDecl(declaration);
             declaredMethods.emplace_back(&method, declaration);
         }
+        // EN: L-105. `~Mirror() noexcept;`, declared without a body: NativeSharp defines it with the struct's
+        //     destructor under the mangled name Clang gives it.
+        // ES: L-105. `~Espejo() noexcept;`, declarado sin cuerpo: NativeSharp lo define con el destructor del struct.
+        clang::CXXDestructorDecl* destructor = nullptr;
+        if (structure.hasDestructor)
+        {
+            clang::FunctionProtoType::ExtProtoInfo prototype;
+            prototype.ExceptionSpec.Type = clang::EST_BasicNoexcept;
+            const auto functionType = context.getFunctionType(context.VoidTy, {}, prototype);
+            const auto recordType = context.getCanonicalType(context.getCanonicalTagType(record));
+            destructor = clang::CXXDestructorDecl::Create(context, record, location,
+                clang::DeclarationNameInfo(context.DeclarationNames.getCXXDestructorName(
+                    clang::CanQualType::CreateUnsafe(recordType)), location),
+                functionType, context.getTrivialTypeSourceInfo(functionType, location), false, false, false,
+                clang::ConstexprSpecKind::Unspecified);
+            destructor->setAccess(clang::AS_public);
+            record->addDecl(destructor);
+        }
         record->completeDefinition();
         scope->addDecl(record);
         nativeStructMirrors_.emplace(key, record);
@@ -13322,6 +13345,20 @@ private:
                 llvm::raw_svector_ostream stream(symbol);
                 mangler->mangleName(clang::GlobalDecl(declaration), stream);
                 mirrored.methodSymbols.emplace_back(method->name, method->parameters.size(), std::string(symbol.str()));
+            }
+        }
+        // L-105: the destructor, by the name `~`, in its base and complete variants. / En sus variantes base y completa.
+        if (destructor)
+        {
+            std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
+            for (const auto kind : {clang::Dtor_Base, clang::Dtor_Complete})
+            {
+                llvm::SmallString<128> symbol;
+                llvm::raw_svector_ostream stream(symbol);
+                mangler->mangleName(clang::GlobalDecl(destructor, kind), stream);
+                if (std::none_of(mirrored.methodSymbols.begin(), mirrored.methodSymbols.end(),
+                        [&](const auto& entry) { return std::get<2>(entry) == symbol.str(); }))
+                    mirrored.methodSymbols.emplace_back("~", 0, std::string(symbol.str()));
             }
         }
         nativeStructLayouts_.push_back(std::move(mirrored));
