@@ -8905,9 +8905,12 @@ public:
                     clang::QualType otherObject;
                     const auto* candidateMethod = llvm::dyn_cast<clang::CXXMethodDecl>(candidate);
                     const auto* otherMethod = llvm::dyn_cast<clang::CXXMethodDecl>(other);
-                    // A constructor has no object argument to order. / Un constructor no tiene argumento objeto.
-                    if (candidateMethod && otherMethod && !candidateMethod->isStatic() && !otherMethod->isStatic() &&
-                        !llvm::isa<clang::CXXConstructorDecl>(candidateMethod))
+                    // EN: L-146. A constructor template too: Clang's overload resolution passes its class as the object
+                    //     type, and Sema forms the implicit object parameter of a non-static member from it (a null
+                    //     type faulted ordering std::pair's constructor templates).
+                    // ES: L-146. Tambien una plantilla de constructor: la resolucion de sobrecargas de Clang pasa su
+                    //     clase como tipo objeto (un tipo nulo fallaba al ordenar los constructores de std::pair).
+                    if (candidateMethod && otherMethod && !candidateMethod->isStatic() && !otherMethod->isStatic())
                     {
                         candidateObject = context.getCanonicalTagType(candidateMethod->getParent());
                         otherObject = context.getCanonicalTagType(otherMethod->getParent());
