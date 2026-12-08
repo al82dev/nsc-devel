@@ -686,8 +686,14 @@ void ProjectGenericModel::recordGenericInferenceReturnType(
     {
         TemplateState* candidate = std::get<0>(success);
         const std::vector<ast::TypeSyntax*>& arguments = std::get<1>(success);
+        // A trailing pack takes every argument from its index on (`f<T, pack Args>` inferred from
+        // `f(1, 2, 3)` has three arguments for two parameters); only the fixed parameters name
+        // a single type.
+        const std::size_t fixedParameterCount = std::min(
+            arguments.size(),
+            trailingPackIndex(candidate->record).value_or(candidate->record.parameters.size()));
         std::unordered_map<std::string, const ast::TypeSyntax*> substitutions;
-        for (std::size_t index = 0; index < arguments.size(); ++index)
+        for (std::size_t index = 0; index < fixedParameterCount; ++index)
             substitutions.emplace(candidate->record.parameters[index], arguments[index]);
         bool conflict = false;
         ast::TypeSyntax* candidateReturn = cloneAliasType(

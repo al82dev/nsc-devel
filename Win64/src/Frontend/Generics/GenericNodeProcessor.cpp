@@ -295,6 +295,9 @@ bool ProjectGenericModel::shouldSkipTemplateNode(
                 {
                     continue;
                 }
+                // A value pack `Args... args` is never a receiver; its element types are known
+                // only in a specialization.
+                if (child->typeSyntax()->isPackExpansion()) break;
                 processTypeSyntax(
                     unit, const_cast<ast::TypeSyntax*>(child->typeSyntax()), currentNamespace,
                     receiverScope, diagnostics);

@@ -1242,6 +1242,18 @@ void ProjectGenericModel::cloneNodeChildrenIterative(
     std::string_view rewrittenContainingTypeName,
     std::string_view originalContainingTypeName)
 {
+    // Value packs: a method body (slot 1) is cloned before its parameters (slot 4), so the
+    // `Args... args` parameters are registered before any `args...` expansion is reached.
+    const auto registerValuePacks = [&](const ast::AstNode* node) {
+        if (node == nullptr) return;
+        for (const ast::AstNode* child : node->children())
+            if (child != nullptr && child->kind() == ast::AstNodeKind::ParameterDeclaration &&
+                child->typeSyntax() != nullptr && child->typeSyntax()->isPackExpansion() &&
+                child->typeSyntax()->typeArguments().empty() &&
+                activePackSubstitutions_.contains(child->typeSyntax()->baseName()))
+                activeValuePacks_[child->text()] = child->typeSyntax()->baseName();
+    };
+    registerValuePacks(source);
     std::vector<ChildWork> work;
     for (auto iterator = source->children().rbegin();
          iterator != source->children().rend(); ++iterator)
@@ -1273,6 +1285,7 @@ void ProjectGenericModel::cloneNodeChildrenIterative(
                 child = cloneNodeGeneric(
                     arena, item.source, active,
                     rewrittenContainingTypeName, originalContainingTypeName);
+                registerValuePacks(item.source);
                 for (auto iterator = item.source->children().rbegin();
                      iterator != item.source->children().rend(); ++iterator)
                     work.push_back(ChildWork{*iterator, child, 4, item.substitutions});
