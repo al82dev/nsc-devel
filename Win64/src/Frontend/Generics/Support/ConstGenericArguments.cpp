@@ -105,6 +105,24 @@ ast::AstNode* constArgumentExpression(
     if (typeKey.starts_with("tuple<"))
         return tupleConstArgumentExpression(arena, value, range);
 
+    // An enum value parameter keeps its enum type: `(Namespace.Enum)value`. The key is
+    // `enum:<module>::<namespace-qualified name>` (TemplateCollector::collectEnumTemplateData).
+    if (typeKey.starts_with("enum:"))
+    {
+        const std::string_view qualified = typeKey.substr(5);
+        const std::size_t module = qualified.find("::");
+        const std::string_view name =
+            module == std::string_view::npos ? qualified : qualified.substr(module + 2U);
+        if (name.empty()) return nullptr;
+        ast::AstNode* operand = constArgumentExpression(arena, "builtin:long", value, range);
+        if (operand == nullptr) return nullptr;
+        ast::AstNode* cast = arena.make<ast::AstNode>(ast::AstNodeKind::CastExpression, range);
+        cast->setTypeSyntax(arena.make<ast::TypeSyntax>(
+            range, lexer::TokenKind::Identifier, std::string(name)));
+        cast->setFirst(operand);
+        return cast;
+    }
+
     const bool boolean = typeKey == "builtin:bool";
     if (!boolean && !value.empty() && value.front() == '-')
     {
