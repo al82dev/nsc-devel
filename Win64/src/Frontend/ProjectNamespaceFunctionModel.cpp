@@ -608,6 +608,8 @@ bool ProjectNamespaceFunctionModel::setCppImportedFunctions(
                 return false;
             }
         const std::string identity = std::to_string(function.projectOrdinal) + "\x1f" +
+            (function.cppTemplateSpecialization ? function.namespaceName + "\x1f" + function.name + "\x1f"
+                                                : std::string{}) +
             function.cppCanonicalIdentity;
         if (!identities.insert(identity).second)
         {

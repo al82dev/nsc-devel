@@ -2177,8 +2177,20 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 continue;
             }
             std::string_view base(key);
-            if (const auto function = language::isFunctionTypeIdentity(base)
-                    ? language::parseFunctionTypeIdentity(base) : std::nullopt)
+            std::optional<language::FunctionType> function = language::isFunctionTypeIdentity(base)
+                ? language::parseFunctionTypeIdentity(base) : std::nullopt;
+            // B-T01-01: a non-capturing lambda passed to a C++ function template (e.g. std::lower_bound)
+            // deduces as a C function pointer of its signature, matching ConversionAndPassKindChecks Item 7.1.
+            if (!function)
+            {
+                if (const auto lambda = language::parseAnonymousLambdaTypeIdentity(base))
+                {
+                    function = lambda->signature;
+                    function->carrier = language::FunctionCarrier::Pointer;
+                    function->callingConvention = language::CallingConvention::C;
+                }
+            }
+            if (function)
             {
                 const auto mapPart = [&](std::string_view part, interop::CppTemplateArgument& out) {
                     if (part.starts_with("cpointee:")) { out.pointeeConst = true; part.remove_prefix(9); }
@@ -2194,8 +2206,20 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                     if (!part.starts_with("type:") || !nameLookup_) return false;
                     const auto ordinal = nameLookup_->typeOrdinalForIdentity(part.substr(5));
                     const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
-                    if (!imported || !imported->clangUsr) return false;
-                    out.recordUsr = imported->clangUsr;
+                    if (imported && imported->clangUsr)
+                    {
+                        out.recordUsr = imported->clangUsr;
+                        return true;
+                    }
+                    // B-T01-01: allow NativeSharp struct / opaque class* parameters inside callable signatures.
+                    std::string path(part.substr(5));
+                    if (const auto module = path.find("::"); module != std::string::npos) path.erase(0, module + 2);
+                    const auto native = resolveCppNativeStruct(request.projectOrdinal, path, {}, 0,
+                                                               out.pointerDepth > 0);
+                    if (!native || !std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*native))
+                        return false;
+                    out.kind = interop::CppTemplateArgument::Kind::NativeStruct;
+                    out.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
                     return true;
                 };
                 argument.kind = interop::CppTemplateArgument::Kind::FunctionPointer;
@@ -4565,6 +4589,10 @@ public:
     // L08: file-local NativeSharp `using Alias = Target;` directives in the current unit.
     using LocalAliasMap = std::unordered_map<std::string, std::string>;
     CppTemplateUseRewriter& localAliases(const LocalAliasMap* value) { localAliases_ = value; return *this; }
+    // B-T01-01: resolve an `extern C delegate` type name to a FunctionPointer CppTemplateArgument.
+    using ExternCDelegateArg = std::function<std::optional<interop::CppTemplateArgument>(const std::string& dottedName)>;
+    CppTemplateUseRewriter& externCDelegateArg(ExternCDelegateArg value)
+    { externCDelegateArg_ = std::move(value); return *this; }
     static std::string_view builtinNameFromSpelling(std::string_view spelling)
     {
         if (spelling == "bool") return "bool";
@@ -5065,6 +5093,13 @@ private:
                 if (nested->alias) value.pointerDepth = nested->alias->pointerDepth;
                 if (nested->next.half) { result.next = nested->next; return result; }
                 index = nested->next.index;
+                // B-T01-01: support nested member types after a template specialization (e.g. `std.vector<T>.iterator`).
+                while (index + 1 < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Dot &&
+                       tokens_[index + 1].kind() == lexer::TokenKind::Identifier)
+                {
+                    value.nestedMembers.emplace_back(tokens_[index + 1].lexeme());
+                    index += 2;
+                }
             }
             else
             {
@@ -5137,7 +5172,20 @@ private:
                     // ES: NA5. Un alias de un escalar builtin que la sesion de la plantilla quiza no declara es ese
                     //     escalar.
                     const std::string aliased = !native && builtinAlias_ ? builtinAlias_(path) : std::string();
-                    if (!native && aliased.empty()) return std::nullopt;
+                    if (!native && aliased.empty())
+                    {
+                        // B-T01-01: explicit `extern C delegate` type argument (e.g. `GameEntityLess`).
+                        if (externCDelegateArg_)
+                        {
+                            if (auto fnArg = externCDelegateArg_(path))
+                            {
+                                value = std::move(*fnArg);
+                                result.next = Position{index, false};
+                                return result;
+                            }
+                        }
+                        return std::nullopt;
+                    }
                     if (!native) value.builtin = aliased;
                     else if (const auto* reason = std::get_if<std::string>(&*native))
                     {
@@ -5212,6 +5260,7 @@ private:
     FieldType fieldType_;
     BuiltinAlias builtinAlias_; // NA5
     const LocalAliasMap* localAliases_ = nullptr; // L08
+    ExternCDelegateArg externCDelegateArg_; // B-T01-01
 };
 }
 
@@ -5868,14 +5917,16 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
                 key = name;
             }
     if (!shape) return std::nullopt;
-    if (shape->isClass)
+    if (shape->isClass && !pointer)
         return NativeResult(std::string("NativeSharp class '" + key +
             "' is a reference type; a C++ template argument needs a NativeSharp struct"));
     // EN: NA2. A pointer to a struct whose layout is not mirrored is a pointer to its declared C++ struct.
+    //     B-T01-02: a pointer to a NativeSharp class (`std::map<MessageQueueSystem*, ...>`) is likewise mirrored as
+    //     an opaque C++ pointer (a class by value stays rejected above).
     // ES: NA2. Un puntero a un struct cuyo layout no se espeja es un puntero a su struct C++ declarado.
     // NA2: also a struct with no instance field (the port of a C++ forward declaration). / Tambien un struct sin
     //     campos de instancia (el port de una declaracion adelantada C++).
-    if ((!shape->unsupported.empty() || shape->fields.empty()) && pointer)
+    if ((shape->isClass || !shape->unsupported.empty() || shape->fields.empty()) && pointer)
     {
         if (const auto cached = nativeStructs.find({project, key + "#opaque"}); cached != nativeStructs.end())
             return NativeResult(cached->second);
@@ -6157,12 +6208,23 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                                      SourceRange range) -> std::optional<Specialization> {
             std::string key = std::to_string(projectOrdinal) + (function ? "|f|" : "|c|") + qualifiedName;
             for (const auto& argument : arguments)
+            {
                 key += "|" + std::to_string(static_cast<int>(argument.kind)) + ":" + argument.builtin + ":" +
                     argument.recordUsr.value_or("") + ":" + std::to_string(argument.pointerDepth) + ":" +
                     std::to_string(argument.integral) + ":" + (argument.boolean ? "1" : "0") + ":" +
                     argument.templateName + ":" + (argument.nativeStruct ? argument.nativeStruct->moduleName + "::" +
                         argument.nativeStruct->name + "@" + std::to_string(
                             reinterpret_cast<std::uintptr_t>(argument.nativeStruct.get())) : std::string());
+                for (const auto& nested : argument.nestedMembers) key += "::" + nested;
+                if (!argument.functionParts.empty())
+                {
+                    key += ":fn(";
+                    for (const auto& fp : argument.functionParts)
+                        key += fp.builtin + ":" + fp.recordUsr.value_or("") + ":" + std::to_string(fp.pointerDepth) +
+                            ":" + (fp.nativeStruct ? fp.nativeStruct->name : std::string()) + ",";
+                    key += ")";
+                }
+            }
             if (const auto cached = instantiated.find(key); cached != instantiated.end()) return cached->second;
             std::optional<Specialization> name;
             std::vector<std::string> notes;
@@ -6285,6 +6347,110 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                 unitLocalAliases[aliasName] = std::move(targetSpelling);
             }
         }
+        // B-T01-01: scan file-local `extern C delegate R Name(P1 a, P2 b);` declarations so explicit C++ template
+        // arguments like `std.lower_bound<std.vector<GameEntity*>.iterator, int, GameEntityLess>` can resolve them.
+        std::unordered_map<std::string, interop::CppTemplateArgument> unitExternCDelegates;
+        {
+            const auto parseSimpleDelegateType = [&](std::size_t& cur, interop::CppTemplateArgument& part) -> bool {
+                if (cur >= tokens.size()) return false;
+                std::string spelling;
+                if (const auto b = CppTemplateUseRewriter::builtinNameFromSpelling(tokens[cur].lexeme()); !b.empty())
+                {
+                    part.kind = interop::CppTemplateArgument::Kind::Type;
+                    part.builtin = std::string(b);
+                    ++cur;
+                }
+                else if (tokens[cur].kind() == lexer::TokenKind::Identifier)
+                {
+                    spelling = std::string(tokens[cur].lexeme());
+                    ++cur;
+                    while (cur + 1 < tokens.size() && tokens[cur].kind() == lexer::TokenKind::Dot &&
+                           tokens[cur + 1].kind() == lexer::TokenKind::Identifier)
+                    {
+                        spelling.push_back('.');
+                        spelling.append(tokens[cur + 1].lexeme());
+                        cur += 2;
+                    }
+                    if (!unitLocalAliases.empty())
+                    {
+                        for (unsigned hops = 0; hops < 16; ++hops)
+                        {
+                            const auto it = unitLocalAliases.find(spelling);
+                            if (it == unitLocalAliases.end() || it->second == spelling) break;
+                            spelling = it->second;
+                        }
+                    }
+                    if (const auto b = CppTemplateUseRewriter::builtinNameFromSpelling(spelling); !b.empty())
+                    {
+                        part.kind = interop::CppTemplateArgument::Kind::Type;
+                        part.builtin = std::string(b);
+                    }
+                    else
+                    {
+                        part.kind = interop::CppTemplateArgument::Kind::Type;
+                        if (const auto u = typeUsr(spelling)) part.recordUsr = *u;
+                        else
+                        {
+                            const bool isPtr = cur < tokens.size() &&
+                                (tokens[cur].kind() == lexer::TokenKind::Star ||
+                                 (cur + 1 < tokens.size() && tokens[cur].kind() == lexer::TokenKind::KwConst &&
+                                  tokens[cur + 1].kind() == lexer::TokenKind::Star));
+                            const auto nat = resolveNative(projectOrdinal, spelling, {}, 0, isPtr);
+                            if (!nat || !std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*nat))
+                                return false;
+                            part.kind = interop::CppTemplateArgument::Kind::NativeStruct;
+                            part.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nat);
+                        }
+                    }
+                }
+                else return false;
+                if (cur + 1 < tokens.size() && tokens[cur].kind() == lexer::TokenKind::KwConst &&
+                    tokens[cur + 1].kind() == lexer::TokenKind::Star)
+                {
+                    part.pointeeConst = true;
+                    ++cur;
+                }
+                while (cur < tokens.size() && tokens[cur].kind() == lexer::TokenKind::Star)
+                {
+                    ++part.pointerDepth;
+                    ++cur;
+                }
+                return true;
+            };
+            for (std::size_t ti = 0; ti + 5 < tokens.size(); ++ti)
+            {
+                if (tokens[ti].kind() != lexer::TokenKind::KwExtern ||
+                    tokens[ti + 1].lexeme() != "C" ||
+                    tokens[ti + 2].kind() != lexer::TokenKind::KwDelegate)
+                    continue;
+                std::size_t cur = ti + 3;
+                interop::CppTemplateArgument fnArg;
+                fnArg.kind = interop::CppTemplateArgument::Kind::FunctionPointer;
+                fnArg.functionParts.emplace_back();
+                if (!parseSimpleDelegateType(cur, fnArg.functionParts.back())) continue;
+                if (cur + 2 >= tokens.size() || tokens[cur].kind() != lexer::TokenKind::Identifier ||
+                    tokens[cur + 1].kind() != lexer::TokenKind::LeftParen)
+                    continue;
+                const std::string dlgName(tokens[cur].lexeme());
+                cur += 2;
+                bool ok = true;
+                if (cur < tokens.size() && tokens[cur].kind() != lexer::TokenKind::RightParen)
+                {
+                    while (cur < tokens.size())
+                    {
+                        fnArg.functionParts.emplace_back();
+                        if (!parseSimpleDelegateType(cur, fnArg.functionParts.back())) { ok = false; break; }
+                        if (cur < tokens.size() && tokens[cur].kind() == lexer::TokenKind::Identifier) ++cur;
+                        if (cur < tokens.size() && tokens[cur].kind() == lexer::TokenKind::Comma) { ++cur; continue; }
+                        if (cur < tokens.size() && tokens[cur].kind() == lexer::TokenKind::RightParen) break;
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok && cur < tokens.size() && tokens[cur].kind() == lexer::TokenKind::RightParen)
+                    unitExternCDelegates[dlgName] = std::move(fnArg);
+            }
+        }
         std::vector<lexer::Token> rewritten;
         bool changed = false;
         for (std::size_t index = 0; index < tokens.size();)
@@ -6346,7 +6512,19 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                     }).builtinAlias([&](const std::string& dottedName) -> std::string { // NA5
                         const auto aliased = cppMirrorFieldType(projectOrdinal, dottedName);
                         return aliased && !aliased->first.empty() ? aliased->first : std::string();
-                    }).localAliases(&unitLocalAliases).fieldType([&](std::string_view typeName, std::string_view member) -> std::string {
+                    }).localAliases(&unitLocalAliases).externCDelegateArg(
+                        [&](const std::string& dottedName) -> std::optional<interop::CppTemplateArgument> {
+                            if (const auto it = unitExternCDelegates.find(dottedName); it != unitExternCDelegates.end())
+                                return it->second;
+                            const auto dot = dottedName.rfind('.');
+                            if (dot != std::string::npos)
+                            {
+                                if (const auto it = unitExternCDelegates.find(dottedName.substr(dot + 1));
+                                    it != unitExternCDelegates.end())
+                                    return it->second;
+                            }
+                            return std::nullopt;
+                        }).fieldType([&](std::string_view typeName, std::string_view member) -> std::string {
                         // A struct of the project by its simple name; one builtin, non-pointer instance field. / Un
                         //     struct del proyecto por su nombre simple; un campo builtin de instancia.
                         const auto types = nativeTypes.find(projectOrdinal);
