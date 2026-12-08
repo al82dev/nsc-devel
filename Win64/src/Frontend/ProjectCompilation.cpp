@@ -6269,18 +6269,44 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
             if (auto imported = cppMirrorFieldType(project, ns + "." + rawName)) return imported;
         return std::nullopt;
     };
+    // EN: L-107. Whether a member type name names a NativeSharp class (looked up as resolveCppNativeStruct does): a
+    //     field of a class type holds a reference, which is a pointer to the object.
+    // ES: L-107. Si un nombre de tipo de miembro nombra una clase NativeSharp: un campo de tipo clase guarda una
+    //     referencia, que es un puntero al objeto.
+    const auto namesNativeClass = [&](const std::string& path) {
+        for (std::size_t length = memberScope.size() + 1; length-- > 0;)
+        {
+            std::string candidate;
+            for (std::size_t segment = 0; segment < length; ++segment) candidate += memberScope[segment] + ".";
+            candidate += path;
+            if (const auto found = types->second.find(candidate); found != types->second.end())
+                return found->second.isClass;
+        }
+        const NativeTypeShape* unique = nullptr;
+        for (const auto& [name, candidate] : types->second)
+            if (name.ends_with("." + path))
+            {
+                if (unique) return false;
+                unique = &candidate;
+            }
+        return unique != nullptr && unique->isClass;
+    };
     for (const auto& field : shape->fields)
     {
         interop::CppNativeStructField mirrored;
         mirrored.name = field.name;
         mirrored.builtin = field.builtin;
         mirrored.pointerDepth = field.pointerDepth;
+        // L-107: a class-typed field is mirrored as a pointer to the class's opaque mirror. / Como un puntero.
+        const bool classReference = !field.structure.empty() && field.pointerDepth == 0 &&
+            field.arrayExtents.empty() && namesNativeClass(field.structure);
+        if (classReference) mirrored.pointerDepth = 1;
         mirrored.pointeeConst = field.pointeeConst; // MM2
         mirrored.arrayExtents = field.arrayExtents; // NA1
         if (!field.structure.empty())
         {
             const auto nested = resolveCppNativeStruct(project, field.structure, memberScope, depth + 1,
-                                              field.pointerDepth > 0 && field.arrayExtents.empty());
+                                              (field.pointerDepth > 0 || classReference) && field.arrayExtents.empty());
             // EN: NA1 / N-1. A field of an imported C++ type: a record (`btVector3` or `SceneNode` via `using Ogre;`)
             //     by its Clang USR, an alias of a builtin scalar (`btScalar`, `GLfloat`) as that scalar.
             // ES: NA1 / N-1. Un campo de un tipo C++ importado: un record por su USR de Clang (tambien mediante
