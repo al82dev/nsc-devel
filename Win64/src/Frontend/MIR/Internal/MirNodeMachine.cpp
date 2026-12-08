@@ -1438,6 +1438,19 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup13(
         case ProjectOopHirNodeKind::SimdMaskElementValue:
             result->kind = ProjectOopMirNodeKind::SimdMaskElementLoad;
             break;
+        // L-062: C variadic argument access.
+        case ProjectOopHirNodeKind::VaStart:
+            result->kind = ProjectOopMirNodeKind::VaStart;
+            break;
+        case ProjectOopHirNodeKind::VaEnd:
+            result->kind = ProjectOopMirNodeKind::VaEnd;
+            break;
+        case ProjectOopHirNodeKind::VaCopy:
+            result->kind = ProjectOopMirNodeKind::VaCopy;
+            break;
+        case ProjectOopHirNodeKind::VaArg:
+            result->kind = ProjectOopMirNodeKind::VaArg;
+            break;
         case ProjectOopHirNodeKind::ArrayAllocation:
         case ProjectOopHirNodeKind::RangeArrayAllocation:
         case ProjectOopHirNodeKind::ArrayElementValue:

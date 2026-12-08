@@ -1847,6 +1847,10 @@ private:
     bool lowerExpressionFrame083CoreSimdStoreAligned128(
         const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
         std::vector<LLVMValueRef>& values, std::string& error);
+    // L-062: va_start / va_end / va_copy / va_arg.
+    bool lowerExpressionFrameVariadicArguments(
+        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+        std::vector<LLVMValueRef>& values, std::string& error);
     bool lowerExpressionFrame084CoreCpuPrefetchRead(
         const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
         std::vector<LLVMValueRef>& values, std::string& error);

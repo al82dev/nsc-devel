@@ -8,6 +8,7 @@
 #include "CRecordBoolStorage.h"
 #include "CVolatileRecordField.h"
 #include "nativesharp/Language/AbiSemantics.h"
+#include <cstring>
 
 namespace nativesharp::llvm_backend
 {
@@ -213,6 +214,7 @@ bool OopLlvmImplementation::lowerExpressionFrameGroup09(
     if (lowerExpressionFrame082CoreSimdLoadAligned128(frame, frames, values, error)) return true;
     if (lowerExpressionFrame083CoreSimdStoreAligned128(frame, frames, values, error)) return true;
     if (lowerExpressionFrame084CoreCpuPrefetchRead(frame, frames, values, error)) return true;
+    if (lowerExpressionFrameVariadicArguments(frame, frames, values, error)) return true;
     if (lowerExpressionFrame085CoreHalfFromFloat(frame, frames, values, error)) return true;
     if (lowerExpressionFrame086CoreHalfToFloat(frame, frames, values, error)) return true;
     if (lowerExpressionFrame087CoreMonitorWait(frame, frames, values, error)) return true;
@@ -4515,6 +4517,79 @@ bool OopLlvmImplementation::lowerExpressionFrame084CoreCpuPrefetchRead(
         LLVMConstInt(i32, 3, 0), LLVMConstInt(i32, 1, 0)};
     LLVMBuildCall2(builder_, type, intrinsic, arguments, 4U, "");
     values.push_back(LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0));
+    return true;
+}
+
+// EN: L-062. Every operand is the address of a va_list. va_start/va_end/va_copy are the LLVM intrinsics on those
+//     addresses; va_arg reads the Windows x64 slot as Clang does: each argument takes 8 bytes, and one larger than
+//     8 bytes or whose size is not a power of two is passed by reference, so its slot holds its address.
+// ES: L-062. Cada operando es la direccion de una va_list. va_start/va_end/va_copy son los intrinsecos de LLVM sobre
+//     esas direcciones; va_arg lee la ranura de Windows x64 como Clang: cada argumento ocupa 8 bytes, y uno de mas de
+//     8 bytes o de tamano no potencia de dos se pasa por referencia: su ranura tiene su direccion.
+bool OopLlvmImplementation::lowerExpressionFrameVariadicArguments(
+        const LlvmExpressionFrame& frame, std::vector<LlvmExpressionFrame>& frames,
+        std::vector<LLVMValueRef>& values, std::string& error)
+{
+    const frontend::ProjectOopMirNode* current = frame.node;
+    const auto kind = current->kind;
+    if (kind != frontend::ProjectOopMirNodeKind::VaStart && kind != frontend::ProjectOopMirNodeKind::VaEnd &&
+        kind != frontend::ProjectOopMirNodeKind::VaCopy && kind != frontend::ProjectOopMirNodeKind::VaArg)
+        return false;
+    const std::size_t operands = kind == frontend::ProjectOopMirNodeKind::VaCopy ? 2U : 1U;
+    if (current->children.size() != operands)
+    {
+        values.push_back(failValue(error, "va_* operation has the wrong number of va_list operands"));
+        return true;
+    }
+    if (frame.phase == 0)
+    {
+        frames.push_back({current, 1, nullptr, 0});
+        frames.push_back({current->children[0].get(), 0, nullptr});
+        return true;
+    }
+    if (frame.phase == 1 && operands == 2U)
+    {
+        LLVMValueRef destination = values.back();
+        values.pop_back();
+        if (destination == nullptr) { values.push_back(nullptr); return true; }
+        frames.push_back({current, 2, destination, 0});
+        frames.push_back({current->children[1].get(), 0, nullptr});
+        return true;
+    }
+    LLVMValueRef address = values.back();
+    values.pop_back();
+    if (address == nullptr) { values.push_back(nullptr); return true; }
+    LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
+    const auto callIntrinsic = [&](const char* name, LLVMValueRef* arguments, unsigned count)
+    {
+        const unsigned id = LLVMLookupIntrinsicID(name, std::strlen(name));
+        LLVMValueRef intrinsic = LLVMGetIntrinsicDeclaration(module_, id, &pointer, 1);
+        LLVMBuildCall2(builder_, LLVMGlobalGetValueType(intrinsic), intrinsic, arguments, count, "");
+    };
+    if (kind == frontend::ProjectOopMirNodeKind::VaStart || kind == frontend::ProjectOopMirNodeKind::VaEnd)
+    {
+        callIntrinsic(kind == frontend::ProjectOopMirNodeKind::VaStart ? "llvm.va_start" : "llvm.va_end", &address, 1U);
+        values.push_back(LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0));
+        return true;
+    }
+    if (kind == frontend::ProjectOopMirNodeKind::VaCopy)
+    {
+        LLVMValueRef arguments[] = {frame.lhs, address};
+        callIntrinsic("llvm.va_copy", arguments, 2U);
+        values.push_back(LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0));
+        return true;
+    }
+    LLVMTypeRef type = llvmType(current->typeKey, error);
+    if (type == nullptr) { values.push_back(nullptr); return true; }
+    // Every Windows x64 variadic argument takes one 8-byte slot: read the slot and advance the va_list by 8.
+    const unsigned long long size = LLVMABISizeOfType(LLVMGetModuleDataLayout(module_), type);
+    const bool byReference = size > 8U || (size & (size - 1U)) != 0U;
+    LLVMValueRef slot = LLVMBuildLoad2(builder_, pointer, address, "va.slot");
+    LLVMValueRef eight = LLVMConstInt(LLVMInt64TypeInContext(context_), 8, 0);
+    LLVMValueRef next = LLVMBuildGEP2(builder_, LLVMInt8TypeInContext(context_), slot, &eight, 1, "va.next");
+    LLVMBuildStore(builder_, next, address);
+    if (byReference) slot = LLVMBuildLoad2(builder_, pointer, slot, "va.arg.ref");
+    values.push_back(LLVMBuildLoad2(builder_, type, slot, "va.arg"));
     return true;
 }
 

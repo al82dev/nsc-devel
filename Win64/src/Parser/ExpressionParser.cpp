@@ -1307,6 +1307,10 @@ ast::AstNode* Parser::parseCallSuffix(
         if (intrinsic == "assert" || intrinsic == "unreachable" ||
             intrinsic == "assume" || intrinsic == "panic")
             call->setAuxiliaryText("builtin-" + intrinsic);
+        // L-062: C's variadic-argument operations are compiler intrinsics.
+        else if (intrinsic == "va_start" || intrinsic == "va_end" || intrinsic == "va_copy" ||
+                 intrinsic == "va_arg")
+            call->setAuxiliaryText("builtin-" + intrinsic);
     }
     return call;
 }

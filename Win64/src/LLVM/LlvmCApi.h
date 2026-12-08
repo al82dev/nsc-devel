@@ -535,6 +535,9 @@ LLVMTargetDataRef LLVMCreateTargetDataLayout(LLVMTargetMachineRef targetMachine)
 char* LLVMCopyStringRepOfTargetData(LLVMTargetDataRef targetData);
 void LLVMDisposeTargetData(LLVMTargetDataRef targetData);
 void LLVMSetModuleDataLayout(LLVMModuleRef module, LLVMTargetDataRef targetData);
+// L-062: the ABI size of a va_arg type decides whether Windows x64 passed it by reference.
+LLVMTargetDataRef LLVMGetModuleDataLayout(LLVMModuleRef module);
+unsigned long long LLVMABISizeOfType(LLVMTargetDataRef targetData, LLVMTypeRef type);
 LLVMBool LLVMTargetMachineEmitToFile(
     LLVMTargetMachineRef targetMachine,
     LLVMModuleRef module,

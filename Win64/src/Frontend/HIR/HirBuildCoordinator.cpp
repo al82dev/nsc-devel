@@ -434,6 +434,10 @@ void ProjectOopHirModel::applyParallelOrdinalOffsets(
     case ProjectOopHirNodeKind::ArrayLength: return "array-length"; \
     case ProjectOopHirNodeKind::ArrayElementValue: return "array-element-value"; \
     case ProjectOopHirNodeKind::SimdMaskElementValue: return "simd-mask-element-value"; \
+    case ProjectOopHirNodeKind::VaStart: return "va-start"; \
+    case ProjectOopHirNodeKind::VaEnd: return "va-end"; \
+    case ProjectOopHirNodeKind::VaCopy: return "va-copy"; \
+    case ProjectOopHirNodeKind::VaArg: return "va-arg"; \
     case ProjectOopHirNodeKind::ArrayElementAddress: return "array-element-address"; \
     case ProjectOopHirNodeKind::RangeArrayElementValue: return "range-array-element-value"; \
     case ProjectOopHirNodeKind::RangeArrayElementAddress: return "range-array-element-address"; \
@@ -1131,6 +1135,8 @@ void ProjectOopHirModel::initializeRegularFunction(
     function.destructor = member.kind == ClassMemberKind::Destructor;
     function.isStatic = member.isStatic;
     function.referenceReturn = member.isReferenceReturn;
+    // L-062: a C-variadic method with a body is defined with a variadic LLVM signature.
+    function.isVariadic = member.isVariadic;
     function.isNoHeap = member.isNoHeap;
     function.effects = member.effects;
     function.inliningPolicy = member.inliningPolicy;

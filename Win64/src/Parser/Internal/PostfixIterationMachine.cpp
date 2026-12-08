@@ -1312,6 +1312,9 @@ void Parser::PostfixIterationMachine::finishCall(Work& work)
         const std::string& name = callee->text();
         if (name == "assert" || name == "unreachable" || name == "assume" || name == "panic")
             work.node->setAuxiliaryText("builtin-" + name);
+        // L-062: C's variadic-argument operations are compiler intrinsics.
+        else if (name == "va_start" || name == "va_end" || name == "va_copy" || name == "va_arg")
+            work.node->setAuxiliaryText("builtin-" + name);
     }
     work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, work.node});
 }

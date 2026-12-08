@@ -146,7 +146,12 @@ std::optional<IterativeExpressionKind> ProjectOopHirModel::iterativeCoreCallKind
          iteratorCore->kind == MethodCoreOperationKind::IteratorGetEnumerator ||
          iteratorCore->kind == MethodCoreOperationKind::IteratorDrop ||
          iteratorCore->kind == MethodCoreOperationKind::IteratorMoveNextAsync ||
-         iteratorCore->kind == MethodCoreOperationKind::IteratorCancel))
+         iteratorCore->kind == MethodCoreOperationKind::IteratorCancel ||
+         // L-062: va_start/va_end/va_copy/va_arg use the same frame, with their va_list operands as addresses.
+         iteratorCore->kind == MethodCoreOperationKind::VaStart ||
+         iteratorCore->kind == MethodCoreOperationKind::VaEnd ||
+         iteratorCore->kind == MethodCoreOperationKind::VaCopy ||
+         iteratorCore->kind == MethodCoreOperationKind::VaArg))
     {
         return IterativeExpressionKind::IteratorCoreCall;
     }

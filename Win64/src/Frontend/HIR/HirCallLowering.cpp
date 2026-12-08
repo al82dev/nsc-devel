@@ -565,6 +565,12 @@ std::optional<HirCoreOperandCallPlan> hirCoreOperandCallPlanGroup04(
     case MethodCoreOperationKind::IteratorMoveNextAsync:
     case MethodCoreOperationKind::IteratorCancel:
         return std::nullopt;
+    // L-062: va_start/va_end/va_copy/va_arg share the iterator frame (operands lowered as addresses).
+    case MethodCoreOperationKind::VaStart:
+    case MethodCoreOperationKind::VaEnd:
+    case MethodCoreOperationKind::VaCopy:
+    case MethodCoreOperationKind::VaArg:
+        return std::nullopt;
     case MethodCoreOperationKind::CollectionBuilder:
         return std::nullopt;
     case MethodCoreOperationKind::InterpolationHandler:
@@ -659,9 +665,16 @@ bool isAssertionCoreCall(MethodCoreOperationKind kind) noexcept
         kind == MethodCoreOperationKind::Panic;
 }
 
+// L-062: C variadic argument access.
+bool isVariadicCoreCall(MethodCoreOperationKind kind) noexcept
+{
+    return kind == MethodCoreOperationKind::VaStart || kind == MethodCoreOperationKind::VaEnd ||
+        kind == MethodCoreOperationKind::VaCopy || kind == MethodCoreOperationKind::VaArg;
+}
+
 bool isIteratorCoreCall(MethodCoreOperationKind kind) noexcept
 {
-    return kind == MethodCoreOperationKind::IteratorMoveNext ||
+    return isVariadicCoreCall(kind) || kind == MethodCoreOperationKind::IteratorMoveNext ||
         kind == MethodCoreOperationKind::IteratorGetEnumerator ||
         kind == MethodCoreOperationKind::IteratorDrop ||
         kind == MethodCoreOperationKind::IteratorMoveNextAsync ||
@@ -1550,8 +1563,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerIteratorCoreCall(
     const MethodCoreBinding& binding,
     std::string& error)
 {
-    if (addressContext || !expression->children().empty() ||
-        expression->first() == nullptr || expression->first()->first() == nullptr)
+    if (!isVariadicCoreCall(binding.kind) && (addressContext || !expression->children().empty() ||
+        expression->first() == nullptr || expression->first()->first() == nullptr))
     {
         error = std::string(methodCoreOperationKindName(binding.kind)) +
             "() has an invalid call shape";
