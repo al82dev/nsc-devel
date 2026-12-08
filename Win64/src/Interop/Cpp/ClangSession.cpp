@@ -329,6 +329,8 @@ clang::QualType builtinTemplateArgumentType(const clang::ASTContext& context, st
     if (name == "signed char") return context.SignedCharTy;
     if (name == "unsigned char") return context.UnsignedCharTy;
     if (name == "char16_t") return context.Char16Ty;
+    // NS char is UTF-16, Windows wchar_t (as in function interop). / NS char es UTF-16, wchar_t de Windows.
+    if (name == "wchar_t") return context.WCharTy;
     if (name == "short") return context.ShortTy;
     if (name == "unsigned short") return context.UnsignedShortTy;
     if (name == "int") return context.IntTy;
@@ -7728,7 +7730,7 @@ public:
     // EN: T5. The builtin spelling builtinTemplateArgumentType takes for this type; empty when it names none.
     static std::string builtinTemplateArgumentSpelling(const clang::ASTContext& context, clang::QualType type)
     {
-        static constexpr const char* builtins[] = {"bool", "signed char", "unsigned char", "char16_t", "short",
+        static constexpr const char* builtins[] = {"bool", "signed char", "unsigned char", "char16_t", "wchar_t", "short",
             "unsigned short", "int", "unsigned int", "long long", "unsigned long long", "float", "double"};
         for (const char* name : builtins)
         {
@@ -8008,7 +8010,7 @@ public:
             llvm::dyn_cast_or_null<clang::ClassTemplateSpecializationDecl>(specializationType->getAsCXXRecordDecl());
         if (!specialization) return std::nullopt;
         // The deduced arguments, as instantiateTemplate takes them. / Los argumentos deducidos.
-        static constexpr const char* builtins[] = {"bool", "const char", "signed char", "unsigned char", "char16_t",
+        static constexpr const char* builtins[] = {"bool", "const char", "signed char", "unsigned char", "char16_t", "wchar_t",
             "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long", "float", "double"};
         std::vector<CppTemplateArgument> deducedArguments;
         for (const auto& argument : specialization->getTemplateArgs().asArray())
@@ -10530,6 +10532,7 @@ private:
             case clang::BuiltinType::UChar: target.builtin = "unsigned char"; break;
             case clang::BuiltinType::Short: target.builtin = "short"; break;
             case clang::BuiltinType::UShort: target.builtin = "unsigned short"; break;
+            case clang::BuiltinType::WChar_U: case clang::BuiltinType::WChar_S: target.builtin = "wchar_t"; break;
             case clang::BuiltinType::Int: target.builtin = "int"; break;
             case clang::BuiltinType::UInt: target.builtin = "unsigned int"; break;
             case clang::BuiltinType::LongLong: target.builtin = "long long"; break;
