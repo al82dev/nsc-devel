@@ -432,6 +432,59 @@ bool ProjectCompilation::projectCppMembersPerLibrary(
             missedSessions.emplace(slot.projectOrdinal, slot.referenceIndex);
     }
 
+    // Demand-set soundness check: if a warm .ns edit starts referencing a C++ record that was not
+    // demanded when a library's member projection was cached, its key will not appear in any hit
+    // slot's ownedTypeKeys. Invalidate only the hit slot(s) of that project that declare it so its
+    // members are projected cleanly without causing false misses on unrelated libraries.
+    {
+        std::unordered_set<std::string> coveredOwnedKeys;
+        for (const auto& slot : slots)
+            if (slot.cached)
+                coveredOwnedKeys.insert(slot.cached->ownedTypeKeys.begin(), slot.cached->ownedTypeKeys.end());
+        std::map<std::size_t, std::vector<std::string>> uncoveredByProject;
+        for (const auto& imported : nameLookup_->cppImportedTypes())
+        {
+            if (imported.isIncomplete || imported.origin != CppImportedTypeOrigin::CppRecord) continue;
+            const std::string key = imported.identity.key();
+            if (!coveredOwnedKeys.contains(key))
+                uncoveredByProject[imported.projectOrdinal].push_back(imported.identity.fullyQualifiedName());
+        }
+        if (!uncoveredByProject.empty())
+        {
+            for (auto& slot : slots)
+            {
+                if (!slot.cached || !slot.session) continue;
+                const auto it = uncoveredByProject.find(slot.projectOrdinal);
+                if (it == uncoveredByProject.end()) continue;
+                bool declaresUncovered = false;
+                if (const auto recs = slot.session->recordsSnapshotShared())
+                {
+                    std::unordered_set<std::string> wanted;
+                    for (const auto& fqn : it->second)
+                    {
+                        std::string cppName = fqn;
+                        for (std::size_t pos = 0; (pos = cppName.find('.', pos)) != std::string::npos; pos += 2)
+                            cppName.replace(pos, 1, "::");
+                        wanted.insert(std::move(cppName));
+                    }
+                    for (const auto& r : *recs)
+                    {
+                        if (r.complete && wanted.contains(r.qualifiedName))
+                        {
+                            declaresUncovered = true;
+                            break;
+                        }
+                    }
+                }
+                if (declaresUncovered)
+                {
+                    slot.cached.reset();
+                    missedSessions.emplace(slot.projectOrdinal, slot.referenceIndex);
+                }
+            }
+        }
+    }
+
     // Cross-session peer validation: if any library missed, check ONLY whether a missed session
     // actually modified a record shared with a HIT library (by exact peer record digest).
     // Unchanged shared CRT structs (e.g., _iobuf in stb_image_write.h vs Bullet) stay valid!
