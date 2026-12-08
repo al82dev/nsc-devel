@@ -1075,6 +1075,14 @@ private:
         ast::AstNode* call,
         const std::vector<std::tuple<
             TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>>& successes);
+    // L-126: C# overload resolution among the inferred generic candidates of one call.
+    void selectBestGenericInferences(
+        ProjectSyntaxUnit& unit,
+        const ast::AstNode* call,
+        const std::string& namespaceName,
+        const GenericLookupScope& scope,
+        std::vector<std::tuple<
+            TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>>& successes);
     bool haveSameGenericInferenceArguments(
         const std::tuple<TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>& candidate,
         const std::tuple<TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>& first) const;
@@ -1858,6 +1866,8 @@ private:
     std::unordered_map<const ast::TypeSyntax*, const ast::TypeSyntax*> substitutedTypeCloneSources_;
     std::unordered_map<const ast::AstNode*, const ast::AstNode*> genericCallCloneSources_;
     std::unordered_set<const ast::AstNode*> inferredGenericCalls_;
+    // L-126: the generic method overload resolution chose for an inferred call among several.
+    std::unordered_map<const ast::AstNode*, TemplateState*> inferredGenericCallTemplates_;
     // Published only after a complete field expansion; selection is still
     // checked against the semantic member model at each generated access.
     std::unordered_map<const ast::AstNode*, StaticFieldAccessSelection> staticFieldAccessSelections_;
