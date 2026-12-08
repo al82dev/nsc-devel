@@ -167,6 +167,8 @@ private:
         ast::AstNode* first = nullptr;
         ast::AstNode* declarationList = nullptr;
         bool isStaticLocal = false;
+        // L-103: `static thread_local`. / Un local `static thread_local`.
+        bool isThreadLocal = false;
         bool isConst = false;
         bool isRaii = false;
         bool isVolatile = false;
