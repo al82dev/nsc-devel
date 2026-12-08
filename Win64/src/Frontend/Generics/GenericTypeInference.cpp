@@ -172,6 +172,14 @@ ast::TypeSyntax* ProjectGenericModel::inferUnaryExpressionType(
             unit, expression, lexer::TokenKind::KwBool, "bool");
     if (expression->tokenKind() == lexer::TokenKind::Amp)
     {
+        // `ref p` / `out p` / `in p` passing a by-reference parameter `p` forwards the reference
+        // p already holds: p's recorded type (`int*` for `ref int p`) is the argument's type.
+        if (expression->auxiliaryText().starts_with("pass:") && expression->first() != nullptr &&
+            expression->first()->kind() == ast::AstNodeKind::IdentifierExpression &&
+            scope.valuePassKinds.read().contains(expression->first()->text()) &&
+            !operand->modifiers().empty() &&
+            operand->modifiers().back().kind == ast::TypeModifierSyntaxKind::Pointer)
+            return operand;
         operand->addModifier(ast::TypeModifierSyntax{
             ast::TypeModifierSyntaxKind::Pointer, nullptr, expression->range()});
         return operand;
