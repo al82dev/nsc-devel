@@ -10751,6 +10751,43 @@ private:
                                 templateAlternates_->emplace(candidate.getCanonicalDecl(),
                                                              here + own.substr(there.size()));
                 });
+            // EN: STK position2d. An object-like macro whose expansion is one identifier that names a template
+            //     (Irrlicht `#define position2d vector2d`) is replaced wherever it is written, so `N::position2d<T>`
+            //     names `N::vector2d<T>` in every scope that declares the template, as L-085 does for top-level
+            //     types. A name some template already has keeps its meaning.
+            // ES: Una macro de objeto cuya expansion es un identificador que nombra una plantilla se reemplaza donde
+            //     se escriba, asi que `N::position2d<T>` nombra `N::vector2d<T>` en todo ambito que declare la
+            //     plantilla, como hace L-085 para los tipos de nivel superior.
+            std::map<std::string, std::vector<std::string>> macroTargets;   // expansion -> macro names
+            auto& preprocessor = ast_->getPreprocessor();
+            for (const auto& [identifier, state] : preprocessor.macros())
+            {
+                const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+                if (!info || info->isBuiltinMacro() || info->isFunctionLike() || info->getNumTokens() != 1) continue;
+                const clang::Token& token = info->getReplacementToken(0);
+                if (token.is(clang::tok::identifier) && token.getIdentifierInfo() &&
+                    token.getIdentifierInfo() != identifier)
+                    macroTargets[token.getIdentifierInfo()->getName().str()].push_back(identifier->getName().str());
+            }
+            if (!macroTargets.empty())
+            {
+                std::set<std::string> owned;
+                visitNamespaceTemplates([&](const clang::TemplateDecl& candidate, bool) {
+                    for (auto& own : templateNames(candidate)) owned.insert(std::move(own));
+                });
+                visitNamespaceTemplates([&](const clang::TemplateDecl& candidate, bool) {
+                    const auto targets = macroTargets.find(candidate.getNameAsString());
+                    if (targets == macroTargets.end()) return;
+                    for (const auto& own : templateNames(candidate))
+                    {
+                        if (!own.ends_with(targets->first)) continue;
+                        const std::string prefix = own.substr(0, own.size() - targets->first.size());
+                        for (const auto& macro : targets->second)
+                            if (!owned.contains(prefix + macro))
+                                templateAlternates_->emplace(candidate.getCanonicalDecl(), prefix + macro);
+                    }
+                });
+            }
         }
         const auto [first, last] = templateAlternates_->equal_range(declaration.getCanonicalDecl());
         for (auto alternate = first; alternate != last; ++alternate)
