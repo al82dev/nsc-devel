@@ -1606,6 +1606,13 @@ private:
     ast::AstNode* parseExpressionImpl();
     ast::AstNode* parseArgument();
     class ExpressionIterationMachine;
+    // EN: L-108. A `ref` before a branch of a conditional expression (`c ? ref a : ref b`): consumed when it starts
+    //     an operand. finishReferenceConditional marks the conditional when both branches are `ref`, and reports a
+    //     conditional with only one.
+    // ES: L-108. Un `ref` antes de una rama de un condicional: se consume si empieza un operando.
+    //     finishReferenceConditional marca el condicional si ambas ramas son `ref` y reporta uno con solo una.
+    bool consumeConditionalBranchReference();
+    void finishReferenceConditional(ast::AstNode* conditional, bool whenTrue, bool whenFalse);
     ast::AstNode* parseAssignmentExpression();
     bool hasLambdaFatArrowBeforeBoundary(std::size_t cursor) const noexcept;
     std::size_t skipLambdaGenericHead(std::size_t begin) const noexcept;

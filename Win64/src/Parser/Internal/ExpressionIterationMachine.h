@@ -30,6 +30,8 @@ private:
         ast::AstNode* second = nullptr;
         lexer::TokenKind operation = lexer::TokenKind::Invalid;
         bool reference = false;
+        // L-108: the false branch of a conditional is `ref`. / La rama falsa de un condicional es `ref`.
+        bool secondReference = false;
     };
 
     void parseAssignment();

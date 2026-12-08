@@ -870,6 +870,32 @@ ProjectMethodBodyModel::analyzeExpressionKindConditionalExpression(
     analyzeConditionalBranches(
         expression, methodMemberOrdinal, scopeOrdinal, diagnostics, whenTrue, whenFalse);
     if (!whenTrue.valid || !whenFalse.valid) return result;
+    // EN: L-108. `c ? ref a : ref b` designates one of two places of the same type (C++ `T& r = c ? a : b;`): it is
+    //     itself a place, read-only when either branch is, assignable when both are. HIR lowers it as
+    //     `*(c ? &a : &b)`.
+    // ES: L-108. `c ? ref a : ref b` designa uno de dos lugares del mismo tipo: es un lugar, de solo lectura si alguna
+    //     rama lo es y asignable si ambas lo son. HIR lo baja como `*(c ? &a : &b)`.
+    if (expression->isReference())
+    {
+        if (!whenTrue.addressable || !whenFalse.addressable || whenTrue.typeKey != whenFalse.typeKey)
+        {
+            diagnostics.report(
+                diagnostics::DiagnosticId::NS3020InvalidValueCategory,
+                diagnostics::DiagnosticSeverity::Error,
+                expression->range(),
+                "the branches of a ref conditional expression must be places of the same type ('" +
+                    whenTrue.typeKey + "', '" + whenFalse.typeKey + "')");
+            return result;
+        }
+        result.typeKey = whenTrue.typeKey;
+        result.valid = true;
+        result.addressable = true;
+        result.assignable = whenTrue.assignable && whenFalse.assignable;
+        result.readonlyReceiver = whenTrue.readonlyReceiver || whenFalse.readonlyReceiver;
+        result.volatileStorage = whenTrue.volatileStorage || whenFalse.volatileStorage;
+        result.borrowsOwnedTemporary = whenTrue.borrowsOwnedTemporary || whenFalse.borrowsOwnedTemporary;
+        return result;
+    }
     // EN: T08-015-11. As in C, a C flexible member (or `extern T a[]`) branch decays to `T*` when the other branch
     //     is the same kind of array or a `T*`; a volatile one starts the C alias contract, as in its initializer.
     //     HIR applies the decay to the branch (convertConditionalBranch).

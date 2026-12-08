@@ -392,7 +392,8 @@ std::optional<IterativeExpressionKind> ProjectOopHirModel::iterativeControlFlowK
 {
     if (syntax->kind() == ast::AstNodeKind::MatchExpression)
         return IterativeExpressionKind::Match;
-    if (!address && syntax->kind() == ast::AstNodeKind::ConditionalExpression &&
+    // L-108: a ref conditional is lowered as a place (lowerConditionalExpressionImplCase). / Se baja como lugar.
+    if (!address && syntax->kind() == ast::AstNodeKind::ConditionalExpression && !syntax->isReference() &&
         coreBinding(syntax) == nullptr && callBinding(syntax) == nullptr &&
         delegateBinding(syntax) == nullptr && lambdaBinding(syntax) == nullptr)
         return IterativeExpressionKind::Conditional;

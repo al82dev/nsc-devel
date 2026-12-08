@@ -255,7 +255,9 @@ void Parser::PostfixIterationMachine::continueExpression(Work work)
     {
         parser_.consume();
         const std::size_t child = makeSlot();
-        work_.push_back({WorkKind::FinishConditionalTrue, work.resultSlot, child, left});
+        Work conditionalTrue{WorkKind::FinishConditionalTrue, work.resultSlot, child, left};
+        conditionalTrue.flag = parser_.consumeConditionalBranchReference(); // L-108
+        work_.push_back(conditionalTrue);
         scheduleChild(child);
         return;
     }
@@ -555,6 +557,8 @@ void Parser::PostfixIterationMachine::finishConditionalTrue(Work work)
     parser_.expect(TokenKind::Colon, "':' in a conditional expression");
     Work finish{WorkKind::FinishConditionalFalse, work.resultSlot, makeSlot(), work.node,
         results_[work.childSlot].value};
+    finish.flag = work.flag; // L-108
+    finish.secondFlag = parser_.consumeConditionalBranchReference();
     work_.push_back(finish);
     scheduleChild(finish.childSlot);
 }
@@ -567,6 +571,7 @@ void Parser::PostfixIterationMachine::finishConditionalFalse(Work work)
     node->setFirst(work.node);
     node->setSecond(work.first);
     node->setThird(value);
+    parser_.finishReferenceConditional(node, work.flag, work.secondFlag); // L-108
     complete(work.resultSlot, node);
 }
 
