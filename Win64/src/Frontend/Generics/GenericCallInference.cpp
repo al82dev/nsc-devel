@@ -370,6 +370,11 @@ bool ProjectGenericModel::mapGenericCallArguments(
     extensionCandidate =
         candidate.syntax->auxiliaryText().find("nsc-extension") != std::string::npos;
     if (extensionCandidate && !used.empty()) used[0] = true;
+    // Value packs: a trailing `Args... args` parameter takes every remaining positional argument,
+    // or none.
+    const std::optional<std::size_t> valuePack = !parameters.empty() &&
+        parameters.back()->typeSyntax() != nullptr && parameters.back()->typeSyntax()->isPackExpansion()
+        ? std::optional<std::size_t>(parameters.size() - 1U) : std::nullopt;
     std::size_t nextPositional = 0;
     for (std::size_t argumentIndex = 0; argumentIndex < call->children().size(); ++argumentIndex)
     {
@@ -386,10 +391,13 @@ bool ProjectGenericModel::mapGenericCallArguments(
         }
         else
         {
-            while (nextPositional < used.size() && used[nextPositional]) ++nextPositional;
-            if (nextPositional < used.size()) parameterIndex = nextPositional++;
+            while (nextPositional < used.size() && used[nextPositional] && nextPositional != valuePack)
+                ++nextPositional;
+            if (nextPositional < used.size())
+                parameterIndex = nextPositional == valuePack ? nextPositional : nextPositional++;
         }
-        if (!parameterIndex.has_value() || used[*parameterIndex]) return false;
+        if (!parameterIndex.has_value() || (used[*parameterIndex] && parameterIndex != valuePack))
+            return false;
         used[*parameterIndex] = true;
         mapping[argumentIndex] = parameterIndex;
     }
@@ -397,7 +405,7 @@ bool ProjectGenericModel::mapGenericCallArguments(
     // not a call argument, so it must not trigger the "missing argument" check.
     for (std::size_t index = 0; index < parameters.size(); ++index)
         if (!used[index] && parameters[index]->first() == nullptr &&
-            !(extensionCandidate && index == 0))
+            !(extensionCandidate && index == 0) && index != valuePack)
             return false;
     return true;
 }
@@ -437,6 +445,10 @@ bool ProjectGenericModel::inferGenericCandidateEvidence(
     };
     for (std::size_t index = 0; viable && index < call->children().size(); ++index)
     {
+        // Value packs: the arguments of a `Args... args` parameter form the pack (inferGenericCandidate).
+        if (parameters[*mapping[index]]->typeSyntax() != nullptr &&
+            parameters[*mapping[index]]->typeSyntax()->isPackExpansion())
+            continue;
         ast::TypeSyntax* actual = inferExpressionType(unit, call->children()[index], scope);
         const ast::TypeSyntax* pattern = ownerPattern(parameters[*mapping[index]]->typeSyntax());
         // `null`, an unresolved member, or another expression without a local type supplies no
@@ -584,11 +596,39 @@ bool ProjectGenericModel::inferGenericCandidate(
             unit, call, inferenceCandidate, parameters, mapping, genericParameters,
             namespaceName, ownerName, scope, diagnostics, inferenceDepth, inferred))
         return false;
-    if (inferred.size() != candidate.record.parameters.size()) return false;
+    // Value packs: a trailing `Args... args` parameter names the trailing type pack, whose elements
+    // are the types of the arguments it takes, in order.
+    std::optional<std::string> valuePackType;
+    std::vector<ast::TypeSyntax*> valuePackArguments;
+    const std::optional<std::size_t> packIndex = trailingPackIndex(candidate.record);
+    if (!parameters.empty() && parameters.back()->typeSyntax() != nullptr &&
+        parameters.back()->typeSyntax()->isPackExpansion())
+    {
+        const ast::TypeSyntax* pattern = parameters.back()->typeSyntax();
+        if (!packIndex.has_value() || !pattern->typeArguments().empty() ||
+            pattern->baseName() != candidate.record.parameters[*packIndex] ||
+            inferred.contains(pattern->baseName()))
+            return false;
+        valuePackType = pattern->baseName();
+        for (std::size_t index = 0; index < call->children().size(); ++index)
+        {
+            if (mapping[index] != parameters.size() - 1U) continue;
+            ast::TypeSyntax* actual = inferExpressionType(unit, call->children()[index], scope);
+            if (actual == nullptr) return false;
+            valuePackArguments.push_back(actual);
+        }
+    }
+    if (inferred.size() + (valuePackType.has_value() ? 1U : 0U) != candidate.record.parameters.size())
+        return false;
     for (const ast::AstNode* parameter : parameters)
         specificity += genericPatternSpecificity(parameter->typeSyntax(), genericParameters);
     for (const std::string& parameter : candidate.record.parameters)
-        arguments.push_back(inferred.at(parameter));
+    {
+        if (parameter == valuePackType)
+            arguments.insert(arguments.end(), valuePackArguments.begin(), valuePackArguments.end());
+        else
+            arguments.push_back(inferred.at(parameter));
+    }
     return true;
 }
 

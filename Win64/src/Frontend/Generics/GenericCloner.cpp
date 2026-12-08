@@ -1179,6 +1179,61 @@ staticFieldBodySubstitutions(
     return scoped;
 }
 
+// Value packs. A parameter `Args... args` of a specialization becomes one parameter per element of
+// the active type pack Args, named `args$0`, `args$1`, ...; the call argument `args...` becomes
+// those parameters in order. Returns true when `source` was expanded into `parent`.
+bool ProjectGenericModel::expandValuePackChild(
+    ast::AstArena& arena,
+    const ast::AstNode* source,
+    ast::AstNode* parent,
+    const std::unordered_map<std::string, const ast::TypeSyntax*>& substitutions,
+    std::string_view rewrittenContainingTypeName,
+    std::string_view originalContainingTypeName)
+{
+    if (source == nullptr || parent == nullptr) return false;
+    const auto elementName = [](const std::string& name, std::size_t index) {
+        return name + "$" + std::to_string(index);
+    };
+    if (source->kind() == ast::AstNodeKind::ParameterDeclaration && source->typeSyntax() != nullptr &&
+        source->typeSyntax()->isPackExpansion() && source->typeSyntax()->typeArguments().empty() &&
+        activePackSubstitutions_.contains(source->typeSyntax()->baseName()))
+    {
+        activeValuePacks_[source->text()] = source->typeSyntax()->baseName();
+        const std::vector<ast::TypeSyntax*> types =
+            cloneExpandedTypeArgument(arena, source->typeSyntax(), substitutions);
+        for (std::size_t index = 0; index < types.size(); ++index)
+        {
+            ast::AstNode* parameter = cloneNodeGeneric(
+                arena, source, substitutions, rewrittenContainingTypeName, originalContainingTypeName);
+            parameter->setText(elementName(source->text(), index));
+            parameter->setTypeSyntax(types[index]);
+            parent->addChild(parameter);
+        }
+        return true;
+    }
+    if (source->kind() != ast::AstNodeKind::IdentifierExpression || !source->isVariadic()) return false;
+    const auto pack = activeValuePacks_.find(source->text());
+    const auto types = pack != activeValuePacks_.end()
+        ? activePackSubstitutions_.find(pack->second) : activePackSubstitutions_.end();
+    if (types == activePackSubstitutions_.end())
+    {
+        if (packMaterializationError_.empty())
+        {
+            packMaterializationError_ = "'" + source->text() + "...' does not expand a value pack parameter";
+            packMaterializationErrorRange_ = source->range();
+        }
+        return false;
+    }
+    for (std::size_t index = 0; index < types->second.size(); ++index)
+    {
+        ast::AstNode* element = cloneNodeCopyFields(arena, source, ast::AstNodeKind::IdentifierExpression);
+        element->setText(elementName(source->text(), index));
+        element->setVariadic(false);
+        parent->addChild(element);
+    }
+    return true;
+}
+
 void ProjectGenericModel::cloneNodeChildrenIterative(
     ast::AstArena& arena,
     const ast::AstNode* source,
@@ -1203,6 +1258,10 @@ void ProjectGenericModel::cloneNodeChildrenIterative(
         ChildWork item = work.back();
         work.pop_back();
         const auto& active = item.substitutions != nullptr ? *item.substitutions : substitutions;
+        if (item.slot == 4 && expandValuePackChild(
+                arena, item.source, item.parent, active,
+                rewrittenContainingTypeName, originalContainingTypeName))
+            continue;
         ast::AstNode* child = nullptr;
         if (item.source != nullptr)
         {
