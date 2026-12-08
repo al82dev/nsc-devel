@@ -1687,6 +1687,90 @@ std::vector<std::pair<std::string, const clang::NamespaceDecl*>> macroNamespaceA
     return aliases;
 }
 
+// EN: L-085. An object-like macro whose expansion is a single identifier naming a top-level type
+//     (e.g. UCRT `#define _stat _stat64i32`, where `_stat64i32` names both a function and `struct _stat64i32`)
+//     acts as a type alias in addition to any function-alias role.
+// ES: L-085. Una macro de objeto cuya expansion es un identificador que nombra un tipo de nivel superior
+//     (ej. UCRT `#define _stat _stat64i32`) actua como alias de tipo ademas de su rol de alias de funcion.
+void addMacroTypeAliases(clang::Preprocessor& preprocessor, clang::ASTContext& astContext,
+                         std::vector<CppTypeAliasDeclaration>& result)
+{
+    const auto& sources = astContext.getSourceManager();
+    auto* tu = astContext.getTranslationUnitDecl();
+    std::set<std::string> known;
+    for (const auto& value : result) known.insert(value.qualifiedName);
+    for (const auto* declaration : tu->decls())
+    {
+        if (const auto* type = llvm::dyn_cast<clang::TypeDecl>(declaration);
+            type && !type->isImplicit() && !type->getName().empty())
+            known.insert(type->getNameAsString());
+    }
+    for (const auto& [identifier, state] : preprocessor.macros())
+    {
+        const auto* info = identifier ? preprocessor.getMacroInfo(identifier) : nullptr;
+        if (!info || info->isFunctionLike() || info->isBuiltinMacro() || info->getNumTokens() != 1) continue;
+        const auto location = info->getDefinitionLoc();
+        if (location.isInvalid() || sources.isWrittenInBuiltinFile(location) ||
+            sources.isWrittenInCommandLineFile(location) || sources.isWrittenInScratchSpace(location))
+            continue;
+        const std::string name = identifier->getName().str();
+        if (name.empty() || name.starts_with("__nsc_") || known.contains(name)) continue;
+        if (sources.isInSystemHeader(location) && name.size() >= 2 && name[0] == '_' &&
+            (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z')))
+            continue;
+        const clang::MacroInfo* current = info;
+        const clang::IdentifierInfo* targetId = nullptr;
+        std::set<const clang::MacroInfo*> seen{current};
+        for (unsigned depth = 0; depth < 8; ++depth)
+        {
+            if (current->getNumTokens() != 1) { targetId = nullptr; break; }
+            const auto* tokenId = current->tokens().front().getIdentifierInfo();
+            if (!tokenId) { targetId = nullptr; break; }
+            const auto* next = preprocessor.getMacroInfo(tokenId);
+            if (!next || next->isBuiltinMacro()) { targetId = tokenId; break; }
+            if (next->isFunctionLike() || !seen.insert(next).second) { targetId = nullptr; break; }
+            current = next;
+        }
+        if (!targetId) continue;
+        const clang::TypeDecl* targetType = nullptr;
+        for (const clang::NamedDecl* decl : tu->lookup(clang::DeclarationName(targetId)))
+        {
+            if (const auto* td = llvm::dyn_cast<clang::TypedefNameDecl>(decl))
+            {
+                targetType = td;
+                break;
+            }
+            if (const auto* tag = llvm::dyn_cast<clang::TagDecl>(decl))
+            {
+                const auto* cxx = llvm::dyn_cast<clang::CXXRecordDecl>(tag);
+                if (llvm::isa<clang::ClassTemplateSpecializationDecl>(tag) ||
+                    (cxx && cxx->getDescribedClassTemplate()))
+                    continue;
+                if (const auto* def = tag->getDefinition()) tag = def;
+                targetType = tag;
+            }
+        }
+        if (!targetType) continue;
+        clang::QualType named;
+        if (const auto* td = llvm::dyn_cast<clang::TypedefNameDecl>(targetType))
+            named = td->getUnderlyingType();
+        else if (const auto* tag = llvm::dyn_cast<clang::TagDecl>(targetType))
+            named = astContext.getCanonicalTagType(tag);
+        if (named.isNull()) continue;
+        CppTypeAliasDeclaration value;
+        value.name = name;
+        value.qualifiedName = name;
+        value.underlyingType = describeType(named, astContext);
+        if (const auto usr = declarationUsr(targetType)) value.clangUsr = *usr + "@nsc-macro-type:" + name;
+        const auto presumed = sources.getPresumedLoc(location);
+        if (presumed.isValid())
+            value.location = CppSourcePoint{
+                pathFromUtf8(presumed.getFilename()), presumed.getLine(), presumed.getColumn()};
+        known.insert(name);
+        result.push_back(std::move(value));
+    }
+}
+
 // EN: T19-005. A namespace alias `namespace A = B;` names every type of B as A::T, and the types of the
 //     namespaces nested in B as A::N::T, as C++ qualified lookup does. Each such name becomes a type alias of
 //     the type it names, so NativeSharp resolves `A.T` like `B.T`. Inline namespaces add no segment. Class
@@ -5354,6 +5438,7 @@ public:
         //     token nombra un namespace de nivel superior.
         const auto macroNamespaces = macroNamespaceAliases(ast_->getPreprocessor(), context);
         addNamespaceAliasTypeNames(context, result, macroNamespaces);
+        addMacroTypeAliases(ast_->getPreprocessor(), context, result); // L-085
         addInheritedNestedTypeNames(context, result); // IN2
         // T19-003: a C macro that names a type is an alias with its name. / Una macro C que nombra un tipo es un alias
         //     con su nombre.
@@ -11857,7 +11942,8 @@ private:
                 sources.isWrittenInBuiltinFile(definition) || sources.isWrittenInCommandLineFile(definition) ||
                 sources.isWrittenInScratchSpace(definition) || name.starts_with("__nsc_"))
                 continue;
-            const clang::MacroInfo* aliased = functionAlias ? macroAliasEnd(*info, preprocessor).macro : nullptr;
+            const auto aliasEnd = functionAlias ? macroAliasEnd(*info, preprocessor) : MacroAliasEnd{};
+            const clang::MacroInfo* aliased = aliasEnd.macro;
             const clang::MacroInfo& expanded = aliased ? *aliased : *info;
             CppTemplateInstantiation result;
             const auto uses = macroParameterUses(expanded, preprocessor);
@@ -11937,7 +12023,15 @@ private:
                         clang::PrintingPolicy policy(context.getLangOpts());
                         policy.SuppressTagKeyword = true;
                         policy.FullyQualifiedName = true;
-                        spelling = "::" + clang::QualType(context.getCanonicalTagType(tag)).getAsString(policy);
+                        // L-085: if a non-type declaration in the same scope hides the tag name
+                        // (e.g. UCRT `int _stat64i32(...)` hiding `struct _stat64i32`), keep the
+                        // elaborated tag keyword so C++ resolves the type unambiguously.
+                        bool shadowedByNonType = false;
+                        if (const auto* dc = tag->getDeclContext() ? tag->getDeclContext()->getRedeclContext() : nullptr)
+                            for (const auto* decl : dc->lookup(tag->getDeclName()))
+                                if (!llvm::isa<clang::TypeDecl>(decl)) { shadowedByNonType = true; break; }
+                        spelling = (shadowedByNonType ? std::string(tag->getKindName()) + " ::" : std::string("::")) +
+                            clang::QualType(context.getCanonicalTagType(tag)).getAsString(policy);
                     }
                     else if (tag && !tag->getName().empty())
                         spelling = std::string(tag->getKindName()) + " " + tag->getNameAsString();
@@ -11955,6 +12049,28 @@ private:
                         spelling = "char";
                     if (!cpp && argument.pointerDepth == 0 && (spelling == "char" || spelling == "signed char"))
                         callSpecific = true;
+                    // L-085: when a string literal (`const char*`) is passed to a direct function-alias macro
+                    // whose target function takes `const wchar_t*` at this parameter (e.g. `_wstat` -> `_wstat64i32`),
+                    // emit the wrapper parameter as `const wchar_t*` so NativeSharp converts the literal to UTF-16.
+                    if (functionAlias && !aliased && aliasEnd.name && argument.builtin == "const char" &&
+                        argument.pointerDepth == 1)
+                    {
+                        bool expectsWide = false;
+                        bool expectsNarrow = false;
+                        for (const clang::NamedDecl* decl :
+                             context.getTranslationUnitDecl()->lookup(clang::DeclarationName(aliasEnd.name)))
+                        {
+                            const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(decl);
+                            if (!fn || index >= fn->getNumParams()) continue;
+                            const auto paramTy = fn->getParamDecl(static_cast<unsigned>(index))->getType()
+                                .getCanonicalType();
+                            if (!paramTy->isPointerType()) continue;
+                            const auto pointee = paramTy->getPointeeType().getCanonicalType().getUnqualifiedType();
+                            if (pointee->isWideCharType()) expectsWide = true;
+                            else if (pointee->isCharType()) expectsNarrow = true;
+                        }
+                        if (expectsWide && !expectsNarrow) spelling = "const wchar_t";
+                    }
                 }
                 if (spelling.empty())
                 {
