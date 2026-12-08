@@ -885,10 +885,19 @@ std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
             if (auto scalar = mapCppScalarType(*recordPointee))
                 element = CppScalarTypeMapping{scalar->nativeSharpTypeKey + extraLevels,
                                                pointerType.element->canonicalSpelling, false, false};
+        // L-112: the innermost pointer to a NativeSharp class mirror is the class reference. / El puntero mas
+        //     interno al espejo de una clase NativeSharp es la referencia de la clase.
+        bool classMirrorPointee = false;
         if (!element && record.isCxx && lookup && recordPointee && recordPointee->kind == CppTypeKind::Record)
             if (auto mirror = nativeStructMirrorFieldKey(*recordPointee, lookup))
+            {
+                if (const auto ordinal = lookup->typeOrdinalForIdentity(std::string_view(*mirror).substr(5));
+                    ordinal && *ordinal < lookup->namedTypes().size() && !recordPointee->isConst &&
+                    lookup->namedTypes()[*ordinal].kind == frontend::NamedTypeDeclarationKind::Class)
+                    classMirrorPointee = true;
                 element = CppScalarTypeMapping{std::move(*mirror) + extraLevels, pointerType.element->canonicalSpelling,
                                                false, false};
+            }
         if (!element && lookup && recordPointee && recordPointee->kind == CppTypeKind::Record)
         {
             const auto target = projectCppRecordTypeIdentity(*recordPointee, moduleName);
@@ -901,8 +910,8 @@ std::optional<CppSemanticInstanceField> projectCppSemanticInstanceField(
         }
         if (element)
         {
-            mapped = CppScalarTypeMapping{element->nativeSharpTypeKey + "*", pointerType.canonicalSpelling,
-                                          pointerType.isConst, pointerType.isVolatile};
+            mapped = CppScalarTypeMapping{element->nativeSharpTypeKey + (classMirrorPointee ? "" : "*"),
+                                          pointerType.canonicalSpelling, pointerType.isConst, pointerType.isVolatile};
             pointeeReadonly = arrayPointeeReadonly ||
                 (chainUsable ? chain->baseConst : pointerType.element->isConst);
             pointeeVolatile = chainUsable ? chain->baseVolatile : pointerType.element->isVolatile;

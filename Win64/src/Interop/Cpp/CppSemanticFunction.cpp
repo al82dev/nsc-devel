@@ -137,6 +137,16 @@ std::optional<std::string> nativeStructMirrorTypeKey(const CppType& type, const 
     return "type:" + identity->key();
 }
 
+// EN: L-112. Whether a NativeSharp type key names a NativeSharp class (not an imported C++ record).
+// ES: L-112. Si una clave de tipo NativeSharp nombra una clase NativeSharp (no un record C++ importado).
+bool nativeClassTypeKey(std::string_view key, const frontend::ProjectNameLookup* lookup)
+{
+    if (!lookup || !key.starts_with("type:")) return false;
+    const auto ordinal = lookup->typeOrdinalForIdentity(key.substr(5));
+    return ordinal && *ordinal < lookup->namedTypes().size() && !lookup->cppImportedType(*ordinal) &&
+        lookup->namedTypes()[*ordinal].kind == frontend::NamedTypeDeclarationKind::Class;
+}
+
 // EN: T19-001. Whether an array, of any number of dimensions, has scalar elements. Such an array behind a
 //     pointer is mapped in a C function pointer too (the adjusted type of a callback parameter `double a[*][3]`);
 //     arrays of records and enums keep needing the record values of a direct call.
@@ -599,6 +609,16 @@ std::optional<CppScalarTypeMapping> mapFunctionType(
     if (!element) return std::nullopt;
     if (type.element->kind == CppTypeKind::Array && element->isConst && !allowReadonlyPointee)
         return std::nullopt;
+    // EN: L-112. A C++ pointer to the mirror of a NativeSharp class (`std::vector<NsClass*>` element, written
+    //     `std.vector<NsClass>`) holds the object: it is the class reference, whose value is that pointer. A pointer
+    //     to it (`Mirror**`) is a pointer to a reference (`NsClass*`). The pointer that carries a reference
+    //     (`Mirror&`) keeps its meaning.
+    // ES: L-112. Un puntero C++ al espejo de una clase NativeSharp guarda el objeto: es la referencia de la clase,
+    //     cuyo valor es ese puntero. Un puntero a el (`Mirror**`) es un puntero a una referencia. El puntero que
+    //     transporta una referencia (`Mirror&`) conserva su significado.
+    if (!type.referenceCarrier && type.element->kind == CppTypeKind::Record && !type.element->isConst &&
+        nativeClassTypeKey(element->nativeSharpTypeKey, lookup))
+        return CppScalarTypeMapping{element->nativeSharpTypeKey, type.canonicalSpelling, false, false};
     return CppScalarTypeMapping{element->nativeSharpTypeKey + "*", type.canonicalSpelling,
                                 readonlyScalar || (type.element->kind == CppTypeKind::Array && element->isConst), false};
 }
@@ -766,6 +786,7 @@ std::optional<CppType> cppReferenceCarrier(const CppType& type)
         type.element->canonicalSpelling.empty()) return std::nullopt;
     CppType carrier = type;
     carrier.kind = CppTypeKind::Pointer;
+    carrier.referenceCarrier = true; // L-112
     carrier.isConst = false;
     carrier.isVolatile = false;
     carrier.sizeBits = 64;
@@ -1102,7 +1123,9 @@ CppSemanticFunctionResult projectFunction(
         // L-096: Dereferencing `std::shared_ptr<NsClass>` (`operator*`, used by `sp->member` and `*sp`) returns
         //     `ClassMirror&` whose register value is the NativeSharp class object pointer itself, not a pointer to a
         //     slot holding a reference. Project it as the class reference directly (`isReferenceReturn = false`).
-        if (symbol.name == "__nsc_cpp_deref" && lookup != nullptr && symbol.declaredTypeKey.starts_with("type:"))
+        // L-112: only `ClassMirror&`; `ClassMirror*&` (an iterator of `std::vector<NsClass>`) is a reference to a slot.
+        if (symbol.name == "__nsc_cpp_deref" && lookup != nullptr && symbol.declaredTypeKey.starts_with("type:") &&
+            function.returnType.element && function.returnType.element->kind == CppTypeKind::Record)
         {
             if (const auto ord = lookup->typeOrdinalForIdentity(std::string_view(symbol.declaredTypeKey).substr(5));
                 ord && *ord < lookup->namedTypes().size() && !lookup->cppImportedType(*ord) &&
@@ -1211,16 +1234,22 @@ CppSemanticFunctionResult projectFunction(
         // L-096: `__nsc_rt::__make_shared_class__t...` takes a NativeSharp class reference directly (`ptr`), even
         //     though the C++ signature spells the opaque mirror as `ClassMirror*`.
         if (!reference && index == 0 && function.qualifiedName.starts_with("__nsc_rt::__make_shared_class__t") &&
-            lookup != nullptr && parameter.typeKey.starts_with("type:") && parameter.typeKey.ends_with('*'))
+            lookup != nullptr && parameter.typeKey.starts_with("type:"))
         {
-            const std::string_view base =
-                std::string_view(parameter.typeKey).substr(5, parameter.typeKey.size() - 6);
-            if (const auto ord = lookup->typeOrdinalForIdentity(base);
-                ord && *ord < lookup->namedTypes().size() && !lookup->cppImportedType(*ord) &&
-                lookup->namedTypes()[*ord].kind == frontend::NamedTypeDeclarationKind::Class)
+            // L-112: `ClassMirror*` already maps to the class reference. / Ya se mapea a la referencia de la clase.
+            const bool collapsed = nativeClassTypeKey(parameter.typeKey, lookup);
+            if (collapsed) parameter.ownership = sema::OwnershipKind::Owned;
+            else if (parameter.typeKey.ends_with('*'))
             {
-                parameter.typeKey.pop_back();
-                parameter.ownership = sema::OwnershipKind::Owned;
+                const std::string_view base =
+                    std::string_view(parameter.typeKey).substr(5, parameter.typeKey.size() - 6);
+                if (const auto ord = lookup->typeOrdinalForIdentity(base);
+                    ord && *ord < lookup->namedTypes().size() && !lookup->cppImportedType(*ord) &&
+                    lookup->namedTypes()[*ord].kind == frontend::NamedTypeDeclarationKind::Class)
+                {
+                    parameter.typeKey.pop_back();
+                    parameter.ownership = sema::OwnershipKind::Owned;
+                }
             }
         }
         parameter.cppTransparentUnionAlternatives = std::move(transparentAlternatives);
