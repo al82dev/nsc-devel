@@ -10291,12 +10291,16 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
                  conversion.kind == ProjectConversionKind::ConstantInteger ||
                  conversion.kind == ProjectConversionKind::Numeric ||
                  conversion.kind == ProjectConversionKind::ForeignNumeric);
+            const bool cppConvertingOperand = implicitOperatorReference && cppIndexerReference &&
+                (parameter.cppConstReference || parameter.cppRvalueReference) &&
+                !parameter.cppImplicitObject &&
+                conversion.kind == ProjectConversionKind::UserDefinedImplicit;
             if (!conversion.exists() ||
                 (arguments[argumentOrdinal].readonlyBorrowedObject &&
                  !(implicitOperatorReference && parameter.passKind == ParameterPassKind::In)) ||
                 (implicitOperatorReference && conversion.kind != ProjectConversionKind::Identity &&
                  conversion.kind != ProjectConversionKind::CppPointerUpcast && // OU1
-                 !cppArithmeticOperandConversion) || // OC1
+                 !cppArithmeticOperandConversion && !cppConvertingOperand) || // OC1 / N-4
                 (candidate.isUserOperator && parameter.passKind == ParameterPassKind::In &&
                  !arguments[argumentOrdinal].addressable &&
                  (typeKeyIsViewLike(candidate.declaredTypeKey) ||
@@ -10312,7 +10316,7 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
                 (implicitOperatorReference && parameter.passKind != ParameterPassKind::In &&
                  !arguments[argumentOrdinal].addressable && !cppTemporaryOperand) ||
                 // T19-007: a `T&&` operand binds only a temporary. / Un operando `T&&` solo enlaza un temporal.
-                (parameter.cppRvalueReference && arguments[argumentOrdinal].addressable) ||
+                (parameter.cppRvalueReference && arguments[argumentOrdinal].addressable && !cppConvertingOperand) ||
                 // T19-007: a temporary binds the object operand of a non-const member operator; a const place
                 //     does not. / Un temporal enlaza el operando objeto de un operador miembro no const; un lugar
                 //     const no.
@@ -10326,7 +10330,8 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
             }
             // X2: a prvalue binds a C++ `T&&` better than a `const T&`, as in C++. / Un prvalue enlaza mejor `T&&`.
             if (implicitOperatorReference && parameter.cppConstReference && conversion.exists() &&
-                conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable)
+                ((conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable) ||
+                 cppConvertingOperand))
                 ++conversion.rank;
             candidateBinding.conversions.push_back(std::move(conversion));
         }

@@ -872,14 +872,30 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
         target->parameters[argumentIndex].cppConstReference &&
         cppArithmeticOperandConversion(binding, argumentIndex);
-    if (arithmeticOperandConversion)
+    const bool cppConvertingOperand = argument != nullptr && target != nullptr &&
+        target->isCppExternal && target->isIndexerAccessor &&
+        argumentIndex < target->parameters.size() &&
+        (target->parameters[argumentIndex].cppConstReference ||
+         target->parameters[argumentIndex].cppRvalueReference) &&
+        argumentIndex < binding.selectedConversions.size() &&
+        binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::UserDefinedImplicit;
+    const bool cppDerivedToBaseValueOperand = argument != nullptr && target != nullptr &&
+        target->isUserOperator && argumentIndex < target->parameters.size() &&
+        target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
+        argumentIndex < binding.selectedConversions.size() &&
+        binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
+        !binding.selectedConversions[argumentIndex].sourceTypeKey.ends_with('*');
+    const bool preConvertedOperand =
+        arithmeticOperandConversion || cppConvertingOperand || cppDerivedToBaseValueOperand;
+    if (preConvertedOperand)
         argument = wrapImplicitConversion(
             std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
     if (argument != nullptr && target != nullptr &&
-        (target->isUserOperator || arithmeticOperandConversion) &&
+        (target->isUserOperator || preConvertedOperand) &&
         argumentIndex < target->parameters.size() &&
-        target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
-        (!isNaturallyAddressable(argumentSyntax) || arithmeticOperandConversion))
+        (target->parameters[argumentIndex].passKind == ParameterPassKind::In ||
+         (cppConvertingOperand && target->parameters[argumentIndex].cppRvalueReference)) &&
+        (!isNaturallyAddressable(argumentSyntax) || preConvertedOperand))
     {
         const bool needsDrop = memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(argument->typeKey);
         auto temporary = makeNode(
@@ -921,7 +937,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
         binding.selectedConversions[argumentIndex].kind == ProjectConversionKind::CppPointerUpcast &&
         std::find(binding.placeReferenceArgumentSyntaxes.begin(), binding.placeReferenceArgumentSyntaxes.end(),
                   argumentSyntax) != binding.placeReferenceArgumentSyntaxes.end();
-    if (!arithmeticOperandConversion && !placeReferenceUpcast && argumentIndex < binding.selectedConversions.size() &&
+    if (!preConvertedOperand && !placeReferenceUpcast && argumentIndex < binding.selectedConversions.size() &&
         binding.selectedConversions[argumentIndex].kind != ProjectConversionKind::Identity)
     {
         argument = wrapImplicitConversion(
@@ -1052,10 +1068,16 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerBoundCall(
     {
         const ast::AstNode* argumentSyntax = argumentSyntaxes[index];
         const ClassMemberSymbol* argumentTarget = callableSymbol(selectedMemberOrdinal);
-        const bool temporaryIn = argumentTarget != nullptr && argumentTarget->isUserOperator &&
+        const bool temporaryIn = argumentTarget != nullptr &&
             index < argumentTarget->parameters.size() &&
-            argumentTarget->parameters[index].passKind == ParameterPassKind::In &&
-            !isNaturallyAddressable(argumentSyntax);
+            ((argumentTarget->isUserOperator &&
+              argumentTarget->parameters[index].passKind == ParameterPassKind::In &&
+              !isNaturallyAddressable(argumentSyntax)) ||
+             (argumentTarget->isCppExternal && argumentTarget->isIndexerAccessor &&
+              (argumentTarget->parameters[index].cppConstReference ||
+               argumentTarget->parameters[index].cppRvalueReference) &&
+              index < binding->selectedConversions.size() &&
+              binding->selectedConversions[index].kind == ProjectConversionKind::UserDefinedImplicit));
         auto argument = preloweredArguments != nullptr
             ? std::move((*preloweredArguments)[index])
             : preloweredLast != nullptr && index + 1 == argumentSyntaxes.size()

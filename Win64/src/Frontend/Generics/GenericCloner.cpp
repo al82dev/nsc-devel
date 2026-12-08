@@ -226,6 +226,8 @@ ast::TypeSyntax* ProjectGenericModel::cloneProjectionResult(
     result->setOpaqueResultTraitName(source->opaqueResultTraitName());
     result->setExplicitTraitImplementation(source->isExplicitTraitImplementation());
     result->setPointeeConst(source->isPointeeConst());
+    if (!source->nestedTypeSuffix().empty())
+        result->setNestedTypeSuffix(source->nestedTypeSuffix());
     result->setPointeeVolatile(source->isPointeeVolatile());
     result->setPointerLevelQualifiers(source->pointerLevelQualifiers());
     result->setPackExpansion(source->isPackExpansion());
@@ -622,6 +624,8 @@ void ProjectGenericModel::applyClonedTypeSurface(
     result->setOpaqueResultTraitName(source->opaqueResultTraitName());
     result->setExplicitTraitImplementation(source->isExplicitTraitImplementation());
     result->setPointeeConst(source->isPointeeConst());
+    if (!source->nestedTypeSuffix().empty())
+        result->setNestedTypeSuffix(source->nestedTypeSuffix());
     result->setPointeeVolatile(source->isPointeeVolatile());
     result->setPointerLevelQualifiers(source->pointerLevelQualifiers());
     result->setPackExpansion(source->isPackExpansion());

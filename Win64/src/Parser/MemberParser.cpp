@@ -2647,6 +2647,74 @@ ast::AstNode* Parser::parseOperatorTail(
         finishOperatorMethod(method, beginIndex);
         return method;
     }
+    // L-090: instance assignment operator (`public T operator=(...)`).
+    if (at(TokenKind::Equal))
+    {
+        consume();
+        ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, operatorKeywordRange);
+        method->setTypeSyntax(returnType);
+        method->setText("op_Assign");
+        method->setAuxiliaryText("assign-operator");
+        if (accessibility != TokenKind::KwPublic)
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                diagnostics::DiagnosticSeverity::Error, operatorKeywordRange,
+                "the assignment operator must be declared public");
+        if (isStatic)
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                diagnostics::DiagnosticSeverity::Error, operatorKeywordRange,
+                "the assignment operator is an instance member and cannot be static");
+        method->setTokenKind(TokenKind::KwPublic);
+        method->addModifier(TokenKind::KwPublic);
+        parseCallableParameterList(method);
+        parseThrowsClause(method);
+        parseFloatingPointModeClause(method);
+        parseFfiUnwindClause(method);
+        if (method->children().size() != 1)
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidArgumentCount,
+                diagnostics::DiagnosticSeverity::Error, method->range(),
+                "assignment operator requires exactly one parameter");
+        parseOperatorBody(method, allowBodyless);
+        finishOperatorMethod(method, beginIndex);
+        return method;
+    }
+    // L-090: instance increment/decrement operator (`operator++()`, `operator++(int)`).
+    if (!isStatic && (at(TokenKind::PlusPlus) || at(TokenKind::MinusMinus)))
+    {
+        const lexer::Token operation = consume();
+        ast::AstNode* method = arena_.make<ast::AstNode>(ast::AstNodeKind::MethodDeclaration, operatorKeywordRange);
+        method->setTypeSyntax(returnType);
+        if (accessibility != TokenKind::KwPublic)
+            diagnostics_.report(diagnostics::DiagnosticId::ExpectedDeclaration,
+                diagnostics::DiagnosticSeverity::Error, operatorKeywordRange,
+                "user-defined operators must be declared public");
+        method->setTokenKind(TokenKind::KwPublic);
+        method->addModifier(TokenKind::KwPublic);
+        parseCallableParameterList(method);
+        parseThrowsClause(method);
+        parseFloatingPointModeClause(method);
+        parseFfiUnwindClause(method);
+        const bool isInc = operation.kind() == TokenKind::PlusPlus;
+        if (method->children().empty())
+        {
+            method->setText(isInc ? "op_InstanceIncrement" : "op_InstanceDecrement");
+            method->setAuxiliaryText(isInc ? "instance-operator:prefix++" : "instance-operator:prefix--");
+        }
+        else if (method->children().size() == 1)
+        {
+            method->setText(isInc ? "op_PostIncrement" : "op_PostDecrement");
+            method->setAuxiliaryText(isInc ? "instance-operator:postfix++" : "instance-operator:postfix--");
+        }
+        else
+        {
+            method->setText(isInc ? "op_PostIncrement" : "op_PostDecrement");
+            diagnostics_.report(diagnostics::DiagnosticId::InvalidArgumentCount,
+                diagnostics::DiagnosticSeverity::Error, method->range(),
+                "instance increment/decrement operator takes 0 (prefix) or 1 (postfix) parameter");
+        }
+        parseOperatorBody(method, allowBodyless);
+        finishOperatorMethod(method, beginIndex);
+        return method;
+    }
     if (!isMemberOperatorToken(current().kind()))
     {
         const std::string_view spelling = memberOperatorSpelling(current().kind());
@@ -2774,7 +2842,8 @@ ast::AstNode* Parser::parseConversionOperatorTail(
 {
     const SourceRange conversionRange = consume().range(); // implicit/explicit
     expect(TokenKind::KwOperator, "'operator'");
-    if (!canStartTypeAt(index_))
+    // L-100: allow unresolved C++ template target types like `std.map<T, U>` in conversion operators.
+    if (!canStartTypeAt(index_) && !at(TokenKind::Identifier))
     {
         diagnostics_.report(
             diagnostics::DiagnosticId::ExpectedDeclaration,

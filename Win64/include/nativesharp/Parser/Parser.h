@@ -1759,5 +1759,6 @@ private:
     const Parser* knownTypeNameParent_ = nullptr;
     bool metadataSpellings_ = false;
     bool cppRangeCandidates_ = false;
+    bool inPostfixExpressionBase_ = false;
 };
 }

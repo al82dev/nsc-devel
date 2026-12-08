@@ -84,6 +84,9 @@ public:
     //     NativeSharp generic method is the C++ template's, deduced where the body is instantiated.
     //     Los nombres simples de las plantillas de funcion C++ visibles.
     void setCppFunctionTemplateNames(std::set<std::string> names) { cppFunctionTemplateNames_ = std::move(names); }
+    // L-099/L-100: dotted names of visible C++ class templates (`std.map`, `std.vector`, ...) so generic
+    //     specializations defer their instantiation until after NativeSharp generic substitution.
+    void setCppClassTemplateNames(std::set<std::string> names) { cppClassTemplateNames_ = std::move(names); }
     std::span<const GenericSpecializationRecord> specializations() const noexcept;
     // Returns the immediate source of a cloned construction, or null when it is unknown.
     // The source remains owned by the compilation's syntax arenas.
@@ -1738,6 +1741,7 @@ private:
     // homonymous methods instead of the whole catalog.
     std::unordered_map<std::string, std::vector<TemplateState*>> methodsByName_;
     std::set<std::string> cppFunctionTemplateNames_;
+    std::set<std::string> cppClassTemplateNames_;
     std::unordered_set<const ast::AstNode*> materializedGenericLambdas_;
     std::unordered_map<const ast::AstNode*, std::size_t> genericLambdaTemplateOrdinals_;
     std::unordered_map<const ast::AstNode*, std::string> genericLambdaCarrierKeys_;

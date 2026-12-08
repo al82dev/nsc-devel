@@ -335,6 +335,16 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
         {
             cursor += 2U;
         }
+        // L-099: unknown generic C++ template type with optional nested member type (`std.map<T, U>.const_iterator kv`).
+        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Less &&
+            scanGenericTypeArgumentsAt(cursor))
+        {
+            while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
+                   tokens_[cursor + 1U].kind() == TokenKind::Identifier)
+            {
+                cursor += 2U;
+            }
+        }
         if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst)
         {
             ++cursor;

@@ -5226,6 +5226,12 @@ private:
     bool tryCppAssignment(const ast::AstNode* expression, const ExpressionResult& left, const ExpressionResult& right,
         std::size_t methodMemberOrdinal, std::size_t scopeOrdinal, diagnostics::DiagnosticEngine& diagnostics,
         ExpressionResult& out);
+    // L-090: `obj = value` on a NativeSharp class/struct declaring instance `operator=`.
+    bool hasInstanceAssignOperatorCandidate(const ast::AstNode* expression, const ExpressionResult& left,
+        const ExpressionResult& right) const;
+    bool tryInstanceAssignOperator(const ast::AstNode* expression, const ExpressionResult& left,
+        const ExpressionResult& right, std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
+        diagnostics::DiagnosticEngine& diagnostics, ExpressionResult& out);
     bool tryCppCompoundAssignment(const ast::AstNode* expression, const ExpressionResult& left,
         const ExpressionResult& right, std::size_t methodMemberOrdinal, std::size_t scopeOrdinal,
         ExpressionResult& out);

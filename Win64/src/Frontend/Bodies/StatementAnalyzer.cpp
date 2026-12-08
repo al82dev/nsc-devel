@@ -4424,7 +4424,10 @@ void ProjectMethodBodyModel::validateVariableOwnershipInitializer(
         rejectOwnedTemporaryBorrowEscape(
             initializer, variable->first(), "the local '" + variable->text() + "'", diagnostics);
     // CQ1: also `T x = c ? a : b;` over two places of the record (conditionalOfPlaces).
-    if (isMoveOnly && initializer.valid && (initializer.addressable || initializer.conditionalOfPlaces) &&
+    // L-100: only copy-construct when the initializer already has the same type as the local; an implicit
+    //     conversion (such as `implicit operator std.map<T, U>(MapParam<T, U>)`) produces a fresh value.
+    if (isMoveOnly && initializer.valid && initializer.typeKey == typeKey &&
+        (initializer.addressable || initializer.conditionalOfPlaces) &&
         !isCompilerGeneratedMatchSnapshot && !isCompilerGeneratedForeachViewSnapshot &&
         variable->first()->kind() != ast::AstNodeKind::MoveExpression)
     {

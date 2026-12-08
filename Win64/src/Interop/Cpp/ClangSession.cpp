@@ -6074,7 +6074,8 @@ public:
                             //     have defaults. / Tambien esas especializaciones.
                             std::vector<const clang::CXXMethodDecl*> currentMethods(current->method_begin(),
                                                                                     current->method_end());
-                            for (const auto* specialization : defaultedMemberSpecializations(*current, nullptr))
+                            for (const auto* specialization :
+                                 defaultedMemberSpecializations(*current, ast_->hasSema() ? &postParseSema() : nullptr))
                                 currentMethods.push_back(specialization);
                             for (const auto* method : currentMethods)
                             {

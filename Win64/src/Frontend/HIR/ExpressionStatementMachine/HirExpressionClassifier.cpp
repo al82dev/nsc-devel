@@ -427,6 +427,10 @@ std::optional<IterativeExpressionKind> ProjectOopHirModel::iterativeSetterAssign
     const MethodCallBinding* setterCall = callBinding(syntax);
     if (setterCall != nullptr &&
         setterCall->resolution == MethodCallResolutionKind::Resolved &&
+        (setterCall->methodName == "op_Assign" || setterCall->methodName == "reset"))
+        return std::nullopt;
+    if (setterCall != nullptr &&
+        setterCall->resolution == MethodCallResolutionKind::Resolved &&
         setterCall->selectedMemberOrdinal.has_value() && memberModel_ != nullptr &&
         *setterCall->selectedMemberOrdinal < memberModel_->members().size())
     {
@@ -545,6 +549,12 @@ std::optional<IterativeExpressionKind> ProjectOopHirModel::iterativeStorageKind(
         if (syntax->tokenKind() == lexer::TokenKind::PlusPlus ||
             syntax->tokenKind() == lexer::TokenKind::MinusMinus)
         {
+            if (const MethodCallBinding* opCall = callBinding(syntax);
+                opCall != nullptr && opCall->resolution == MethodCallResolutionKind::Resolved &&
+                !opCall->staticCall &&
+                (opCall->methodName == "op_PostIncrement" || opCall->methodName == "op_PostDecrement" ||
+                 opCall->methodName == "op_InstanceIncrement" || opCall->methodName == "op_InstanceDecrement"))
+                return std::nullopt;
             if (!address && expressionType(syntax->first()) != nullptr)
                 return IterativeExpressionKind::StorageUnary;
         }

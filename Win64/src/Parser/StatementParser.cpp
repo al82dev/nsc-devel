@@ -1652,7 +1652,8 @@ void Parser::parseForHeader(ForParseState& state)
     if (!at(TokenKind::Semicolon))
     {
         if (at(TokenKind::KwRaii) || at(TokenKind::KwConst) || at(TokenKind::KwVolatile) ||
-            at(TokenKind::KwVar) || canStartTypeAt(index_))
+            at(TokenKind::KwVar) || canStartTypeAt(index_) ||
+            (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference()))
         {
             state.initializer = parseVariableDeclaration(false);
         }

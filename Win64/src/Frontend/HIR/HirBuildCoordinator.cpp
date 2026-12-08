@@ -947,7 +947,7 @@ bool ProjectOopHirModel::regularFunctionShouldBeSkipped(
     // ES: Congelamiento (elemento 130a): un constructor de instancia de un tipo generico cerrado
     //     tambien se difiere.
     const bool deferredKind = (member.kind == ClassMemberKind::Method &&
-        !member.isVirtual && !member.isOverride && !member.isAbstract) ||
+        !member.isVirtual && !member.isOverride && !member.isAbstract && !member.isUserConversion) ||
         (member.kind == ClassMemberKind::Constructor && !member.isStatic);
     const bool deferredGenericMethod = deferredKind &&
         ((member.syntax != nullptr &&
