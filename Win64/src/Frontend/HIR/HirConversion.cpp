@@ -108,6 +108,15 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
                 {
                     ProjectImplicitConversion preConv =
                         ProjectTypeConversion::classifyImplicit(value->typeKey, paramType);
+                    if (!preConv.exists() && value->typeKey == "string-literal" &&
+                        param.passKind == ParameterPassKind::Value && param.pointerPointeeReadonly &&
+                        (paramType == "builtin:sbyte*" || paramType == "builtin:byte*" ||
+                         paramType == "builtin:char*"))
+                    {
+                        preConv = ProjectImplicitConversion{
+                            ProjectConversionKind::StringLiteralToCharPointer, 5, value->typeKey, paramType,
+                            std::nullopt};
+                    }
                     if (!preConv.exists() && ProjectTypeConversion::isNumeric(value->typeKey) &&
                         ProjectTypeConversion::isNumeric(paramType))
                     {
@@ -119,10 +128,54 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
                 }
                 if (param.passKind == ParameterPassKind::In)
                 {
-                    auto temp = makeNode(ProjectOopHirNodeKind::TemporaryAddress, syntax, param.pointeeTypeKey);
-                    temp->elementTypeKey = param.pointeeTypeKey;
-                    temp->children.push_back(std::move(value));
-                    value = std::move(temp);
+                    if (value->kind == ProjectOopHirNodeKind::LocalValue && value->localOrdinal.has_value())
+                    {
+                        auto addr = makeNode(ProjectOopHirNodeKind::LocalAddress, value->syntax, param.pointeeTypeKey);
+                        addr->localOrdinal = value->localOrdinal;
+                        addr->staticLocal = value->staticLocal;
+                        addr->referenceLocal = value->referenceLocal;
+                        auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, value->syntax, param.typeKey);
+                        ptr->children.push_back(std::move(addr));
+                        value = std::move(ptr);
+                    }
+                    else if (value->kind == ProjectOopHirNodeKind::ParameterValue &&
+                             value->parameterOrdinal.has_value())
+                    {
+                        auto addr = makeNode(
+                            ProjectOopHirNodeKind::ParameterAddress, value->syntax, param.pointeeTypeKey);
+                        addr->parameterOrdinal = value->parameterOrdinal;
+                        auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, value->syntax, param.typeKey);
+                        ptr->children.push_back(std::move(addr));
+                        value = std::move(ptr);
+                    }
+                    else if (value->kind == ProjectOopHirNodeKind::StaticFieldValue &&
+                             value->memberOrdinal.has_value())
+                    {
+                        value->kind = ProjectOopHirNodeKind::StaticFieldAddress;
+                        auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, value->syntax, param.typeKey);
+                        ptr->children.push_back(std::move(value));
+                        value = std::move(ptr);
+                    }
+                    else if (value->kind == ProjectOopHirNodeKind::NamespaceStateValue &&
+                             value->namespaceStateOrdinal.has_value())
+                    {
+                        value->kind = ProjectOopHirNodeKind::NamespaceStateAddress;
+                        auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, value->syntax, param.typeKey);
+                        ptr->children.push_back(std::move(value));
+                        value = std::move(ptr);
+                    }
+                    else if (value->kind == ProjectOopHirNodeKind::PointerLoad &&
+                             value->children.size() == 1 && value->children[0] != nullptr)
+                    {
+                        value = std::move(value->children[0]);
+                    }
+                    else
+                    {
+                        auto temp = makeNode(ProjectOopHirNodeKind::TemporaryAddress, syntax, param.pointeeTypeKey);
+                        temp->elementTypeKey = param.pointeeTypeKey;
+                        temp->children.push_back(std::move(value));
+                        value = std::move(temp);
+                    }
                 }
             }
             auto node = makeNode(ProjectOopHirNodeKind::ValueConstruction, syntax, conversion.targetTypeKey);

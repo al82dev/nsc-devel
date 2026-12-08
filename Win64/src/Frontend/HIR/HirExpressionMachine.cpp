@@ -957,10 +957,23 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerUnaryExpressionImplC
             return nullptr;
         }
         const auto& target = namespaceFunctionModel_->functions()[*prefix->selectedFunctionOrdinal];
-        auto address = lowerExpression(expression->first(), memberOrdinal, true, error);
+        const bool operandAddressable = isNaturallyAddressable(expression->first());
+        auto address = lowerExpression(expression->first(), memberOrdinal, operandAddressable, error);
         if (address == nullptr) return nullptr;
-        auto pointer = makeNode(ProjectOopHirNodeKind::AddressValue, expression->first(), target.parameters[0].typeKey);
-        pointer->children.push_back(std::move(address));
+        std::unique_ptr<ProjectOopHirNode> pointer;
+        if (!operandAddressable)
+        {
+            auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, expression->first(),
+                                      target.parameters[0].pointeeTypeKey);
+            temporary->elementTypeKey = target.parameters[0].pointeeTypeKey;
+            temporary->children.push_back(std::move(address));
+            pointer = std::move(temporary);
+        }
+        else
+        {
+            pointer = makeNode(ProjectOopHirNodeKind::AddressValue, expression->first(), target.parameters[0].typeKey);
+            pointer->children.push_back(std::move(address));
+        }
         auto node = makeNode(ProjectOopHirNodeKind::StaticCall, expression, prefix->resultTypeKey);
         node->namespaceFunctionOrdinal = *prefix->selectedFunctionOrdinal;
         node->stringValue = target.mangledName;
@@ -2646,12 +2659,19 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssignmentExpression
         // Item 11.4: a `const P&` / `P&` right-hand side passes its address. / Un lado derecho por referencia pasa
         //     su direccion.
         const bool rightByAddress = target.parameters[1].passKind != ParameterPassKind::Value;
+        const bool rightHasConversion = namespaceSetter->selectedConversions.size() == 2 &&
+            namespaceSetter->selectedConversions[1].kind != ProjectConversionKind::Identity;
         // T19-007: a temporary bound to a `const P&` right-hand side (`v += w * s`) is materialized for the call.
         //     / Un temporal enlazado a un lado derecho `const P&` se materializa para la llamada.
-        const bool rightTemporary = rightByAddress && target.parameters[1].passKind == ParameterPassKind::In &&
-            !isNaturallyAddressable(expression->second());
+        const bool rightTemporary = rightByAddress &&
+            (rightHasConversion ||
+             (target.parameters[1].passKind == ParameterPassKind::In &&
+              !isNaturallyAddressable(expression->second())));
         auto value = lowerExpression(expression->second(), memberOrdinal, rightByAddress && !rightTemporary, error);
         if (value == nullptr) return nullptr;
+        if (rightHasConversion)
+            value = wrapImplicitConversion(std::move(value), namespaceSetter->selectedConversions[1],
+                                           expression->second());
         if (rightTemporary)
         {
             auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, expression->second(),
@@ -2667,10 +2687,6 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssignmentExpression
             rightPointer->children.push_back(std::move(value));
             value = std::move(rightPointer);
         }
-        else if (namespaceSetter->selectedConversions.size() == 2 &&
-            namespaceSetter->selectedConversions[1].kind != ProjectConversionKind::Identity)
-            value = wrapImplicitConversion(std::move(value), namespaceSetter->selectedConversions[1],
-                                           expression->second());
         auto node = makeNode(ProjectOopHirNodeKind::StaticCall, expression, namespaceSetter->resultTypeKey);
         node->namespaceFunctionOrdinal = *namespaceSetter->selectedFunctionOrdinal;
         node->stringValue = target.mangledName;

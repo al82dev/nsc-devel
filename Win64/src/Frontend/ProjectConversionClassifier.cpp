@@ -363,6 +363,25 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
         conversion.cppPointerOffset = 0;
         return conversion;
     }
+    // N-7: derived-to-base value slicing for trivially copyable C++ records (e.g. vector::iterator -> const_iterator).
+    if (lookup != nullptr && sourceImported != nullptr && targetImported != nullptr &&
+        sourceImported->origin == CppImportedTypeOrigin::CppRecord &&
+        targetImported->origin == CppImportedTypeOrigin::CppRecord &&
+        targetImported->clangUsr && sourceImported->projectOrdinal == targetImported->projectOrdinal &&
+        sourceImported->deferredImportError.empty() && targetImported->deferredImportError.empty() &&
+        lookup->cppTrivialValueEligible(*targetType))
+    {
+        for (const auto& upcast : sourceImported->cppPointerUpcasts)
+        {
+            if (upcast.baseClangUsr == *targetImported->clangUsr)
+            {
+                ProjectImplicitConversion conversion{ProjectConversionKind::CppPointerUpcast, 5,
+                    std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+                conversion.cppPointerOffset = upcast.offsetBytes;
+                return conversion;
+            }
+        }
+    }
     const ProjectImplicitConversion userDefined = findUserDefined(
         sourceTypeKey, targetTypeKey, true);
     if (userDefined.exists()) return userDefined;
@@ -494,6 +513,13 @@ ProjectImplicitConversion ProjectConversionClassifier::findUserDefined(
                         stdConv.kind != ProjectConversionKind::UserDefinedExplicit &&
                         (stdConv.kind != ProjectConversionKind::StringLiteralToCharPointer ||
                          param.pointerPointeeReadonly))
+                    {
+                        priority = 1;
+                    }
+                    else if (sourceTypeKey == "string-literal" && param.passKind == ParameterPassKind::Value &&
+                             param.pointerPointeeReadonly &&
+                             (paramType == "builtin:sbyte*" || paramType == "builtin:byte*" ||
+                              paramType == "builtin:char*"))
                     {
                         priority = 1;
                     }
