@@ -10209,6 +10209,8 @@ public:
         functionSpecializationNames_.clear();
         nativeStructMirrors_.clear();
         nativeStructMirrorOrder_.clear(); // MM1
+        nativeEnumMirrors_.clear(); // L-101
+        nativeEnumMirrorOrder_.clear();
         nativeStructLayouts_.clear();
         instantiateNamedSpecializations(ast_->getASTContext(), postParseSema());
         const auto aliasTargets = recordAliasInstantiations_;
@@ -10332,6 +10334,8 @@ public:
         translationUnitScopeOwner_ = nullptr;
         nativeStructMirrors_.clear();
         nativeStructMirrorOrder_.clear();
+        nativeEnumMirrors_.clear(); // L-101
+        nativeEnumMirrorOrder_.clear();
         templateAlternates_.reset();
         cache_.indexesBuilt = false;
         cache_.recordsByQualifiedName.clear();
@@ -12983,13 +12987,28 @@ private:
     //     AST, asi que un adaptador que nombra uno los necesita como texto.
     std::string nativeStructMirrorSource() const
     {
-        if (!ast_ || nativeStructMirrorOrder_.empty()) return {};
+        if (!ast_ || (nativeStructMirrorOrder_.empty() && nativeEnumMirrorOrder_.empty())) return {};
         auto& context = ast_->getASTContext();
         clang::PrintingPolicy policy(context.getLangOpts());
         policy.FullyQualifiedName = true;
         policy.SuppressScope = false;
         std::string text;
         llvm::raw_string_ostream out(text);
+        // L-101: the enum mirrors first, since a struct mirror field can name one. / Primero los espejos de enums.
+        for (const auto* enumeration : nativeEnumMirrorOrder_)
+        {
+            std::vector<std::string> namespaces;
+            for (const auto* scope = enumeration->getDeclContext(); scope && !scope->isTranslationUnit();
+                 scope = scope->getParent())
+                if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(scope))
+                    namespaces.insert(namespaces.begin(), ns->getNameAsString());
+            for (const auto& name : namespaces) out << "namespace " << name << " { ";
+            out << "enum class " << enumeration->getName() << " : ";
+            enumeration->getIntegerType().getCanonicalType().print(out, policy);
+            out << " {};";
+            for (std::size_t index = 0; index < namespaces.size(); ++index) out << " }";
+            out << "\n";
+        }
         for (const auto* record : nativeStructMirrorOrder_)
         {
             std::vector<std::string> namespaces;
@@ -13054,6 +13073,60 @@ private:
         key += "::" + structure.name;
         if (const auto found = nativeStructMirrors_.find(key); found != nativeStructMirrors_.end())
             return context.getCanonicalTagType(found->second);
+        if (const auto found = nativeEnumMirrors_.find(key); found != nativeEnumMirrors_.end())
+            return context.getCanonicalTagType(found->second);
+        // EN: L-101. A NativeSharp enum: a complete scoped enum with its fixed underlying type and no enumerators,
+        //     declared in the namespaces a struct mirror uses.
+        // ES: L-101. Un enum NativeSharp: un enum con ambito completo, con su tipo subyacente fijo y sin
+        //     enumeradores, en los namespaces que usa un espejo de struct.
+        if (structure.isEnum)
+        {
+            const auto underlying = builtinTemplateArgumentType(context, structure.enumUnderlying);
+            if (underlying.isNull() || !underlying->isIntegerType()) return {};
+            const auto valid = [](std::string_view text) {
+                if (text.empty() || !(std::isalpha(static_cast<unsigned char>(text.front())) || text.front() == '_'))
+                    return false;
+                for (const char c : text)
+                    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') return false;
+                return true;
+            };
+            if (!valid(structure.name)) return {};
+            const auto& sources = context.getSourceManager();
+            const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
+            clang::DeclContext* scope = context.getTranslationUnitDecl();
+            std::vector<std::string> path{std::string(cppNativeStructNamespace), structure.moduleName};
+            path.insert(path.end(), structure.namespaceSegments.begin(), structure.namespaceSegments.end());
+            path.insert(path.end(), structure.containingTypes.begin(), structure.containingTypes.end());
+            for (const auto& segment : path)
+            {
+                if (!valid(segment)) return {};
+                auto* name = &context.Idents.get(segment);
+                clang::NamespaceDecl* existing = nullptr;
+                for (auto* declaration : scope->decls())
+                    if (auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(declaration); ns && ns->getIdentifier() == name)
+                    { existing = ns; break; }
+                if (!existing)
+                {
+                    existing = clang::NamespaceDecl::Create(context, scope, false, location, location, name, nullptr,
+                                                            false);
+                    scope->addDecl(existing);
+                }
+                scope = existing;
+            }
+            auto* enumeration = clang::EnumDecl::Create(context, scope, location, location,
+                &context.Idents.get(structure.name), nullptr, true, true, true);
+            enumeration->setIntegerType(underlying);
+            enumeration->setPromotionType(context.isPromotableIntegerType(underlying)
+                ? context.getPromotedIntegerType(underlying) : underlying);
+            enumeration->completeDefinition(underlying, enumeration->getPromotionType(),
+                context.getIntWidth(underlying), 0);
+            enumeration->setAccess(clang::AS_none);
+            scope->addDecl(enumeration);
+            nativeEnumMirrors_.emplace(key, enumeration);
+            nativeEnumMirrorOrder_.push_back(enumeration);
+            invalidateAstCachesLocked(false);
+            return context.getCanonicalTagType(enumeration);
+        }
         // NA2: an opaque mirror is only declared. / Un espejo opaco solo se declara.
         const bool opaque = structure.opaque;
         const auto identifier = [&](std::string_view text) -> clang::IdentifierInfo* {
@@ -13648,6 +13721,9 @@ private:
     // MM1: the mirrors in the order they were completed, for the source of the member adapters. / Los espejos en el
     //     orden en que se completaron, para la fuente de los adaptadores de miembro.
     mutable std::vector<clang::CXXRecordDecl*> nativeStructMirrorOrder_;
+    // L-101: the mirrors of NativeSharp enums, by qualified C++ name, and in creation order. / Los espejos de enums.
+    mutable std::map<std::string, clang::EnumDecl*> nativeEnumMirrors_;
+    mutable std::vector<clang::EnumDecl*> nativeEnumMirrorOrder_;
     mutable std::vector<CppNativeStructLayout> nativeStructLayouts_;
     // T14-002: the macros evaluated once per session. / Las macros, evaluadas una vez por sesion.
     mutable std::optional<MacroConstants> macroConstants_;

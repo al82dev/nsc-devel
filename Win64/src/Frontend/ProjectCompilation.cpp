@@ -4237,6 +4237,9 @@ struct NativeTypeShape
     std::vector<std::string> importedNamespaces;
     std::string name;
     bool isClass = false;
+    // L-101: an enum, with its underlying C++ type. / Un enum, con su tipo C++ subyacente.
+    bool isEnum = false;
+    std::string enumUnderlying;
     std::uint64_t alignment = 0; // NA1: `align(N) struct`
     std::string unsupported;
     struct Field
@@ -4374,6 +4377,35 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 current.insert(current.end(), segments.begin(), segments.end());
                 index = next;
             }
+            continue;
+        }
+        // EN: L-101. `enum Name [: builtin] { ... }`: its shape is the name and the underlying type (int when none is
+        //     written); the enumerators are skipped.
+        // ES: L-101. Un enum: su forma es el nombre y el tipo subyacente (int si no se escribe); se saltan los
+        //     enumeradores.
+        if (kind == K::KwEnum && kindAt(index + 1) == K::Identifier)
+        {
+            NativeTypeShape shape;
+            shape.namespaceSegments = current;
+            shape.containingTypes = currentTypes;
+            shape.name = std::string(tokens[index + 1].lexeme());
+            shape.isEnum = true;
+            shape.enumUnderlying = "int";
+            std::size_t position = index + 2;
+            if (kindAt(position) == K::Colon)
+            {
+                const auto builtin = nativeBuiltinCppName(kindAt(position + 1));
+                if (builtin.empty()) shape.unsupported = "its underlying type has no C++ spelling";
+                else shape.enumUnderlying = std::string(builtin);
+                position += 2;
+            }
+            if (kindAt(position) != K::LeftBrace) continue;
+            std::string key;
+            for (const auto& segment : shape.namespaceSegments) key += segment + ".";
+            for (const auto& segment : shape.containingTypes) key += segment + ".";
+            key += shape.name;
+            shapes.emplace(std::move(key), std::move(shape));
+            index = skipBalanced(position, K::LeftBrace, K::RightBrace) - 1;
             continue;
         }
         if ((kind != K::KwStruct && kind != K::KwClass) || kindAt(index + 1) != K::Identifier) continue;
@@ -6062,6 +6094,32 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
                 key = name;
             }
     if (!shape) return std::nullopt;
+    // L-101: an enum mirrors as a scoped C++ enum of its underlying type. / Un enum se espeja como enum C++ con ambito.
+    if (shape->isEnum)
+    {
+        if (!shape->unsupported.empty())
+            return NativeResult(std::string("NativeSharp enum '" + key +
+                "' cannot be a C++ template argument: " + shape->unsupported));
+        if (const auto cached = nativeStructs.find({project, key}); cached != nativeStructs.end())
+        {
+            cppNativeMirrorTypes_.insert(compilation::TypeIdentity(cached->second->moduleName,
+                cached->second->namespaceSegments, mirrorContainingTypes(cached->second->containingTypes),
+                cached->second->name).key());
+            return NativeResult(cached->second);
+        }
+        auto enumeration = std::make_shared<interop::CppNativeStruct>();
+        enumeration->moduleName = projectGraph_->projects()[project].moduleName();
+        enumeration->namespaceSegments = shape->namespaceSegments;
+        enumeration->containingTypes = shape->containingTypes;
+        enumeration->name = shape->name;
+        enumeration->isEnum = true;
+        enumeration->enumUnderlying = shape->enumUnderlying;
+        std::shared_ptr<const interop::CppNativeStruct> result = std::move(enumeration);
+        nativeStructs.emplace(std::make_pair(project, key), result);
+        cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments,
+            mirrorContainingTypes(result->containingTypes), result->name).key());
+        return NativeResult(result);
+    }
     if (shape->isClass && !pointer)
         return NativeResult(std::string("NativeSharp class '" + key +
             "' is a reference type; a C++ template argument needs a NativeSharp struct"));
