@@ -414,9 +414,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::cppResultTemporary(
 bool ProjectOopHirModel::isCppDefaultConstructedField(const ClassMemberSymbol& field) const
 {
     if (field.kind != ClassMemberKind::Field || field.isStatic || field.syntax == nullptr ||
-        field.syntax->first() != nullptr || nameLookup_ == nullptr || !field.declaredTypeKey.starts_with("type:") ||
-        field.declaredTypeKey.ends_with('*')) return false;
-    const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(field.declaredTypeKey).substr(5));
+        field.syntax->first() != nullptr || nameLookup_ == nullptr) return false;
+    std::string leafKey = field.declaredTypeKey;
+    while (const auto elem = ProjectMemberModel::fixedArrayElementTypeKey(leafKey))
+        leafKey = *elem;
+    if (!leafKey.starts_with("type:") || leafKey.ends_with('*')) return false;
+    const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(leafKey).substr(5));
     // A C++ record only: a C struct field is plain storage. / Solo un record C++: un campo struct C es almacenamiento.
     return type && nameLookup_->cppImportedType(*type) &&
         nameLookup_->cppImportedType(*type)->origin == CppImportedTypeOrigin::CppRecord &&
@@ -427,7 +430,14 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::cppDefaultFieldConstructi
     std::size_t fieldMemberOrdinal, std::string& error)
 {
     const ClassMemberSymbol& field = memberModel_->members()[fieldMemberOrdinal];
-    const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(field.declaredTypeKey).substr(5));
+    std::string leafKey = field.declaredTypeKey;
+    bool isFixedArrayField = false;
+    while (const auto elem = ProjectMemberModel::fixedArrayElementTypeKey(leafKey))
+    {
+        isFixedArrayField = true;
+        leafKey = *elem;
+    }
+    const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(leafKey).substr(5));
     std::optional<std::size_t> constructor;
     for (const auto ordinal : memberModel_->findMembers(*type, ".ctor"))
         if (ordinal < memberModel_->members().size() && memberModel_->members()[ordinal].isCppExternal &&
@@ -436,7 +446,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::cppDefaultFieldConstructi
             constructor = ordinal;
     if (!constructor)
     {
-        error = "C++ field '" + field.name + "' of type '" + field.declaredTypeKey.substr(5) +
+        error = "C++ field '" + field.name + "' of type '" + leafKey.substr(5) +
             "' has no accessible default constructor; give it an initializer (= new T(...))";
         return nullptr;
     }
@@ -445,6 +455,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::cppDefaultFieldConstructi
     target->children.push_back(makeNode(ProjectOopHirNodeKind::ThisValue, field.syntax,
         inheritanceModel_->typeKeyForOrdinal(field.declaringTypeOrdinal)));
     auto construction = makeNode(ProjectOopHirNodeKind::ValueConstruction, field.syntax, field.declaredTypeKey);
+    if (isFixedArrayField) construction->elementTypeKey = leafKey;
     construction->targetTypeOrdinal = *type;
     construction->memberOrdinal = constructor;
     construction->argumentCount = 0;

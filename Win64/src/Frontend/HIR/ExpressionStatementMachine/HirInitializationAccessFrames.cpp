@@ -331,7 +331,31 @@ LoopBlockAdvance ProjectOopHirModel::initializeScheduledArrayConstructionFrame(
                 count->integerValue = current->children().size();
                 frame.first->children.push_back(std::move(count));
             }
-            else frame.operandSyntaxes.push_back(current->first());
+            else
+            {
+                frame.operandSyntaxes.push_back(current->first());
+                // PBRT L03: counted `new T[n]` of a non-trivial C++ record carries its default constructor so
+                // MIR/LLVM construct each element in place and track implicit lifetime emission.
+                const std::string_view elemKey = frame.core->elementTypeKey;
+                if (nameLookup_ != nullptr && memberModel_ != nullptr &&
+                    elemKey.starts_with("type:") && !elemKey.ends_with('*'))
+                    if (const auto type = nameLookup_->typeOrdinalForIdentity(elemKey.substr(5));
+                        type && nameLookup_->cppImportedType(*type) &&
+                        nameLookup_->cppImportedType(*type)->origin == CppImportedTypeOrigin::CppRecord &&
+                        !nameLookup_->cppTrivialValueEligible(*type))
+                    {
+                        for (const std::size_t ord : memberModel_->findMembers(*type, ".ctor"))
+                            if (ord < memberModel_->members().size() && memberModel_->members()[ord].isCppExternal &&
+                                memberModel_->members()[ord].parameters.empty() &&
+                                !memberModel_->members()[ord].cppDeleted &&
+                                memberModel_->members()[ord].accessibility == ClassMemberAccessibility::Public)
+                            {
+                                frame.first->targetTypeOrdinal = *type;
+                                frame.first->memberOrdinal = ord;
+                                break;
+                            }
+                    }
+            }
             frame.operandSyntaxes.insert(frame.operandSyntaxes.end(),
                 current->children().begin(), current->children().end());
         }

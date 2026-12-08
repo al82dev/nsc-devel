@@ -2337,6 +2337,20 @@ bool planCppImplicitLifetimeFromValues(
         //     temporal trivial materializado, un resultado construido y un argumento de llamada prestado.
         if (!discarded && !local)
         {
+            // PBRT L03: counted dynamic array `new T[n]` of a non-trivial C++ record invokes its default
+            // constructor per element and destroys each element with its destructor on array release.
+            if (node->kind == frontend::ProjectOopMirNodeKind::ArrayAllocate &&
+                node->targetTypeOrdinal && node->memberOrdinal &&
+                lookup.cppImportedType(*node->targetTypeOrdinal) &&
+                *node->memberOrdinal < members.members().size())
+            {
+                if (members.members()[*node->memberOrdinal].cppLifetimeImplicit)
+                    selected.push_back(*node->memberOrdinal);
+                const auto destructors = members.findMembers(*node->targetTypeOrdinal, ".dtor");
+                if (destructors.size() == 1 && destructors[0] < members.members().size() &&
+                    members.members()[destructors[0]].cppLifetimeImplicit)
+                    selected.push_back(destructors[0]);
+            }
             for (const auto& child : node->children)
             {
                 if (!child || child->kind != frontend::ProjectOopMirNodeKind::ValueConstruct ||

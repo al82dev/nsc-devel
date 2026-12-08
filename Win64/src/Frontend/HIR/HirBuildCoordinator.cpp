@@ -3073,39 +3073,53 @@ bool ProjectOopHirModel::buildFieldInitializer(
     //     their declarations (without initializers), so it neither requires nor emits their construction.
     //     / Los campos de una clase precompilada los construyen los constructores del productor; el consumidor solo ve
     //     sus declaraciones, asi que no exige ni emite su construccion.
-    // EN: X2-06 / SF2. A non-trivial C++ record field (instance or static) without an initializer is constructed by
-    //     default: with the object for instance fields, or by the type initializer for static fields.
-    // ES: X2-06 / SF2. Un campo record C++ no trivial (de instancia o estatico) sin inicializador se construye por
-    //     defecto.
+    // EN: X2-06 / SF2 / B-T01-01. A non-trivial C++ record field (or a fixed-size array of them on a class)
+    //     without an initializer is constructed by default: with the object for instance fields, or by the type
+    //     initializer for static fields.
+    // ES: X2-06 / SF2 / B-T01-01. Un campo record C++ no trivial (o arreglo fijo de ellos en una clase) sin
+    //     inicializador se construye por defecto.
     const bool precompiledDeclaringType = field.declaringTypeOrdinal < nameLookup_->namedTypes().size() &&
         nameLookup_->namedTypes()[field.declaringTypeOrdinal].isPrecompiled;
-    if (!precompiledDeclaringType && field.syntax != nullptr && field.syntax->first() == nullptr &&
-        field.declaredTypeKey.starts_with("type:") && !field.declaredTypeKey.ends_with('*'))
-        if (const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(field.declaredTypeKey).substr(5));
-            type && nameLookup_->cppImportedType(*type) &&
-            nameLookup_->cppImportedType(*type)->origin == CppImportedTypeOrigin::CppRecord && // not a C struct
-            !nameLookup_->cppTrivialValueEligible(*type))
+    if (!precompiledDeclaringType && field.syntax != nullptr && field.syntax->first() == nullptr)
+    {
+        std::string leafTypeKey = field.declaredTypeKey;
+        bool isFixedArrayField = false;
+        if (!field.isStatic)
         {
-            std::optional<std::size_t> constructor;
-            for (const auto ordinal : memberModel_->findMembers(*type, ".ctor"))
-                if (ordinal < memberModel_->members().size() && memberModel_->members()[ordinal].isCppExternal &&
-                    memberModel_->members()[ordinal].parameters.empty() && !memberModel_->members()[ordinal].cppDeleted &&
-                    memberModel_->members()[ordinal].accessibility == ClassMemberAccessibility::Public)
-                    constructor = ordinal;
-            if (!constructor)
+            while (const auto elem = ProjectMemberModel::fixedArrayElementTypeKey(leafTypeKey))
             {
-                error = "C++ field '" + field.name + "' of type '" + field.declaredTypeKey.substr(5) +
-                    "' has no accessible default constructor; give it an initializer (= new T(...))";
-                return false;
+                isFixedArrayField = true;
+                leafTypeKey = *elem;
             }
-            auto construction = makeNode(ProjectOopHirNodeKind::ValueConstruction, field.syntax, field.declaredTypeKey);
-            construction->targetTypeOrdinal = *type;
-            construction->memberOrdinal = constructor;
-            construction->argumentCount = 0;
-            fieldInitializers_.push_back(ProjectOopHirFieldInitializer{
-                memberOrdinal, field.declaringTypeOrdinal, field.isStatic, field.isConst, std::move(construction)});
-            return true;
         }
+        if (leafTypeKey.starts_with("type:") && !leafTypeKey.ends_with('*'))
+            if (const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(leafTypeKey).substr(5));
+                type && nameLookup_->cppImportedType(*type) &&
+                nameLookup_->cppImportedType(*type)->origin == CppImportedTypeOrigin::CppRecord && // not a C struct
+                !nameLookup_->cppTrivialValueEligible(*type))
+            {
+                std::optional<std::size_t> constructor;
+                for (const auto ordinal : memberModel_->findMembers(*type, ".ctor"))
+                    if (ordinal < memberModel_->members().size() && memberModel_->members()[ordinal].isCppExternal &&
+                        memberModel_->members()[ordinal].parameters.empty() && !memberModel_->members()[ordinal].cppDeleted &&
+                        memberModel_->members()[ordinal].accessibility == ClassMemberAccessibility::Public)
+                        constructor = ordinal;
+                if (!constructor)
+                {
+                    error = "C++ field '" + field.name + "' of type '" + leafTypeKey.substr(5) +
+                        "' has no accessible default constructor; give it an initializer (= new T(...))";
+                    return false;
+                }
+                auto construction = makeNode(ProjectOopHirNodeKind::ValueConstruction, field.syntax, field.declaredTypeKey);
+                if (isFixedArrayField) construction->elementTypeKey = leafTypeKey;
+                construction->targetTypeOrdinal = *type;
+                construction->memberOrdinal = constructor;
+                construction->argumentCount = 0;
+                fieldInitializers_.push_back(ProjectOopHirFieldInitializer{
+                    memberOrdinal, field.declaringTypeOrdinal, field.isStatic, field.isConst, std::move(construction)});
+                return true;
+            }
+    }
     if (field.syntax == nullptr || field.syntax->first() == nullptr) return true;
     // EN: SF1. A static field of a C++ record with a trivial destructor and a non-trivial copy is constructed in place
     //     by the type initializer: `= new T(...)` (or a C++ function returning T) as written, and `= place` (the

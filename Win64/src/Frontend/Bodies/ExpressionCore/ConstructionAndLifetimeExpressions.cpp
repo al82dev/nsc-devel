@@ -801,9 +801,12 @@ void ProjectMethodBodyModel::analyzeNativeArrayAllocation(
             expression->range(),
             "native arrays cannot have void elements");
     }
-    // EN: X2-06. Array elements are zero-initialized and copied bytewise, so a non-trivial C++ record cannot be one
-    //     (the allocation reached the backend before, with no carrier). / ES: X2-06. Los elementos de un arreglo se
-    //     inician en cero y se copian por bytes, asi que un record C++ no trivial no puede serlo.
+    // EN: X2-06 / PBRT L03. Counted dynamic allocation `new T[n]` of a complete non-trivial C++ record is
+    //     permitted when `T` has an accessible public default constructor and imported destructor: each element is
+    //     default-constructed in place at allocation and destroyed in reverse order on array release. Initializer
+    //     lists (`new T[] { ... }`) still reject non-trivial C++ records because they copy elements by value.
+    // ES: X2-06 / PBRT L03. `new T[n]` de un record C++ no trivial se permite si tiene constructor por defecto
+    //     publico y destructor importado; las listas de inicializacion siguen rechazandolo.
     bool cppElementValid = true;
     if (nameLookup_ != nullptr && element.starts_with("type:") && !element.ends_with('*'))
         if (const auto ordinal = nameLookup_->typeOrdinalForIdentity(element.substr(5)))
@@ -811,14 +814,51 @@ void ProjectMethodBodyModel::analyzeNativeArrayAllocation(
                 imported && imported->origin == CppImportedTypeOrigin::CppRecord &&
                 !nameLookup_->cppTrivialValueEligible(*ordinal))
             {
-                diagnostics.report(
-                    diagnostics::DiagnosticId::InvalidAllocationType,
-                    diagnostics::DiagnosticSeverity::Error,
-                    expression->range(),
-                    "C++ type '" + std::string(element.substr(5)) +
-                        "' is not trivially copyable and destructible, so a NativeSharp value (struct field, array "
-                        "element or generic argument) cannot hold it; hold it in a class field or a local, or by pointer");
-                cppElementValid = false;
+                const bool countedOnly = !inferredInitializer && expression->children().empty() &&
+                    expression->first() != nullptr;
+                bool hasDefaultCtor = false;
+                bool hasDtor = false;
+                if (countedOnly && memberModel_ != nullptr && imported->objectLayout &&
+                    !imported->isIncomplete && imported->deferredImportError.empty())
+                {
+                    for (const std::size_t memberOrd : memberModel_->findMembers(*ordinal, ".ctor"))
+                        if (memberOrd < memberModel_->members().size() &&
+                            memberModel_->members()[memberOrd].isCppExternal &&
+                            memberModel_->members()[memberOrd].parameters.empty() &&
+                            !memberModel_->members()[memberOrd].cppDeleted &&
+                            memberModel_->members()[memberOrd].accessibility == ClassMemberAccessibility::Public)
+                        {
+                            hasDefaultCtor = true;
+                            break;
+                        }
+                    std::size_t dtorCount = 0;
+                    for (const std::size_t memberOrd : memberModel_->findMembers(*ordinal, ".dtor"))
+                        if (memberOrd < memberModel_->members().size() &&
+                            memberModel_->members()[memberOrd].isCppExternal)
+                            ++dtorCount;
+                    hasDtor = dtorCount == 1;
+                }
+                if (!countedOnly)
+                {
+                    diagnostics.report(
+                        diagnostics::DiagnosticId::InvalidAllocationType,
+                        diagnostics::DiagnosticSeverity::Error,
+                        expression->range(),
+                        "C++ type '" + std::string(element.substr(5)) +
+                            "' is not trivially copyable and destructible, so a NativeSharp value (struct field, array "
+                            "element or generic argument) cannot hold it; hold it in a class field or a local, or by pointer");
+                    cppElementValid = false;
+                }
+                else if (!hasDefaultCtor || !hasDtor)
+                {
+                    diagnostics.report(
+                        diagnostics::DiagnosticId::InvalidAllocationType,
+                        diagnostics::DiagnosticSeverity::Error,
+                        expression->range(),
+                        "C++ type '" + std::string(element.substr(5)) +
+                            "' has no accessible default constructor or destructor for dynamic array allocation");
+                    cppElementValid = false;
+                }
             }
     bool elementsValid = true;
     if (inferredInitializer)
