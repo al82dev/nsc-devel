@@ -663,6 +663,18 @@ bool ProjectGenericModel::inferGenericCandidate(
             valuePackArguments.push_back(actual);
         }
     }
+    // EN: L-125. A trailing type pack that no parameter mentions and no argument infers is empty, as C++ deduces
+    //     a trailing template parameter pack ([temp.arg.explicit]/4): the end of a recursion `la(args...)` with
+    //     an empty pack calls `la<pack Types>()`.
+    // ES: L-125. Un pack de tipos final que ningun parametro menciona ni argumento infiere es vacio, como lo
+    //     deduce C++.
+    if (!valuePackType.has_value() && packIndex.has_value() &&
+        !inferred.contains(candidate.record.parameters[*packIndex]) &&
+        inferred.size() + 1U == candidate.record.parameters.size() &&
+        std::ranges::none_of(parameters, [&](const ast::AstNode* parameter) {
+            return mentionsGenericParameter(parameter->typeSyntax(), {candidate.record.parameters[*packIndex]});
+        }))
+        valuePackType = candidate.record.parameters[*packIndex];
     if (inferred.size() + (valuePackType.has_value() ? 1U : 0U) != candidate.record.parameters.size())
         return false;
     for (const ast::AstNode* parameter : parameters)
