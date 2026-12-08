@@ -10117,17 +10117,20 @@ bool ProjectMethodBodyModel::evaluateSyntheticCandidates(
                      .cppCanonicalIdentity.empty();
             // OC1: C++'s standard arithmetic conversions, as a C++ call's argument (T2). / Las conversiones
             //     aritmeticas estandar de C++, como el argumento de una llamada C++ (T2).
-            if (!conversion.exists() && implicitOperatorReference && candidate.isUserOperator &&
+            // L-1: also applies to C++ member indexers (`std::map<nuint, int>::operator[](const K&)`) where `nuint`
+            //     maps to `unsigned long long` (`ulong`).
+            const bool cppArithmeticRefTarget = (candidate.isUserOperator && cppOperatorFunction) || cppIndexerReference;
+            if (!conversion.exists() && implicitOperatorReference && cppArithmeticRefTarget &&
                 parameter.passKind == ParameterPassKind::In && parameter.cppConstReference &&
-                !parameter.cppImplicitObject && cppOperatorFunction &&
+                !parameter.cppImplicitObject &&
                 arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
                 conversionTarget.starts_with("builtin:") && !conversionTarget.ends_with('*'))
                 conversion = classifyCppArithmeticArgumentConversion(
                     arguments[argumentOrdinal].typeKey, conversionTarget);
-            const bool cppArithmeticOperandConversion = implicitOperatorReference && candidate.isUserOperator &&
+            const bool cppArithmeticOperandConversion = implicitOperatorReference && cppArithmeticRefTarget &&
                 parameter.passKind == ParameterPassKind::In && parameter.cppConstReference &&
                 !parameter.cppImplicitObject && conversion.exists() &&
-                conversionTarget.starts_with("builtin:") && !conversionTarget.ends_with('*') && cppOperatorFunction &&
+                conversionTarget.starts_with("builtin:") && !conversionTarget.ends_with('*') &&
                 (conversion.kind == ProjectConversionKind::IntegralPromotion ||
                  conversion.kind == ProjectConversionKind::ConstantInteger ||
                  conversion.kind == ProjectConversionKind::Numeric ||

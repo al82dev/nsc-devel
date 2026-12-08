@@ -270,6 +270,71 @@ bool ProjectGenericModel::hasApplicableNonGenericOverload(
     return false;
 }
 
+bool ProjectGenericModel::hasExactNonGenericOverload(
+    ProjectSyntaxUnit& unit,
+    const std::vector<TemplateState*>& candidates,
+    const ast::AstNode* call,
+    const std::string& methodName,
+    const GenericLookupScope& scope,
+    const ast::TypeSyntax* expectedType)
+{
+    // L09: A non-generic overload dominates generic inference only when all call arguments match its
+    // declared parameter types exactly (or when an argument type cannot be inferred locally). When a
+    // non-generic overload would require an implicit conversion (e.g., `int -> float` on `Mod(float, float)`
+    // alongside `Mod<T>(T, T)`), let generic inference try an exact match first.
+    std::vector<std::string> actualSpellings;
+    actualSpellings.reserve(call->children().size());
+    bool allActualsKnown = true;
+    for (const ast::AstNode* argument : call->children())
+    {
+        ast::TypeSyntax* actual = inferExpressionType(unit, argument, scope);
+        if (actual == nullptr)
+        {
+            allActualsKnown = false;
+            actualSpellings.emplace_back();
+            continue;
+        }
+        bool conflict = false;
+        const ast::TypeSyntax* resolved = cloneAliasType(unit.arena(), actual, {}, conflict);
+        actualSpellings.push_back(typeSpelling(!conflict && resolved != nullptr ? resolved : actual));
+    }
+    for (const TemplateState* candidate : candidates)
+    {
+        if (candidate == nullptr || candidate->parent == nullptr) continue;
+        for (const ast::AstNode* sibling : candidate->parent->children())
+        {
+            if (sibling == nullptr || sibling->kind() != ast::AstNodeKind::MethodDeclaration ||
+                !sibling->genericParameters().empty() || sibling->text() != methodName ||
+                valueParameterCount(sibling) != call->children().size())
+                continue;
+            if (expectedType != nullptr && sibling->typeSyntax() != nullptr &&
+                typeSpelling(sibling->typeSyntax()) != typeSpelling(expectedType))
+                continue;
+            if (!allActualsKnown) return true;
+            std::vector<const ast::AstNode*> params;
+            params.reserve(call->children().size());
+            for (const ast::AstNode* child : sibling->children())
+                if (child != nullptr && child->kind() == ast::AstNodeKind::ParameterDeclaration)
+                    params.push_back(child);
+            if (params.size() != actualSpellings.size()) continue;
+            bool exact = true;
+            for (std::size_t index = 0; index < params.size(); ++index)
+            {
+                const ast::TypeSyntax* paramType = params[index]->typeSyntax();
+                if (paramType == nullptr) { exact = false; break; }
+                bool conflict = false;
+                const ast::TypeSyntax* resolvedParam =
+                    cloneAliasType(unit.arena(), paramType, {}, conflict);
+                const std::string paramSpelling =
+                    typeSpelling(!conflict && resolvedParam != nullptr ? resolvedParam : paramType);
+                if (paramSpelling != actualSpellings[index]) { exact = false; break; }
+            }
+            if (exact) return true;
+        }
+    }
+    return false;
+}
+
 std::size_t ProjectGenericModel::genericPatternSpecificity(
     const ast::TypeSyntax* pattern,
     const std::unordered_set<std::string>& parameters) const
@@ -704,12 +769,14 @@ bool ProjectGenericModel::inferGenericCall(
     if (candidates.empty()) return true;
     inferNestedGenericCallArguments(
         unit, call, namespaceName, ownerName, scope, diagnostics, inferenceDepth);
-    if (hasApplicableNonGenericOverload(candidates, call, methodName, expectedType)) return true;
+    if (hasExactNonGenericOverload(unit, candidates, call, methodName, scope, expectedType)) return true;
+    const bool hasArityNonGeneric = hasApplicableNonGenericOverload(candidates, call, methodName, expectedType);
     std::vector<std::tuple<
         TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>> successes;
     collectGenericCallInferences(
         unit, call, candidates, namespaceName, ownerName, scope, diagnostics,
         expectedType, inferenceDepth, successes);
+    if (hasArityNonGeneric && successes.empty()) return true;
     return commitGenericCallInference(
         unit, call, methodName, reportFailure, diagnostics, successes);
 }

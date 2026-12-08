@@ -865,7 +865,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
     //     converted value is materialized, whether or not the source is a place (C++ binds a temporary).
     // ES: OC1. Un valor aritmetico convertido para un operando `const T&` de un operador C++ se convierte primero y
     //     se materializa el valor convertido, sea o no un lugar el origen (C++ enlaza un temporal).
-    const bool arithmeticOperandConversion = argument != nullptr && target != nullptr && target->isUserOperator &&
+    const bool cppArithmeticTarget = target != nullptr &&
+        (target->isUserOperator || (target->isCppExternal && target->isIndexerAccessor));
+    const bool arithmeticOperandConversion = argument != nullptr && cppArithmeticTarget &&
         argumentIndex < target->parameters.size() &&
         target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
         target->parameters[argumentIndex].cppConstReference &&
@@ -873,7 +875,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::prepareBoundCallArgument(
     if (arithmeticOperandConversion)
         argument = wrapImplicitConversion(
             std::move(argument), binding.selectedConversions[argumentIndex], argumentSyntax);
-    if (argument != nullptr && target != nullptr && target->isUserOperator &&
+    if (argument != nullptr && target != nullptr &&
+        (target->isUserOperator || arithmeticOperandConversion) &&
         argumentIndex < target->parameters.size() &&
         target->parameters[argumentIndex].passKind == ParameterPassKind::In &&
         (!isNaturallyAddressable(argumentSyntax) || arithmeticOperandConversion))

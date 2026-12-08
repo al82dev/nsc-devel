@@ -59,15 +59,35 @@ bool experimentalCppCallableType(std::string_view key, bool allowVoid, bool allo
     std::size_t depth = 0;
     while (key.ends_with('*')) { key.remove_suffix(1); ++depth; }
     if (depth > 64) return false;
+    // H-2: a pointer to a fixed-size array (`const float (*)[3]` -> `builtin:float[3]*`, e.g. Ogre::Matrix3(Real[3][3]))
+    // is already projected by CppSemanticFunction; strip validated fixed extents behind the pointer.
+    bool hadArrayExtent = false;
+    if (depth != 0)
+    {
+        std::size_t dims = 0;
+        while (key.ends_with(']') && dims < 64)
+        {
+            const auto open = key.rfind('[');
+            if (open == std::string_view::npos || open + 1 >= key.size() - 1) return false;
+            const std::string_view extent = key.substr(open + 1, key.size() - open - 2);
+            if (extent.empty() || !std::all_of(extent.begin(), extent.end(), [](unsigned char c) {
+                    return c >= '0' && c <= '9';
+                }))
+                return false;
+            key = key.substr(0, open);
+            hadArrayExtent = true;
+            ++dims;
+        }
+    }
     if ((depth != 0 || allowValueType) && key.starts_with("type:") && key.size() > 5) return true;
     // EN: L-034, L-053. A C function pointer (`ImDrawCallback`, `void (*)(event, ios_base&, int)`) is a scalar, as for
     //     a C function parameter.
     // ES: L-034, L-053. Un puntero a funcion C es un escalar, como para un parametro de funcion C.
-    if (key.starts_with("fn:ptr:") && key.size() > 7) return true;
+    if (!hadArrayExtent && key.starts_with("fn:ptr:") && key.size() > 7) return true;
     constexpr std::string_view types[] = {"builtin:bool", "builtin:sbyte", "builtin:byte", "builtin:short",
         "builtin:ushort", "builtin:int", "builtin:uint", "builtin:long", "builtin:ulong",
         "builtin:float", "builtin:double"};
-    return (key == "builtin:void" && (allowVoid || depth != 0)) ||
+    return (key == "builtin:void" && !hadArrayExtent && (allowVoid || depth != 0)) ||
         std::find(std::begin(types), std::end(types), key) != std::end(types);
 }
 
@@ -99,13 +119,13 @@ std::vector<std::string> sharedCppTypeKeyShapes(const std::vector<std::string>& 
 bool cppCallableRecordIsVisible(std::string_view key, std::size_t projectOrdinal, const ProjectNameLookup& lookup,
     bool allowReconciledCType = false)
 {
-    while (key.ends_with(']'))
+    while (key.ends_with('*') || key.ends_with(']'))
     {
+        if (key.ends_with('*')) { key.remove_suffix(1); continue; }
         const auto open = key.rfind('[');
         if (open == std::string_view::npos) return false;
         key = key.substr(0, open);
     }
-    while (key.ends_with('*')) key.remove_suffix(1);
     if (!key.starts_with("type:")) return true;
     // C3-01: the Core carrier of C `_Float16` is visible to every project. / El portador Core de `_Float16` es
     //     visible para todo proyecto.

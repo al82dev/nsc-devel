@@ -1002,6 +1002,13 @@ private:
         const ast::AstNode* call,
         const std::string& methodName,
         const ast::TypeSyntax* expectedType) const;
+    bool hasExactNonGenericOverload(
+        ProjectSyntaxUnit& unit,
+        const std::vector<TemplateState*>& candidates,
+        const ast::AstNode* call,
+        const std::string& methodName,
+        const GenericLookupScope& scope,
+        const ast::TypeSyntax* expectedType);
     std::size_t genericPatternSpecificity(
         const ast::TypeSyntax* pattern,
         const std::unordered_set<std::string>& parameters) const;
