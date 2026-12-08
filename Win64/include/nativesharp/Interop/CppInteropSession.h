@@ -235,6 +235,11 @@ struct CppNativeStruct
     //     mismo tipo subyacente, sin enumeradores, que NativeSharp vuelve a asociar con el enum.
     bool isEnum = false;
     std::string enumUnderlying;
+    // EN: L-106. The imported C++ record the struct derives from (`struct Vec3 : btVector3`), by its Clang USR: the
+    //     mirror derives from it, so its layout starts with the base subobject as NativeSharp's does.
+    // ES: L-106. El record C++ importado del que deriva el struct, por su USR de Clang: el espejo deriva de el, asi
+    //     que su layout empieza por el subobjeto base como el de NativeSharp.
+    std::optional<std::string> baseRecordUsr;
 };
 inline constexpr std::string_view cppNativeStructNamespace = "__nsc";
 // T13-007: the layout Clang gives a mirror, checked against NativeSharp's. / El layout del espejo segun Clang.
