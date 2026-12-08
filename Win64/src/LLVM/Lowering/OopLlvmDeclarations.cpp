@@ -1293,6 +1293,37 @@ bool OopLlvmImplementation::defineRttiHelpers(std::string& error)
 
         defineClassRttiHelper();
         defineInterfaceRttiHelper();
+        // L-096: Emit a COMDAT/weak_odr C-linkage object destroyer used by `std::shared_ptr<NsClass>` deleters to
+        //     invoke the runtime descriptor's virtual destruction + deallocation entry (field 5).
+        if (destructionEntryFunctionType_ != nullptr &&
+            LLVMGetNamedFunction(module_, "__nsc_destroy_class_object") == nullptr)
+        {
+            LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
+            LLVMValueRef fn = LLVMAddFunction(module_, "__nsc_destroy_class_object", destructionEntryFunctionType_);
+            if (fn != nullptr)
+            {
+                applyOdrDefinition(fn);
+                applyUwtableAttribute(fn);
+                currentFunction_ = fn;
+                blockCounter_ = 0;
+                LLVMBasicBlockRef entry = appendBlock("destroy.entry");
+                LLVMBasicBlockRef destroy = appendBlock("destroy.run");
+                LLVMBasicBlockRef done = appendBlock("destroy.done");
+                enterBlock(entry);
+                LLVMValueRef obj = LLVMGetParam(fn, 0);
+                LLVMValueRef isNull = LLVMBuildICmp(builder_, LLVMIntEQ, obj, LLVMConstNull(ptr), "obj.isnull");
+                LLVMBuildCondBr(builder_, isNull, done, destroy);
+                enterBlock(destroy);
+                LLVMValueRef desc = LLVMBuildLoad2(builder_, ptr, obj, "obj.desc");
+                LLVMValueRef slotAddr = LLVMBuildStructGEP2(builder_, descriptorType_, desc, 5, "obj.dtor.addr");
+                LLVMValueRef dtorFn = LLVMBuildLoad2(builder_, ptr, slotAddr, "obj.dtor");
+                LLVMValueRef args[] = {obj};
+                LLVMBuildCall2(builder_, destructionEntryFunctionType_, dtorFn, args, 1, "");
+                LLVMBuildBr(builder_, done);
+                enterBlock(done);
+                LLVMBuildRetVoid(builder_);
+            }
+        }
         currentFunction_ = nullptr;
         blockCounter_ = 0;
         return true;

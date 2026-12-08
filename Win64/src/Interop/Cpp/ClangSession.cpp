@@ -273,10 +273,40 @@ void instantiateNamedSpecializations(clang::ASTContext& context, clang::Sema& se
         {
             if (touchedSpecializations) touchedSpecializations->push_back(record);
             for (const auto* member : record->decls())
+            {
                 if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(member);
                     nested && !nested->isImplicit() && nested->getAccess() == clang::AS_public &&
                     nested->getInstantiatedFromMemberClass() && !nested->isDependentContext())
                     add(context.getCanonicalTagType(nested), location);
+                else if (!seed.isNull())
+                {
+                    if (const auto* nestedAlias = llvm::dyn_cast<clang::TypedefNameDecl>(member);
+                        nestedAlias && !nestedAlias->isImplicit() && nestedAlias->getAccess() == clang::AS_public &&
+                        !nestedAlias->getDeclContext()->isDependentContext())
+                        add(nestedAlias->getUnderlyingType(), location);
+                    // L-096: Instantiate defaulted 0-argument `operator*()` member templates (such as MSVC STL's
+                    //     `std::shared_ptr<T>::operator*()`) so `sp->member` and `*sp` publish `__nsc_cpp_deref`.
+                    else if (const auto* memberTemplate = llvm::dyn_cast<clang::FunctionTemplateDecl>(member);
+                             memberTemplate && memberTemplate->getAccess() == clang::AS_public &&
+                             memberTemplate->getTemplateParameters() &&
+                             memberTemplate->getTemplateParameters()->getMinRequiredArguments() == 0)
+                    {
+                        if (const auto* templated = llvm::dyn_cast_or_null<clang::CXXMethodDecl>(
+                                memberTemplate->getTemplatedDecl());
+                            templated && templated->getOverloadedOperator() == clang::OO_Star &&
+                            !templated->isStatic() && templated->getNumParams() == 0)
+                        {
+                            clang::sema::TemplateDeductionInfo info(location);
+                            clang::FunctionDecl* spec = nullptr;
+                            if (sema.DeduceTemplateArguments(
+                                    const_cast<clang::FunctionTemplateDecl*>(memberTemplate), nullptr, {}, spec,
+                                    info) == clang::TemplateDeductionResult::Success &&
+                                spec && !spec->isInvalidDecl())
+                                sema.InstantiateFunctionDefinition(location, spec, true);
+                        }
+                    }
+                }
+            }
         }
         for (const auto& base : record->bases()) add(base.getType(), location);
         for (const auto* field : record->fields()) add(field->getType(), location);
@@ -2020,6 +2050,145 @@ void addInheritedNestedTypeNames(clang::ASTContext& astContext, std::vector<CppT
     for (auto& value : added) result.push_back(std::move(value));
 }
 
+// N-3: Public nested types (typedefs, aliases, and non-template tags, including unambiguous public inherited ones)
+//     of instantiated class template specializations (`std::vector<int>::const_iterator`) and of record type aliases
+//     (`Ogre::StringVector::const_iterator`) are published as qualified aliases so NativeSharp resolves them directly.
+void addRecordNestedTypeAliases(clang::ASTContext& astContext, std::vector<CppTypeAliasDeclaration>& result)
+{
+    std::set<std::string> known;
+    for (const auto& value : result) known.insert(value.qualifiedName);
+    const auto isTemplateRecord = [](const clang::CXXRecordDecl* record) {
+        return llvm::isa<clang::ClassTemplateSpecializationDecl>(record) || record->getDescribedClassTemplate();
+    };
+    std::unordered_map<std::string, const clang::CXXRecordDecl*> recordsByUsr;
+    std::vector<std::pair<std::string, const clang::CXXRecordDecl*>> targets;
+    const auto registerRecord = [&](const clang::CXXRecordDecl& record) {
+        if (!record.isCompleteDefinition() || record.isDependentContext() || record.isInvalidDecl()) return;
+        if (const auto usr = declarationUsr(&record)) recordsByUsr.try_emplace(*usr, &record);
+    };
+    std::function<void(const clang::DeclContext&, unsigned)> collectRecordsMap =
+        [&](const clang::DeclContext& scope, unsigned depth) {
+        if (depth > 32) return;
+        for (const auto* declaration : scope.decls())
+        {
+            if (const auto* nested = llvm::dyn_cast<clang::NamespaceDecl>(declaration))
+            {
+                if (nested->isAnonymousNamespace()) continue;
+                if (nested->getParent()->isTranslationUnit() &&
+                    nested->getName() == llvm::StringRef(cppNativeStructNamespace.data(), cppNativeStructNamespace.size()))
+                    continue;
+                collectRecordsMap(*nested, depth + 1);
+            }
+            else if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(declaration))
+                collectRecordsMap(*linkage, depth + 1);
+            else if (const auto* classTemplate = llvm::dyn_cast<clang::ClassTemplateDecl>(declaration))
+            {
+                for (const auto* spec : classTemplate->specializations())
+                {
+                    if (!spec->isCompleteDefinition() || spec->isInvalidDecl() || spec->isDependentContext()) continue;
+                    registerRecord(*spec);
+                    if (const auto specName = cppSpecializationName(*spec))
+                        if (const auto path = fullNamespacePath(spec->getDeclContext()))
+                            targets.emplace_back((path->empty() ? "" : *path + "::") + *specName, spec);
+                    collectRecordsMap(*spec, depth + 1);
+                }
+            }
+            else if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(declaration))
+            {
+                if (!record->isThisDeclarationADefinition() || record->isDependentContext() ||
+                    record->isInvalidDecl() || record->getDescribedClassTemplate())
+                    continue;
+                registerRecord(*record);
+                collectRecordsMap(*record, depth + 1);
+            }
+        }
+    };
+    collectRecordsMap(*astContext.getTranslationUnitDecl(), 0);
+    const std::size_t existingCount = result.size();
+    for (std::size_t i = 0; i < existingCount; ++i)
+    {
+        const auto& alias = result[i];
+        if (alias.underlyingType.kind != CppTypeKind::Record || !alias.underlyingType.recordIdentity ||
+            !alias.underlyingType.recordIdentity->clangUsr)
+            continue;
+        if (const auto found = recordsByUsr.find(*alias.underlyingType.recordIdentity->clangUsr);
+            found != recordsByUsr.end())
+            targets.emplace_back(alias.qualifiedName, found->second);
+    }
+    std::vector<CppTypeAliasDeclaration> added;
+    for (const auto& [prefix, record] : targets)
+    {
+        if (!record || !record->hasDefinition()) continue;
+        const auto* def = record->getDefinition();
+        std::set<std::string> own;
+        const auto emitMember = [&](const std::string& memberName, const clang::TypeDecl& type) {
+            const std::string qualified = prefix + "::" + memberName;
+            if (!known.insert(qualified).second) return;
+            clang::QualType named;
+            if (const auto* typedefName = llvm::dyn_cast<clang::TypedefNameDecl>(&type))
+                named = typedefName->getUnderlyingType();
+            else
+                named = astContext.getCanonicalTagType(llvm::cast<clang::TagDecl>(&type));
+            if (named.isNull() || named->isDependentType()) return;
+            CppTypeAliasDeclaration value;
+            value.name = memberName;
+            value.qualifiedName = qualified;
+            value.underlyingType = describeType(named, astContext);
+            if (const auto usr = declarationUsr(&type)) value.clangUsr = *usr + "@nsc-name:" + qualified;
+            const auto location = astContext.getSourceManager().getPresumedLoc(type.getLocation());
+            if (location.isValid())
+                value.location = CppSourcePoint{
+                    pathFromUtf8(location.getFilename()), location.getLine(), location.getColumn()};
+            added.push_back(std::move(value));
+        };
+        for (const auto* declaration : def->decls())
+        {
+            const auto* type = llvm::dyn_cast<clang::TypeDecl>(declaration);
+            if (!type || type->isImplicit() || type->getName().empty() || type->getAccess() != clang::AS_public)
+                continue;
+            if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(type);
+                nested && isTemplateRecord(nested))
+                continue;
+            if (!llvm::isa<clang::TagDecl>(type) && !llvm::isa<clang::TypedefNameDecl>(type)) continue;
+            const std::string memberName = type->getNameAsString();
+            own.insert(memberName);
+            emitMember(memberName, *type);
+        }
+        std::map<std::string, std::vector<const clang::TypeDecl*>> inherited;
+        std::set<const clang::CXXRecordDecl*> visited;
+        std::function<void(const clang::CXXRecordDecl&, unsigned)> collectBases =
+            [&](const clang::CXXRecordDecl& derived, unsigned depth) {
+            if (depth > 16 || !derived.hasDefinition()) return;
+            for (const auto& base : derived.getDefinition()->bases())
+            {
+                if (base.getAccessSpecifier() != clang::AS_public) continue;
+                const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
+                if (!baseRecord || !baseRecord->hasDefinition()) continue;
+                baseRecord = baseRecord->getDefinition();
+                if (!visited.insert(baseRecord).second) continue;
+                for (const auto* declaration : baseRecord->decls())
+                {
+                    const auto* type = llvm::dyn_cast<clang::TypeDecl>(declaration);
+                    if (!type || type->isImplicit() || type->getName().empty() ||
+                        type->getAccess() != clang::AS_public)
+                        continue;
+                    if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(type);
+                        nested && isTemplateRecord(nested))
+                        continue;
+                    if (!llvm::isa<clang::TagDecl>(type) && !llvm::isa<clang::TypedefNameDecl>(type)) continue;
+                    auto& found = inherited[type->getNameAsString()];
+                    if (std::find(found.begin(), found.end(), type) == found.end()) found.push_back(type);
+                }
+                collectBases(*baseRecord, depth + 1);
+            }
+        };
+        collectBases(*def, 0);
+        for (const auto& [memberName, types] : inherited)
+            if (types.size() == 1 && !own.contains(memberName)) emitMember(memberName, *types.front());
+    }
+    for (auto& value : added) result.push_back(std::move(value));
+}
+
 // IN1. A record or enum declared in an inline namespace keeps that namespace in its identity
 //     (N::I::T), but C++ also names it N::T when the shorter name is not ambiguous. Each such shorter
 //     name becomes a type alias of the type, like the names of a namespace alias, so NativeSharp
@@ -3628,20 +3797,29 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                 //     salvo que el record oculte el nombre; conservan el simbolo de almacenamiento de la base.
                 std::vector<const clang::VarDecl*> staticMembers;
                 std::set<std::string> staticNames;
+                std::set<std::string> ownHiddenNames;
+                for (const clang::Decl* member : cppRecord->decls())
+                    if (const auto* named = llvm::dyn_cast<clang::NamedDecl>(member);
+                        named && !named->isImplicit() && !llvm::isa<clang::VarDecl>(named) &&
+                        !named->getName().empty())
+                        ownHiddenNames.insert(named->getNameAsString());
+                std::set<const clang::CXXRecordDecl*> visitedStaticBases;
                 std::function<void(const clang::CXXRecordDecl&, unsigned)> gatherStatics =
                     [&](const clang::CXXRecordDecl& owner, unsigned depth) {
                         for (const clang::Decl* member : owner.decls())
                             if (const auto* field = llvm::dyn_cast<clang::VarDecl>(member);
                                 field && field->isStaticDataMember() && !field->isImplicit() &&
-                                (depth == 0 || field->getAccess() == clang::AS_public) &&
+                                (depth == 0 || (field->getAccess() == clang::AS_public &&
+                                                !ownHiddenNames.contains(field->getNameAsString()))) &&
                                 staticNames.insert(field->getNameAsString()).second)
                                 staticMembers.push_back(field);
                         if (depth >= 16 || !owner.hasDefinition()) return;
                         for (const auto& base : owner.bases())
-                            if (base.getAccessSpecifier() == clang::AS_public && !base.isVirtual())
+                            if (base.getAccessSpecifier() == clang::AS_public)
                                 if (const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
                                     baseRecord && baseRecord->hasDefinition())
-                                    gatherStatics(*baseRecord->getDefinition(), depth + 1);
+                                    if (visitedStaticBases.insert(baseRecord->getDefinition()).second)
+                                        gatherStatics(*baseRecord->getDefinition(), depth + 1);
                     };
                 gatherStatics(*cppRecord, 0);
                 for (const clang::VarDecl* field : staticMembers)
@@ -3675,6 +3853,9 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                         }
                         else projected.externalSymbol = projected.name;
                     }
+                    if (!projected.threadLocal && !projected.dllImport &&
+                        field->getType().isConstQualified() && !field->getType()->isReferenceType())
+                        projected.constantValue = evaluateScalarConstant(*field, astContext);
                     value.staticFields.push_back(std::move(projected));
                 }
                 const auto captureMethod = [&](const clang::CXXMethodDecl* method) {
@@ -5440,6 +5621,7 @@ public:
         addNamespaceAliasTypeNames(context, result, macroNamespaces);
         addMacroTypeAliases(ast_->getPreprocessor(), context, result); // L-085
         addInheritedNestedTypeNames(context, result); // IN2
+        addRecordNestedTypeAliases(context, result); // N-3
         // T19-003: a C macro that names a type is an alias with its name. / Una macro C que nombra un tipo es un alias
         //     con su nombre.
         for (auto& value : result)
@@ -7313,7 +7495,12 @@ public:
         {
             if (!isFunction) continue;
             const auto* parameters = declaration->getTemplateParameters();
-            for (unsigned index = 0; parameters && index < parameters->size(); ++index)
+            if (!parameters) continue;
+            // L-098: Defer partial explicit template arguments whenever remaining parameters must be deduced
+            //     from call arguments (either required non-defaulted parameters like `std::chrono::duration_cast<To>(d)`
+            //     or a trailing parameter pack like `std::make_unique<T>(args...)`).
+            if (explicitCount < parameters->getMinRequiredArguments()) return true;
+            for (unsigned index = 0; index < parameters->size(); ++index)
                 if (parameters->getParam(index)->isParameterPack() && index >= explicitCount) return true;
         }
         return false;
@@ -7422,6 +7609,98 @@ public:
         //     agrega un envoltorio de macro C++.
         if (result && result->instantiated)
             templateUses_.push_back({std::string(qualifiedName), function, {arguments.begin(), arguments.end()}});
+        return result;
+    }
+
+    // L-096: Instantiate `std::shared_ptr<ClassMirror>` and declare `__nsc_rt::__make_shared_class__t<hash>(ClassMirror*)`
+    //     so NativeSharp can wrap a freshly constructed NativeSharp class instance in a real `std::shared_ptr`
+    //     whose deleter invokes `__nsc_destroy_class_object`.
+    std::optional<CppTemplateInstantiation> instantiateMakeSharedClass(
+        const CppNativeStruct& structure) const override
+    {
+        std::lock_guard lock(mutex_);
+        lastMutation_ = {};
+        auto result = instantiateMakeSharedClassLocked(structure);
+        if (result && result->instantiated)
+            makeSharedClassStructures_.push_back(structure);
+        return result;
+    }
+
+    std::optional<CppTemplateInstantiation> instantiateMakeSharedClassLocked(const CppNativeStruct& structure) const
+    {
+        if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus ||
+            options_.macroExpansionOnly)
+            return std::nullopt;
+        CppTemplateArgument spArg;
+        spArg.kind = CppTemplateArgument::Kind::NativeStruct;
+        spArg.nativeStruct = std::make_shared<CppNativeStruct>(structure);
+        const auto spInst = instantiateTemplateLocked("std::shared_ptr", false, std::span<const CppTemplateArgument>(&spArg, 1));
+        if (!spInst || !spInst->instantiated || !spInst->clangUsr) return spInst;
+
+        auto& context = ast_->getASTContext();
+        const clang::QualType mirrorTy = nativeStructMirror(structure);
+        if (mirrorTy.isNull()) return std::nullopt;
+        const auto* spTag = findTagByUsrLocked(*spInst->clangUsr);
+        if (!spTag) return std::nullopt;
+        const clang::QualType spTy = context.getCanonicalTagType(spTag);
+        const clang::QualType mirrorPtrTy = context.getPointerType(mirrorTy);
+
+        clang::PrintingPolicy policy(context.getLangOpts());
+        policy.SuppressTagKeyword = true;
+        policy.FullyQualifiedName = true;
+        const std::string mirrorSpelling = mirrorTy.getAsString(policy);
+        std::uint64_t hash = 1469598103934665603ULL;
+        for (const unsigned char c : mirrorSpelling) { hash ^= c; hash *= 1099511628211ULL; }
+        static constexpr char digits[] = "0123456789abcdef";
+        std::string helperName = "__make_shared_class__t";
+        for (int shift = 60; shift >= 0; shift -= 4) helperName.push_back(digits[(hash >> shift) & 0xF]);
+
+        const auto& sources = context.getSourceManager();
+        const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
+        if (const auto existing = makeSharedClassHelpers_.find(helperName); existing != makeSharedClassHelpers_.end())
+        {
+            CppTemplateInstantiation result;
+            result.instantiated = true;
+            result.name = helperName;
+            result.clangUsr = declarationUsr(existing->second);
+            result.nonCacheable = true;
+            return result;
+        }
+        auto* tu = context.getTranslationUnitDecl();
+        auto* nsIdent = &context.Idents.get("__nsc_rt");
+        clang::NamespaceDecl* rtNs = nullptr;
+        for (auto* decl : tu->decls())
+            if (auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(decl); ns && ns->getIdentifier() == nsIdent)
+            { rtNs = ns; break; }
+        if (!rtNs)
+        {
+            rtNs = clang::NamespaceDecl::Create(context, tu, false, location, location, nsIdent, nullptr, false);
+            tu->addDecl(rtNs);
+        }
+        clang::FunctionProtoType::ExtProtoInfo protoInfo;
+        const clang::QualType paramTypes[] = {mirrorPtrTy};
+        const clang::QualType fnTy = context.getFunctionType(spTy, paramTypes, protoInfo);
+        auto* fnIdent = &context.Idents.get(helperName);
+        auto* fn = clang::FunctionDecl::Create(
+            context, rtNs, location, location, clang::DeclarationName(fnIdent), fnTy,
+            context.getTrivialTypeSourceInfo(fnTy, location), clang::SC_None, false, true, true);
+        auto* param = clang::ParmVarDecl::Create(
+            context, fn, location, location, &context.Idents.get("__ptr"), mirrorPtrTy,
+            context.getTrivialTypeSourceInfo(mirrorPtrTy, location), clang::SC_None, nullptr);
+        param->setScopeInfo(0, 0);
+        fn->setParams({param});
+        rtNs->addDecl(fn);
+        makeSharedClassHelpers_.emplace(helperName, fn);
+        makeSharedClassHelperDefs_.push_back(
+            "inline ::std::shared_ptr<::" + mirrorSpelling + "> " + helperName + "(::" + mirrorSpelling +
+            "* __ptr) { return ::std::shared_ptr<::" + mirrorSpelling + ">(__ptr, __class_deleter{}); }\n");
+        invalidateAstCachesLocked(false);
+
+        CppTemplateInstantiation result;
+        result.instantiated = true;
+        result.name = helperName;
+        result.clangUsr = declarationUsr(fn);
+        result.nonCacheable = true;
         return result;
     }
 
@@ -9907,6 +10186,8 @@ public:
         for (const auto& target : aliasTargets) instantiateRecordAliasTargetLocked(target);
         const auto uses = templateUses_;
         for (const auto& use : uses) instantiateTemplateLocked(use.name, use.function, use.arguments);
+        const auto sharedHelpers = makeSharedClassStructures_;
+        for (const auto& structure : sharedHelpers) instantiateMakeSharedClassLocked(structure);
         const auto deductions = templateDeductions_;
         for (const auto& deduction : deductions)
             deduceFunctionTemplateCallWithExplicitLocked(deduction.name, deduction.arguments, deduction.explicitArguments);
@@ -12721,6 +13002,15 @@ private:
             for (std::size_t index = 0; index < namespaces.size(); ++index) out << " }";
             out << "\n";
         }
+        if (!makeSharedClassHelperDefs_.empty())
+        {
+            out << "extern \"C\" void __nsc_destroy_class_object(void* __p) noexcept;\n";
+            out << "namespace __nsc_rt {\n";
+            out << "struct __class_deleter { void operator()(void* __p) const noexcept "
+                   "{ __nsc_destroy_class_object(__p); } };\n";
+            for (const auto& def : makeSharedClassHelperDefs_) out << def;
+            out << "}\n";
+        }
         return text;
     }
     clang::QualType nativeStructMirror(const CppNativeStruct& structure, unsigned depth = 0) const
@@ -12952,6 +13242,8 @@ private:
             cache_.fileBufferDigests.clear();
             cache_.sourceFileContents.reset();
             templateAlternates_.reset();
+            makeSharedClassHelpers_.clear();
+            makeSharedClassHelperDefs_.clear();
         }
     }
 
@@ -13275,6 +13567,9 @@ private:
     }
 
     mutable std::vector<TemplateUse> templateUses_;
+    mutable std::vector<CppNativeStruct> makeSharedClassStructures_;
+    mutable std::map<std::string, const clang::FunctionDecl*> makeSharedClassHelpers_;
+    mutable std::vector<std::string> makeSharedClassHelperDefs_;
     mutable std::vector<std::string> recordAliasInstantiations_;
     struct TemplateDeduction
     {

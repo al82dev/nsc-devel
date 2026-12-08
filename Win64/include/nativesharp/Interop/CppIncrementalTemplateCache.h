@@ -37,6 +37,7 @@ public:
         std::vector<CppRecordDeclaration> records;
         std::vector<CppHeaderIndexRecordExtra> recordExtras;
         std::vector<CppFunctionDeclaration> freeFunctions;
+        std::vector<CppTypeAliasDeclaration> typeAliases;
         std::vector<CppNativeStructLayout> nativeStructLayouts;
         std::vector<std::pair<std::string, CppRecordSpecialization>> recordSpecializations;
     };

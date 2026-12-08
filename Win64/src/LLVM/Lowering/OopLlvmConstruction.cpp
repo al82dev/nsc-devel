@@ -603,7 +603,7 @@ LLVMValueRef OopLlvmImplementation::lowerValueConstruction(
         // This carrier describes bytes only; it does not implement C++ copy or destruction.
         const bool cppRecord = node->targetTypeOrdinal.has_value() &&
             nameLookup_.cppImportedType(*node->targetTypeOrdinal) != nullptr;
-        if (cppDestination != nullptr && (!cppRecord || discardCppTemporary))
+        if (cppDestination != nullptr && discardCppTemporary)
             return failValue(error, "C++ construction destination is invalid");
         LLVMTypeRef carrier = cppRecord
             ? LLVMArrayType2(LLVMInt8TypeInContext(context_), node->immediate)

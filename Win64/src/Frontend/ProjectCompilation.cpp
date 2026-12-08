@@ -4405,9 +4405,19 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             }
             else if (kindAt(member) == K::Identifier)
             {
+                const auto isQualifiedSegment = [&](std::size_t at) {
+                    if (at >= tokens.size()) return false;
+                    if (tokens[at].kind() == K::Identifier) return true;
+                    const auto text = tokens[at].lexeme();
+                    return !text.empty() &&
+                        (std::isalpha(static_cast<unsigned char>(text.front())) || text.front() == '_') &&
+                        std::all_of(text.begin(), text.end(), [](char c) {
+                            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                        });
+                };
                 field.structure = std::string(tokens[member].lexeme());
                 ++member;
-                while (kindAt(member) == K::Dot && kindAt(member + 1) == K::Identifier)
+                while (kindAt(member) == K::Dot && isQualifiedSegment(member + 1))
                 {
                     field.structure += "." + std::string(tokens[member + 1].lexeme());
                     member += 2;
@@ -4480,9 +4490,19 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                     { parameter.builtin = std::string(builtin); ++at; }
                     else if (kindAt(at) == K::Identifier)
                     {
+                        const auto isQualifiedSegment = [&](std::size_t pos) {
+                            if (pos >= tokens.size()) return false;
+                            if (tokens[pos].kind() == K::Identifier) return true;
+                            const auto text = tokens[pos].lexeme();
+                            return !text.empty() &&
+                                (std::isalpha(static_cast<unsigned char>(text.front())) || text.front() == '_') &&
+                                std::all_of(text.begin(), text.end(), [](char c) {
+                                    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                                });
+                        };
                         parameter.structure = std::string(tokens[at].lexeme());
                         ++at;
-                        while (kindAt(at) == K::Dot && kindAt(at + 1) == K::Identifier)
+                        while (kindAt(at) == K::Dot && isQualifiedSegment(at + 1))
                         {
                             parameter.structure += "." + std::string(tokens[at + 1].lexeme());
                             at += 2;
@@ -4580,6 +4600,11 @@ public:
         bool failed = false;
         // T19-005: the type an alias template names. / El tipo que nombra una plantilla alias.
         std::optional<interop::CppTemplateAliasTarget> alias;
+        // L-096: `std.make_shared<NsClass>(args...)` rewritten to `__nsc_rt.<helper>(new NsClass(args...))`.
+        std::string makeSharedClassHelper;
+        std::size_t makeSharedTypeStart = 0;
+        std::size_t makeSharedTypeEnd = 0;
+        std::size_t makeSharedOpenParen = 0;
     };
     struct Specialization
     {
@@ -4625,6 +4650,10 @@ public:
     using ExternCDelegateArg = std::function<std::optional<interop::CppTemplateArgument>(const std::string& dottedName)>;
     CppTemplateUseRewriter& externCDelegateArg(ExternCDelegateArg value)
     { externCDelegateArg_ = std::move(value); return *this; }
+    // L-096: instantiate `std::shared_ptr<ClassMirror>` and return `__make_shared_class__t<hash>`.
+    using MakeSharedClass = std::function<std::optional<std::string>(const interop::CppNativeStruct&, SourceRange)>;
+    CppTemplateUseRewriter& makeSharedClass(MakeSharedClass value)
+    { makeSharedClass_ = std::move(value); return *this; }
     static std::string_view builtinNameFromSpelling(std::string_view spelling)
     {
         if (spelling == "bool") return "bool";
@@ -4697,6 +4726,20 @@ public:
         if (position >= tokens_.size() || tokens_[position].kind() != lexer::TokenKind::Less) return std::nullopt;
         const auto found = templates_.find(path);
         if (found == templates_.end()) return std::nullopt;
+        std::string qualified;
+        for (std::size_t start = 0; start <= path.size();)
+        {
+            const auto end = path.find('.', start);
+            if (!qualified.empty()) qualified += "::";
+            qualified += path.substr(start, end == std::string::npos ? std::string::npos : end - start);
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        // L-096: `std::shared_ptr<NsClass>`, `std::weak_ptr<NsClass>`, and `std::make_shared<NsClass>(...)` allow an
+        //     opaque NativeSharp class mirror as their element type argument.
+        const bool isSharedOrWeakPtr = !found->second &&
+            (qualified == "std::shared_ptr" || qualified == "std::weak_ptr");
+        const bool isMakeShared = found->second && qualified == "std::make_shared";
         std::vector<interop::CppTemplateArgument> arguments;
         Position cursor{position + 1, false};
         std::optional<Position> closed;
@@ -4708,7 +4751,8 @@ public:
         }
         while (!closed)
         {
-            auto argument = parseArgument(cursor, depth);
+            const bool allowOpaqueClass = (isSharedOrWeakPtr || isMakeShared) && arguments.empty();
+            auto argument = parseArgument(cursor, depth, allowOpaqueClass);
             if (!argument) return std::nullopt;
             if (argument->failed) { Use use; use.failed = true; return use; }
             arguments.push_back(std::move(argument->value));
@@ -4721,19 +4765,27 @@ public:
             else if (kind == lexer::TokenKind::Comma) cursor = Position{cursor.index + 1, false};
             else return std::nullopt;
         }
-        std::string qualified;
-        for (std::size_t start = 0; start <= path.size();)
-        {
-            const auto end = path.find('.', start);
-            if (!qualified.empty()) qualified += "::";
-            qualified += path.substr(start, end == std::string::npos ? std::string::npos : end - start);
-            if (end == std::string::npos) break;
-            start = end + 1;
-        }
         Use use;
         use.nameIndex = last;
         use.closeIndex = closeIndex;
         use.next = *closed;
+        // L-096: `std.make_shared<NsClass>(args...)` allocates and constructs the NativeSharp class via `new NsClass`
+        //     and wraps it in `std::shared_ptr<ClassMirror>` with the runtime `__nsc_destroy_class_object` deleter.
+        if (isMakeShared && makeSharedClass_ && arguments.size() == 1 &&
+            arguments[0].kind == interop::CppTemplateArgument::Kind::NativeStruct &&
+            arguments[0].nativeStruct && arguments[0].nativeStruct->isClass && arguments[0].pointerDepth == 0 &&
+            closed->index < tokens_.size() && !closed->half &&
+            tokens_[closed->index].kind() == lexer::TokenKind::LeftParen)
+        {
+            const SourceRange range(tokens_[last].range().begin(), tokens_[closeIndex].range().end());
+            const auto helper = makeSharedClass_(*arguments[0].nativeStruct, range);
+            if (!helper) { use.failed = true; return use; }
+            use.makeSharedClassHelper = *helper;
+            use.makeSharedTypeStart = position + 1;
+            use.makeSharedTypeEnd = closeIndex;
+            use.makeSharedOpenParen = closed->index;
+            return use;
+        }
         // STL: a call to a function template whose pack the explicit arguments do not bind (`make_unique<T>(a)`)
         //     is not instantiated here: the call deduces the rest from its arguments (T13-005, with the explicit
         //     ones). / Una llamada cuyo paquete no fijan los explicitos deduce el resto de sus argumentos.
@@ -5069,7 +5121,7 @@ private:
         bool failed = false;
     };
 
-    std::optional<Argument> parseArgument(Position cursor, unsigned depth) const
+    std::optional<Argument> parseArgument(Position cursor, unsigned depth, bool allowOpaqueClass = false) const
     {
         if (cursor.half || cursor.index >= tokens_.size()) return std::nullopt;
         Argument result;
@@ -5198,7 +5250,7 @@ private:
                 {
                     // T13-007: a NativeSharp struct. / Un struct NativeSharp.
                     const bool pointer = index < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Star;
-                    const auto native = nativeStruct_ ? nativeStruct_(path, pointer) : std::nullopt;
+                    const auto native = nativeStruct_ ? nativeStruct_(path, pointer || allowOpaqueClass) : std::nullopt;
                     // EN: NA5. An alias of a builtin scalar that the template's session may not declare (`GLfloat`
                     //     of the GL C library for Bullet3's b3AlignedObjectArray) is that scalar.
                     // ES: NA5. Un alias de un escalar builtin que la sesion de la plantilla quiza no declara es ese
@@ -5293,6 +5345,7 @@ private:
     BuiltinAlias builtinAlias_; // NA5
     const LocalAliasMap* localAliases_ = nullptr; // L08
     ExternCDelegateArg externCDelegateArg_; // B-T01-01
+    MakeSharedClass makeSharedClass_; // L-096
 };
 }
 
@@ -5967,6 +6020,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
         opaque->namespaceSegments = shape->namespaceSegments;
         opaque->name = shape->name;
         opaque->opaque = true;
+        opaque->isClass = shape->isClass;
         std::shared_ptr<const interop::CppNativeStruct> result = std::move(opaque);
         nativeStructs.emplace(std::make_pair(project, key + "#opaque"), result);
         cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
@@ -6491,6 +6545,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
             }
         }
         std::vector<lexer::Token> rewritten;
+        std::unordered_map<std::size_t, std::size_t> extraCloseParens;
         bool changed = false;
         for (std::size_t index = 0; index < tokens.size();)
         {
@@ -6592,15 +6647,69 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                         return std::any_of(project->second.sessions.begin(), project->second.sessions.end(),
                             [&](const auto* session) {
                                 return session->functionTemplateHasUnboundPack(qualifiedName, explicitCount); });
+                    }).makeSharedClass([&](const interop::CppNativeStruct& structure,
+                                           SourceRange range) -> std::optional<std::string> {
+                        std::vector<std::string> notes;
+                        for (auto* session : project->second.sessions)
+                        {
+                            const auto result = session->instantiateMakeSharedClass(structure);
+                            if (!result) continue;
+                            if (result->instantiated)
+                            {
+                                classInstantiated = true;
+                                cppClassTemplateSessions_.emplace(projectOrdinal, session);
+                                return result->name;
+                            }
+                            for (const auto& diag : result->diagnostics) notes.push_back(diag);
+                        }
+                        diagnostics_.reportStructured(diagnostics::DiagnosticId::UnknownTypeName,
+                            diagnostics::DiagnosticSeverity::Error, range,
+                            "Clang cannot instantiate 'std::make_shared' for NativeSharp class '" + structure.name + "'",
+                            {}, std::move(notes));
+                        failed = true;
+                        return std::nullopt;
                     }).match(index);
             }
             if (!use || use->failed || use->next.half)
             {
                 if (changed) rewritten.push_back(tokens[index]);
+                if (const auto extra = extraCloseParens.find(index); extra != extraCloseParens.end())
+                    for (std::size_t count = 0; count < extra->second; ++count)
+                        rewritten.emplace_back(lexer::TokenKind::RightParen, tokens[index].range(), ")");
                 ++index;
                 continue;
             }
             if (!changed) { rewritten.assign(tokens.begin(), tokens.begin() + index); changed = true; }
+            if (!use->makeSharedClassHelper.empty())
+            {
+                std::size_t depth = 0;
+                std::size_t matchingClose = tokens.size();
+                for (std::size_t scan = use->makeSharedOpenParen; scan < tokens.size(); ++scan)
+                {
+                    if (tokens[scan].kind() == lexer::TokenKind::LeftParen) ++depth;
+                    else if (tokens[scan].kind() == lexer::TokenKind::RightParen)
+                    {
+                        if (--depth == 0) { matchingClose = scan; break; }
+                    }
+                }
+                if (matchingClose < tokens.size())
+                {
+                    const SourceRange callSpan(tokens[index].range().begin(), tokens[use->closeIndex].range().end());
+                    const auto& nsLexeme = cppTemplateLexemes_.emplace_back("__nsc_rt");
+                    const auto& helperLexeme = cppTemplateLexemes_.emplace_back(use->makeSharedClassHelper);
+                    rewritten.emplace_back(lexer::TokenKind::Identifier, callSpan, nsLexeme);
+                    rewritten.emplace_back(lexer::TokenKind::Dot, callSpan, ".");
+                    rewritten.emplace_back(lexer::TokenKind::Identifier, callSpan, helperLexeme);
+                    rewritten.emplace_back(lexer::TokenKind::LeftParen, tokens[use->makeSharedOpenParen].range(), "(");
+                    rewritten.emplace_back(lexer::TokenKind::KwNew, callSpan, "new");
+                    for (std::size_t t = use->makeSharedTypeStart; t < use->makeSharedTypeEnd; ++t)
+                        rewritten.push_back(tokens[t]);
+                    rewritten.push_back(tokens[use->makeSharedOpenParen]);
+                    ++extraCloseParens[matchingClose];
+                    index = use->makeSharedOpenParen + 1;
+                    continue;
+                }
+            }
             // EN: T19-005. A use of an alias template is replaced by the type it names, written in full: a keyword
             //     for a builtin scalar, or the namespaces, records and name of a record or enum; then its pointers.
             // ES: T19-005. Un uso de una plantilla alias se reemplaza por el tipo que nombra, escrito completo: una

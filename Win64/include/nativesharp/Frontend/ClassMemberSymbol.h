@@ -56,6 +56,12 @@ struct ClassMemberSymbol final
     // EN: T19-005. C++ reference storage: the symbol holds the address of the referent, loaded at each access.
     // ES: T19-005. Almacenamiento referencia C++: el simbolo guarda la direccion del referente, cargada en cada acceso.
     bool cppReferenceStorage = false;
+    // L-095: compile-time scalar value of an imported C++ `static constexpr` / `static const` data member.
+    bool cppHasConstantValue = false;
+    std::uint8_t cppConstantKind = 0;
+    std::uint64_t cppConstantIntegerBits = 0;
+    double cppConstantFloating = 0.0;
+    bool cppConstantBoolean = false;
     // EN: T19-006. The C++ spelling of each parameter of an imported C++ method, to order overloads whose
     //     NativeSharp types are equal as Clang does.
     // ES: T19-006. La escritura C++ de cada parametro de un metodo C++ importado, para ordenar como Clang las

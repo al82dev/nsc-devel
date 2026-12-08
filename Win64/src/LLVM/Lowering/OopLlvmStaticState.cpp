@@ -35,6 +35,7 @@ void OopLlvmImplementation::applyGenericOdrDefinition(LLVMValueRef value, const 
 bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineStorage)
 {
         const std::span<const frontend::ProjectOopMirStaticField> fields = mirModel_.staticFields();
+        std::unordered_map<std::string, LLVMValueRef> globalsBySymbol;
         for (std::size_t fieldOrdinal = 0; fieldOrdinal < fields.size(); ++fieldOrdinal)
         {
             if (fieldOrdinal >= staticFieldDeclarations_.size() ||
@@ -151,14 +152,20 @@ bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineS
                 if (field.isImported) continue;
             }
 
-            LLVMValueRef global = LLVMAddGlobal(module_, type, field.storageSymbol.c_str());
+            const bool cppConstStatic = field.isCppExternal && field.isConst && field.hasConstantInitializer;
+            const auto existingGlobal = globalsBySymbol.find(field.storageSymbol);
+            const bool alreadyDefined = existingGlobal != globalsBySymbol.end();
+            LLVMValueRef global = alreadyDefined
+                ? existingGlobal->second : LLVMAddGlobal(module_, type, field.storageSymbol.c_str());
             if (global == nullptr)
                 return fail(error, "Stage 37 failed to declare static field global " + field.storageSymbol);
             staticFieldGlobals_[field.memberOrdinal] = global;
+            if (alreadyDefined) continue;
+            globalsBySymbol.emplace(field.storageSymbol, global);
             if (cppRecordAlignment > 1U) LLVMSetAlignment(global, cppRecordAlignment); // SF1
-            if (field.cppDllImport) LLVMSetDLLStorageClass(global, LLVMDLLImportStorageClass);
+            if (field.cppDllImport && !cppConstStatic) LLVMSetDLLStorageClass(global, LLVMDLLImportStorageClass);
             if (field.isCppExternal && field.cppThreadLocal && !field.cppDllImport) LLVMSetThreadLocal(global, 1);
-            if (!defineStorage || field.isCppExternal)
+            if ((!defineStorage || field.isCppExternal) && !cppConstStatic)
             {
                 LLVMSetLinkage(global, LLVMExternalLinkage);
                 continue;

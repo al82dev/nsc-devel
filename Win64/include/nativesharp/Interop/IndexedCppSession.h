@@ -140,6 +140,8 @@ public:
     std::optional<CppTemplateInstantiation> instantiateTemplate(
         std::string_view name, bool isFunction,
         std::span<const CppTemplateArgument> arguments) const override;
+    std::optional<CppTemplateInstantiation> instantiateMakeSharedClass(
+        const CppNativeStruct& structure) const override;
     bool instantiateRecordAliasTarget(std::string_view aliasName) const override;
     std::optional<CppTemplateInstantiation> deduceClassTemplate(
         std::string_view name, std::span<const CppTemplateArgument> arguments) const override;
@@ -246,6 +248,8 @@ private:
     mutable std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>> overlayRecordExtras_;
     mutable std::vector<CppFunctionDeclaration> overlayFunctions_;
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayFunctionKeys_;
+    mutable std::vector<CppTypeAliasDeclaration> overlayTypeAliases_;
+    mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayTypeAliasKeys_;
     mutable std::vector<CppNativeStructLayout> overlayNativeLayouts_;
     mutable std::unordered_map<std::string, CppRecordSpecialization, basic::TransparentStringHash, std::equal_to<>> overlayRecordSpecs_;
     mutable std::vector<DeferredReplayRequest> deferredReplays_;

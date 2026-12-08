@@ -27,7 +27,7 @@ namespace
 constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
 // Single canonical format carrying instantiations, integer/macro constants, record specialization descriptions,
 // and full semantic deltas (reusing CppHeaderIndexWriter/Reader) keyed by release+clang+options+headers.
-constexpr std::uint32_t kIncVersion = 5;
+constexpr std::uint32_t kIncVersion = 7;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
@@ -141,7 +141,7 @@ void appendNativeStructKey(std::vector<std::uint8_t>& out, const CppNativeStruct
     appendStrVec(out, ns.namespaceSegments);
     appendStr(out, ns.name);
     appendU64(out, ns.alignmentBytes);
-    appendU8(out, ns.opaque ? 1U : 0U);
+    appendU8(out, (ns.opaque ? 1U : 0U) | (ns.isClass ? 2U : 0U));
     appendU32(out, static_cast<std::uint32_t>(ns.fields.size()));
     for (const auto& f : ns.fields)
     {
@@ -243,7 +243,8 @@ bool readNativeStruct(Reader& r, CppNativeStruct& ns, unsigned depth)
     if (!r.str(ns.moduleName) || !r.strVec(ns.namespaceSegments) || !r.str(ns.name) ||
         !r.u64(ns.alignmentBytes) || !r.u8(opaque) || !r.u32(fieldCount))
         return false;
-    ns.opaque = opaque != 0;
+    ns.opaque = (opaque & 1U) != 0;
+    ns.isClass = (opaque & 2U) != 0;
     ns.fields.resize(fieldCount);
     for (std::uint32_t i = 0; i < fieldCount; ++i)
     {
@@ -509,6 +510,16 @@ void CppIncrementalTemplateCache::recordInstantiationDelta(std::string key, Inst
         if (!exists)
         {
             dst.freeFunctions.push_back(fn);
+            changed = true;
+        }
+    }
+    for (const auto& alias : delta.typeAliases)
+    {
+        const bool exists = std::any_of(dst.typeAliases.begin(), dst.typeAliases.end(),
+            [&](const CppTypeAliasDeclaration& e) { return e.qualifiedName == alias.qualifiedName; });
+        if (!exists)
+        {
+            dst.typeAliases.push_back(alias);
             changed = true;
         }
     }
@@ -786,6 +797,7 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
         std::string key;
         std::uint32_t recBegin = 0, recCount = 0;
         std::uint32_t fnBegin = 0, fnCount = 0;
+        std::uint32_t aliasBegin = 0, aliasCount = 0;
         std::vector<CppNativeStructLayout> layouts;
         std::vector<std::pair<std::string, CppRecordSpecialization>> specs;
     };
@@ -796,7 +808,8 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
         DeltaHeader dh;
         std::uint32_t layoutCount = 0, recSpecCount = 0;
         if (!r.str(dh.key) || !r.u32(dh.recBegin) || !r.u32(dh.recCount) ||
-            !r.u32(dh.fnBegin) || !r.u32(dh.fnCount) || !r.u32(layoutCount))
+            !r.u32(dh.fnBegin) || !r.u32(dh.fnCount) ||
+            !r.u32(dh.aliasBegin) || !r.u32(dh.aliasCount) || !r.u32(layoutCount))
             return false;
         dh.layouts.resize(layoutCount);
         for (std::uint32_t j = 0; j < layoutCount; ++j)
@@ -819,6 +832,7 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
     std::vector<CppRecordDeclaration> allDeltaRecords;
     std::vector<CppHeaderIndexRecordExtra> allDeltaExtras;
     std::vector<CppFunctionDeclaration> allDeltaFunctions;
+    std::vector<CppTypeAliasDeclaration> allDeltaTypeAliases;
     if (deltaImageSize != 0)
     {
         CppHeaderIndexReader deltaReader;
@@ -835,12 +849,14 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
             allDeltaExtras.push_back(std::move(detail.extra));
         }
         allDeltaFunctions = deltaReader.readAllFreeFunctions();
+        allDeltaTypeAliases = deltaReader.readAllTypeAliases();
     }
     deltas_.reserve(deltaHeaders.size());
     for (auto& dh : deltaHeaders)
     {
         if (static_cast<std::size_t>(dh.recBegin) + dh.recCount > allDeltaRecords.size() ||
-            static_cast<std::size_t>(dh.fnBegin) + dh.fnCount > allDeltaFunctions.size())
+            static_cast<std::size_t>(dh.fnBegin) + dh.fnCount > allDeltaFunctions.size() ||
+            static_cast<std::size_t>(dh.aliasBegin) + dh.aliasCount > allDeltaTypeAliases.size())
             return false;
         InstantiationDelta delta;
         delta.records.reserve(dh.recCount);
@@ -853,6 +869,9 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
         delta.freeFunctions.reserve(dh.fnCount);
         for (std::uint32_t k = 0; k < dh.fnCount; ++k)
             delta.freeFunctions.push_back(allDeltaFunctions[dh.fnBegin + k]);
+        delta.typeAliases.reserve(dh.aliasCount);
+        for (std::uint32_t k = 0; k < dh.aliasCount; ++k)
+            delta.typeAliases.push_back(allDeltaTypeAliases[dh.aliasBegin + k]);
         delta.nativeStructLayouts = std::move(dh.layouts);
         delta.recordSpecializations = std::move(dh.specs);
         deltas_.insert_or_assign(std::move(dh.key), std::move(delta));
@@ -987,12 +1006,18 @@ bool CppIncrementalTemplateCache::saveAtomic(const std::filesystem::path& path, 
         const auto fnCount = static_cast<std::uint32_t>(delta.freeFunctions.size());
         for (const auto& fn : delta.freeFunctions)
             deltaImage.freeFunctions.push_back(fn);
+        const auto aliasBegin = static_cast<std::uint32_t>(deltaImage.typeAliases.size());
+        const auto aliasCount = static_cast<std::uint32_t>(delta.typeAliases.size());
+        for (const auto& alias : delta.typeAliases)
+            deltaImage.typeAliases.push_back(alias);
 
         appendStr(out, key);
         appendU32(out, recBegin);
         appendU32(out, recCount);
         appendU32(out, fnBegin);
         appendU32(out, fnCount);
+        appendU32(out, aliasBegin);
+        appendU32(out, aliasCount);
         appendU32(out, static_cast<std::uint32_t>(delta.nativeStructLayouts.size()));
         for (const auto& l : delta.nativeStructLayouts) appendNativeLayout(out, l);
         appendU32(out, static_cast<std::uint32_t>(delta.recordSpecializations.size()));
@@ -1003,7 +1028,7 @@ bool CppIncrementalTemplateCache::saveAtomic(const std::filesystem::path& path, 
         }
     }
     std::vector<std::uint8_t> deltaImageBytes;
-    if ((!deltaImage.records.empty() || !deltaImage.freeFunctions.empty()) &&
+    if ((!deltaImage.records.empty() || !deltaImage.freeFunctions.empty() || !deltaImage.typeAliases.empty()) &&
         !CppHeaderIndexWriter::serialize(deltaImage, deltaImageBytes, error))
         return false;
     appendU32(out, static_cast<std::uint32_t>(deltaImageBytes.size()));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nativesharp/Interop/CppFunctionDeclaration.h"
+#include "nativesharp/Interop/CppGlobalDeclaration.h"
 
 #include <cstdint>
 #include <optional>
@@ -99,6 +100,9 @@ struct CppStaticField
     bool dllImport = false;
     std::optional<std::string> externalSymbol;
     std::optional<std::string> clangUsr{};
+    // L-095: compile-time scalar value of a `static constexpr` / `static const` member (such as `std::ios::out`),
+    //     materialized as an ODR constant global so template-class constexpr members without out-of-line defs link.
+    std::optional<CppConstantValue> constantValue{};
 };
 
 struct CppBaseDeclaration

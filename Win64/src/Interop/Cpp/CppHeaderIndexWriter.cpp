@@ -937,10 +937,20 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
             const std::uint8_t sfFlags =
                 (sf.threadLocal ? 1U : 0U) |
                 (sf.cppTlsOnDemand ? 2U : 0U) |
-                (sf.dllImport ? 4U : 0U);
+                (sf.dllImport ? 4U : 0U) |
+                (sf.constantValue ? 8U : 0U);
             recordDetailBlob.writeU8(sfFlags);
             recordDetailBlob.writeOptStr(sf.externalSymbol);
             recordDetailBlob.writeOptStr(sf.clangUsr);
+            if (sf.constantValue)
+            {
+                recordDetailBlob.writeU8(static_cast<std::uint8_t>(sf.constantValue->kind));
+                recordDetailBlob.writeU64(sf.constantValue->integerBits);
+                std::uint64_t doubleBits = 0;
+                std::memcpy(&doubleBits, &sf.constantValue->floating, sizeof(doubleBits));
+                recordDetailBlob.writeU64(doubleBits);
+                recordDetailBlob.writeU8(sf.constantValue->boolean ? 1U : 0U);
+            }
         }
 
         // Methods

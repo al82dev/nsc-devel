@@ -732,6 +732,14 @@ bool ProjectOopMirModel::appendStaticField(
     staticField.isReadonly = field.isReadonly;
     staticField.isVolatile = field.isVolatile;
     staticField.isConst = field.isConst;
+    if (field.isCppExternal && field.cppHasConstantValue)
+    {
+        staticField.isConst = true;
+        staticField.hasConstantInitializer = true;
+        if (field.cppConstantKind == 0) staticField.constantIntegerValue = field.cppConstantIntegerBits;
+        else if (field.cppConstantKind == 1) staticField.constantFloatingValue = field.cppConstantFloating;
+        else if (field.cppConstantKind == 2) staticField.constantBooleanValue = field.cppConstantBoolean;
+    }
     staticField.isImported = field.isPrecompiled;
     staticField.isCppExternal = field.isCppExternal;
     staticField.cppDllImport = field.cppDllImport;

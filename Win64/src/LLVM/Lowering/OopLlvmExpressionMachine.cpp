@@ -4772,6 +4772,23 @@ bool OopLlvmImplementation::lowerExpressionFrame090TemporaryAddress(
             values.push_back(failValue(error, "C6 temporary address requires one operand"));
             return true;
         }
+        if (const auto* child = current->children.front().get();
+            child != nullptr && child->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+            child->typeKey == current->typeKey && structContainsNonTrivialCppField(current->typeKey))
+        {
+            LLVMTypeRef carrier = llvmType(current->typeKey, error);
+            if (carrier == nullptr) { values.push_back(nullptr); return true; }
+            LLVMValueRef slot = entryBlockAlloca(
+                carrier, structAlignmentFor(current->typeKey), "struct.temp");
+            if (slot == nullptr)
+            {
+                values.push_back(failValue(error, "C6 could not reserve storage for a struct temporary"));
+                return true;
+            }
+            LLVMValueRef built = lowerValueConstruction(child, error, nullptr, false, slot);
+            values.push_back(built != nullptr ? slot : nullptr);
+            return true;
+        }
         frames.push_back({current, 1, nullptr, 0});
         frames.push_back({current->children.front().get(), 0, nullptr});
         return true;

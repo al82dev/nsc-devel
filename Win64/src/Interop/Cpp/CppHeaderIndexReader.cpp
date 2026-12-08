@@ -1348,6 +1348,19 @@ bool CppHeaderIndexReader::readRecordDetail(std::size_t index, CppHeaderRecordDe
         sf.threadLocal = (sfFlags & 1U) != 0;
         sf.cppTlsOnDemand = (sfFlags & 2U) != 0;
         sf.dllImport = (sfFlags & 4U) != 0;
+        if ((sfFlags & 8U) != 0)
+        {
+            std::uint8_t cKind = 0, bVal = 0;
+            std::uint64_t intBits = 0, dblBits = 0;
+            if (!br.readU8(cKind) || !br.readU64(intBits) || !br.readU64(dblBits) || !br.readU8(bVal))
+                return false;
+            CppConstantValue cv;
+            cv.kind = static_cast<CppConstantValue::Kind>(cKind);
+            cv.integerBits = intBits;
+            std::memcpy(&cv.floating, &dblBits, sizeof(cv.floating));
+            cv.boolean = bVal != 0;
+            sf.constantValue = cv;
+        }
     }
 
     std::uint32_t methodCount = 0;

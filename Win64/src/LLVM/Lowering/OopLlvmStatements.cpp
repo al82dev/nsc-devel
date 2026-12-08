@@ -865,6 +865,14 @@ bool OopLlvmImplementation::lowerLocalDeclarationStatement(
                         else
                             return fail(error, "C++ local requires in-place construction: " + error);
                     }
+                    else if (!node->referenceLocal && !imported && structContainsNonTrivialCppField(node->typeKey) &&
+                             initializer != nullptr &&
+                             initializer->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+                             initializer->typeKey == node->typeKey)
+                    {
+                        if (lowerValueConstruction(initializer, error, nullptr, false, address) == nullptr)
+                            return fail(error, "struct with C++ fields failed in-place construction: " + error);
+                    }
                     else if (node->children.front()->kind ==
                         frontend::ProjectOopMirNodeKind::AggregateInitialize)
                     {
@@ -1579,6 +1587,9 @@ bool OopLlvmImplementation::emitDefaultLocalStorage(const frontend::ProjectOopMi
                 size,
                 LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0)};
             buildNoUnwindCall(memsetFunctionType_, memsetFunction_, memsetArguments, 4, "");
+            if (structContainsNonTrivialCppField(node->typeKey) &&
+                !emitDefaultCppStructFields(slot->second, node->typeKey, error))
+                return false;
             return true;
         }
         LLVMValueRef store = LLVMBuildStore(builder_, LLVMConstNull(type), slot->second);
@@ -1588,6 +1599,100 @@ bool OopLlvmImplementation::emitDefaultLocalStorage(const frontend::ProjectOopMi
         }
         return true;
     }
+
+bool OopLlvmImplementation::structContainsNonTrivialCppField(std::string_view typeKey) const
+{
+    std::vector<std::string> pending{std::string(typeKey)};
+    std::unordered_set<std::string> visited;
+    while (!pending.empty())
+    {
+        std::string current = std::move(pending.back());
+        pending.pop_back();
+        while (const auto elem = frontend::ProjectMemberModel::fixedArrayElementTypeKey(current))
+            current = *elem;
+        if (!visited.insert(current).second) continue;
+        if (current.starts_with("type:") && !current.ends_with('*'))
+            if (const auto ordinal = nameLookup_.typeOrdinalForIdentity(std::string_view(current).substr(5)))
+                if (const auto* imported = nameLookup_.cppImportedType(*ordinal);
+                    imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                    !nameLookup_.cppTrivialValueEligible(*ordinal))
+                    return true;
+        const auto* layout = findStructLayout(mirModel_, current);
+        if (layout == nullptr || layout->isUnion) continue;
+        for (const auto& field : layout->fields)
+            pending.push_back(field.typeKey);
+    }
+    return false;
+}
+
+bool OopLlvmImplementation::emitDefaultCppStructFields(
+    LLVMValueRef address, std::string_view typeKey, std::string& error)
+{
+    if (address == nullptr || memberModel_ == nullptr) return true;
+    if (const auto elem = frontend::ProjectMemberModel::fixedArrayElementTypeKey(typeKey))
+    {
+        const auto count = frontend::ProjectMemberModel::fixedArrayCount(typeKey);
+        if (!count.has_value() || *count == 0) return true;
+        const auto [elemSize, ignoredAlign] = captureValueLayout(*elem, error);
+        (void)ignoredAlign;
+        if (!error.empty() || elemSize == 0) return false;
+        for (std::uint64_t i = 0; i < *count; ++i)
+        {
+            LLVMValueRef elemAddr = byteOffset(address, i * elemSize, "struct.cpp.elem");
+            if (!emitDefaultCppStructFields(elemAddr, *elem, error)) return false;
+        }
+        return true;
+    }
+    if (typeKey.starts_with("type:") && !typeKey.ends_with('*'))
+        if (const auto ordinal = nameLookup_.typeOrdinalForIdentity(typeKey.substr(5)))
+            if (const auto* imported = nameLookup_.cppImportedType(*ordinal);
+                imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                !nameLookup_.cppTrivialValueEligible(*ordinal))
+            {
+                const frontend::ProjectOopMirFunction* ctor = nullptr;
+                bool trivial = false;
+                for (const std::size_t memberOrd : memberModel_->findMembers(*ordinal, ".ctor"))
+                {
+                    if (memberOrd >= memberModel_->members().size()) continue;
+                    const auto& sym = memberModel_->members()[memberOrd];
+                    if (!sym.isCppExternal || !sym.parameters.empty() || sym.cppDeleted ||
+                        sym.accessibility != frontend::ClassMemberAccessibility::Public)
+                        continue;
+                    ctor = mirModel_.functionForMember(memberOrd);
+                    trivial = sym.cppLifetimeTrivial;
+                    if (ctor != nullptr) break;
+                }
+                if (ctor == nullptr)
+                    return fail(error, "non-trivial C++ struct field has no accessible default constructor");
+                if (trivial) return true;
+                LLVMTypeRef ptrType = LLVMPointerTypeInContext(context_, 0);
+                LLVMTypeRef ctorType = LLVMFunctionType(LLVMVoidTypeInContext(context_), &ptrType, 1, 0);
+                LLVMValueRef ctorFn = nullptr;
+                if (const auto found = functions_.find(ctor->mangledName); found != functions_.end())
+                {
+                    ctorType = found->second.functionType;
+                    ctorFn = found->second.function;
+                }
+                else
+                {
+                    ctorFn = LLVMGetNamedFunction(module_, ctor->mangledName.c_str());
+                    if (ctorFn == nullptr) ctorFn = LLVMAddFunction(module_, ctor->mangledName.c_str(), ctorType);
+                }
+                LLVMValueRef args[] = {address};
+                if (buildPotentiallyThrowingCall(ctorType, ctorFn, args, 1, "", error) == nullptr && !error.empty())
+                    return false;
+                return true;
+            }
+    const auto* layout = findStructLayout(mirModel_, typeKey);
+    if (layout == nullptr || layout->isUnion) return true;
+    for (const auto& field : layout->fields)
+    {
+        if (!structContainsNonTrivialCppField(field.typeKey)) continue;
+        LLVMValueRef fieldAddr = byteOffset(address, field.offset, "struct.cpp.field");
+        if (!emitDefaultCppStructFields(fieldAddr, field.typeKey, error)) return false;
+    }
+    return true;
+}
 
 }
 

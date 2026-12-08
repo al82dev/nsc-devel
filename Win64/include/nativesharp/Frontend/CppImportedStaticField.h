@@ -31,5 +31,11 @@ struct CppImportedStaticField final
     //     consumer's own record, both with the owner's Clang USR. / ES: El mismo almacenamiento C++ por el record de
     //     un productor precompilado y por el del consumidor, ambos con el USR de Clang del propietario.
     bool sharedExternalSymbolVerified = false;
+    // L-095: compile-time scalar constant value of a C++ `static constexpr` / `static const` member.
+    bool hasConstantValue = false;
+    std::uint8_t constantKind = 0; // 0=Integer, 1=Floating, 2=Boolean (mirrors CppConstantValue::Kind)
+    std::uint64_t constantIntegerBits = 0;
+    double constantFloating = 0.0;
+    bool constantBoolean = false;
 };
 }

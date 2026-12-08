@@ -12,7 +12,8 @@ inline constexpr char kCppHeaderIndexMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', '
 // AB0 I3 (T150): 2, the dependency table stores symbolic paths (CppPathTokens).
 // AB0 T228: 3, the declarations' source locations and source provenance paths are symbolic too (T226), and the
 //     session metadata ends with the writer's prefix roots, which resolve them when the reader has no table (T227).
-inline constexpr std::uint32_t kCppHeaderIndexVersion = 3;
+// L-095 / N-3: 4, includes record nested type aliases and virtual-base static fields.
+inline constexpr std::uint32_t kCppHeaderIndexVersion = 4;
 inline constexpr std::size_t kCppHeaderIndexSectionCount = 11;
 inline constexpr std::uint32_t kCppHeaderIndexInvalidString = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kCppHeaderIndexInvalidIndex = 0xFFFFFFFFU;

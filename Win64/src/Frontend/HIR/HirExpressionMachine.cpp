@@ -2692,6 +2692,25 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssignmentExpression
         return lowerNamespaceSetterAssignmentExpression(
             expression, memberOrdinal, addressContext, namespaceSetter, error);
     }
+    // L-096: `sp = null;` on `std::shared_ptr` / `std::unique_ptr` bound to its 0-arg `reset()` method.
+    if (const MethodCallBinding* resetCall = callBinding(expression);
+        resetCall != nullptr && resetCall->resolution == MethodCallResolutionKind::Resolved &&
+        resetCall->selectedMemberOrdinal.has_value() && resetCall->methodName == "reset" &&
+        memberModel_ != nullptr && *resetCall->selectedMemberOrdinal < memberModel_->members().size())
+    {
+        if (addressContext)
+        {
+            error = "the result of a smart-pointer reset assignment is not addressable storage";
+            return nullptr;
+        }
+        auto receiver = lowerExpression(expression->first(), memberOrdinal, true, error);
+        if (receiver == nullptr) return nullptr;
+        auto call = makeNode(ProjectOopHirNodeKind::InstanceCall, expression, resetCall->resultTypeKey);
+        call->memberOrdinal = *resetCall->selectedMemberOrdinal;
+        call->children.push_back(std::move(receiver));
+        call->argumentCount = 0;
+        return call;
+    }
 
     // NS304-T10-F05/F06: the receiver remains the first child so LLVM can branch before
     // lowering the RHS. booleanValue carries the semantic owning-destination contract.
