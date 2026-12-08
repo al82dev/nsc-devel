@@ -1996,6 +1996,7 @@ std::string ProjectCompilation::argumentSpelling(const ast::AstNode* argument) c
                 case TokenKind::KwByte: spelling = "unsigned char"; break;
                 case TokenKind::KwShort: spelling = "short"; break;
                 case TokenKind::KwUShort: spelling = "unsigned short"; break;
+                case TokenKind::KwChar: spelling = "wchar_t"; break; // NS char is UTF-16: Windows wchar_t
                 case TokenKind::KwInt: spelling = "int"; break;
                 case TokenKind::KwUInt: spelling = "unsigned int"; break;
                 case TokenKind::KwLong: case TokenKind::KwNInt: spelling = "long long"; break;
@@ -2070,7 +2071,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
         {"bool", "bool"}, {"sbyte", "signed char"}, {"byte", "unsigned char"}, {"short", "short"},
         {"ushort", "unsigned short"}, {"int", "int"}, {"uint", "unsigned int"}, {"long", "long long"},
         {"ulong", "unsigned long long"}, {"nint", "long long"}, {"nuint", "unsigned long long"},
-        {"float", "float"}, {"double", "double"}};
+        {"float", "float"}, {"double", "double"}, {"char", "wchar_t"}};
     bool ok = true;
     std::set<const ast::AstNode*> seen;
     // EN: T19-003. The macro calls go first: in C++ the wrapper of one replaces the translation unit, and the
@@ -4265,6 +4266,7 @@ std::string_view nativeBuiltinCppName(lexer::TokenKind kind)
     case lexer::TokenKind::KwByte: return "unsigned char";
     case lexer::TokenKind::KwShort: return "short";
     case lexer::TokenKind::KwUShort: return "unsigned short";
+    case lexer::TokenKind::KwChar: return "wchar_t"; // NS char is UTF-16: Windows wchar_t
     case lexer::TokenKind::KwInt: return "int";
     case lexer::TokenKind::KwUInt: return "unsigned int";
     case lexer::TokenKind::KwLong: case lexer::TokenKind::KwNInt: return "long long";
@@ -4687,6 +4689,7 @@ public:
         if (spelling == "byte") return "unsigned char";
         if (spelling == "short") return "short";
         if (spelling == "ushort") return "unsigned short";
+        if (spelling == "char") return "wchar_t"; // NS char is UTF-16: Windows wchar_t
         if (spelling == "int") return "int";
         if (spelling == "uint") return "unsigned int";
         if (spelling == "long" || spelling == "nint") return "long long";
@@ -4936,6 +4939,7 @@ private:
         case lexer::TokenKind::KwByte: return "unsigned char";
         case lexer::TokenKind::KwShort: return "short";
         case lexer::TokenKind::KwUShort: return "unsigned short";
+        case lexer::TokenKind::KwChar: return "wchar_t"; // NS char is UTF-16: Windows wchar_t
         case lexer::TokenKind::KwInt: return "int";
         case lexer::TokenKind::KwUInt: return "unsigned int";
         case lexer::TokenKind::KwLong: return "long long";
@@ -5347,6 +5351,7 @@ private:
         case lexer::TokenKind::KwByte: return "unsigned char";
         case lexer::TokenKind::KwShort: return "short";
         case lexer::TokenKind::KwUShort: return "unsigned short";
+        case lexer::TokenKind::KwChar: return "wchar_t"; // NS char is UTF-16: Windows wchar_t
         case lexer::TokenKind::KwInt: return "int";
         case lexer::TokenKind::KwUInt: return "unsigned int";
         case lexer::TokenKind::KwLong: case lexer::TokenKind::KwNInt: return "long long";
@@ -5593,6 +5598,7 @@ std::optional<std::string> variableTemplateSpelling(const ProjectSyntaxUnit& uni
         case TokenKind::KwByte: spelling = "unsigned char"; break;
         case TokenKind::KwShort: spelling = "short"; break;
         case TokenKind::KwUShort: spelling = "unsigned short"; break;
+                case TokenKind::KwChar: spelling = "wchar_t"; break; // NS char is UTF-16: Windows wchar_t
         case TokenKind::KwInt: spelling = "int"; break;
         case TokenKind::KwUInt: spelling = "unsigned int"; break;
         case TokenKind::KwLong: case TokenKind::KwNInt: spelling = "long long"; break;
@@ -6757,7 +6763,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                         {"unsigned int", {TokenKind::KwUInt, "uint"}}, {"long long", {TokenKind::KwLong, "long"}},
                         {"unsigned long long", {TokenKind::KwULong, "ulong"}},
                         {"float", {TokenKind::KwFloat, "float"}}, {"double", {TokenKind::KwDouble, "double"}},
-                        {"void", {TokenKind::KwVoid, "void"}}};
+                        {"void", {TokenKind::KwVoid, "void"}}, {"wchar_t", {TokenKind::KwChar, "char"}}};
                     const auto keyword = keywords.find(target.builtin);
                     if (keyword == keywords.end())
                     {
@@ -7113,6 +7119,7 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
                     {"unsigned long long", {lexer::TokenKind::KwULong, "ulong"}},
                     {"float", {lexer::TokenKind::KwFloat, "float"}},
                     {"double", {lexer::TokenKind::KwDouble, "double"}},
+                    {"wchar_t", {lexer::TokenKind::KwChar, "char"}},
                     {"void", {lexer::TokenKind::KwVoid, "void"}}};
                 if (const auto kw = keywords.find(target.builtin); kw != keywords.end())
                 {
