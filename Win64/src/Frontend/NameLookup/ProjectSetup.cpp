@@ -263,6 +263,13 @@ void ProjectNameLookup::collectBindingIndexes(
                 }
             }
         }
+        // IB1: the declared bases, in unit order. / Las bases declaradas, en orden de unidad.
+        for (const UnitBindingIndex& index : argumentIndexes)
+            for (const auto& [type, base] : index.declaredBases)
+            {
+                auto& bases = declaredBaseOrdinals_[type];
+                if (std::find(bases.begin(), bases.end(), base) == bases.end()) bases.push_back(base);
+            }
         mergeBindingIndexes(argumentIndexes);
         diagnostics.mergeDeterministically(argumentDiagnostics);
         genericArgumentPrepass_ = false;

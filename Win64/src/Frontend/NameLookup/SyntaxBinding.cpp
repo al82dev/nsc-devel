@@ -276,6 +276,20 @@ void ProjectNameLookup::bindNode(
             {
                 scopedEnvironments.push_back(*activeEnvironment);
                 scopedEnvironments.back().enclosingTypeOrdinals.push_back(*ordinal);
+                // IB1: the bases the type declares, for the lookup of their nested types in the regular pass.
+                if (genericArgumentPrepass_)
+                    for (const ast::TypeSyntax* base : node->typeSyntaxes())
+                    {
+                        if (base == nullptr) continue;
+                        diagnostics::DiagnosticEngine baseDiagnostics(diagnostics.errorLimit());
+                        UnitBindingIndex baseIndex;
+                        bindTypeSyntax(unit, base, namespaceSegments, *activeEnvironment, baseDiagnostics, baseIndex);
+                        if (baseDiagnostics.hasErrors()) continue;
+                        if (const auto found = baseIndex.bindingBySyntax.find(base);
+                            found != baseIndex.bindingBySyntax.end() &&
+                            baseIndex.bindings[found->second].targetTypeOrdinal)
+                            index.declaredBases.emplace_back(*ordinal, *baseIndex.bindings[found->second].targetTypeOrdinal);
+                    }
                 for (const ast::AstNode* child : node->children())
                     if (child != nullptr && child->kind() == ast::AstNodeKind::FieldDeclaration &&
                         !child->text().empty())
@@ -560,10 +574,8 @@ std::vector<std::string> ProjectNameLookup::enclosingTypeSpellings(
 {
     std::vector<std::string> spellings;
     spellings.reserve(environment.enclosingTypeOrdinals.size());
-    for (const std::size_t enclosing : environment.enclosingTypeOrdinals)
-    {
-        if (enclosing >= namedTypes_.size()) continue;
-        const compilation::TypeIdentity& identity = namedTypes_[enclosing].identity;
+    const auto spell = [&](std::size_t ordinal) {
+        const compilation::TypeIdentity& identity = namedTypes_[ordinal].identity;
         std::string candidate;
         for (const std::string& segment : identity.namespaceSegments())
         {
@@ -577,7 +589,30 @@ std::vector<std::string> ProjectNameLookup::enclosingTypeSpellings(
         }
         if (!candidate.empty()) candidate.push_back('.');
         candidate += identity.name();
-        spellings.push_back(std::move(candidate));
+        return candidate;
+    };
+    for (const std::size_t enclosing : environment.enclosingTypeOrdinals)
+    {
+        if (enclosing >= namedTypes_.size()) continue;
+        // IB1: the base chain of the enclosing type, searched right after the type itself (the ladder reads this
+        //     list from the end): the direct base last, its own base before it.
+        std::vector<std::size_t> bases;
+        std::unordered_set<std::size_t> seen{enclosing};
+        for (std::size_t current = enclosing;;)
+        {
+            const auto declared = declaredBaseOrdinals_.find(current);
+            if (declared == declaredBaseOrdinals_.end()) break;
+            std::optional<std::size_t> next;
+            for (const std::size_t base : declared->second)
+                if (base < namedTypes_.size() && namedTypes_[base].kind == NamedTypeDeclarationKind::Class &&
+                    seen.insert(base).second)
+                { next = base; break; }
+            if (!next) break;
+            bases.push_back(*next);
+            current = *next;
+        }
+        for (auto base = bases.rbegin(); base != bases.rend(); ++base) spellings.push_back(spell(*base));
+        spellings.push_back(spell(enclosing));
     }
     return spellings;
 }

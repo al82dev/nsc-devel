@@ -311,6 +311,8 @@ private:
         std::unordered_map<const ast::TypeSyntax*, std::size_t> bindingBySyntax;
         std::vector<ExpressionTypeNameBinding> expressionTypeBindings;
         std::unordered_map<const ast::AstNode*, std::size_t> expressionTypeBindingBySyntax;
+        // IB1: {type, base} for each base of a type declaration resolved by the generic-argument prepass.
+        std::vector<std::pair<std::size_t, std::size_t>> declaredBases;
     };
 
     void initializeModules(const compilation::ProjectGraph& graph);
@@ -770,6 +772,11 @@ private:
     bool genericArgumentPrepass_ = false;
     bool cppValueTraitsPending_ = false;
     std::unordered_map<const ast::TypeSyntax*, TypeNameBinding> authoredGenericArgumentBindings_;
+    // EN: IB1. The NativeSharp bases each type declares, from the prepass. A nested type of a base is found by its
+    //     simple name inside a derived type (C#: the nested types of the base are members of the derived type).
+    // ES: IB1. Las bases NativeSharp que declara cada tipo, del prepaso. Un tipo anidado de una base se encuentra
+    //     por su nombre simple dentro de un tipo derivado.
+    std::unordered_map<std::size_t, std::vector<std::size_t>> declaredBaseOrdinals_;
     std::vector<ExpressionTypeNameBinding> expressionTypeBindings_;
     std::unordered_map<const ast::AstNode*, std::size_t> expressionTypeBindingBySyntax_;
     std::unique_ptr<ProjectCompilationIndexes> ownedIndexes_;
