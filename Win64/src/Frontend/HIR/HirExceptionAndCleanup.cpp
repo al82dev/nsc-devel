@@ -594,12 +594,14 @@ void ProjectOopHirModel::ownCppTemporaries()
                     parent != parents.end() ? hirChildSlot(*parent->second, node) : nullptr;
                 if (slot != nullptr)
                 {
+                    ProjectOopHirNode* holder = parent->second;
                     auto owner = std::move(node->children.front());
                     owner->referenceResult = true;
                     owner->automaticDestruction = true;
                     ProjectOopHirNode* ownerNode = owner.get();
                     *slot = std::move(owner);
-                    parents[ownerNode] = parent->second;
+                    parents.erase(node);
+                    parents[ownerNode] = holder;
                     continue;
                 }
             }
@@ -669,8 +671,12 @@ void ProjectOopHirModel::ownCppTemporaries()
             if (!materialized && !addressed && !discardedConstructed) continue;
             std::unique_ptr<ProjectOopHirNode>* slot = hirChildSlot(*parent->second, node);
             if (slot == nullptr) continue;
+            ProjectOopHirNode* holder = parent->second;
             const bool destroyedByCallee = calleeDestroyed.contains(node);
-            auto owner = ownTemporary(materialized ? std::move(node->children.front()) : std::move(*slot));
+            std::unique_ptr<ProjectOopHirNode> ownedValue =
+                materialized ? std::move(node->children.front()) : std::move(*slot);
+            ProjectOopHirNode* ownedValueNode = ownedValue.get();
+            auto owner = ownTemporary(std::move(ownedValue));
             owner->referenceResult = true;
             // X2-05: a by-value parameter's temporary keeps its cleanup until its call, which clears its drop flag
             //     (the callee destroys it). / Conserva su limpieza hasta su llamada, que apaga su indicador.
@@ -678,7 +684,9 @@ void ProjectOopHirModel::ownCppTemporaries()
             owner->cppCalleeDestroyed = destroyedByCallee;
             ProjectOopHirNode* ownerNode = owner.get();
             *slot = std::move(owner);
-            parents[ownerNode] = parent->second;
+            if (materialized) parents.erase(node);
+            parents[ownerNode] = holder;
+            if (ownedValueNode != nullptr) parents[ownedValueNode] = ownerNode;
             // The full expression: the child of the nearest statement, unless a cleanup already closes it.
             // La expresion completa: el hijo de la sentencia mas cercana, salvo que una limpieza ya la cierre.
             ProjectOopHirNode* expressionRoot = ownerNode;
