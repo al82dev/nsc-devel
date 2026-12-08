@@ -431,6 +431,7 @@ public:
         if (m.inherited) flags |= (1U << 9);
         if (m.variadic) flags |= (1U << 10);
         if (m.viableForSiblings) flags |= (1U << 11);
+        if (m.isExplicit) flags |= (1U << 12);
         writeU16(flags);
         writeStr(m.name);
         writeStr(m.qualifiedName);

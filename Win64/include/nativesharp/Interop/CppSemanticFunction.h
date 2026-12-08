@@ -175,6 +175,8 @@ struct CppSemanticLifetimeMethod
     bool implicitMoveOnly = false;
     // T6: a specialization of a constructor template deduced for a construction. / Una especializacion deducida.
     bool templateSpecialization = false;
+    // L11: true when the C++ constructor is declared `explicit`.
+    bool isExplicit = false;
 };
 using CppSemanticLifetimeMethodResult = std::variant<CppSemanticLifetimeMethod, CppSemanticFunctionFailure>;
 // Metadata only: no storage, construction, destruction, or unwinding is implied.

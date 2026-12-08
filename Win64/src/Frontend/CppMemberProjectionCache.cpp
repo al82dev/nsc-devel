@@ -35,7 +35,7 @@ constexpr char kProjMagic[8] = {'N', 'S', 'C', 'M', 'E', 'M', 'P', 'R'};
 constexpr char kLibProjMagic[8] = {'N', 'S', 'C', 'L', 'I', 'B', 'M', 'P'};
 constexpr char kFuncProjMagic[8] = {'N', 'S', 'C', 'F', 'N', 'P', 'R', 'J'};
 constexpr char kGlobProjMagic[8] = {'N', 'S', 'C', 'G', 'L', 'P', 'R', 'J'};
-constexpr std::uint32_t kProjSchema = 3;
+constexpr std::uint32_t kProjSchema = 4;
 constexpr std::uint32_t kLibProjSchema = 2;
 std::atomic<std::uint64_t> gProjTempOrdinal{0};
 
@@ -278,6 +278,7 @@ std::vector<std::uint8_t> serializeBundle(const std::string& keyHex, const CppMe
         pushBool(body, m.templateSpecialization);
         pushBoolVec(body, m.parameterPointeeWideCharacter);
         pushBoolVec(body, m.parameterOwned);
+        pushBool(body, m.isExplicit);
     }
 
     pushU32(body, static_cast<std::uint32_t>(b.instanceMethods.size()));
@@ -443,7 +444,7 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
             !r.str(m.cppSignatureSuffix) || !r.str(m.cppDeclarationSpelling) ||
             !r.boolVec(m.parameterRvalueReferences) || !r.flag(m.factory) || !r.flag(m.implicitMoveOnly) ||
             !r.flag(m.templateSpecialization) || !r.boolVec(m.parameterPointeeWideCharacter) ||
-            !r.boolVec(m.parameterOwned))
+            !r.boolVec(m.parameterOwned) || !r.flag(m.isExplicit))
             return false;
         m.projectOrdinal = static_cast<std::size_t>(ord);
         m.kind = static_cast<CppImportedLifetimeKind>(kind);

@@ -252,6 +252,14 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
                     }
             }
         }
+        if (derivedOrdinal && baseOrdinal &&
+            inheritanceModel_.isStructDerivedFrom(*derivedOrdinal, *baseOrdinal))
+        {
+            ProjectImplicitConversion conversion{ProjectConversionKind::CppPointerUpcast, 5,
+                std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+            conversion.cppPointerOffset = 0;
+            return conversion;
+        }
         if (derived && base && derived->origin == CppImportedTypeOrigin::CppRecord &&
             base->origin == CppImportedTypeOrigin::CppRecord && base->clangUsr &&
             derived->projectOrdinal == base->projectOrdinal &&
@@ -346,6 +354,15 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
     if (const auto string = classifyStringViewConversion(sourceTypeKey, targetTypeKey);
         string.has_value())
         return *string;
+    if (sourceType.has_value() && targetType.has_value() &&
+        inheritanceModel_.isStructDerivedFrom(*sourceType, *targetType) &&
+        (memberModel_ == nullptr || !memberModel_->typeRequiresValueDrop(targetTypeKey)))
+    {
+        ProjectImplicitConversion conversion{ProjectConversionKind::CppPointerUpcast, 5,
+            std::string(sourceTypeKey), std::string(targetTypeKey), std::nullopt};
+        conversion.cppPointerOffset = 0;
+        return conversion;
+    }
     const ProjectImplicitConversion userDefined = findUserDefined(
         sourceTypeKey, targetTypeKey, true);
     if (userDefined.exists()) return userDefined;
@@ -429,6 +446,84 @@ ProjectImplicitConversion ProjectConversionClassifier::findUserDefined(
             selectedKind = member.isImplicitUserConversion
                 ? ProjectConversionKind::UserDefinedImplicit
                 : ProjectConversionKind::UserDefinedExplicit;
+        }
+    }
+
+    if (!selected.has_value() && targetType.has_value() && sourceTypeKey != "builtin:null")
+    {
+        // L11: C++ converting constructors (`half(float)` for `Rgba(half, ...)` called with `float`).
+        const ProjectNameLookup* lookup = inheritanceModel_.nameLookup();
+        const auto* targetImported = lookup ? lookup->cppImportedType(*targetType) : nullptr;
+        if (targetImported != nullptr && targetImported->origin == CppImportedTypeOrigin::CppRecord &&
+            targetImported->deferredImportError.empty())
+        {
+            std::optional<std::size_t> bestCtor;
+            int bestPriority = 100;
+            bool ambiguous = false;
+            const auto isArithmeticScalar = [](std::string_view key) noexcept {
+                return ProjectTypeConversion::isNumeric(key) && key != "builtin:decimal";
+            };
+            for (const std::size_t ctorOrdinal : memberModel_->constructorsOfType(*targetType))
+            {
+                if (ctorOrdinal >= memberModel_->members().size()) continue;
+                const ClassMemberSymbol& ctor = memberModel_->members()[ctorOrdinal];
+                if (ctor.kind != ClassMemberKind::Constructor || !ctor.isCppExternal || ctor.isStatic ||
+                    ctor.cppDeleted || ctor.cppFactoryConstructor ||
+                    ctor.accessibility != ClassMemberAccessibility::Public ||
+                    ctor.parameters.size() != 1)
+                    continue;
+                if (implicitOnly && ctor.cppExplicitConstructor) continue;
+                const MethodParameterSymbol& param = ctor.parameters[0];
+                if (param.passKind != ParameterPassKind::Value && param.passKind != ParameterPassKind::In)
+                    continue;
+                const std::string_view paramType = param.passKind == ParameterPassKind::Value
+                    ? std::string_view(param.typeKey)
+                    : std::string_view(param.pointeeTypeKey);
+                if (paramType.empty() || paramType == targetTypeKey) continue;
+                int priority = -1;
+                if (paramType == sourceTypeKey)
+                {
+                    priority = 0;
+                }
+                else
+                {
+                    const ProjectImplicitConversion stdConv =
+                        ProjectTypeConversion::classifyImplicit(sourceTypeKey, paramType);
+                    if (stdConv.exists() &&
+                        stdConv.kind != ProjectConversionKind::UserDefinedImplicit &&
+                        stdConv.kind != ProjectConversionKind::UserDefinedExplicit &&
+                        (stdConv.kind != ProjectConversionKind::StringLiteralToCharPointer ||
+                         param.pointerPointeeReadonly))
+                    {
+                        priority = 1;
+                    }
+                    else if (isArithmeticScalar(sourceTypeKey) && isArithmeticScalar(paramType))
+                    {
+                        priority = 2;
+                    }
+                }
+                if (priority < 0) continue;
+                if (priority < bestPriority)
+                {
+                    bestPriority = priority;
+                    bestCtor = ctorOrdinal;
+                    ambiguous = false;
+                }
+                else if (priority == bestPriority)
+                {
+                    ambiguous = true;
+                }
+            }
+            if (bestCtor.has_value() && !ambiguous)
+            {
+                return ProjectImplicitConversion{
+                    implicitOnly ? ProjectConversionKind::UserDefinedImplicit
+                                 : ProjectConversionKind::UserDefinedExplicit,
+                    20 + bestPriority,
+                    std::string(sourceTypeKey),
+                    std::string(targetTypeKey),
+                    bestCtor};
+            }
         }
     }
 

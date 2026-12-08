@@ -1796,6 +1796,7 @@ CppSemanticLifetimeMethodResult projectCppSemanticLifetimeMethod(
                                     method.dllImport, method.isNonThrowing, method.isTrivial,
                                     std::move(passKinds), method.access};
     projected.rvalueReferences = std::move(rvalueReferences);
+    projected.isExplicit = method.isExplicit;
     // T19-006: `S(int)` and `S(long)` stay two constructors. / Siguen siendo dos constructores.
     describeCppMethodOverload(method, projected.cppParameterSpellings, projected.cppSignatureSuffix,
                               projected.cppDeclarationSpelling);
@@ -1837,6 +1838,7 @@ frontend::CppImportedLifetimeMethod toCppImportedLifetimeMethod(const CppSemanti
     result.parameterRvalueReferences = method.rvalueReferences;
     result.implicitMoveOnly = method.implicitMoveOnly; // X2-05
     result.templateSpecialization = method.templateSpecialization; // T6
+    result.isExplicit = method.isExplicit; // L11
     result.cppParameterSpellings = method.cppParameterSpellings;
     result.cppSignatureSuffix = method.cppSignatureSuffix;
     result.cppDeclarationSpelling = method.cppDeclarationSpelling;

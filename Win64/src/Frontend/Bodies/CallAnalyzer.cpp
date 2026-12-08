@@ -1750,7 +1750,66 @@ std::optional<std::size_t> ProjectMethodBodyModel::selectNamespaceFunctionCandid
             anyTemplate = anyTemplate || specialization;
             if (!specialization) nonTemplates.push_back(index);
         }
-        if (anyTemplate && nonTemplates.size() == 1) return nonTemplates.front();
+        if (anyTemplate && !nonTemplates.empty())
+        {
+            nonDominated = std::move(nonTemplates);
+            if (nonDominated.size() == 1) return nonDominated.front();
+        }
+        // EN: L14 / T19-006. Compare tied C++ namespace function overloads by their C++ arithmetic parameter
+        //     spellings (e.g. `signed char` vs `char`, `int` vs `long`, `double` vs `long double`), as Clang does
+        //     and as C++ member methods and constructors already do.
+        if (nonDominated.size() > 1)
+        {
+            const auto cppNsBetter = [&](std::size_t leftIndex, std::size_t rightIndex) -> bool {
+                const auto& left = call.evaluatedCandidates[leftIndex];
+                const auto& right = call.evaluatedCandidates[rightIndex];
+                if (left.memberOrdinal >= namespaceFunctionModel_->functions().size() ||
+                    right.memberOrdinal >= namespaceFunctionModel_->functions().size())
+                    return false;
+                const auto& l = namespaceFunctionModel_->functions()[left.memberOrdinal];
+                const auto& r = namespaceFunctionModel_->functions()[right.memberOrdinal];
+                if (l.cppCanonicalIdentity.empty() || r.cppCanonicalIdentity.empty() ||
+                    l.cppParameterTypes.size() != l.parameters.size() ||
+                    r.cppParameterTypes.size() != r.parameters.size() ||
+                    left.argumentParameterOrdinals != right.argumentParameterOrdinals ||
+                    left.conversions.size() != left.argumentParameterOrdinals.size() ||
+                    right.conversions.size() != right.argumentParameterOrdinals.size() ||
+                    left.defaultedParameterCount != right.defaultedParameterCount ||
+                    left.isVariadicCandidate || right.isVariadicCandidate)
+                    return false;
+                std::vector<std::string> leftSpellings;
+                std::vector<std::string> rightSpellings;
+                leftSpellings.reserve(l.cppParameterTypes.size());
+                rightSpellings.reserve(r.cppParameterTypes.size());
+                for (const auto& t : l.cppParameterTypes) leftSpellings.push_back(t.canonicalSpelling);
+                for (const auto& t : r.cppParameterTypes) rightSpellings.push_back(t.canonicalSpelling);
+                std::vector<std::string> sources;
+                sources.reserve(left.conversions.size());
+                for (const auto& conversion : left.conversions) sources.push_back(conversion.sourceTypeKey);
+                const auto ranked = compareCppArithmeticSpellings(
+                    leftSpellings, rightSpellings, left.argumentParameterOrdinals, sources);
+                return ranked.value_or(false);
+            };
+            std::vector<std::size_t> narrowed;
+            for (const std::size_t index : nonDominated)
+            {
+                bool dominated = false;
+                for (const std::size_t other : nonDominated)
+                {
+                    if (other != index && cppNsBetter(other, index))
+                    {
+                        dominated = true;
+                        break;
+                    }
+                }
+                if (!dominated) narrowed.push_back(index);
+            }
+            if (!narrowed.empty() && narrowed.size() < nonDominated.size())
+            {
+                nonDominated = std::move(narrowed);
+                if (nonDominated.size() == 1) return nonDominated.front();
+            }
+        }
         // EN: LD1. On Win64 MSVC `long double` has IEEE binary64 layout and maps to `builtin:double`, so C++ `<cmath>`
         //     overloads (`long double modf(long double, long double *)`) tie with C's `double` overloads
         //     (`double modf(double, double *)`). Prefer the non-`long double` overload when conversions tie.

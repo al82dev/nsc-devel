@@ -3956,6 +3956,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     projected.isPureVirtual = method->isPureVirtual();
                     projected.isDeleted = method->isDeleted();
                     projected.isTrivial = method->isTrivial();
+                    projected.isExplicit = ctor != nullptr && ctor->isExplicit();
                     projected.variadic = method->isVariadic();
                     for (const clang::ParmVarDecl* parameter : method->parameters())
                     {

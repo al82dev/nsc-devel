@@ -1479,7 +1479,8 @@ void expandStructBase(
     const std::vector<SourceStructDeclaration>& structs,
     const SourceStructDeclaration& derived,
     std::vector<const ast::AstNode*>& expanding,
-    std::vector<const ast::AstNode*>& expanded)
+    std::vector<const ast::AstNode*>& expanded,
+    std::unordered_map<const ast::AstNode*, const ast::AstNode*>& structBaseNodes)
 {
     if (std::find(expanded.begin(), expanded.end(), derived.node) != expanded.end()) return;
     // A cycle (struct A : B, struct B : A) is not expanded; the trait checker reports it.
@@ -1487,6 +1488,7 @@ void expandStructBase(
     expanding.push_back(derived.node);
     std::vector<ast::TypeSyntax*> remaining;
     std::vector<ast::AstNode*> inherited;
+    bool hasBaseStruct = false;
     for (ast::TypeSyntax* baseType : derived.node->typeSyntaxes())
     {
         const SourceStructDeclaration* base = baseType != nullptr && baseType->typeArguments().empty() &&
@@ -1497,14 +1499,16 @@ void expandStructBase(
             remaining.push_back(baseType);
             continue;
         }
-        expandStructBase(structs, *base, expanding, expanded);
+        hasBaseStruct = true;
+        structBaseNodes.try_emplace(derived.node, base->node);
+        expandStructBase(structs, *base, expanding, expanded, structBaseNodes);
         for (const ast::AstNode* member : base->node->children())
             if (isInheritedStructMember(member))
                 inherited.push_back(parser::cloneSyntaxSubtree(*derived.arena, member));
     }
     expanding.pop_back();
     expanded.push_back(derived.node);
-    if (inherited.empty()) return;
+    if (!hasBaseStruct) return;
     derived.node->clearTypeSyntaxes();
     derived.node->setTypeSyntax(remaining.empty() ? nullptr : remaining.front());
     for (ast::TypeSyntax* baseType : remaining) derived.node->addTypeSyntax(baseType);
@@ -1524,6 +1528,7 @@ bool ProjectCompilation::compileProjectGenerics(
     if (cancellationRequested(loadError, "generics")) return false;
     {
         // NSC-STRUCT-BASE: expanded once on the parsed corpus, before generics, names and members.
+        structBaseNodes_.clear();
         std::vector<SourceStructDeclaration> structs;
         for (const auto& unit : units_)
             if (unit != nullptr && unit->syntaxTree() != nullptr)
@@ -1531,7 +1536,7 @@ bool ProjectCompilation::compileProjectGenerics(
         std::vector<const ast::AstNode*> expanding;
         std::vector<const ast::AstNode*> expanded;
         for (const SourceStructDeclaration& structDeclaration : structs)
-            expandStructBase(structs, structDeclaration, expanding, expanded);
+            expandStructBase(structs, structDeclaration, expanding, expanded, structBaseNodes_);
     }
 
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "generics");

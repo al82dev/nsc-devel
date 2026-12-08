@@ -32,6 +32,13 @@ public:
     std::span<const ClassInheritanceInfo> classes() const noexcept;
     const ClassInheritanceInfo* classInfo(std::size_t typeOrdinal) const noexcept;
     std::optional<std::size_t> baseTypeOrdinal(std::size_t typeOrdinal) const noexcept;
+    // L10: NativeSharp struct inheritance recorded during NSC-STRUCT-BASE expansion.
+    void setStructBaseNodes(const std::unordered_map<const ast::AstNode*, const ast::AstNode*>& structBases);
+    std::optional<std::size_t> structBaseTypeOrdinal(std::size_t typeOrdinal) const noexcept;
+    bool isStructDerivedFrom(
+        std::size_t derivedTypeOrdinal,
+        std::size_t targetBaseTypeOrdinal,
+        bool includeIdentity = false) const noexcept;
     bool isClass(std::size_t typeOrdinal) const noexcept;
     bool isDerivedFrom(
         std::size_t derivedTypeOrdinal,
@@ -117,6 +124,8 @@ private:
     std::vector<std::optional<std::size_t>> classInfoByType_;
     std::span<const PrecompiledSnapshotUnit> precompiledSnapshots_;
     std::unordered_map<std::string, std::string> snapshotBases_;
+    std::unordered_map<const ast::AstNode*, const ast::AstNode*> structBaseNodes_;
+    std::unordered_map<std::size_t, std::size_t> structBaseByType_;
     std::size_t installedSnapshotClasses_ = 0;
     std::optional<FileId> snapshotCaptureFile_;
     std::vector<std::pair<std::string, std::string>> capturedBases_;

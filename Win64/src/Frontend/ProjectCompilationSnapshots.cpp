@@ -1241,6 +1241,7 @@ bool ProjectCompilation::buildInheritanceModel()
 {
     inheritanceModel_ = std::make_unique<ProjectInheritanceModel>();
     inheritanceModel_->setPrecompiledSnapshots(precompiledSnapshots_);
+    inheritanceModel_->setStructBaseNodes(structBaseNodes_);
     if (precompiledSnapshotCapture_.has_value())
         inheritanceModel_->setPrecompiledSnapshotCaptureFile(precompiledSnapshotCapture_->fileId);
     const bool built = inheritanceModel_->build(*nameLookup_, diagnostics_);

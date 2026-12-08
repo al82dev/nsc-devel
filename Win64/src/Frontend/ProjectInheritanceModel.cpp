@@ -63,8 +63,62 @@ bool ProjectInheritanceModel::build(
     }
 
     built_ = true;
+    structBaseByType_.clear();
+    if (!structBaseNodes_.empty())
+    {
+        std::unordered_map<const ast::AstNode*, std::size_t> structOrdinalByNode;
+        for (std::size_t typeOrdinal = 0; typeOrdinal < nameLookup.namedTypes().size(); ++typeOrdinal)
+        {
+            const NamedTypeDeclaration& decl = nameLookup.namedTypes()[typeOrdinal];
+            if (decl.kind != NamedTypeDeclarationKind::Struct) continue;
+            if (decl.syntax != nullptr) structOrdinalByNode.emplace(decl.syntax, typeOrdinal);
+            for (const NamedTypeDeclarationPart& part : decl.parts)
+                if (part.syntax != nullptr) structOrdinalByNode.emplace(part.syntax, typeOrdinal);
+        }
+        for (const auto& [derivedNode, baseNode] : structBaseNodes_)
+        {
+            const auto dIt = structOrdinalByNode.find(derivedNode);
+            const auto bIt = structOrdinalByNode.find(baseNode);
+            if (dIt != structOrdinalByNode.end() && bIt != structOrdinalByNode.end() &&
+                dIt->second != bIt->second)
+            {
+                structBaseByType_.emplace(dIt->second, bIt->second);
+            }
+        }
+    }
     checkProtectedNestedTypeUses(diagnostics);
     return graphOk && !diagnostics.hasErrors();
+}
+
+void ProjectInheritanceModel::setStructBaseNodes(
+    const std::unordered_map<const ast::AstNode*, const ast::AstNode*>& structBases)
+{
+    structBaseNodes_ = structBases;
+}
+
+std::optional<std::size_t> ProjectInheritanceModel::structBaseTypeOrdinal(
+    std::size_t typeOrdinal) const noexcept
+{
+    const auto it = structBaseByType_.find(typeOrdinal);
+    if (it == structBaseByType_.end()) return std::nullopt;
+    return it->second;
+}
+
+bool ProjectInheritanceModel::isStructDerivedFrom(
+    std::size_t derivedTypeOrdinal,
+    std::size_t targetBaseTypeOrdinal,
+    bool includeIdentity) const noexcept
+{
+    if (derivedTypeOrdinal == targetBaseTypeOrdinal) return includeIdentity;
+    if (nameLookup_ == nullptr) return false;
+    const std::size_t limit = nameLookup_->namedTypes().size();
+    std::optional<std::size_t> current = structBaseTypeOrdinal(derivedTypeOrdinal);
+    for (std::size_t depth = 0; current.has_value() && depth < limit; ++depth)
+    {
+        if (*current == targetBaseTypeOrdinal) return true;
+        current = structBaseTypeOrdinal(*current);
+    }
+    return false;
 }
 
 std::optional<std::size_t> ProjectInheritanceModel::firstUnreachableProtectedLink(

@@ -499,6 +499,7 @@ public:
         m.isTrivial = (flags & (1U << 8)) != 0;
         m.inherited = (flags & (1U << 9)) != 0;
         m.variadic = (flags & (1U << 10)) != 0;
+        m.isExplicit = (flags & (1U << 12)) != 0;
 
         if (!readStr(m.name) || !readStr(m.qualifiedName) ||
             !readStr(m.canonicalFunctionType) || !readStr(m.callingConvention) ||

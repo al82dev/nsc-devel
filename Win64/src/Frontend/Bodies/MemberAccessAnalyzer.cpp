@@ -230,8 +230,10 @@ bool ProjectMethodBodyModel::analyzeBaseMemberReceiver(
             "base is not available in a static member or field initializer");
         return false;
     }
-    const std::optional<std::size_t> baseType =
+    std::optional<std::size_t> baseType =
         inheritanceModel_->baseTypeOrdinal(accessingTypeOrdinal);
+    if (!baseType.has_value())
+        baseType = inheritanceModel_->structBaseTypeOrdinal(accessingTypeOrdinal);
     const bool implicitObjectBase = baseType.has_value() && nameLookup_ != nullptr &&
         *baseType < nameLookup_->namedTypes().size() &&
         nameLookup_->namedTypes()[*baseType].identity.fullyQualifiedName() == "NativeSharp.Core.Object";

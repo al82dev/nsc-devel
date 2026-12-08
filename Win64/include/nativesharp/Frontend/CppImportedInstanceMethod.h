@@ -86,5 +86,7 @@ struct CppImportedLifetimeMethod
     std::vector<bool> parameterPointeeWideCharacter = {};
     // L-096: which parameters transfer NativeSharp class ownership (e.g. make_shared<NsClass> helper).
     std::vector<bool> parameterOwned = {};
+    // L11: true when the C++ constructor is declared `explicit`.
+    bool isExplicit = false;
 };
 }

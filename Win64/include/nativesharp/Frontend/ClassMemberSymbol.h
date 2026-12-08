@@ -278,5 +278,13 @@ struct ClassMemberSymbol final
     // EN: T6. A C++ constructor template specialization deduced for a construction; on equal conversions a
     //     non-template constructor is better ([over.match.best]).
     bool cppTemplateSpecialization = false;
+    // EN: L11. True when an imported C++ constructor is declared `explicit`.
+    bool cppExplicitConstructor = false;
+    // EN: L12. Open-template parameter signature and per-parameter generic-substitution mask for members of a
+    //     closed generic type, allowing distinct template overloads (`operator *(V2<T>, T)` and
+    //     `operator *(V2<T>, float)`) to coexist when instantiated with `T = float`.
+    std::string genericTemplateParamSignature;
+    std::vector<bool> genericParamSubstituted;
+    bool genericSignatureCollision = false;
 };
 }

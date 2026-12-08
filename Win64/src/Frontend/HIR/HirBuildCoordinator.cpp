@@ -723,6 +723,8 @@ std::string ProjectOopHirModel::mangleCallable(
     }
     if (member.isControlledSpecialization)
         result += "__specialize_" + stableSymbolSuffix(member.genericTemplateKey);
+    if (member.genericSignatureCollision)
+        result += "__gsig_" + stableSymbolSuffix(member.genericTemplateParamSignature);
     return result;
 }
 

@@ -284,6 +284,7 @@ bool ProjectMemberModel::addCppLifetimeMember(
     member.cppLifetimeTrivial = imported.isTrivial;
     member.cppFactoryConstructor = imported.factory; // X2-05
     member.cppTemplateSpecialization = imported.templateSpecialization; // T6
+    member.cppExplicitConstructor = imported.isExplicit; // L11
     member.signatureKey = member.name + "(";
     for (std::size_t i = 0; i < imported.parameterTypeKeys.size(); ++i)
     {
