@@ -4254,6 +4254,9 @@ struct NativeTypeShape
         unsigned pointerDepth = 0;
         std::vector<std::uint64_t> arrayExtents; // NA1
         bool pointeeConst = false; // MM2
+        // L-109: the template arguments of a field of a C++ class template specialization (`std.vector<uint>`),
+        //     each as its token text. / Los argumentos de plantilla de un campo de una especializacion C++.
+        std::vector<std::string> templateArguments;
     };
     std::vector<Field> fields;
     // MM1: a public instance method its C++ mirror declares. / Un metodo de instancia publico que declara su espejo.
@@ -4542,6 +4545,61 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                     field.structure += "." + std::string(tokens[member + 1].lexeme());
                     member += 2;
                 }
+                // EN: L-109. `std.vector<uint> m_version;`: a C++ class template specialization. Its arguments are
+                //     kept as token text (`>>` closes two lists); resolveCppNativeStruct instantiates it.
+                // ES: L-109. Una especializacion de plantilla de clase C++. Sus argumentos se guardan como texto;
+                //     resolveCppNativeStruct la instancia.
+                if (kindAt(member) == K::Less)
+                {
+                    int angle = 0;
+                    bool closed = false;
+                    bool wordBefore = false;
+                    std::string current;
+                    std::size_t at = member;
+                    for (; at < end && !closed; ++at)
+                    {
+                        const auto kind = kindAt(at);
+                        if (kind == K::Less)
+                        {
+                            if (angle++ > 0) current += '<';
+                            wordBefore = false;
+                            continue;
+                        }
+                        if (kind == K::Greater || kind == K::GreaterGreater)
+                        {
+                            for (int closes = kind == K::GreaterGreater ? 2 : 1; closes > 0; --closes)
+                            {
+                                if (closed) { knownType = false; break; }
+                                if (--angle == 0) closed = true;
+                                else current += '>';
+                            }
+                            wordBefore = false;
+                            continue;
+                        }
+                        if (kind == K::Comma && angle == 1)
+                        {
+                            field.templateArguments.push_back(std::move(current));
+                            current.clear();
+                            wordBefore = false;
+                            continue;
+                        }
+                        if (kind == K::Semicolon || kind == K::LeftBrace || kind == K::RightBrace ||
+                            kind == K::LeftParen)
+                            break;
+                        const std::string_view text = tokens[at].lexeme();
+                        const bool word = !text.empty() &&
+                            (std::isalnum(static_cast<unsigned char>(text.front())) || text.front() == '_');
+                        if (word && wordBefore) current += ' ';
+                        current += text;
+                        wordBefore = word;
+                    }
+                    if (closed && knownType)
+                    {
+                        field.templateArguments.push_back(std::move(current));
+                        member = at;
+                    }
+                    else knownType = false;
+                }
             }
             else knownType = false;
             // MM2: `T const* f`. / Un apuntado const.
@@ -4581,6 +4639,7 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             //     la declara cuando cada parte tiene escritura C++.
             const auto captureMethod = [&](std::string name, std::size_t open) {
                 if (isStatic || !isPublic || !field.arrayExtents.empty()) return;
+                if (!field.templateArguments.empty()) return; // L-109: a specialization result is not mirrored.
                 NativeTypeShape::Method method;
                 method.name = std::move(name);
                 // MM2: a result that is not a builtin scalar is spelled as a parameter. / Se escribe como un parametro.
@@ -6098,6 +6157,10 @@ struct ProjectCompilation::CppNativeMirrorState
     std::map<std::size_t, std::map<std::string, NativeTypeShape>> types;
     std::set<std::size_t> scanned;
     std::map<std::pair<std::size_t, std::string>, std::shared_ptr<const interop::CppNativeStruct>> structures;
+    // L-109: the Clang USR of each field specialization, or why it has none, by project and spelling. / El USR de
+    //     cada especializacion de campo, o por que no lo tiene, por proyecto y escritura.
+    std::map<std::pair<std::size_t, std::string>, std::variant<std::string, std::pair<std::string, std::string>>>
+        specializations;
 };
 // EN: NA1. The C++ type a field of a mirrored NativeSharp struct names when it is no NativeSharp struct: an alias of
 //     a builtin scalar (`btScalar`, `GLfloat`) gives {builtin, ""}; an imported C++ record or an alias of one gives
@@ -6295,12 +6358,129 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
             }
         return unique != nullptr && unique->isClass;
     };
+    // EN: L-109. A field of a C++ class template specialization (`std.vector<uint>`, `std.vector<irr.core.stringw>`)
+    //     is a record field: Sema instantiates the specialization with the arguments the field names (a builtin, a
+    //     C++ record or alias, a NativeSharp struct or another specialization) and the mirror names it by its USR, as
+    //     NA1 does for an imported record. The result is memoized per project and spelling: the fast-compilation
+    //     caches see only that USR, as for any other record field.
+    // ES: L-109. Un campo de una especializacion de plantilla de clase C++ es un campo record: Sema instancia la
+    //     especializacion con los argumentos del campo y el espejo la nombra por su USR, como NA1 con un record
+    //     importado. El resultado se memoriza por proyecto y escritura; las caches solo ven ese USR.
+    std::function<std::optional<std::string>(const std::string&, const std::vector<std::string>&, std::string&)>
+        specializeFieldType;
+    specializeFieldType = [&](const std::string& templateName, const std::vector<std::string>& templateArguments,
+                              std::string& usr) -> std::optional<std::string> {
+        static const std::map<std::string, std::string, std::less<>> builtins{
+            {"bool", "bool"}, {"sbyte", "signed char"}, {"byte", "unsigned char"}, {"short", "short"},
+            {"ushort", "unsigned short"}, {"int", "int"}, {"uint", "unsigned int"}, {"long", "long long"},
+            {"ulong", "unsigned long long"}, {"nint", "long long"}, {"nuint", "unsigned long long"},
+            {"float", "float"}, {"double", "double"}, {"char", "wchar_t"}};
+        std::string spelling = templateName + "<";
+        for (std::size_t index = 0; index < templateArguments.size(); ++index)
+            spelling += (index ? "," : "") + templateArguments[index];
+        spelling += ">";
+        auto& memo = cppNativeMirrorState_->specializations;
+        if (const auto known = memo.find({project, spelling}); known != memo.end())
+        {
+            if (const auto* error = std::get_if<std::string>(&known->second)) return *error;
+            usr = std::get<std::pair<std::string, std::string>>(known->second).first;
+            return std::nullopt;
+        }
+        const auto remember = [&](std::optional<std::string> error) {
+            if (error) memo.emplace(std::make_pair(project, spelling), *error);
+            else memo.emplace(std::make_pair(project, spelling), std::pair{usr, spelling});
+            return error;
+        };
+        std::vector<interop::CppTemplateArgument> arguments;
+        for (const std::string& raw : templateArguments)
+        {
+            interop::CppTemplateArgument argument;
+            std::string text = raw;
+            while (!text.empty() && text.back() == '*') { ++argument.pointerDepth; text.pop_back(); }
+            if (const auto open = text.find('<'); open != std::string::npos)
+            {
+                if (text.back() != '>') return remember("template argument '" + raw + "' is not a type");
+                std::vector<std::string> inner(1);
+                int angle = 0;
+                for (const char c : std::string_view(text).substr(open + 1, text.size() - open - 2))
+                {
+                    if (c == '<') ++angle;
+                    else if (c == '>') --angle;
+                    if (c == ',' && angle == 0) { inner.emplace_back(); continue; }
+                    inner.back() += c;
+                }
+                std::string nestedUsr;
+                if (auto error = specializeFieldType(text.substr(0, open), inner, nestedUsr)) return remember(error);
+                argument.recordUsr = nestedUsr;
+            }
+            else if (const auto builtin = builtins.find(text); builtin != builtins.end())
+                argument.builtin = builtin->second;
+            else if (text.empty() || text.find(' ') != std::string::npos)
+                return remember("template argument '" + raw + "' is not a plain type name");
+            else if (const auto native = resolveCppNativeStruct(project, text, memberScope, depth + 1,
+                                                                argument.pointerDepth > 0))
+            {
+                if (const auto* error = std::get_if<std::string>(&*native)) return remember(*error);
+                argument.kind = interop::CppTemplateArgument::Kind::NativeStruct;
+                argument.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
+            }
+            else if (const auto cpp = lookupMirrorCppType(text))
+            {
+                if (!cpp->first.empty()) argument.builtin = cpp->first;
+                else argument.recordUsr = cpp->second;
+            }
+            else return remember("template argument '" + raw + "' names no type");
+            arguments.push_back(std::move(argument));
+        }
+        std::vector<std::string> candidates{templateName};
+        for (const std::string& ns : shape->importedNamespaces) candidates.push_back(ns + "." + templateName);
+        std::vector<std::string> notes;
+        for (const auto& group : cppProjectSessions_)
+        {
+            std::error_code ec;
+            if (!projectGraph_ || project >= projectGraph_->projects().size() ||
+                !std::filesystem::equivalent(group.projectFile, projectGraph_->projects()[project].projectFile(), ec) ||
+                ec)
+                continue;
+            for (std::string qualified : candidates)
+            {
+                for (std::size_t at = 0; (at = qualified.find('.', at)) != std::string::npos; at += 2)
+                    qualified.replace(at, 1, "::");
+                for (const auto& session : group.sessions)
+                {
+                    if (!session) continue;
+                    const auto result = session->instantiateTemplate(qualified, false, arguments);
+                    if (!result) continue;
+                    if (result->instantiated && result->clangUsr)
+                    {
+                        usr = *result->clangUsr;
+                        return remember(std::nullopt);
+                    }
+                    notes.insert(notes.end(), result->diagnostics.begin(), result->diagnostics.end());
+                }
+            }
+        }
+        return remember("Clang could not instantiate '" + spelling + "'" +
+            (notes.empty() ? std::string() : ": " + notes.front()));
+    };
     for (const auto& field : shape->fields)
     {
         interop::CppNativeStructField mirrored;
         mirrored.name = field.name;
         mirrored.builtin = field.builtin;
         mirrored.pointerDepth = field.pointerDepth;
+        if (!field.templateArguments.empty()) // L-109
+        {
+            std::string usr;
+            if (const auto error = specializeFieldType(field.structure, field.templateArguments, usr))
+                return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template "
+                    "argument: field '" + field.name + "' has a type with no C++ equivalent (" + *error + ")"));
+            mirrored.recordUsr = usr;
+            mirrored.pointeeConst = field.pointeeConst;
+            mirrored.arrayExtents = field.arrayExtents;
+            structure->fields.push_back(std::move(mirrored));
+            continue;
+        }
         // L-107: a class-typed field is mirrored as a pointer to the class's opaque mirror. / Como un puntero.
         const bool classReference = !field.structure.empty() && field.pointerDepth == 0 &&
             field.arrayExtents.empty() && namesNativeClass(field.structure);
