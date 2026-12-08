@@ -126,6 +126,8 @@ struct ProjectOopMirNode final
     bool referenceMutable = false;
     // NativeSharp T01-F06. Mirrors the HIR module-storage lifetime contract.
     bool staticLocal = false;
+    // L-103: the static local storage and its once guard are thread-local.
+    bool threadLocalStorage = false;
     // NativeSharp T06-F06. Mirrors the HIR pin contract through MIR and cache identity.
     bool pinnedStorage = false;
     // Item 313. Mirrors ProjectOopHirNode::referenceResult for physical call ABI selection.

@@ -1266,6 +1266,8 @@ private:
     std::optional<ast::AstNode*> tryParseControlStatement();
     ast::AstNode* parseYieldStatement();
     ast::AstNode* parseStaticLocalStatement();
+    // L-103: set while parsing the declarators of `static thread_local`. / Activo al analizar `static thread_local`.
+    bool threadLocalStaticLocal_ = false;
     ast::AstNode* parseJumpStatement();
     std::optional<ast::AstNode*> tryParseKeywordStatement();
     std::optional<ast::AstNode*> tryParseDeclarationStatement();

@@ -163,6 +163,7 @@ void ProjectOopMirModel::MirNodeMachine::copyAttributes(
     result->referenceLocal = node->referenceLocal;
     result->referenceMutable = node->referenceMutable;
     result->staticLocal = node->staticLocal;
+    result->threadLocalStorage = node->threadLocalStorage; // L-103
     result->pinnedStorage = node->pinnedStorage;
     result->referenceResult = node->referenceResult;
     result->governingReference = node->governingReference;

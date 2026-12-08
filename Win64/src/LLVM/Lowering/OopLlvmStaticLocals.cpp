@@ -221,6 +221,12 @@ bool OopLlvmImplementation::emitStaticLocalExitRegistration(std::size_t ordinal,
         if (found == staticLocalStorage_.end())
             return fail(error, "SL1 static local registration cannot find module storage");
         if (found->second.declaration == nullptr || !found->second.declaration->automaticDestruction) return true;
+        // EN: L-103. The exit handlers run once for the process; a per-thread object must be destroyed at the exit of
+        //     its own thread, which is not implemented.
+        // ES: L-103. Los manejadores de salida corren una vez por proceso; un objeto por hilo debe destruirse al
+        //     salir su hilo, lo que no esta implementado.
+        if (found->second.declaration->threadLocalStorage)
+            return fail(error, "L-103 a static thread_local local whose type needs destruction is not supported yet");
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMTypeRef fields[] = {ptr, ptr};
         LLVMTypeRef nodeType = LLVMStructTypeInContext(context_, fields, 2, 0);

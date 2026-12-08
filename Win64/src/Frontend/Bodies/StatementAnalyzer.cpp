@@ -6044,6 +6044,7 @@ void ProjectMethodBodyModel::initializeVariableLocal(
     local.loanedExceptionParameterOrdinal = loanedExceptionParameterOfValue(
         variable->first(), methodSymbol(methodMemberOrdinal), scopeOrdinal);
     local.isStatic = isStaticLocal;
+    local.isThreadLocal = isStaticLocal && variable->auxiliaryText() == "local:thread-local"; // L-103
     local.isReference = isReferenceLocal;
     local.referenceMutable = isReferenceLocal && !isReadonlyReference;
     local.referenceEscapeOrigin = pendingReferenceEscapeOrigin;
