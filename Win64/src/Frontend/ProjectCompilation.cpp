@@ -6988,11 +6988,15 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
         {
             if (!ns.empty() && resolveWithNested(ns + "." + name)) return true;
         }
-        if (const auto native = resolveCppNativeStruct(projectOrdinal, name, importedNamespaces, 17,
+        // A NativeSharp struct argument starts the mirror at depth 0; depth 17 is past the nesting limit of
+        // resolveCppNativeStruct, which then never resolved a struct here.
+        if (const auto native = resolveCppNativeStruct(projectOrdinal, name, importedNamespaces, 0,
                                                        out.pointerDepth > 0))
         {
             if (const auto* ptr = std::get_if<std::shared_ptr<const interop::CppNativeStruct>>(&*native))
             {
+                // The Clang session mirrors a NativeSharp struct only for a NativeStruct argument.
+                out.kind = interop::CppTemplateArgument::Kind::NativeStruct;
                 out.nativeStruct = *ptr;
                 return true;
             }
