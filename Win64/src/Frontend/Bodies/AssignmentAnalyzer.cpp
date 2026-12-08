@@ -4436,6 +4436,39 @@ bool ProjectMethodBodyModel::tryCppAssignment(
     if (imported == nullptr || imported->origin != CppImportedTypeOrigin::CppRecord ||
         (sameType && nameLookup_->cppTrivialValueEligible(*ordinal)))
         return false;
+    // L-096: Assigning `null` to `std::shared_ptr<T>` or `std::unique_ptr<T>` (`m_kart_model = null;`) invokes its
+    //     public 0-argument `reset()` method to release ownership cleanly.
+    if (right.typeKey == "builtin:null" && memberModel_ != nullptr &&
+        (imported->identity.name().starts_with("shared_ptr__t") ||
+         imported->identity.name().starts_with("unique_ptr__t")))
+    {
+        for (const std::size_t memberOrd : memberModel_->findMembers(*ordinal, "reset"))
+        {
+            if (memberOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& resetSym = memberModel_->members()[memberOrd];
+            if (!resetSym.isCppExternal || resetSym.isStatic || !resetSym.parameters.empty() ||
+                resetSym.cppDeleted || resetSym.accessibility != ClassMemberAccessibility::Public)
+                continue;
+            MethodCallBinding resetCall;
+            resetCall.resolution = MethodCallResolutionKind::Resolved;
+            resetCall.syntax = expression;
+            resetCall.callerMethodMemberOrdinal = methodMemberOrdinal;
+            resetCall.scopeOrdinal = scopeOrdinal;
+            resetCall.methodName = "reset";
+            resetCall.receiverSyntax = expression->first();
+            resetCall.receiverTypeKey = left.typeKey;
+            resetCall.receiverTypeOrdinal = *ordinal;
+            resetCall.candidateMemberOrdinals = {memberOrd};
+            resetCall.viableCandidateMemberOrdinals = {memberOrd};
+            resetCall.selectedMemberOrdinal = memberOrd;
+            resetCall.resultTypeKey = resetSym.declaredTypeKey;
+            recordCallBinding(std::move(resetCall));
+            invalidateAssignedStorage(expression->first(), scopeOrdinal);
+            out.typeKey = resetSym.declaredTypeKey;
+            out.valid = true;
+            return true;
+        }
+    }
     const auto& functions = namespaceFunctionModel_->functions();
     const auto find = [&](std::string_view name) -> std::optional<std::size_t> {
         for (std::size_t index = 0; index < functions.size(); ++index)

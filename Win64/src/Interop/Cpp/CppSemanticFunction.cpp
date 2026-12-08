@@ -1103,6 +1103,18 @@ CppSemanticFunctionResult projectFunction(
         if (!symbol.declaredTypeKey.ends_with('*')) return failure("C++ reference return type is not yet mapped");
         symbol.declaredTypeKey.pop_back();
         symbol.isReferenceReturn = true;
+        // L-096: Dereferencing `std::shared_ptr<NsClass>` (`operator*`, used by `sp->member` and `*sp`) returns
+        //     `ClassMirror&` whose register value is the NativeSharp class object pointer itself, not a pointer to a
+        //     slot holding a reference. Project it as the class reference directly (`isReferenceReturn = false`).
+        if (symbol.name == "__nsc_cpp_deref" && lookup != nullptr && symbol.declaredTypeKey.starts_with("type:"))
+        {
+            if (const auto ord = lookup->typeOrdinalForIdentity(std::string_view(symbol.declaredTypeKey).substr(5));
+                ord && *ord < lookup->namedTypes().size() && !lookup->cppImportedType(*ord) &&
+                lookup->namedTypes()[*ord].kind == frontend::NamedTypeDeclarationKind::Class)
+            {
+                symbol.isReferenceReturn = false;
+            }
+        }
     }
     symbol.mangledName = *function.externalSymbol;
     symbol.cppCallingConvention = function.callingConvention;
@@ -1200,6 +1212,21 @@ CppSemanticFunctionResult projectFunction(
         frontend::MethodParameterSymbol parameter;
         parameter.name = input.name;
         parameter.typeKey = parameterType->nativeSharpTypeKey;
+        // L-096: `__nsc_rt::__make_shared_class__t...` takes a NativeSharp class reference directly (`ptr`), even
+        //     though the C++ signature spells the opaque mirror as `ClassMirror*`.
+        if (!reference && index == 0 && function.qualifiedName.starts_with("__nsc_rt::__make_shared_class__t") &&
+            lookup != nullptr && parameter.typeKey.starts_with("type:") && parameter.typeKey.ends_with('*'))
+        {
+            const std::string_view base =
+                std::string_view(parameter.typeKey).substr(5, parameter.typeKey.size() - 6);
+            if (const auto ord = lookup->typeOrdinalForIdentity(base);
+                ord && *ord < lookup->namedTypes().size() && !lookup->cppImportedType(*ord) &&
+                lookup->namedTypes()[*ord].kind == frontend::NamedTypeDeclarationKind::Class)
+            {
+                parameter.typeKey.pop_back();
+                parameter.ownership = sema::OwnershipKind::Owned;
+            }
+        }
         parameter.cppTransparentUnionAlternatives = std::move(transparentAlternatives);
         // Item 2.1: the base const of a pointer to pointer. / El const base de un puntero a puntero.
         parameter.pointerPointeeReadonly = cppPointeeReadonlyForNativeSharp(sourceType);
@@ -1431,6 +1458,19 @@ CppSemanticInstanceMethodResult projectCppSemanticInstanceMethod(
                 constructedResult = true;
             }
     if (!result) return fail("C++ instance method return type is not yet mapped");
+    // L-096: `std::shared_ptr<NsClass>::get()` returns `ClassMirror*`, whose register value is the NativeSharp class
+    //     reference itself (`ptr`), not a pointer to a class reference slot.
+    if (!referenceReturn && lookup != nullptr && method.name == "get" &&
+        record.qualifiedName.starts_with("std::shared_ptr<") &&
+        result->nativeSharpTypeKey.starts_with("type:") && result->nativeSharpTypeKey.ends_with('*'))
+    {
+        const std::string_view base =
+            std::string_view(result->nativeSharpTypeKey).substr(5, result->nativeSharpTypeKey.size() - 6);
+        if (const auto ord = lookup->typeOrdinalForIdentity(base);
+            ord && *ord < lookup->namedTypes().size() && !lookup->cppImportedType(*ord) &&
+            lookup->namedTypes()[*ord].kind == frontend::NamedTypeDeclarationKind::Class)
+            result->nativeSharpTypeKey.pop_back();
+    }
     std::vector<CppScalarTypeMapping> parameters;
     std::vector<std::uint8_t> objectSizeModes;
     std::vector<frontend::ParameterPassKind> passKinds;
@@ -2074,6 +2114,7 @@ bool provideExperimentalCppLifetimeMethods(
                     method.parameterPointeeWideCharacter.push_back(parameter.cppPointerPointeeWideCharacter);
                     method.parameterPassKinds.push_back(parameter.passKind);
                     method.parameterRvalueReferences.push_back(parameter.cppRvalueReference);
+                    method.parameterOwned.push_back(parameter.ownership == sema::OwnershipKind::Owned);
                 }
                 method.cppSignatureSuffix = "#factory:" + *declaration.externalSymbol;
                 method.factory = true;

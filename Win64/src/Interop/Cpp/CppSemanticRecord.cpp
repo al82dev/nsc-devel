@@ -1135,6 +1135,7 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
                                      std::move(*mapped), field.dllImport, pointeeReadonly, field.access};
     projected.threadLocal = field.threadLocal;
     projected.tlsOnDemand = field.threadLocal && field.cppTlsOnDemand;
+    projected.constantValue = field.constantValue;
     return projected;
 }
 
@@ -1150,6 +1151,14 @@ frontend::CppImportedStaticField toCppImportedStaticField(const CppSemanticStati
     imported.threadLocal = field.threadLocal;
     imported.tlsOnDemand = field.tlsOnDemand;
     imported.referenceStorage = field.referenceStorage;
+    if (field.constantValue && !field.referenceStorage && !field.threadLocal && !field.dllImport)
+    {
+        imported.hasConstantValue = true;
+        imported.constantKind = static_cast<std::uint8_t>(field.constantValue->kind);
+        imported.constantIntegerBits = field.constantValue->integerBits;
+        imported.constantFloating = field.constantValue->floating;
+        imported.constantBoolean = field.constantValue->boolean;
+    }
     return imported;
 }
 

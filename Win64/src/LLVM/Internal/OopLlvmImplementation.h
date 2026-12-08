@@ -1212,6 +1212,8 @@ private:
     // paid for only where the program relies on the default -- an aggregate filled field by field,
     // which is exactly the C-style struct idiom the analysis deliberately permits.
     bool emitDefaultLocalStorage(const frontend::ProjectOopMirNode* node, std::string& error);
+    bool structContainsNonTrivialCppField(std::string_view typeKey) const;
+    bool emitDefaultCppStructFields(LLVMValueRef address, std::string_view typeKey, std::string& error);
 
     bool lowerTryRegion(const frontend::ProjectOopMirNode* node, std::string& error);
 

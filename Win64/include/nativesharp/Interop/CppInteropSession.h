@@ -221,6 +221,8 @@ struct CppNativeStruct
     //     not mirrored (`b3AlignedObjectArray<b3GraphicsInstance*>`): C++ needs no layout to hold `T*`.
     // ES: NA2: solo declarado (struct C++ incompleto), para un argumento puntero a un struct cuyo layout no se espeja.
     bool opaque = false;
+    // L-096: true when this opaque mirror represents a NativeSharp reference class (`std::shared_ptr<MyClass>`).
+    bool isClass = false;
     // MM1: the methods its mirror declares. / Los metodos que declara su espejo.
     std::vector<CppNativeStructMethod> methods;
 };
@@ -628,6 +630,12 @@ public:
     // T13-010: Sema instantiates the template with the arguments; nullopt when it is not a template here.
     virtual std::optional<CppTemplateInstantiation> instantiateTemplate(
         std::string_view, bool, std::span<const CppTemplateArgument>) const { return std::nullopt; }
+    // L-096: Instantiates `std::shared_ptr<ClassMirror>` and declares a `__nsc_rt::__make_shared_class__t...`
+    //     factory that wraps a NativeSharp class instance with the runtime `__nsc_destroy_class_object` deleter.
+    virtual std::optional<CppTemplateInstantiation> instantiateMakeSharedClass(const CppNativeStruct&) const
+    {
+        return std::nullopt;
+    }
     // EN: AR1. When NativeSharp names a C++ typedef/using alias whose underlying type is an uninstantiated class
     //     template specialization (such as std::ofstream -> std::basic_ofstream<char, std::char_traits<char>>),
     //     complete and instantiate that specialization on demand so it enters the imported record inventory.

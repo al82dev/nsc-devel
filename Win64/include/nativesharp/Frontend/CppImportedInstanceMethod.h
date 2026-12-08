@@ -84,5 +84,7 @@ struct CppImportedLifetimeMethod
     bool templateSpecialization = false;
     // WC2: which parameters are by-value pointers to `wchar_t`, which a NativeSharp string may reach (WC1).
     std::vector<bool> parameterPointeeWideCharacter = {};
+    // L-096: which parameters transfer NativeSharp class ownership (e.g. make_shared<NsClass> helper).
+    std::vector<bool> parameterOwned = {};
 };
 }

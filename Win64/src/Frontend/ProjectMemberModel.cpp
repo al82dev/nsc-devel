@@ -294,6 +294,8 @@ bool ProjectMemberModel::addCppLifetimeMember(
         // WC2: a `const wchar_t*` parameter takes a NativeSharp string, as a function's does (WC1).
         parameter.cppPointerPointeeWideCharacter = i < imported.parameterPointeeWideCharacter.size() &&
             imported.parameterPointeeWideCharacter[i];
+        if (i < imported.parameterOwned.size() && imported.parameterOwned[i])
+            parameter.ownership = sema::OwnershipKind::Owned;
         parameter.passKind = imported.parameterPassKinds.empty() ? ParameterPassKind::Value
                                                                  : imported.parameterPassKinds[i];
         // T19-007: a C++ `T&&` parameter. / Un parametro C++ `T&&`.
@@ -954,6 +956,11 @@ bool ProjectMemberModel::build(
         member.cppThreadLocal = imported.threadLocal;
         member.cppTlsOnDemand = imported.tlsOnDemand;
         member.cppReferenceStorage = imported.referenceStorage;
+        member.cppHasConstantValue = imported.hasConstantValue;
+        member.cppConstantKind = imported.constantKind;
+        member.cppConstantIntegerBits = imported.constantIntegerBits;
+        member.cppConstantFloating = imported.constantFloating;
+        member.cppConstantBoolean = imported.constantBoolean;
         const auto memberOrdinal = members_.size();
         members_.push_back(std::move(member));
         membersByType_[*ordinal].push_back(memberOrdinal);

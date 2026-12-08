@@ -35,7 +35,7 @@ constexpr char kProjMagic[8] = {'N', 'S', 'C', 'M', 'E', 'M', 'P', 'R'};
 constexpr char kLibProjMagic[8] = {'N', 'S', 'C', 'L', 'I', 'B', 'M', 'P'};
 constexpr char kFuncProjMagic[8] = {'N', 'S', 'C', 'F', 'N', 'P', 'R', 'J'};
 constexpr char kGlobProjMagic[8] = {'N', 'S', 'C', 'G', 'L', 'P', 'R', 'J'};
-constexpr std::uint32_t kProjSchema = 1;
+constexpr std::uint32_t kProjSchema = 3;
 constexpr std::uint32_t kLibProjSchema = 2;
 std::atomic<std::uint64_t> gProjTempOrdinal{0};
 
@@ -277,6 +277,7 @@ std::vector<std::uint8_t> serializeBundle(const std::string& keyHex, const CppMe
         pushBool(body, m.implicitMoveOnly);
         pushBool(body, m.templateSpecialization);
         pushBoolVec(body, m.parameterPointeeWideCharacter);
+        pushBoolVec(body, m.parameterOwned);
     }
 
     pushU32(body, static_cast<std::uint32_t>(b.instanceMethods.size()));
@@ -384,6 +385,16 @@ std::vector<std::uint8_t> serializeBundle(const std::string& keyHex, const CppMe
         pushBool(body, f.tlsOnDemand);
         pushBool(body, f.referenceStorage);
         pushBool(body, f.sharedExternalSymbolVerified);
+        pushBool(body, f.hasConstantValue);
+        if (f.hasConstantValue)
+        {
+            pushU8(body, f.constantKind);
+            pushU64(body, f.constantIntegerBits);
+            std::uint64_t dblBits = 0;
+            std::memcpy(&dblBits, &f.constantFloating, sizeof(dblBits));
+            pushU64(body, dblBits);
+            pushBool(body, f.constantBoolean);
+        }
     }
 
     const auto bodyHash = basic::sha256(body);
@@ -431,7 +442,8 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
             !r.passKindVec(m.parameterPassKinds) || !r.u8(acc) || !r.strVec(m.cppParameterSpellings) ||
             !r.str(m.cppSignatureSuffix) || !r.str(m.cppDeclarationSpelling) ||
             !r.boolVec(m.parameterRvalueReferences) || !r.flag(m.factory) || !r.flag(m.implicitMoveOnly) ||
-            !r.flag(m.templateSpecialization) || !r.boolVec(m.parameterPointeeWideCharacter))
+            !r.flag(m.templateSpecialization) || !r.boolVec(m.parameterPointeeWideCharacter) ||
+            !r.boolVec(m.parameterOwned))
             return false;
         m.projectOrdinal = static_cast<std::size_t>(ord);
         m.kind = static_cast<CppImportedLifetimeKind>(kind);
@@ -522,8 +534,17 @@ bool deserializeBundle(std::span<const std::uint8_t> data,
         if (!r.u64(ord) || !r.str(f.ownerIdentityKey) || !r.str(f.name) || !r.str(f.externalSymbol) ||
             !r.str(f.typeKey) || !r.flag(f.isConst) || !r.flag(f.isVolatile) || !r.flag(f.dllImport) ||
             !r.flag(f.pointeeReadonly) || !r.u8(acc) || !r.flag(f.threadLocal) ||
-            !r.flag(f.tlsOnDemand) || !r.flag(f.referenceStorage) || !r.flag(f.sharedExternalSymbolVerified))
+            !r.flag(f.tlsOnDemand) || !r.flag(f.referenceStorage) || !r.flag(f.sharedExternalSymbolVerified) ||
+            !r.flag(f.hasConstantValue))
             return false;
+        if (f.hasConstantValue)
+        {
+            std::uint64_t dblBits = 0;
+            if (!r.u8(f.constantKind) || !r.u64(f.constantIntegerBits) || !r.u64(dblBits) ||
+                !r.flag(f.constantBoolean))
+                return false;
+            std::memcpy(&f.constantFloating, &dblBits, sizeof(f.constantFloating));
+        }
         f.projectOrdinal = static_cast<std::size_t>(ord);
         f.accessibility = static_cast<ClassMemberAccessibility>(acc);
     }

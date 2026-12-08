@@ -1068,20 +1068,57 @@ bool ProjectObjectLayoutModel::collectStructPhysicalFields(
     std::vector<std::size_t>& fieldMembers,
     diagnostics::DiagnosticEngine& diagnostics)
 {
+    const bool isUnion = parseStructLayoutOptions(nameLookup_->namedTypes()[typeOrdinal]).isUnion;
     for (const std::size_t memberOrdinal : memberModel_->membersOfType(typeOrdinal))
     {
         if (memberOrdinal >= memberModel_->members().size()) continue;
         const ClassMemberSymbol& member = memberModel_->members()[memberOrdinal];
         if (member.kind != ClassMemberKind::Field || member.isStatic) continue;
-        const std::optional<TypeLayout> fieldLayout = rejectStructFutureField(member, diagnostics)
-            ? std::nullopt : layoutTypeSyntax(member.declaredTypeSyntax, diagnostics, member.range);
+        const bool flexible = ProjectMemberModel::flexibleArrayElementTypeKey(
+            member.declaredTypeKey).has_value();
+        // L-097: A non-union NativeSharp struct may hold a non-trivial C++ record field (such as `std.string` in
+        //     `LineInfo` or `TextureSearchPath`), taking Clang's layout; ownership queries treat such structs as
+        //     move-only and drop-bearing, while constructors and drop glue run C++ ctors/dtors in place.
+        std::optional<TypeLayout> cppStructField;
+        if (nameLookup_ && !isUnion && !member.isBitField && !flexible)
+        {
+            std::string_view leafKey(member.declaredTypeKey);
+            std::uint64_t totalCount = 1;
+            bool arrayValid = true;
+            while (const auto elem = ProjectMemberModel::fixedArrayElementTypeKey(leafKey))
+            {
+                const auto cnt = ProjectMemberModel::fixedArrayCount(leafKey);
+                if (!cnt.has_value() ||
+                    (*cnt != 0 && totalCount > std::numeric_limits<std::uint64_t>::max() / *cnt))
+                {
+                    arrayValid = false;
+                    break;
+                }
+                totalCount *= *cnt;
+                leafKey = leafKey.substr(0, elem->size());
+            }
+            if (arrayValid && leafKey.starts_with("type:") && !leafKey.ends_with('*'))
+                if (const auto type = nameLookup_->typeOrdinalForIdentity(leafKey.substr(5)))
+                    if (const auto* imported = nameLookup_->cppImportedType(*type);
+                        imported && imported->origin == CppImportedTypeOrigin::CppRecord && imported->objectLayout &&
+                        !imported->isIncomplete && imported->deferredImportError.empty() &&
+                        !nameLookup_->cppTrivialValueEligible(*type))
+                    {
+                        const std::uint64_t elemSize = imported->objectLayout->sizeBytes;
+                        const std::uint64_t elemAlign = imported->objectLayout->alignmentBytes;
+                        if (elemSize == 0 || totalCount <= std::numeric_limits<std::uint64_t>::max() / elemSize)
+                            cppStructField = TypeLayout{elemSize * totalCount, elemAlign};
+                    }
+        }
+        const std::optional<TypeLayout> fieldLayout = cppStructField
+            ? cppStructField
+            : (rejectStructFutureField(member, diagnostics)
+                   ? std::nullopt : layoutTypeSyntax(member.declaredTypeSyntax, diagnostics, member.range));
         if (!fieldLayout.has_value())
         {
             namedLayoutStates_[typeOrdinal] = NamedLayoutState::Failed;
             return false;
         }
-        const bool flexible = ProjectMemberModel::flexibleArrayElementTypeKey(
-            member.declaredTypeKey).has_value();
         std::optional<std::uint64_t> bitWidth;
         if (member.isBitField &&
             !structBitFieldWidth(
@@ -1168,7 +1205,8 @@ bool ProjectObjectLayoutModel::structFieldTransitivelyOwnsStorage(
     if (index >= fieldMembers.size()) return false;
     const ClassMemberSymbol& member = memberModel_->members()[fieldMembers[index]];
     if (member.declaredOwnership == sema::OwnershipKind::Owned) return true;
-    return memberModel_->typeTransitivelyOwnsStorage(member.declaredTypeKey);
+    return memberModel_->typeTransitivelyOwnsStorage(member.declaredTypeKey) ||
+        memberModel_->typeRequiresValueDrop(member.declaredTypeKey);
 }
 
 bool ProjectObjectLayoutModel::validateStructFieldOverlaps(

@@ -234,6 +234,18 @@ Token Lexer::nextToken()
         // NS304-T10-F01: `u8"..."` is a typed UTF-8 literal, not the `byte` keyword + string.
         token = lexUtf8String(begin);
     }
+    else if (current() == '@' && isIdentifierStart(peek()))
+    {
+        // L-095: C#-style verbatim identifier (`@out`, `@in`, ...) lets keyword names be spelled as identifiers.
+        advance();
+        const std::uint32_t identifierBegin = offset_;
+        advance();
+        while (isIdentifierPart(current()))
+        {
+            advance();
+        }
+        token = Token(TokenKind::Identifier, range(begin, offset_), text(identifierBegin, offset_));
+    }
     else if (isIdentifierStart(current()))
     {
         token = lexIdentifierOrKeyword(begin);

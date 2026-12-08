@@ -534,6 +534,34 @@ void ProjectOopHirModel::ownCppTemporaries()
             order.clear();
             indexHirParents(root.get(), parents, order);
         }
+        // L-096: A C++ factory construction taking an owned NativeSharp argument (e.g. make_shared<NsClass>) arrives
+        // wrapped in a FullExpressionCleanup. When its address is taken for a C++ temporary, unwrap that inner
+        // cleanup so the construction is owned in place below and closed at the enclosing full expression.
+        bool unwrappedInnerCleanup = false;
+        for (ProjectOopHirNode* node : order)
+        {
+            if (node->kind != ProjectOopHirNodeKind::FullExpressionCleanup ||
+                node->children.size() != 1 || node->children.front() == nullptr)
+                continue;
+            if (!cppConstruction(node->children.front().get())) continue;
+            const auto parentIt = parents.find(node);
+            if (parentIt == parents.end()) continue;
+            ProjectOopHirNode* holder = parentIt->second;
+            if (holder->kind != ProjectOopHirNodeKind::AddressValue &&
+                holder->kind != ProjectOopHirNodeKind::TemporaryAddress)
+                continue;
+            if (std::unique_ptr<ProjectOopHirNode>* slot = hirChildSlot(*holder, node))
+            {
+                *slot = std::move(node->children.front());
+                unwrappedInnerCleanup = true;
+            }
+        }
+        if (unwrappedInnerCleanup)
+        {
+            parents.clear();
+            order.clear();
+            indexHirParents(root.get(), parents, order);
+        }
         for (ProjectOopHirNode* node : order)
         {
             // A materialized temporary, or a construction whose address is taken directly.

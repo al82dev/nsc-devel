@@ -247,6 +247,7 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
 
     const auto records = needRecords ? clangSession_->recordsSnapshotShared() : nullptr;
     const auto functions = needFunctions ? clangSession_->freeFunctionsSnapshotShared() : nullptr;
+    const auto typeAliases = needRecords ? clangSession_->typeAliasesSnapshotShared() : nullptr;
 
     // Build O(N) lookup indices once for all pending captures in this session.
     std::unordered_map<std::string_view, const CppRecordDeclaration*, basic::TransparentStringHash, std::equal_to<>>
@@ -258,6 +259,19 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
         {
             if (r.clangUsr && !r.clangUsr->empty())
                 recordByUsr.emplace(*r.clangUsr, &r);
+        }
+    }
+    std::unordered_map<std::string_view, std::vector<const CppTypeAliasDeclaration*>,
+                       basic::TransparentStringHash, std::equal_to<>> aliasesByOwnerPrefix;
+    if (typeAliases)
+    {
+        aliasesByOwnerPrefix.reserve(typeAliases->size() + 16);
+        for (const auto& alias : *typeAliases)
+        {
+            const std::string_view qn = alias.qualifiedName;
+            const auto sep = qn.rfind("::");
+            if (sep != std::string_view::npos && sep > 0)
+                aliasesByOwnerPrefix[qn.substr(0, sep)].push_back(&alias);
         }
     }
 
@@ -339,11 +353,20 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
         CppIncrementalTemplateCache::InstantiationDelta delta;
         std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedRecKeys;
         std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedFnKeys;
+        std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedAliasKeys;
         std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedSpecUsrs;
 
         const auto addFunction = [&](const CppFunctionDeclaration& fn) {
             if (addedFnKeys.insert(functionIdentityKey(fn)).second)
                 delta.freeFunctions.push_back(fn);
+        };
+        const auto addNestedAliasesForOwner = [&](std::string_view ownerName) {
+            if (ownerName.empty()) return;
+            const auto it = aliasesByOwnerPrefix.find(ownerName);
+            if (it == aliasesByOwnerPrefix.end()) return;
+            for (const auto* alias : it->second)
+                if (addedAliasKeys.insert(alias->qualifiedName).second)
+                    delta.typeAliases.push_back(*alias);
         };
 
         const auto addRecordByUsr = [&](std::string_view usr) {
@@ -354,6 +377,25 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
             if (!addedRecKeys.insert(recordIdentityKey(r)).second) return;
             delta.records.push_back(r);
             delta.recordExtras.push_back(getExtra(r));
+            addNestedAliasesForOwner(r.qualifiedName);
+            if (!r.name.empty())
+            {
+                std::string nativeQualified;
+                for (const auto& seg : r.namespaceSegments)
+                {
+                    if (!nativeQualified.empty()) nativeQualified += "::";
+                    nativeQualified += seg;
+                }
+                for (const auto& enc : r.containingRecords)
+                {
+                    if (!nativeQualified.empty()) nativeQualified += "::";
+                    nativeQualified += enc;
+                }
+                if (!nativeQualified.empty()) nativeQualified += "::";
+                nativeQualified += r.name;
+                if (nativeQualified != r.qualifiedName)
+                    addNestedAliasesForOwner(nativeQualified);
+            }
             if (r.clangUsr && !r.clangUsr->empty())
             {
                 if (const auto& desc = getSpec(*r.clangUsr); desc && addedSpecUsrs.insert(*r.clangUsr).second)
@@ -374,6 +416,12 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
             for (const auto& usr : item.mutation.recordUsrs) addRecordByUsr(usr);
             if (item.inst && item.inst->clangUsr && !item.inst->clangUsr->empty())
                 addRecordByUsr(*item.inst->clangUsr);
+            if (item.captureRecords)
+            {
+                addNestedAliasesForOwner(item.requestName);
+                if (item.inst && !item.inst->name.empty())
+                    addNestedAliasesForOwner(item.inst->name);
+            }
         }
 
         if (item.captureFunctions || !item.mutation.functionUsrs.empty() || !item.mutation.macroWrappers.empty())
@@ -490,6 +538,14 @@ void IndexedCppSession::applyOverlayDeltaLocked(
             changed = true;
         }
     }
+    for (const auto& alias : delta.typeAliases)
+    {
+        if (!alias.qualifiedName.empty() && overlayTypeAliasKeys_.insert(alias.qualifiedName).second)
+        {
+            overlayTypeAliases_.push_back(alias);
+            changed = true;
+        }
+    }
     for (const auto& l : delta.nativeStructLayouts)
     {
         const std::string nKey = nativeLayoutNameKey(l);
@@ -520,6 +576,7 @@ void IndexedCppSession::applyOverlayDeltaLocked(
         ++baseGeneration_;
         recordsCache_.reset();
         freeFunctionsCache_.reset();
+        typeAliasesCache_.reset();
     }
 }
 
@@ -832,7 +889,19 @@ std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> IndexedCppSession::t
     if (state_ != CppSessionState::Ready) return nullptr;
     if (clangSession_) return clangSession_->typeAliasesSnapshotShared();
     if (!typeAliasesCache_)
-        typeAliasesCache_ = std::make_shared<const std::vector<CppTypeAliasDeclaration>>(reader_.readAllTypeAliases());
+    {
+        auto merged = reader_.readAllTypeAliases();
+        if (!overlayTypeAliases_.empty())
+        {
+            std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seen;
+            seen.reserve(merged.size() * 2 + overlayTypeAliases_.size());
+            for (const auto& alias : merged) seen.insert(alias.qualifiedName);
+            for (const auto& alias : overlayTypeAliases_)
+                if (seen.insert(alias.qualifiedName).second)
+                    merged.push_back(alias);
+        }
+        typeAliasesCache_ = std::make_shared<const std::vector<CppTypeAliasDeclaration>>(std::move(merged));
+    }
     return typeAliasesCache_;
 }
 
@@ -1438,6 +1507,16 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
         appliedDeltaKeys_.push_back(key);
     }
     return result;
+}
+
+std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateMakeSharedClass(
+    const CppNativeStruct& structure) const
+{
+    std::lock_guard lock(mutex_);
+    if (state_ != CppSessionState::Ready) return std::nullopt;
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly) return std::nullopt;
+    auto* clang = ensureClangMaterializedLocked("instantiateMakeSharedClass");
+    return clang ? clang->instantiateMakeSharedClass(structure) : std::nullopt;
 }
 
 bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName) const
