@@ -5218,6 +5218,49 @@ private:
         auto& value = result.value;
         std::size_t index = cursor.index;
         const auto kind = tokens_[index].kind();
+        // EN: L-102. `fn(params) -> result` in a template argument list is a C++ function type (the argument of
+        //     `std::function<void(irr::video::IImage*)>`): each parameter and the result are template arguments.
+        // ES: L-102. `fn(params) -> result` en una lista de argumentos de plantilla es un tipo funcion C++: cada
+        //     parametro y el resultado son argumentos de plantilla.
+        if (kind == lexer::TokenKind::Identifier && tokens_[index].lexeme() == "fn" && index + 1 < tokens_.size() &&
+            tokens_[index + 1].kind() == lexer::TokenKind::LeftParen)
+        {
+            std::vector<interop::CppTemplateArgument> parameters;
+            Position at{index + 2, false};
+            if (at.index < tokens_.size() && tokens_[at.index].kind() != lexer::TokenKind::RightParen)
+            {
+                while (true)
+                {
+                    const auto parameter = parseArgument(at, depth + 1, true);
+                    if (!parameter || parameter->next.half) return std::nullopt;
+                    if (parameter->failed) { result.failed = true; return result; }
+                    if (parameter->value.kind != interop::CppTemplateArgument::Kind::Type &&
+                        parameter->value.kind != interop::CppTemplateArgument::Kind::NativeStruct) return std::nullopt;
+                    parameters.push_back(parameter->value);
+                    at = parameter->next;
+                    if (at.index < tokens_.size() && tokens_[at.index].kind() == lexer::TokenKind::Comma)
+                    {
+                        ++at.index;
+                        continue;
+                    }
+                    break;
+                }
+            }
+            if (at.index + 1 >= tokens_.size() || tokens_[at.index].kind() != lexer::TokenKind::RightParen ||
+                tokens_[at.index + 1].kind() != lexer::TokenKind::Arrow) return std::nullopt;
+            at.index += 2;
+            const auto resultType = parseArgument(at, depth + 1, true);
+            if (!resultType) return std::nullopt;
+            if (resultType->failed) { result.failed = true; return result; }
+            if (resultType->value.kind != interop::CppTemplateArgument::Kind::Type &&
+                resultType->value.kind != interop::CppTemplateArgument::Kind::NativeStruct) return std::nullopt;
+            value.kind = interop::CppTemplateArgument::Kind::FunctionPointer;
+            value.functionTypeOnly = true;
+            value.functionParts.push_back(resultType->value);
+            for (auto& parameter : parameters) value.functionParts.push_back(std::move(parameter));
+            result.next = resultType->next;
+            return result;
+        }
         const auto builtin = builtinName(kind);
         if (!builtin.empty())
         {
