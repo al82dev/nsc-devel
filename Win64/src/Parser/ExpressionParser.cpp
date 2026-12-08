@@ -1165,6 +1165,7 @@ ast::AstNode* Parser::parseArgument()
                                                  join(start, tokens_[index_ - 1].range()));
             argument->setTypeSyntax(type);
         }
+        else if (at(TokenKind::LeftBrace)) argument = parseAggregateInitializer();
         else argument = parseAssignmentExpression();
     }
     if (argument != nullptr && !argumentName.empty())

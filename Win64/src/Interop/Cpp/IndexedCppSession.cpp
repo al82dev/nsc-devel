@@ -532,11 +532,22 @@ void IndexedCppSession::applyOverlayDeltaLocked(
     }
     for (const auto& fn : delta.freeFunctions)
     {
-        if (overlayFunctionKeys_.insert(functionIdentityKey(fn)).second)
+        const std::string fnKey = functionIdentityKey(fn);
+        if (!overlayFunctionKeys_.insert(fnKey).second) continue;
+        // Replace an earlier overlay entry sharing the same Clang USR (e.g. when a later template
+        // instantiation resolves an unresolved noexcept specification on the same declaration).
+        if (fn.clangUsr && !fn.clangUsr->empty() && fn.cMacroWrapper.empty())
         {
-            overlayFunctions_.push_back(fn);
-            changed = true;
+            if (const auto it = overlayFunctionByUsr_.find(*fn.clangUsr); it != overlayFunctionByUsr_.end())
+            {
+                overlayFunctions_[it->second] = fn;
+                changed = true;
+                continue;
+            }
+            overlayFunctionByUsr_.emplace(*fn.clangUsr, overlayFunctions_.size());
         }
+        overlayFunctions_.push_back(fn);
+        changed = true;
     }
     for (const auto& alias : delta.typeAliases)
     {
@@ -813,11 +824,32 @@ std::shared_ptr<const std::vector<CppFunctionDeclaration>> IndexedCppSession::fr
         if (!overlayFunctions_.empty())
         {
             std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seen;
+            std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> indexByUsr;
             seen.reserve(merged.size() * 2 + overlayFunctions_.size());
-            for (const auto& fn : merged) seen.insert(functionIdentityKey(fn));
+            indexByUsr.reserve(merged.size() * 2 + overlayFunctions_.size());
+            for (std::size_t idx = 0; idx < merged.size(); ++idx)
+            {
+                const auto& fn = merged[idx];
+                seen.insert(functionIdentityKey(fn));
+                if (fn.clangUsr && !fn.clangUsr->empty() && fn.cMacroWrapper.empty())
+                    indexByUsr.emplace(*fn.clangUsr, idx);
+            }
             for (const auto& fn : overlayFunctions_)
-                if (seen.insert(functionIdentityKey(fn)).second)
-                    merged.push_back(fn);
+            {
+                if (!seen.insert(functionIdentityKey(fn)).second) continue;
+                // A post-instantiation delta may resolve a declaration's noexcept specification without
+                // changing its Clang USR; upgrade the base index entry in place rather than duplicating it.
+                if (fn.clangUsr && !fn.clangUsr->empty() && fn.cMacroWrapper.empty())
+                {
+                    if (const auto it = indexByUsr.find(*fn.clangUsr); it != indexByUsr.end())
+                    {
+                        merged[it->second] = fn;
+                        continue;
+                    }
+                    indexByUsr.emplace(*fn.clangUsr, merged.size());
+                }
+                merged.push_back(fn);
+            }
         }
         freeFunctionsCache_ = std::make_shared<const std::vector<CppFunctionDeclaration>>(std::move(merged));
     }

@@ -40,11 +40,41 @@
 
 namespace nativesharp::frontend
 {
+// L-091: classification of a C++ braced initializer list (`{}`, `{{...}}`, `{ {k, v}, ... }`, `Type{...}`).
+enum class CppBracedInitKind
+{
+    None,
+    DefaultConstruct,
+    DirectConstruct,
+    SingleValueUnwrap,
+    ArrayElements,
+    SequenceInsert,
+    MapEntries
+};
+
+struct CppBracedInitElementBinding final
+{
+    const ast::AstNode* valueSyntax = nullptr;
+    ProjectImplicitConversion valueConversion;
+    const ast::AstNode* keySyntax = nullptr;
+    ProjectImplicitConversion keyConversion;
+    std::optional<std::size_t> callMemberOrdinal;
+    std::optional<std::size_t> assignFunctionOrdinal;
+    bool assignRightByAddress = false;
+    bool assignRightHasConversion = false;
+    ProjectImplicitConversion assignRightConversion;
+};
+
 struct MethodAggregateInitializerBinding final
 {
     const ast::AstNode* syntax = nullptr;
     std::string targetTypeKey;
     bool generalized = false;
     std::vector<MethodAggregateInitializerEntryBinding> entries;
+    CppBracedInitKind cppKind = CppBracedInitKind::None;
+    std::optional<std::size_t> cppTargetTypeOrdinal;
+    std::optional<std::size_t> cppConstructorOrdinal;
+    std::string cppElementTypeKey;
+    std::vector<CppBracedInitElementBinding> cppElements;
 };
 }

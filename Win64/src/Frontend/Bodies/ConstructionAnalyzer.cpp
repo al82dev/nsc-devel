@@ -1056,6 +1056,499 @@ void ProjectMethodBodyModel::validateAggregateInitializerCompleteness(
     }
 }
 
+bool ProjectMethodBodyModel::tryBindCppBracedInitializer(
+    const ast::AstNode* syntax,
+    const std::string& targetTypeKey,
+    std::size_t methodMemberOrdinal,
+    std::size_t scopeOrdinal,
+    diagnostics::DiagnosticEngine& diagnostics,
+    ExpressionResult& outResult)
+{
+    if (syntax == nullptr || nameLookup_ == nullptr || memberModel_ == nullptr ||
+        !targetTypeKey.starts_with("type:"))
+        return false;
+    const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(targetTypeKey).substr(5));
+    if (!ordinal.has_value()) return false;
+    const auto* imported = nameLookup_->cppImportedType(*ordinal);
+    if (imported == nullptr || imported->origin != CppImportedTypeOrigin::CppRecord ||
+        imported->isIncomplete || !imported->deferredImportError.empty())
+        return false;
+
+    const auto findDefaultCtor = [&](std::size_t typeOrd) -> std::optional<std::size_t> {
+        for (const std::size_t memberOrd : memberModel_->findMembers(typeOrd, ".ctor"))
+        {
+            if (memberOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& ctor = memberModel_->members()[memberOrd];
+            if (ctor.isCppExternal && !ctor.cppDeleted && !ctor.cppFactoryConstructor &&
+                ctor.accessibility == ClassMemberAccessibility::Public && ctor.parameters.empty())
+                return memberOrd;
+        }
+        return std::nullopt;
+    };
+
+    const auto findCppAssign = [&](const std::string& lhsKey,
+                                   const ExpressionResult& rhs,
+                                   CppBracedInitElementBinding& elem) -> bool {
+        if (!lhsKey.starts_with("type:")) return true;
+        const auto lhsOrd = nameLookup_->typeOrdinalForIdentity(std::string_view(lhsKey).substr(5));
+        const auto* lhsImp = lhsOrd ? nameLookup_->cppImportedType(*lhsOrd) : nullptr;
+        if (lhsImp == nullptr || lhsImp->origin != CppImportedTypeOrigin::CppRecord ||
+            nameLookup_->cppTrivialValueEligible(*lhsOrd))
+        {
+            const ProjectImplicitConversion conv = classifyImportedFlexibleConversion(rhs, lhsKey);
+            if (!conv.exists()) return false;
+            elem.valueConversion = conv;
+            return true;
+        }
+        if (namespaceFunctionModel_ == nullptr) return false;
+        const auto& functions = namespaceFunctionModel_->functions();
+        const bool sameType = rhs.typeKey == lhsKey;
+        ProjectImplicitConversion conv;
+        const auto findOp = [&](std::string_view opName, bool allowStringLiteral) -> std::optional<std::size_t> {
+            for (std::size_t idx = 0; idx < functions.size(); ++idx)
+            {
+                const auto& fn = functions[idx];
+                if (fn.name != opName || fn.parameters.size() != 2) continue;
+                if (fn.parameters[0].passKind != ParameterPassKind::Ref ||
+                    fn.parameters[0].pointeeTypeKey != lhsKey) continue;
+                if (sameType)
+                {
+                    if (fn.parameters[1].passKind == ParameterPassKind::Value ||
+                        fn.parameters[1].pointeeTypeKey != lhsKey) continue;
+                }
+                else
+                {
+                    const std::string& rhsTarget = fn.parameters[1].passKind == ParameterPassKind::Value
+                        ? fn.parameters[1].typeKey : fn.parameters[1].pointeeTypeKey;
+                    if (rhsTarget != rhs.typeKey)
+                    {
+                        if (allowStringLiteral && rhs.typeKey == "string-literal" &&
+                            fn.parameters[1].passKind == ParameterPassKind::Value &&
+                            fn.parameters[1].pointerPointeeReadonly &&
+                            (rhsTarget == "builtin:sbyte*" || rhsTarget == "builtin:byte*" ||
+                             rhsTarget == "builtin:char*"))
+                        {
+                            conv = ProjectImplicitConversion{
+                                ProjectConversionKind::StringLiteralToCharPointer, 5, rhs.typeKey, rhsTarget,
+                                std::nullopt};
+                            return idx;
+                        }
+                        continue;
+                    }
+                }
+                return idx;
+            }
+            return std::nullopt;
+        };
+        const bool prvalue = !rhs.addressable;
+        std::optional<std::size_t> selected = prvalue ? findOp("__nsc_cpp_assign_move", false) : std::nullopt;
+        if (!selected) selected = findOp("__nsc_cpp_assign_copy", false);
+        if (!selected && !sameType)
+        {
+            selected = findOp("__nsc_cpp_assign_move", true);
+            if (!selected) selected = findOp("__nsc_cpp_assign_copy", true);
+        }
+        if (!selected && !sameType)
+        {
+            const ProjectImplicitConversion converted =
+                classifyImplicit(rhs.typeKey, lhsKey, rhs.integerConstant);
+            if (converted.exists() && converted.kind == ProjectConversionKind::UserDefinedImplicit)
+            {
+                const auto findSame = [&](std::string_view opName) -> std::optional<std::size_t> {
+                    for (std::size_t idx = 0; idx < functions.size(); ++idx)
+                    {
+                        const auto& fn = functions[idx];
+                        if (fn.name == opName && fn.parameters.size() == 2 &&
+                            fn.parameters[0].passKind == ParameterPassKind::Ref &&
+                            fn.parameters[0].pointeeTypeKey == lhsKey &&
+                            fn.parameters[1].passKind != ParameterPassKind::Value &&
+                            fn.parameters[1].pointeeTypeKey == lhsKey)
+                            return idx;
+                    }
+                    return std::nullopt;
+                };
+                selected = findSame("__nsc_cpp_assign_move");
+                if (!selected) selected = findSame("__nsc_cpp_assign_copy");
+                if (selected) conv = converted;
+            }
+        }
+        if (!selected) return false;
+        elem.assignFunctionOrdinal = *selected;
+        elem.assignRightByAddress = functions[*selected].parameters[1].passKind != ParameterPassKind::Value;
+        elem.assignRightHasConversion = conv.exists() && conv.kind != ProjectConversionKind::Identity;
+        elem.assignRightConversion = conv;
+        return true;
+    };
+
+    const auto recordResult = [&](MethodAggregateInitializerBinding binding, bool valid) {
+        aggregateInitializerBindingBySyntax_[syntax] = aggregateInitializerBindings_.size();
+        aggregateInitializerBindings_.push_back(std::move(binding));
+        outResult = {};
+        outResult.typeKey = targetTypeKey;
+        outResult.valid = valid;
+        outResult.addressable = false;
+        outResult.assignable = false;
+        recordExpressionType(syntax, methodMemberOrdinal, scopeOrdinal, outResult);
+    };
+
+    const auto& children = syntax->children();
+    const std::string& recName = imported->identity.name();
+
+    // Case 1: empty `{}` -> C++ default constructor.
+    if (children.empty())
+    {
+        if (const auto defaultCtor = findDefaultCtor(*ordinal))
+        {
+            MethodAggregateInitializerBinding binding;
+            binding.syntax = syntax;
+            binding.targetTypeKey = targetTypeKey;
+            binding.cppKind = CppBracedInitKind::DefaultConstruct;
+            binding.cppTargetTypeOrdinal = *ordinal;
+            binding.cppConstructorOrdinal = *defaultCtor;
+            recordResult(std::move(binding), true);
+            return true;
+        }
+        return false;
+    }
+
+    // Case 2: `std::array<E, N>` with `{{ e0, e1, ... }}` or `{ e0, e1, ... }`.
+    if (recName.starts_with("array__t"))
+    {
+        const auto defaultCtor = findDefaultCtor(*ordinal);
+        std::optional<std::size_t> indexMethod;
+        std::string elemTypeKey;
+        for (const std::size_t mOrd : memberModel_->findMembers(*ordinal, "get_Item"))
+        {
+            if (mOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& m = memberModel_->members()[mOrd];
+            if (m.isCppExternal && !m.isStatic && !m.isReadonly && m.parameters.size() == 1 &&
+                ProjectTypeConversion::isIntegral(m.parameters[0].typeKey) && m.isReferenceReturn &&
+                m.accessibility == ClassMemberAccessibility::Public)
+            {
+                indexMethod = mOrd;
+                elemTypeKey = m.declaredTypeKey;
+                break;
+            }
+        }
+        if (defaultCtor.has_value() && indexMethod.has_value() && !elemTypeKey.empty())
+        {
+            const std::vector<ast::AstNode*>* elems = &children;
+            if (children.size() == 1 && children[0] != nullptr &&
+                children[0]->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                children[0]->typeSyntax() == nullptr)
+                elems = &children[0]->children();
+
+            MethodAggregateInitializerBinding binding;
+            binding.syntax = syntax;
+            binding.targetTypeKey = targetTypeKey;
+            binding.cppKind = CppBracedInitKind::ArrayElements;
+            binding.cppTargetTypeOrdinal = *ordinal;
+            binding.cppConstructorOrdinal = *defaultCtor;
+            binding.cppElementTypeKey = elemTypeKey;
+            bool valid = true;
+            for (const ast::AstNode* elemNode : *elems)
+            {
+                ExpressionResult elemRes = (elemNode != nullptr &&
+                    elemNode->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                    elemNode->typeSyntax() == nullptr)
+                    ? bindAggregateInitializer(elemNode, elemTypeKey, methodMemberOrdinal, scopeOrdinal, diagnostics)
+                    : analyzeExpression(elemNode, methodMemberOrdinal, scopeOrdinal, diagnostics, false, false, true);
+                CppBracedInitElementBinding eb;
+                eb.valueSyntax = elemNode;
+                eb.callMemberOrdinal = *indexMethod;
+                if (!elemRes.valid) valid = false;
+                else if (!findCppAssign(elemTypeKey, elemRes, eb))
+                {
+                    diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
+                        diagnostics::DiagnosticSeverity::Error, elemNode->range(),
+                        "cannot convert braced initializer element of type '" + elemRes.typeKey +
+                            "' to std::array element type '" + elemTypeKey + "'");
+                    valid = false;
+                }
+                binding.cppElements.push_back(std::move(eb));
+            }
+            recordResult(std::move(binding), valid);
+            return true;
+        }
+    }
+
+    // Case 3: `std::map<K, V>` / `std::unordered_map<K, V>` with `{ { k0, v0 }, ... }`.
+    if (recName.starts_with("map__t") || recName.starts_with("unordered_map__t"))
+    {
+        const bool allPairs = std::ranges::all_of(children, [](const ast::AstNode* entry) {
+            return entry != nullptr &&
+                entry->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                entry->typeSyntax() == nullptr && entry->children().size() == 2;
+        });
+        const auto defaultCtor = findDefaultCtor(*ordinal);
+        std::vector<std::size_t> indexMethods;
+        std::string keyTypeKey;
+        std::string valTypeKey;
+        for (const std::size_t mOrd : memberModel_->findMembers(*ordinal, "get_Item"))
+        {
+            if (mOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& m = memberModel_->members()[mOrd];
+            if (m.isCppExternal && !m.isStatic && m.parameters.size() == 1 && m.isReferenceReturn &&
+                m.accessibility == ClassMemberAccessibility::Public)
+            {
+                indexMethods.push_back(mOrd);
+                if (keyTypeKey.empty())
+                {
+                    keyTypeKey = m.parameters[0].passKind == ParameterPassKind::Value
+                        ? m.parameters[0].typeKey : m.parameters[0].pointeeTypeKey;
+                    valTypeKey = m.declaredTypeKey;
+                }
+            }
+        }
+        if (allPairs && defaultCtor.has_value() && !indexMethods.empty() &&
+            !keyTypeKey.empty() && !valTypeKey.empty())
+        {
+            MethodAggregateInitializerBinding binding;
+            binding.syntax = syntax;
+            binding.targetTypeKey = targetTypeKey;
+            binding.cppKind = CppBracedInitKind::MapEntries;
+            binding.cppTargetTypeOrdinal = *ordinal;
+            binding.cppConstructorOrdinal = *defaultCtor;
+            binding.cppElementTypeKey = valTypeKey;
+            bool valid = true;
+            for (const ast::AstNode* pairNode : children)
+            {
+                const ast::AstNode* keyNode = pairNode->children()[0];
+                const ast::AstNode* valNode = pairNode->children()[1];
+                ExpressionResult keyRes = (keyNode != nullptr &&
+                    keyNode->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                    keyNode->typeSyntax() == nullptr)
+                    ? bindAggregateInitializer(keyNode, keyTypeKey, methodMemberOrdinal, scopeOrdinal, diagnostics)
+                    : analyzeExpression(keyNode, methodMemberOrdinal, scopeOrdinal, diagnostics, false, false, true);
+                ExpressionResult valRes = (valNode != nullptr &&
+                    valNode->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                    valNode->typeSyntax() == nullptr)
+                    ? bindAggregateInitializer(valNode, valTypeKey, methodMemberOrdinal, scopeOrdinal, diagnostics)
+                    : analyzeExpression(valNode, methodMemberOrdinal, scopeOrdinal, diagnostics, false, false, true);
+
+                CppBracedInitElementBinding eb;
+                eb.keySyntax = keyNode;
+                eb.valueSyntax = valNode;
+                if (!keyRes.valid || !valRes.valid)
+                {
+                    valid = false;
+                    binding.cppElements.push_back(std::move(eb));
+                    continue;
+                }
+                const ProjectImplicitConversion keyConv = classifyImportedFlexibleConversion(keyRes, keyTypeKey);
+                if (!keyConv.exists())
+                {
+                    diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
+                        diagnostics::DiagnosticSeverity::Error, keyNode->range(),
+                        "cannot convert map initializer key of type '" + keyRes.typeKey +
+                            "' to '" + keyTypeKey + "'");
+                    valid = false;
+                }
+                else
+                {
+                    eb.keyConversion = keyConv;
+                    const bool keyIsTemp = !keyRes.addressable || keyConv.kind != ProjectConversionKind::Identity;
+                    std::optional<std::size_t> chosenIndex;
+                    for (const std::size_t mOrd : indexMethods)
+                    {
+                        const auto& param = memberModel_->members()[mOrd].parameters[0];
+                        if (keyIsTemp && param.cppRvalueReference) { chosenIndex = mOrd; break; }
+                        if (!keyIsTemp && param.cppConstReference) { chosenIndex = mOrd; break; }
+                    }
+                    if (!chosenIndex) chosenIndex = indexMethods.front();
+                    eb.callMemberOrdinal = *chosenIndex;
+                }
+                if (!findCppAssign(valTypeKey, valRes, eb))
+                {
+                    diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
+                        diagnostics::DiagnosticSeverity::Error, valNode->range(),
+                        "cannot convert map initializer value of type '" + valRes.typeKey +
+                            "' to '" + valTypeKey + "'");
+                    valid = false;
+                }
+                binding.cppElements.push_back(std::move(eb));
+            }
+            recordResult(std::move(binding), valid);
+            return true;
+        }
+    }
+
+    // Case 4: `std::vector<E>` (`push_back`) / `std::set<E>` / `std::unordered_set<E>` (`insert`).
+    const bool isVector = recName.starts_with("vector__t");
+    const bool isSet = recName.starts_with("set__t") || recName.starts_with("unordered_set__t");
+    if (isVector || isSet)
+    {
+        const auto defaultCtor = findDefaultCtor(*ordinal);
+        const std::string_view insertName = isVector ? "push_back" : "insert";
+        std::vector<std::size_t> insertMethods;
+        std::string elemTypeKey;
+        for (const std::size_t mOrd : memberModel_->findMembers(*ordinal, insertName))
+        {
+            if (mOrd >= memberModel_->members().size()) continue;
+            const ClassMemberSymbol& m = memberModel_->members()[mOrd];
+            if (m.isCppExternal && !m.isStatic && m.parameters.size() == 1 &&
+                m.accessibility == ClassMemberAccessibility::Public)
+            {
+                const std::string& pKey = m.parameters[0].passKind == ParameterPassKind::Value
+                    ? m.parameters[0].typeKey : m.parameters[0].pointeeTypeKey;
+                if (pKey.empty() || pKey.find("initializer_list") != std::string::npos ||
+                    pKey.find("node_handle") != std::string::npos)
+                    continue;
+                if (elemTypeKey.empty()) elemTypeKey = pKey;
+                if (pKey == elemTypeKey) insertMethods.push_back(mOrd);
+            }
+        }
+        if (defaultCtor.has_value() && !insertMethods.empty() && !elemTypeKey.empty())
+        {
+            MethodAggregateInitializerBinding binding;
+            binding.syntax = syntax;
+            binding.targetTypeKey = targetTypeKey;
+            binding.cppKind = CppBracedInitKind::SequenceInsert;
+            binding.cppTargetTypeOrdinal = *ordinal;
+            binding.cppConstructorOrdinal = *defaultCtor;
+            binding.cppElementTypeKey = elemTypeKey;
+            bool valid = true;
+            for (const ast::AstNode* elemNode : children)
+            {
+                ExpressionResult elemRes = (elemNode != nullptr &&
+                    elemNode->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                    elemNode->typeSyntax() == nullptr)
+                    ? bindAggregateInitializer(elemNode, elemTypeKey, methodMemberOrdinal, scopeOrdinal, diagnostics)
+                    : analyzeExpression(elemNode, methodMemberOrdinal, scopeOrdinal, diagnostics, false, false, true);
+                CppBracedInitElementBinding eb;
+                eb.valueSyntax = elemNode;
+                if (!elemRes.valid)
+                {
+                    valid = false;
+                    binding.cppElements.push_back(std::move(eb));
+                    continue;
+                }
+                const ProjectImplicitConversion conv = classifyImportedFlexibleConversion(elemRes, elemTypeKey);
+                if (!conv.exists())
+                {
+                    diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
+                        diagnostics::DiagnosticSeverity::Error, elemNode->range(),
+                        "cannot convert braced initializer element of type '" + elemRes.typeKey +
+                            "' to container element type '" + elemTypeKey + "'");
+                    valid = false;
+                }
+                else
+                {
+                    eb.valueConversion = conv;
+                    const bool isTemp = !elemRes.addressable || conv.kind != ProjectConversionKind::Identity;
+                    std::optional<std::size_t> chosen;
+                    for (const std::size_t mOrd : insertMethods)
+                    {
+                        const auto& param = memberModel_->members()[mOrd].parameters[0];
+                        if (isTemp && param.cppRvalueReference) { chosen = mOrd; break; }
+                        if (!isTemp && param.cppConstReference) { chosen = mOrd; break; }
+                    }
+                    if (!chosen) chosen = insertMethods.front();
+                    eb.callMemberOrdinal = *chosen;
+                }
+                binding.cppElements.push_back(std::move(eb));
+            }
+            recordResult(std::move(binding), valid);
+            return true;
+        }
+    }
+
+    // Case 5 & 6: Single-element unwrap (`{ std.make_pair(...) }`) or direct N-arg C++ constructor (`Type{a0, ...}`).
+    const bool hasUntypedNested = std::ranges::any_of(children, [](const ast::AstNode* child) {
+        return child != nullptr &&
+            child->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+            child->typeSyntax() == nullptr;
+    });
+    if (!hasUntypedNested)
+    {
+        std::vector<ExpressionResult> argResults;
+        argResults.reserve(children.size());
+        bool allValid = true;
+        for (const ast::AstNode* child : children)
+        {
+            ExpressionResult res = analyzeExpression(
+                child, methodMemberOrdinal, scopeOrdinal, diagnostics, false, false, true);
+            if (!res.valid) allValid = false;
+            argResults.push_back(std::move(res));
+        }
+        if (allValid && children.size() == 1)
+        {
+            const ProjectImplicitConversion conv =
+                classifyImportedFlexibleConversion(argResults[0], targetTypeKey);
+            if (conv.exists())
+            {
+                MethodAggregateInitializerBinding binding;
+                binding.syntax = syntax;
+                binding.targetTypeKey = targetTypeKey;
+                binding.cppKind = CppBracedInitKind::SingleValueUnwrap;
+                binding.cppTargetTypeOrdinal = *ordinal;
+                CppBracedInitElementBinding eb;
+                eb.valueSyntax = children[0];
+                eb.valueConversion = conv;
+                binding.cppElements.push_back(std::move(eb));
+                recordResult(std::move(binding), true);
+                return true;
+            }
+        }
+        if (allValid)
+        {
+            std::optional<std::size_t> bestCtor;
+            std::vector<ProjectImplicitConversion> bestConvs;
+            int bestRankSum = std::numeric_limits<int>::max();
+            for (const std::size_t memberOrd : memberModel_->findMembers(*ordinal, ".ctor"))
+            {
+                if (memberOrd >= memberModel_->members().size()) continue;
+                const ClassMemberSymbol& ctor = memberModel_->members()[memberOrd];
+                if (!ctor.isCppExternal || ctor.cppDeleted || ctor.cppFactoryConstructor ||
+                    ctor.accessibility != ClassMemberAccessibility::Public ||
+                    ctor.parameters.size() != children.size())
+                    continue;
+                bool viable = true;
+                int rankSum = 0;
+                std::vector<ProjectImplicitConversion> convs;
+                convs.reserve(children.size());
+                for (std::size_t i = 0; i < children.size(); ++i)
+                {
+                    const auto& param = ctor.parameters[i];
+                    const std::string& pKey = param.passKind == ParameterPassKind::Value
+                        ? param.typeKey : param.pointeeTypeKey;
+                    const ProjectImplicitConversion conv =
+                        classifyImportedFlexibleConversion(argResults[i], pKey);
+                    if (!conv.exists()) { viable = false; break; }
+                    rankSum += conv.rank;
+                    convs.push_back(conv);
+                }
+                if (viable && rankSum < bestRankSum)
+                {
+                    bestRankSum = rankSum;
+                    bestCtor = memberOrd;
+                    bestConvs = std::move(convs);
+                }
+            }
+            if (bestCtor.has_value())
+            {
+                MethodAggregateInitializerBinding binding;
+                binding.syntax = syntax;
+                binding.targetTypeKey = targetTypeKey;
+                binding.cppKind = CppBracedInitKind::DirectConstruct;
+                binding.cppTargetTypeOrdinal = *ordinal;
+                binding.cppConstructorOrdinal = *bestCtor;
+                for (std::size_t i = 0; i < children.size(); ++i)
+                {
+                    CppBracedInitElementBinding eb;
+                    eb.valueSyntax = children[i];
+                    eb.valueConversion = bestConvs[i];
+                    binding.cppElements.push_back(std::move(eb));
+                }
+                recordResult(std::move(binding), true);
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::bindAggregateInitializer(
     const ast::AstNode* syntax,
     const std::string& targetTypeKey,
@@ -1065,6 +1558,9 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::bindAggregateIn
     bool allowMoveSpread)
 {
     ExpressionResult result;
+    if (tryBindCppBracedInitializer(
+            syntax, targetTypeKey, methodMemberOrdinal, scopeOrdinal, diagnostics, result))
+        return result;
     const std::optional<std::vector<std::string>> elements =
         aggregateElementTypeKeys(targetTypeKey);
     const std::optional<std::vector<std::string>> names =

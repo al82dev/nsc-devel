@@ -356,9 +356,60 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                     // argumento se rechazaba ANTES de llegar a la resolucion, y el lowering de HIR
                     // habria muerto despues en «move expression has no semantic move binding»,
                     // porque el binding se crea aqui o no se crea.
-                    ExpressionResult argumentResult = analyzeExpression(
-                        argument, methodMemberOrdinal, scopeOrdinal, diagnostics,
-                        /*allowMethodGroup=*/true, /*allowEvent=*/false, /*allowMove=*/true);
+                    ExpressionResult argumentResult;
+                    if (argument != nullptr &&
+                        argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                        argument->typeSyntax() == nullptr)
+                    {
+                        const std::size_t position = static_cast<std::size_t>(
+                            std::find(expression->children().begin(), expression->children().end(), argument) -
+                            expression->children().begin());
+                        std::vector<std::string> targets;
+                        if (objectOrdinal)
+                        {
+                            for (const ClassMemberSymbol& candidate : memberModel_->members())
+                            {
+                                if (candidate.kind != ClassMemberKind::Constructor ||
+                                    candidate.declaringTypeOrdinal != *objectOrdinal ||
+                                    position >= candidate.parameters.size() ||
+                                    expression->children().size() > candidate.parameters.size())
+                                    continue;
+                                bool defaultsOk = true;
+                                for (std::size_t i = expression->children().size();
+                                     i < candidate.parameters.size(); ++i)
+                                    if (candidate.parameters[i].defaultValueSyntax == nullptr &&
+                                        !candidate.parameters[i].isParameterPack)
+                                        defaultsOk = false;
+                                if (!defaultsOk) continue;
+                                const auto& param = candidate.parameters[position];
+                                const std::string& targetKey = param.passKind == ParameterPassKind::Value
+                                    ? param.typeKey : param.pointeeTypeKey;
+                                if (!targetKey.empty() &&
+                                    std::ranges::find(targets, targetKey) == targets.end())
+                                    targets.push_back(targetKey);
+                            }
+                        }
+                        if (targets.size() == 1)
+                        {
+                            argumentResult = bindAggregateInitializer(
+                                argument, targets.front(), methodMemberOrdinal, scopeOrdinal, diagnostics);
+                        }
+                        else
+                        {
+                            diagnostics.report(
+                                diagnostics::DiagnosticId::InvalidType,
+                                diagnostics::DiagnosticSeverity::Error,
+                                argument->range(),
+                                "braced initializer argument requires a unique target parameter type");
+                            argumentResult.valid = false;
+                        }
+                    }
+                    else
+                    {
+                        argumentResult = analyzeExpression(
+                            argument, methodMemberOrdinal, scopeOrdinal, diagnostics,
+                            /*allowMethodGroup=*/true, /*allowEvent=*/false, /*allowMove=*/true);
+                    }
                     // EN: A method group passed to a constructor's delegate parameter (`new Thread(Worker.Run)`)
                     //     binds to that delegate, as a call argument does: the target is the one delegate type the
                     //     constructors with this arity take at this position.

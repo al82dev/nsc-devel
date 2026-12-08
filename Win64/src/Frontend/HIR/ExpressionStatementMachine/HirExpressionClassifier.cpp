@@ -283,8 +283,19 @@ std::optional<IterativeExpressionKind> ProjectOopHirModel::iterativeConstruction
     }
     if (syntax->kind() == ast::AstNodeKind::AwaitExpression)
         return IterativeExpressionKind::AwaitExpression;
+    if (syntax->kind() == ast::AstNodeKind::AggregateInitializerExpression)
+    {
+        // L-091: C++ braced initializers lower through lowerCppBracedInitializer.
+        if (methodBodyModel_ != nullptr)
+        {
+            const MethodAggregateInitializerBinding* binding =
+                methodBodyModel_->aggregateInitializerBinding(syntax);
+            if (binding != nullptr && binding->cppKind != CppBracedInitKind::None)
+                return std::nullopt;
+        }
+        return IterativeExpressionKind::AggregateCrossLowering;
+    }
     if (syntax->kind() == ast::AstNodeKind::TupleExpression ||
-        syntax->kind() == ast::AstNodeKind::AggregateInitializerExpression ||
         syntax->kind() == ast::AstNodeKind::WithExpression)
         return IterativeExpressionKind::AggregateCrossLowering;
     if (syntax->kind() == ast::AstNodeKind::LoopExpression)

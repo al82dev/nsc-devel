@@ -2271,6 +2271,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             }
             if (base.starts_with("lvalue:")) { argument.lvalue = true; base.remove_prefix(7); }
             if (base.starts_with("clvalue:")) { argument.lvalue = argument.constQualified = true; base.remove_prefix(8); }
+            if (base.starts_with("prvalue:")) { argument.prvalue = true; base.remove_prefix(8); }
             if (base.starts_with("csigned:")) { argument.cSignedChar = true; base.remove_prefix(8); }
             if (base.starts_with("cpointee:")) { argument.pointeeConst = true; base.remove_prefix(9); }
             while (base.ends_with('*')) { ++argument.pointerDepth; base.remove_suffix(1); }
@@ -3070,12 +3071,15 @@ bool ProjectCompilation::compileProjectOopHir(
                     //     normal termination through the exit handler registered once its construction completes
                     //     (SL1). It has no lexical cleanup region; an automatic local needs one.
                     const bool directConstruction = init != nullptr &&
-                        (constructedCall || (init->kind == ProjectOopHirNodeKind::ValueConstruction &&
-                                             init->targetTypeOrdinal == valueOrdinal));
+                        (constructedCall ||
+                         ((init->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                           init->kind == ProjectOopHirNodeKind::BlockExpression) &&
+                          init->targetTypeOrdinal == valueOrdinal));
                     const bool staticConstruction = node->staticLocal && node->localOrdinal &&
                         node->automaticDestruction && directConstruction;
                     const bool automaticConstruction = !node->staticLocal && node->localOrdinal &&
-                        node->cleanupRegionOrdinal && node->automaticDestruction && directConstruction;
+                        ((node->cleanupRegionOrdinal && node->automaticDestruction) ||
+                         node->stringValue == "$cpp_braced_init") && directConstruction;
                     if (node->staticLocal && !staticConstruction)
                     {
                         loadError = located(node, "a static C++ local requires direct construction: initialize it "
@@ -3101,6 +3105,8 @@ bool ProjectCompilation::compileProjectOopHir(
                 }
                 else if (experimentalCppLocalLifetimeAnalysisForTests_ && guardedCppValue &&
                     node->kind != ProjectOopHirNodeKind::ValueConstruction &&
+                    node->kind != ProjectOopHirNodeKind::BlockExpression &&
+                    !(node->kind == ProjectOopHirNodeKind::LocalValue && node->stringValue == "$cpp_braced_init") &&
                     node->kind != ProjectOopHirNodeKind::LocalAddress &&
                     // X2-06: the address of a C++ field. / La direccion de un campo C++.
                     node->kind != ProjectOopHirNodeKind::FieldAddress &&
@@ -3122,6 +3128,7 @@ bool ProjectCompilation::compileProjectOopHir(
                           const HirNode* inner = unwrapFullExpressionCleanup(node);
                           if (inner == nullptr || inner == node || parent == nullptr) return false;
                           const bool isConstructed = inner->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                              inner->kind == ProjectOopHirNodeKind::BlockExpression ||
                               ((inner->kind == ProjectOopHirNodeKind::StaticCall ||
                                 inner->kind == ProjectOopHirNodeKind::InstanceCall) && !inner->referenceResult);
                           if (!isConstructed) return false;
@@ -3159,6 +3166,7 @@ bool ProjectCompilation::compileProjectOopHir(
                           const HirNode* rhs = unwrapFullExpressionCleanup(node->children[1].get());
                           return rhs != nullptr &&
                               (rhs->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                               rhs->kind == ProjectOopHirNodeKind::BlockExpression ||
                                ((rhs->kind == ProjectOopHirNodeKind::StaticCall ||
                                  rhs->kind == ProjectOopHirNodeKind::InstanceCall) && !rhs->referenceResult));
                       }()) &&
@@ -3167,6 +3175,7 @@ bool ProjectCompilation::compileProjectOopHir(
                       node->cleanupRegionOrdinal &&
                       node->children.size() == 1 && node->children[0] &&
                       (node->children[0]->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                       node->children[0]->kind == ProjectOopHirNodeKind::BlockExpression ||
                        node->children[0]->kind == ProjectOopHirNodeKind::StaticCall ||
                        node->children[0]->kind == ProjectOopHirNodeKind::InstanceCall)) &&
                     // X2-08: a call whose result is an address (`T& operator+=`, `T& operator++`) does not copy
@@ -3220,8 +3229,11 @@ bool ProjectCompilation::compileProjectOopHir(
                      (parent->kind == ProjectOopHirNodeKind::OwnedTemporaryBorrow && parent->referenceResult)) &&
                     parent->children.size() == 1 &&
                     unwrapFullExpressionCleanup(parent->children[0].get()) == node &&
-                    parent->typeKey == node->typeKey && parent->localOrdinal && parent->cleanupRegionOrdinal &&
-                    (parent->automaticDestruction || parent->cppCalleeDestroyed));
+                    parent->typeKey == node->typeKey && parent->localOrdinal &&
+                    ((parent->cleanupRegionOrdinal &&
+                      (parent->automaticDestruction || parent->cppCalleeDestroyed)) ||
+                     (parent->kind == ProjectOopHirNodeKind::LocalDeclaration &&
+                      parent->stringValue == "$cpp_braced_init")));
                 if (node->kind != ProjectOopHirNodeKind::ValueConstruction || (!discarded && !local) ||
                     !node->memberOrdinal || *node->memberOrdinal >= memberModel_->members().size())
                 {

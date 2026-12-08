@@ -5283,8 +5283,10 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                     //     macro wrappers and C++ function template deduction (`Matrix4 const*` in std::lower_bound).
                     //     / Un puntero cuyo apuntado mas interno es const conserva ese const en macros y plantillas.
                     const bool constPointee = value.pointerPointeeReadonly && value.typeKey.ends_with('*');
+                    const bool explicitPrvalue = !place && !value.addressable;
                     request.argumentTypeKeys.push_back(std::string(readonlyPlace ? "clvalue:" : place ? "lvalue:" :
-                                                        signedCharOrigin ? "csigned:" : "") +
+                                                        signedCharOrigin ? "csigned:" :
+                                                        explicitPrvalue ? "prvalue:" : "") +
                                                        (constPointee ? "cpointee:" : "") + value.typeKey);
                 }
                 if (valid) recordCppTemplateDeductionInCallable(std::move(request));
@@ -5946,6 +5948,15 @@ void ProjectMethodBodyModel::analyzeCallArguments(
             !lambdaTargetTypes[argumentOrdinal].empty())
         {
             argumentResult = bindLambdaToDelegate(
+                argument, lambdaTargetTypes[argumentOrdinal],
+                methodMemberOrdinal, scopeOrdinal, diagnostics);
+        }
+        else if (argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                 argument->typeSyntax() == nullptr &&
+                 argumentOrdinal < lambdaTargetTypes.size() &&
+                 !lambdaTargetTypes[argumentOrdinal].empty())
+        {
+            argumentResult = bindAggregateInitializer(
                 argument, lambdaTargetTypes[argumentOrdinal],
                 methodMemberOrdinal, scopeOrdinal, diagnostics);
         }
@@ -9816,7 +9827,10 @@ void ProjectMethodBodyModel::configureCallLambdaTargets(
     const bool hasLambdaArguments = std::ranges::any_of(
         expression->children(), [](const ast::AstNode* argument)
         {
-            return argument != nullptr && argument->kind() == ast::AstNodeKind::LambdaExpression;
+            return argument != nullptr &&
+                (argument->kind() == ast::AstNodeKind::LambdaExpression ||
+                 (argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                  argument->typeSyntax() == nullptr));
         });
     if (hasLambdaArguments) lambdaTargetTypes.resize(expression->children().size());
 
@@ -9865,6 +9879,26 @@ void ProjectMethodBodyModel::configureMethodGroupLambdaTargets(
     if (arityMatches.empty()) return;
     for (std::size_t index = 0; index < expression->children().size(); ++index)
     {
+        if (expression->children()[index]->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+            expression->children()[index]->typeSyntax() == nullptr)
+        {
+            const std::size_t firstParameter =
+                arityMatches.front().second.explicitParameterOrdinals[index];
+            if (firstParameter >= arityMatches.front().first->parameters.size()) continue;
+            const auto& p0 = arityMatches.front().first->parameters[firstParameter];
+            const std::string& firstType = p0.passKind == ParameterPassKind::Value
+                ? p0.typeKey : p0.pointeeTypeKey;
+            const bool agreed = !firstType.empty() && std::ranges::all_of(arityMatches, [&](const auto& candidate)
+            {
+                const std::size_t parameter = candidate.second.explicitParameterOrdinals[index];
+                if (parameter >= candidate.first->parameters.size()) return false;
+                const auto& p = candidate.first->parameters[parameter];
+                const std::string& pType = p.passKind == ParameterPassKind::Value ? p.typeKey : p.pointeeTypeKey;
+                return pType == firstType;
+            });
+            if (agreed) lambdaTargetTypes[index] = firstType;
+            continue;
+        }
         if (expression->children()[index]->kind() != ast::AstNodeKind::LambdaExpression) continue;
         const std::size_t firstParameter =
             arityMatches.front().second.explicitParameterOrdinals[index];
@@ -10038,7 +10072,9 @@ void ProjectMethodBodyModel::recordCppMemberTemplateDeduction(
         if (!value.valid || value.typeKey.empty()) return;
         const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";
         const bool constPointee = value.pointerPointeeReadonly && value.typeKey.ends_with('*');
-        request.argumentTypeKeys.push_back(std::string(readonlyPlace ? "clvalue:" : place ? "lvalue:" : "") +
+        const bool explicitPrvalue = !place && !value.addressable;
+        request.argumentTypeKeys.push_back(std::string(readonlyPlace ? "clvalue:" : place ? "lvalue:" :
+                                           explicitPrvalue ? "prvalue:" : "") +
                                            (constPointee ? "cpointee:" : "") + value.typeKey);
     }
     recordCppTemplateDeductionInCallable(std::move(request));

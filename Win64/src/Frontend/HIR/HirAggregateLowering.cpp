@@ -928,6 +928,271 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerObjectConstructionEx
     return nullptr;
 }
 
+std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerCppBracedInitializer(
+    const ast::AstNode* expression,
+    const MethodAggregateInitializerBinding& binding,
+    std::size_t memberOrdinal,
+    std::string& error)
+{
+    const auto lowerCppArg = [&](const ast::AstNode* argSyntax,
+                                 const ProjectImplicitConversion& conv,
+                                 const MethodParameterSymbol& param,
+                                 bool& hasOwnedTemp) -> std::unique_ptr<ProjectOopHirNode> {
+        const bool hasConv = conv.exists() && conv.kind != ProjectConversionKind::Identity;
+        if (param.passKind == ParameterPassKind::Value)
+        {
+            auto val = lowerExpression(argSyntax, memberOrdinal, false, error);
+            if (val == nullptr) return nullptr;
+            if (hasConv) val = wrapImplicitConversion(std::move(val), conv, argSyntax);
+            return val;
+        }
+        if (!hasConv && isNaturallyAddressable(argSyntax) && !param.cppRvalueReference)
+        {
+            auto addr = lowerExpression(argSyntax, memberOrdinal, true, error);
+            if (addr == nullptr) return nullptr;
+            auto ptr = makeNode(ProjectOopHirNodeKind::AddressValue, argSyntax, param.typeKey);
+            ptr->children.push_back(std::move(addr));
+            return ptr;
+        }
+        auto val = lowerExpression(argSyntax, memberOrdinal, false, error);
+        if (val == nullptr) return nullptr;
+        if (hasConv) val = wrapImplicitConversion(std::move(val), conv, argSyntax);
+        const bool needsDrop = memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(val->typeKey);
+        auto temp = makeNode(
+            needsDrop ? ProjectOopHirNodeKind::OwnedTemporaryBorrow : ProjectOopHirNodeKind::TemporaryAddress,
+            argSyntax, val->typeKey);
+        temp->elementTypeKey = val->typeKey;
+        if (needsDrop)
+        {
+            temp->localOrdinal = nextSyntheticLocalOrdinal_++;
+            temp->cleanupRegionOrdinal = nextSyntheticCleanupRegionOrdinal_++;
+            temp->referenceResult = true;
+            temp->automaticDestruction = true;
+            hasOwnedTemp = true;
+        }
+        temp->children.push_back(std::move(val));
+        return temp;
+    };
+
+    if (binding.cppKind == CppBracedInitKind::DefaultConstruct)
+    {
+        auto node = makeNode(ProjectOopHirNodeKind::ValueConstruction, expression, binding.targetTypeKey);
+        node->targetTypeOrdinal = binding.cppTargetTypeOrdinal;
+        node->memberOrdinal = binding.cppConstructorOrdinal;
+        node->argumentCount = 0;
+        return node;
+    }
+
+    if (binding.cppKind == CppBracedInitKind::SingleValueUnwrap)
+    {
+        if (binding.cppElements.empty() || binding.cppElements[0].valueSyntax == nullptr)
+        {
+            error = "C++ single-element braced initializer is missing its value";
+            return nullptr;
+        }
+        const auto& elem = binding.cppElements[0];
+        auto val = lowerExpression(elem.valueSyntax, memberOrdinal, false, error);
+        if (val == nullptr) return nullptr;
+        if (elem.valueConversion.exists() && elem.valueConversion.kind != ProjectConversionKind::Identity)
+            val = wrapImplicitConversion(std::move(val), elem.valueConversion, elem.valueSyntax);
+        return val;
+    }
+
+    if (binding.cppKind == CppBracedInitKind::DirectConstruct)
+    {
+        if (!binding.cppConstructorOrdinal.has_value() || memberModel_ == nullptr ||
+            *binding.cppConstructorOrdinal >= memberModel_->members().size())
+        {
+            error = "C++ direct braced construction is missing its constructor";
+            return nullptr;
+        }
+        const ClassMemberSymbol& ctor = memberModel_->members()[*binding.cppConstructorOrdinal];
+        auto node = makeNode(ProjectOopHirNodeKind::ValueConstruction, expression, binding.targetTypeKey);
+        node->targetTypeOrdinal = binding.cppTargetTypeOrdinal;
+        node->memberOrdinal = binding.cppConstructorOrdinal;
+        node->argumentCount = binding.cppElements.size();
+        bool hasOwnedTemp = false;
+        for (std::size_t i = 0; i < binding.cppElements.size(); ++i)
+        {
+            const auto& elem = binding.cppElements[i];
+            auto arg = lowerCppArg(elem.valueSyntax, elem.valueConversion, ctor.parameters[i], hasOwnedTemp);
+            if (arg == nullptr) return nullptr;
+            node->argumentParameterOrdinals.push_back(i);
+            node->argumentTypeKeys.push_back(ctor.parameters[i].typeKey);
+            node->children.push_back(std::move(arg));
+        }
+        return wrapFullExpressionCleanup(std::move(node), expression, hasOwnedTemp);
+    }
+
+    // Container population: ArrayElements, MapEntries, SequenceInsert.
+    if (!binding.cppConstructorOrdinal.has_value() || memberModel_ == nullptr)
+    {
+        error = "C++ container braced initializer is missing its default constructor";
+        return nullptr;
+    }
+    const std::size_t tmpLocal = nextSyntheticLocalOrdinal_++;
+    auto block = makeNode(ProjectOopHirNodeKind::BlockExpression, expression, binding.targetTypeKey);
+    block->targetTypeOrdinal = binding.cppTargetTypeOrdinal;
+
+    auto defaultCtor = makeNode(ProjectOopHirNodeKind::ValueConstruction, expression, binding.targetTypeKey);
+    defaultCtor->targetTypeOrdinal = binding.cppTargetTypeOrdinal;
+    defaultCtor->memberOrdinal = binding.cppConstructorOrdinal;
+    defaultCtor->argumentCount = 0;
+
+    auto decl = makeNode(ProjectOopHirNodeKind::LocalDeclaration, expression, binding.targetTypeKey);
+    decl->localOrdinal = tmpLocal;
+    decl->stringValue = "$cpp_braced_init";
+    decl->children.push_back(std::move(defaultCtor));
+    block->children.push_back(std::move(decl));
+
+    const auto emitSlotAssign = [&](std::unique_ptr<ProjectOopHirNode> slotExpr,
+                                    const CppBracedInitElementBinding& elem,
+                                    bool& hasOwnedTemp) -> std::unique_ptr<ProjectOopHirNode> {
+        if (elem.assignFunctionOrdinal.has_value() && namespaceFunctionModel_ != nullptr &&
+            *elem.assignFunctionOrdinal < namespaceFunctionModel_->functions().size())
+        {
+            const auto& fn = namespaceFunctionModel_->functions()[*elem.assignFunctionOrdinal];
+            auto lhsPtr = makeNode(ProjectOopHirNodeKind::AddressValue, elem.valueSyntax, fn.parameters[0].typeKey);
+            lhsPtr->children.push_back(std::move(slotExpr));
+            std::unique_ptr<ProjectOopHirNode> rhs;
+            if (!elem.assignRightByAddress)
+            {
+                rhs = lowerExpression(elem.valueSyntax, memberOrdinal, false, error);
+                if (rhs == nullptr) return nullptr;
+                if (elem.assignRightHasConversion)
+                    rhs = wrapImplicitConversion(std::move(rhs), elem.assignRightConversion, elem.valueSyntax);
+            }
+            else if (!elem.assignRightHasConversion && isNaturallyAddressable(elem.valueSyntax) &&
+                     !fn.parameters[1].cppRvalueReference)
+            {
+                auto addr = lowerExpression(elem.valueSyntax, memberOrdinal, true, error);
+                if (addr == nullptr) return nullptr;
+                rhs = makeNode(ProjectOopHirNodeKind::AddressValue, elem.valueSyntax, fn.parameters[1].typeKey);
+                rhs->children.push_back(std::move(addr));
+            }
+            else
+            {
+                auto val = lowerExpression(elem.valueSyntax, memberOrdinal, false, error);
+                if (val == nullptr) return nullptr;
+                if (elem.assignRightHasConversion)
+                    val = wrapImplicitConversion(std::move(val), elem.assignRightConversion, elem.valueSyntax);
+                const bool needsDrop = memberModel_->typeRequiresValueDrop(val->typeKey);
+                auto temp = makeNode(
+                    needsDrop ? ProjectOopHirNodeKind::OwnedTemporaryBorrow : ProjectOopHirNodeKind::TemporaryAddress,
+                    elem.valueSyntax, val->typeKey);
+                temp->elementTypeKey = val->typeKey;
+                if (needsDrop)
+                {
+                    temp->localOrdinal = nextSyntheticLocalOrdinal_++;
+                    temp->cleanupRegionOrdinal = nextSyntheticCleanupRegionOrdinal_++;
+                    temp->referenceResult = true;
+                    temp->automaticDestruction = true;
+                    hasOwnedTemp = true;
+                }
+                temp->children.push_back(std::move(val));
+                rhs = std::move(temp);
+            }
+            auto call = makeNode(ProjectOopHirNodeKind::StaticCall, elem.valueSyntax, fn.declaredTypeKey);
+            call->namespaceFunctionOrdinal = *elem.assignFunctionOrdinal;
+            call->stringValue = fn.mangledName;
+            call->children.push_back(std::move(lhsPtr));
+            call->children.push_back(std::move(rhs));
+            call->argumentParameterOrdinals = {0, 1};
+            call->argumentTypeKeys = {fn.parameters[0].typeKey, fn.parameters[1].typeKey};
+            call->argumentCount = 2;
+            call->referenceResult = fn.isReferenceReturn;
+            return call;
+        }
+        auto rhs = lowerExpression(elem.valueSyntax, memberOrdinal, false, error);
+        if (rhs == nullptr) return nullptr;
+        if (elem.valueConversion.exists() && elem.valueConversion.kind != ProjectConversionKind::Identity)
+            rhs = wrapImplicitConversion(std::move(rhs), elem.valueConversion, elem.valueSyntax);
+        auto assign = makeNode(ProjectOopHirNodeKind::Assignment, elem.valueSyntax, binding.cppElementTypeKey);
+        assign->operation = lexer::TokenKind::Equal;
+        assign->children.push_back(std::move(slotExpr));
+        assign->children.push_back(std::move(rhs));
+        return assign;
+    };
+
+    for (std::size_t i = 0; i < binding.cppElements.size(); ++i)
+    {
+        const auto& elem = binding.cppElements[i];
+        if (!elem.callMemberOrdinal.has_value() || *elem.callMemberOrdinal >= memberModel_->members().size())
+        {
+            error = "C++ container braced initializer element is missing its target method";
+            return nullptr;
+        }
+        const ClassMemberSymbol& method = memberModel_->members()[*elem.callMemberOrdinal];
+        auto recv = makeNode(ProjectOopHirNodeKind::LocalAddress, elem.valueSyntax, binding.targetTypeKey);
+        recv->localOrdinal = tmpLocal;
+        bool hasOwnedTemp = false;
+
+        if (binding.cppKind == CppBracedInitKind::ArrayElements)
+        {
+            auto idxConst = makeNode(
+                ProjectOopHirNodeKind::IntegerConstant, elem.valueSyntax, method.parameters[0].typeKey);
+            idxConst->integerValue = static_cast<std::int64_t>(i);
+            auto slotCall = makeNode(ProjectOopHirNodeKind::InstanceCall, elem.valueSyntax, binding.cppElementTypeKey);
+            slotCall->memberOrdinal = *elem.callMemberOrdinal;
+            slotCall->referenceResult = true;
+            slotCall->children.push_back(std::move(recv));
+            slotCall->children.push_back(std::move(idxConst));
+            slotCall->argumentParameterOrdinals = {0};
+            slotCall->argumentTypeKeys = {method.parameters[0].typeKey};
+            slotCall->argumentCount = 1;
+
+            auto assignExpr = emitSlotAssign(std::move(slotCall), elem, hasOwnedTemp);
+            if (assignExpr == nullptr) return nullptr;
+            assignExpr = wrapFullExpressionCleanup(std::move(assignExpr), elem.valueSyntax, hasOwnedTemp);
+            auto stmt = makeNode(ProjectOopHirNodeKind::ExpressionStatement, elem.valueSyntax, "builtin:void");
+            stmt->children.push_back(std::move(assignExpr));
+            block->children.push_back(std::move(stmt));
+        }
+        else if (binding.cppKind == CppBracedInitKind::MapEntries)
+        {
+            auto keyArg = lowerCppArg(elem.keySyntax, elem.keyConversion, method.parameters[0], hasOwnedTemp);
+            if (keyArg == nullptr) return nullptr;
+            auto slotCall = makeNode(ProjectOopHirNodeKind::InstanceCall, elem.valueSyntax, binding.cppElementTypeKey);
+            slotCall->memberOrdinal = *elem.callMemberOrdinal;
+            slotCall->referenceResult = true;
+            slotCall->children.push_back(std::move(recv));
+            slotCall->children.push_back(std::move(keyArg));
+            slotCall->argumentParameterOrdinals = {0};
+            slotCall->argumentTypeKeys = {method.parameters[0].typeKey};
+            slotCall->argumentCount = 1;
+
+            auto assignExpr = emitSlotAssign(std::move(slotCall), elem, hasOwnedTemp);
+            if (assignExpr == nullptr) return nullptr;
+            assignExpr = wrapFullExpressionCleanup(std::move(assignExpr), elem.valueSyntax, hasOwnedTemp);
+            auto stmt = makeNode(ProjectOopHirNodeKind::ExpressionStatement, elem.valueSyntax, "builtin:void");
+            stmt->children.push_back(std::move(assignExpr));
+            block->children.push_back(std::move(stmt));
+        }
+        else if (binding.cppKind == CppBracedInitKind::SequenceInsert)
+        {
+            auto valArg = lowerCppArg(elem.valueSyntax, elem.valueConversion, method.parameters[0], hasOwnedTemp);
+            if (valArg == nullptr) return nullptr;
+            auto call = makeNode(ProjectOopHirNodeKind::InstanceCall, elem.valueSyntax, method.declaredTypeKey);
+            call->memberOrdinal = *elem.callMemberOrdinal;
+            call->children.push_back(std::move(recv));
+            call->children.push_back(std::move(valArg));
+            call->argumentParameterOrdinals = {0};
+            call->argumentTypeKeys = {method.parameters[0].typeKey};
+            call->argumentCount = 1;
+            auto wrapped = wrapFullExpressionCleanup(std::move(call), elem.valueSyntax, hasOwnedTemp);
+            auto stmt = makeNode(ProjectOopHirNodeKind::ExpressionStatement, elem.valueSyntax, "builtin:void");
+            stmt->children.push_back(std::move(wrapped));
+            block->children.push_back(std::move(stmt));
+        }
+    }
+
+    auto resultVal = makeNode(ProjectOopHirNodeKind::LocalValue, expression, binding.targetTypeKey);
+    resultVal->localOrdinal = tmpLocal;
+    resultVal->stringValue = "$cpp_braced_init";
+    block->children.push_back(std::move(resultVal));
+    return block;
+}
+
 std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAggregateOrLayoutExpression(
     const ast::AstNode* expression,
     std::size_t memberOrdinal,
@@ -935,8 +1200,19 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAggregateOrLayoutExp
 {
     switch (expression->kind())
     {
-        case ast::AstNodeKind::TupleExpression:
         case ast::AstNodeKind::AggregateInitializerExpression:
+        {
+            if (methodBodyModel_ != nullptr)
+            {
+                const MethodAggregateInitializerBinding* binding =
+                    methodBodyModel_->aggregateInitializerBinding(expression);
+                if (binding != nullptr && binding->cppKind != CppBracedInitKind::None)
+                    return lowerCppBracedInitializer(expression, *binding, memberOrdinal, error);
+            }
+            error = "Stage 34 aggregate/tuple/with escaped iterative lowering";
+            return nullptr;
+        }
+        case ast::AstNodeKind::TupleExpression:
         case ast::AstNodeKind::WithExpression:
         {
             (void)memberOrdinal;

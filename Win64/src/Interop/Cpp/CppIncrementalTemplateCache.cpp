@@ -27,7 +27,7 @@ namespace
 constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
 // Single canonical format carrying instantiations, integer/macro constants, record specialization descriptions,
 // and full semantic deltas (reusing CppHeaderIndexWriter/Reader) keyed by release+clang+options+headers.
-constexpr std::uint32_t kIncVersion = 7;
+constexpr std::uint32_t kIncVersion = 8;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
@@ -190,6 +190,7 @@ void appendTemplateArgKey(std::vector<std::uint8_t>& out, const CppTemplateArgum
         (arg.cSignedChar ? 64U : 0U) |
         (arg.pointeeConst ? 128U : 0U);
     appendU8(out, flags);
+    appendU8(out, arg.prvalue ? 1U : 0U);
     appendU32(out, static_cast<std::uint32_t>(arg.functionParts.size()));
     for (const auto& part : arg.functionParts) appendTemplateArgKey(out, part, depth + 1);
     if (arg.nativeStruct) { appendU8(out, 1); appendNativeStructKey(out, *arg.nativeStruct, depth + 1); }
@@ -292,12 +293,13 @@ bool readNativeStruct(Reader& r, CppNativeStruct& ns, unsigned depth)
 bool readTemplateArgFull(Reader& r, CppTemplateArgument& arg, unsigned depth = 0)
 {
     if (depth > 16) return false;
-    std::uint8_t kind = 0, flags = 0, hasNative = 0, hasSpec = 0;
+    std::uint8_t kind = 0, flags = 0, prvalueFlag = 0, hasNative = 0, hasSpec = 0;
     std::uint64_t integral = 0;
     std::uint32_t fnPartsCount = 0;
     if (!r.u8(kind) || !r.str(arg.builtin) || !r.optStr(arg.recordUsr) ||
         !r.str(arg.recordQualifiedName) || !r.strVec(arg.nestedMembers) || !r.u32(arg.pointerDepth) || !r.u64(integral) ||
-        !r.str(arg.templateName) || !r.str(arg.sourceSpelling) || !r.u8(flags) || !r.u32(fnPartsCount))
+        !r.str(arg.templateName) || !r.str(arg.sourceSpelling) || !r.u8(flags) || !r.u8(prvalueFlag) ||
+        !r.u32(fnPartsCount))
         return false;
     arg.kind = static_cast<CppTemplateArgument::Kind>(kind);
     arg.integral = static_cast<std::int64_t>(integral);
@@ -309,6 +311,7 @@ bool readTemplateArgFull(Reader& r, CppTemplateArgument& arg, unsigned depth = 0
     arg.sideEffectFree = (flags & 32U) != 0;
     arg.cSignedChar = (flags & 64U) != 0;
     arg.pointeeConst = (flags & 128U) != 0;
+    arg.prvalue = prvalueFlag != 0;
     arg.functionParts.resize(fnPartsCount);
     for (std::uint32_t i = 0; i < fnPartsCount; ++i)
         if (!readTemplateArgFull(r, arg.functionParts[i], depth + 1)) return false;
