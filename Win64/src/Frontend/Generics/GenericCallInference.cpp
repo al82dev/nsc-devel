@@ -451,6 +451,22 @@ bool ProjectGenericModel::inferGenericCandidateEvidence(
             continue;
         ast::TypeSyntax* actual = inferExpressionType(unit, call->children()[index], scope);
         const ast::TypeSyntax* pattern = ownerPattern(parameters[*mapping[index]]->typeSyntax());
+        // An `in` parameter's type carries the by-reference pointer; an argument passed without `in`
+        // is the value itself, so it is evidence for the type without that pointer.
+        const ast::AstNode* argument = call->children()[index];
+        if (pattern != nullptr && !pattern->modifiers().empty() &&
+            pattern->modifiers().back().kind == ast::TypeModifierSyntaxKind::Pointer &&
+            parameters[*mapping[index]]->auxiliaryText() == "pass:in" &&
+            !(argument != nullptr && argument->auxiliaryText().starts_with("pass:")))
+        {
+            bool conflict = false;
+            ast::TypeSyntax* value = cloneAliasType(unit.arena(), pattern, {}, conflict);
+            if (!conflict && value != nullptr)
+            {
+                value->removeLastModifier();
+                pattern = value;
+            }
+        }
         // `null`, an unresolved member, or another expression without a local type supplies no
         // evidence. It is not a contradiction: an exact expected result may still infer T.
         if (actual != nullptr)

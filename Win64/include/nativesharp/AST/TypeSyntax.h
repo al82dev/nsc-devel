@@ -43,6 +43,8 @@ public:
     void prependModifiers(const std::vector<TypeModifierSyntax>& modifiers);
     // FA1: removes the modifier written next to the base name (`*` in `F*[4]`), which an alias expansion absorbs.
     void removeFirstModifier();
+    // Removes the outermost modifier (the by-reference pointer of an `in` parameter).
+    void removeLastModifier();
 
     OwnershipQualifierSyntaxKind ownershipQualifier() const noexcept;
     void setOwnershipQualifier(OwnershipQualifierSyntaxKind qualifier) noexcept;

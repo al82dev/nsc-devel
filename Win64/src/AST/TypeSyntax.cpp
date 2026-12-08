@@ -81,6 +81,10 @@ void TypeSyntax::removeFirstModifier()
 {
     if (!modifiers_.empty()) modifiers_.erase(modifiers_.begin());
 }
+void TypeSyntax::removeLastModifier()
+{
+    if (!modifiers_.empty()) modifiers_.pop_back();
+}
 void TypeSyntax::addTypeArgument(TypeSyntax* typeArgument) { typeArguments_.push_back(typeArgument); }
 const std::vector<TypeSyntax*>& TypeSyntax::typeArguments() const noexcept { return typeArguments_; }
 void TypeSyntax::clearTypeArguments() noexcept { typeArguments_.clear(); }
