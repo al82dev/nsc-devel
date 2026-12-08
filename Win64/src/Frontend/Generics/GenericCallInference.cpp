@@ -91,6 +91,25 @@ using internal::genericTypeDetail;
 using internal::genericUnitDetail;
 using internal::GenericWorkProgress;
 #endif // INSTRUMENTATION CODE
+namespace
+{
+// L-126: whether a parameter or result type names one of the method's type parameters (also as a constant array
+//     extent, a tuple element or a function type part). / Si un tipo nombra un parametro de tipo del metodo.
+bool mentionsGenericParameter(const ast::TypeSyntax* type, const std::unordered_set<std::string>& parameters)
+{
+    if (type == nullptr) return false;
+    if (parameters.contains(type->baseName())) return true;
+    for (const ast::TypeSyntax* argument : type->typeArguments())
+        if (mentionsGenericParameter(argument, parameters)) return true;
+    for (const ast::TypeModifierSyntax& modifier : type->modifiers())
+        if (modifier.arrayCount != nullptr && modifier.arrayCount->kind() == ast::AstNodeKind::IdentifierExpression &&
+            parameters.contains(modifier.arrayCount->text()))
+            return true;
+    return type->isFunction() && (mentionsGenericParameter(type->functionReturnType(), parameters) ||
+                                  mentionsGenericParameter(type->functionErrorType(), parameters));
+}
+}
+
 std::vector<ProjectGenericModel::TemplateState*>
 ProjectGenericModel::resolveGenericInferenceCandidates(
     const ProjectSyntaxUnit& unit,
@@ -467,6 +486,13 @@ bool ProjectGenericModel::inferGenericCandidateEvidence(
                 pattern = value;
             }
         }
+        // EN: L-126. A parameter whose type names no type parameter of the method infers nothing; whether the
+        //     argument converts to it is applicability, decided among candidates (selectBestGenericInferences)
+        //     and by the semantic analysis, as in C#. Matching it exactly here rejected `insertValues(string s,
+        //     ...)` for the call `insertValues("text", ...)` inside `stringw r = ...` and every conversion.
+        // ES: L-126. Un parametro cuyo tipo no nombra parametros de tipo del metodo no infiere nada; si el
+        //     argumento convierte a el es aplicabilidad, que se decide entre candidatos y en el analisis semantico.
+        if (!mentionsGenericParameter(pattern, genericParameters)) continue;
         // `null`, an unresolved member, or another expression without a local type supplies no
         // evidence. It is not a contradiction: an exact expected result may still infer T.
         if (actual != nullptr)
@@ -492,7 +518,10 @@ bool ProjectGenericModel::inferGenericCandidateEvidence(
                 unit, parameters.front()->typeSyntax(), receiverActual,
                 candidate.record, genericParameters, inferred);
     }
-    if (viable && expectedType != nullptr && candidate.syntax->typeSyntax() != nullptr)
+    // L-126: a result type that names no type parameter is no evidence. / Un resultado sin parametros de tipo no
+    //     es evidencia.
+    if (viable && expectedType != nullptr && candidate.syntax->typeSyntax() != nullptr &&
+        mentionsGenericParameter(ownerPattern(candidate.syntax->typeSyntax()), genericParameters))
         viable = inferTypeArguments(
             unit, ownerPattern(candidate.syntax->typeSyntax()), expectedType,
             candidate.record, genericParameters, inferred);
