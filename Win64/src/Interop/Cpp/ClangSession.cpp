@@ -13050,6 +13050,7 @@ private:
         std::string key(cppNativeStructNamespace);
         key += "::" + structure.moduleName;
         for (const auto& segment : structure.namespaceSegments) key += "::" + segment;
+        for (const auto& segment : structure.containingTypes) key += "::" + segment; // NT1
         key += "::" + structure.name;
         if (const auto found = nativeStructMirrors_.find(key); found != nativeStructMirrors_.end())
             return context.getCanonicalTagType(found->second);
@@ -13092,6 +13093,8 @@ private:
         clang::DeclContext* scope = context.getTranslationUnitDecl();
         std::vector<std::string> path{std::string(cppNativeStructNamespace), structure.moduleName};
         path.insert(path.end(), structure.namespaceSegments.begin(), structure.namespaceSegments.end());
+        // NT1: a nested NativeSharp struct is mirrored in namespaces named after its containing types.
+        path.insert(path.end(), structure.containingTypes.begin(), structure.containingTypes.end());
         for (const auto& segment : path)
         {
             auto* name = identifier(segment);
@@ -13203,7 +13206,8 @@ private:
         nativeStructMirrors_.emplace(key, record);
         nativeStructMirrorOrder_.push_back(record); // MM1
         const auto& layout = context.getASTRecordLayout(record);
-        CppNativeStructLayout mirrored{structure.moduleName, structure.namespaceSegments, structure.name,
+        CppNativeStructLayout mirrored{structure.moduleName, structure.namespaceSegments, structure.containingTypes,
+            structure.name,
             static_cast<std::uint64_t>(layout.getSize().getQuantity()),
             static_cast<std::uint64_t>(layout.getAlignment().getQuantity()), {}, {}};
         for (unsigned field = 0; field < layout.getFieldCount(); ++field)

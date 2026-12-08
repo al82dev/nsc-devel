@@ -31,6 +31,10 @@ std::optional<compilation::TypeIdentity> projectCppRecordIdentity(
     const CppRecordDeclaration& record, std::string_view moduleName);
 std::optional<compilation::TypeIdentity> projectCppRecordTypeIdentity(
     const CppType& type, std::string_view moduleName);
+// NT1: the NativeSharp struct a C++ mirror record (`__nsc::<module>::...`) stands for, when the program declares it
+//     as mirrored; the trailing namespaces of a nested struct's mirror are its containing types.
+std::optional<compilation::TypeIdentity> nativeStructMirrorIdentity(
+    const CppType& type, const frontend::ProjectNameLookup& lookup);
 
 // Isolated field metadata; no object lifetime or field access is enabled by this projection.
 struct CppSemanticInstanceField

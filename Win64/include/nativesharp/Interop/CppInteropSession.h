@@ -213,6 +213,10 @@ struct CppNativeStruct
 {
     std::string moduleName;
     std::vector<std::string> namespaceSegments;
+    // NT1: the NativeSharp types the struct is nested in, outermost first; the mirror spells them as C++
+    //     namespaces after namespaceSegments. / Los tipos NativeSharp que lo contienen; el espejo los escribe como
+    //     namespaces C++.
+    std::vector<std::string> containingTypes;
     std::string name;
     std::vector<CppNativeStructField> fields;
     // NA1: the `align(N)` of the NativeSharp struct; 0 for its natural alignment. / El `align(N)` del struct.
@@ -232,6 +236,7 @@ struct CppNativeStructLayout
 {
     std::string moduleName;
     std::vector<std::string> namespaceSegments;
+    std::vector<std::string> containingTypes; // NT1
     std::string name;
     std::uint64_t sizeBytes = 0;
     std::uint64_t alignmentBytes = 0;

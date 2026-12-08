@@ -236,7 +236,9 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
                 std::string usr = "c:@N@" + std::string(interop::cppNativeStructNamespace) + "@N@" +
                     std::string(identity.substr(0, moduleEnd));
                 std::string_view path = identity.substr(moduleEnd + 2);
-                for (std::size_t dot = path.find('.'); dot != std::string_view::npos; dot = path.find('.'))
+                // NT1: a nested struct (`Outer+Inner`) is mirrored in a namespace named after its container.
+                for (std::size_t dot = path.find_first_of(".+"); dot != std::string_view::npos;
+                     dot = path.find_first_of(".+"))
                 {
                     usr += "@N@" + std::string(path.substr(0, dot));
                     path.remove_prefix(dot + 1);
