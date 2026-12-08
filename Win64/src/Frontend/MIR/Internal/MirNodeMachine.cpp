@@ -1465,7 +1465,22 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup13(
             result->immediate = layout->first;
             result->alignment = layout->second;
             if (node->kind == ProjectOopHirNodeKind::ArrayAllocation)
+            {
                 result->kind = ProjectOopMirNodeKind::ArrayAllocate;
+                if (node->targetTypeOrdinal.has_value() && node->memberOrdinal.has_value() &&
+                    model_.hirModel_ != nullptr)
+                {
+                    const ProjectOopHirFunction* ctor = model_.hirModel_->functionForMember(*node->memberOrdinal);
+                    if (ctor == nullptr)
+                    {
+                        error = "C++ dynamic array element default constructor has no OOP HIR function";
+                        return -1;
+                    }
+                    result->targetTypeOrdinal = node->targetTypeOrdinal;
+                    result->memberOrdinal = node->memberOrdinal;
+                    result->calleeName = ctor->mangledName;
+                }
+            }
             else if (node->kind == ProjectOopHirNodeKind::RangeArrayAllocation)
                 result->kind = ProjectOopMirNodeKind::RangeArrayAllocate;
             else if (node->kind == ProjectOopHirNodeKind::ArrayElementValue)

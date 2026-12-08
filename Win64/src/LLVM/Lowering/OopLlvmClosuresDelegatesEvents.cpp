@@ -58,6 +58,11 @@ std::pair<std::uint64_t, std::uint64_t> OopLlvmImplementation::captureValueLayou
 {
         if (const frontend::ProjectOopMirStructLayout* layout = findStructLayout(mirModel_, typeKey); layout != nullptr)
             return {layout->size, layout->alignment};
+        if (typeKey.starts_with("type:") && !typeKey.ends_with('*'))
+            if (const auto ordinal = nameLookup_.typeOrdinalForIdentity(typeKey.substr(5)))
+                if (const auto* imported = nameLookup_.cppImportedType(*ordinal);
+                    imported && imported->objectLayout && !imported->isIncomplete)
+                    return {imported->objectLayout->sizeBytes, imported->objectLayout->alignmentBytes};
         if (const frontend::builtins::IntegerTypeInfo* info =
                 frontend::builtins::findIntegerType(typeKey); info != nullptr)
         {

@@ -945,7 +945,9 @@ bool OopLlvmImplementation::declareFunctions(std::string& error)
                     markMember(node->disposeContractMemberOrdinal);
                     markMember(node->disposeImplementationMemberOrdinal);
                     markMember(node->allocatorDeallocateMemberOrdinal);
-                    if (node->automaticDestruction)
+                    if (node->automaticDestruction ||
+                        (node->kind == frontend::ProjectOopMirNodeKind::ArrayAllocate &&
+                         node->targetTypeOrdinal.has_value()))
                     {
                         markTypeKeyDtors(node->typeKey);
                         markTypeKeyDtors(node->elementTypeKey);

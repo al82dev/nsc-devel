@@ -628,16 +628,76 @@ LLVMValueRef OopLlvmImplementation::lowerValueConstruction(
             const auto target = functions_.find(node->calleeName);
             if (target == functions_.end())
                 return failValue(error, "C6 struct constructor target missing: " + node->calleeName);
-            std::vector<LLVMValueRef> ctorArgs;
-            ctorArgs.reserve(1 + orderedArguments.size());
-            ctorArgs.push_back(slot);
-            ctorArgs.insert(ctorArgs.end(), orderedArguments.begin(), orderedArguments.end());
-            releaseTransferredArguments(node);
-            if (buildPotentiallyThrowingCall(
-                    target->second.functionType, target->second.function, ctorArgs.data(),
-                    static_cast<unsigned>(ctorArgs.size()), "", error) == nullptr && !error.empty())
+            const bool isFixedArrayCppInit = cppRecord && cppDestination != nullptr && orderedArguments.empty() &&
+                frontend::ProjectMemberModel::fixedArrayElementTypeKey(node->typeKey).has_value();
+            if (isFixedArrayCppInit)
             {
-                return nullptr;
+                const auto* imported = nameLookup_.cppImportedType(*node->targetTypeOrdinal);
+                if (!imported || !imported->objectLayout || imported->objectLayout->sizeBytes == 0)
+                    return failValue(error, "C++ fixed-array field element has no imported layout");
+                const std::uint64_t elementSize = imported->objectLayout->sizeBytes;
+                std::string cur(node->typeKey);
+                std::uint64_t totalCount = 1;
+                while (const auto elem = frontend::ProjectMemberModel::fixedArrayElementTypeKey(cur))
+                {
+                    const auto cnt = frontend::ProjectMemberModel::fixedArrayCount(cur);
+                    if (!cnt.has_value())
+                        return failValue(error, "C++ fixed-array field lost extent during construction");
+                    totalCount *= *cnt;
+                    cur = *elem;
+                }
+                const bool ctorTrivial = memberModel_ != nullptr && node->memberOrdinal.has_value() &&
+                    *node->memberOrdinal < memberModel_->members().size() &&
+                    memberModel_->members()[*node->memberOrdinal].cppLifetimeTrivial;
+                if (!ctorTrivial && totalCount > 0)
+                {
+                    LLVMTypeRef i64 = LLVMInt64TypeInContext(context_);
+                    LLVMBasicBlockRef entryBlock = LLVMGetInsertBlock(builder_);
+                    LLVMBasicBlockRef condBlock = appendBlock("cpp.fixed.ctor.cond");
+                    LLVMBasicBlockRef bodyBlock = appendBlock("cpp.fixed.ctor.body");
+                    LLVMBasicBlockRef doneBlock = appendBlock("cpp.fixed.ctor.done");
+                    LLVMBuildBr(builder_, condBlock);
+
+                    enterBlock(condBlock);
+                    LLVMValueRef idx = LLVMBuildPhi(builder_, i64, "cpp.fixed.ctor.idx");
+                    LLVMValueRef zero = LLVMConstInt(i64, 0, 0);
+                    LLVMAddIncoming(idx, &zero, &entryBlock, 1);
+                    LLVMValueRef more = LLVMBuildICmp(
+                        builder_, LLVMIntULT, idx, LLVMConstInt(i64, totalCount, 0), "cpp.fixed.ctor.more");
+                    LLVMBuildCondBr(builder_, more, bodyBlock, doneBlock);
+
+                    enterBlock(bodyBlock);
+                    LLVMValueRef byteOff = LLVMBuildMul(
+                        builder_, idx, LLVMConstInt(i64, elementSize, 0), "cpp.fixed.ctor.off");
+                    LLVMValueRef elemAddr = dynamicByteOffset(slot, byteOff, "cpp.fixed.ctor.elem");
+                    LLVMValueRef ctorArgs[] = {elemAddr};
+                    if (buildPotentiallyThrowingCall(
+                            target->second.functionType, target->second.function, ctorArgs, 1, "", error) == nullptr &&
+                        !error.empty())
+                        return nullptr;
+                    if (!terminated())
+                    {
+                        LLVMValueRef nextIdx = LLVMBuildAdd(builder_, idx, LLVMConstInt(i64, 1, 0), "cpp.fixed.ctor.next");
+                        LLVMBasicBlockRef latch = LLVMGetInsertBlock(builder_);
+                        LLVMBuildBr(builder_, condBlock);
+                        LLVMAddIncoming(idx, &nextIdx, &latch, 1);
+                    }
+                    enterBlock(doneBlock);
+                }
+            }
+            else
+            {
+                std::vector<LLVMValueRef> ctorArgs;
+                ctorArgs.reserve(1 + orderedArguments.size());
+                ctorArgs.push_back(slot);
+                ctorArgs.insert(ctorArgs.end(), orderedArguments.begin(), orderedArguments.end());
+                releaseTransferredArguments(node);
+                if (buildPotentiallyThrowingCall(
+                        target->second.functionType, target->second.function, ctorArgs.data(),
+                        static_cast<unsigned>(ctorArgs.size()), "", error) == nullptr && !error.empty())
+                {
+                    return nullptr;
+                }
             }
         }
 
@@ -2127,11 +2187,21 @@ LLVMValueRef OopLlvmImplementation::lowerDeallocation(
             : std::string_view(node->children.front()->typeKey);
         if (frontend::ProjectTypeConversion::isNativeArray(deletionType))
         {
+            bool cppNonTrivialElements = false;
+            if (const auto elem = frontend::ProjectTypeConversion::nativeArrayElementType(deletionType);
+                elem.has_value() && elem->starts_with("type:") && !elem->ends_with('*'))
+            {
+                if (const auto ord = nameLookup_.typeOrdinalForIdentity(std::string_view(*elem).substr(5)))
+                    if (const auto* imp = nameLookup_.cppImportedType(*ord);
+                        imp && imp->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                        !nameLookup_.cppTrivialValueEligible(*ord))
+                        cppNonTrivialElements = true;
+            }
             if (!emitNativeArrayDestroy(
                     pointer,
                     deletionType,
                     "delete.array",
-                    node->storageOwnership == sema::OwnershipKind::Owned,
+                    node->storageOwnership == sema::OwnershipKind::Owned || cppNonTrivialElements,
                     error)) return nullptr;
             return LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0);
         }

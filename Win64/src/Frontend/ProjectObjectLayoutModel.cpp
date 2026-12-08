@@ -1493,16 +1493,40 @@ bool ProjectObjectLayoutModel::collectClassPhysicalFields(
         // X3-04: the hidden pointer fields of a C++ interface implementation have no syntax. / Los campos puntero
         //     ocultos de la implementacion de una interfaz C++ no tienen sintaxis.
         // X2-06: a non-trivial C++ record field of a class (constructed and destroyed with the object, never copied:
-        //     a class is a reference) takes Clang's layout. / Un campo record C++ no trivial de una clase toma el
-        //     layout de Clang.
+        //     a class is a reference) takes Clang's layout. Fixed-size arrays of such records on a class field
+        //     (B-T01-01) likewise live in place for the class object's lifetime. / Un campo record C++ no trivial
+        //     (o arreglo fijo de ellos) en una clase toma el layout de Clang.
         std::optional<TypeLayout> cppField;
-        if (member.declaredTypeKey.starts_with("type:") && !member.declaredTypeKey.ends_with('*') && nameLookup_)
-            if (const auto type = nameLookup_->typeOrdinalForIdentity(std::string_view(member.declaredTypeKey).substr(5)))
-                if (const auto* imported = nameLookup_->cppImportedType(*type);
-                    imported && imported->origin == CppImportedTypeOrigin::CppRecord && imported->objectLayout &&
-                    !imported->isIncomplete && imported->deferredImportError.empty() &&
-                    !nameLookup_->cppTrivialValueEligible(*type))
-                    cppField = TypeLayout{imported->objectLayout->sizeBytes, imported->objectLayout->alignmentBytes};
+        if (nameLookup_)
+        {
+            std::string_view leafKey(member.declaredTypeKey);
+            std::uint64_t totalCount = 1;
+            bool fixedArrayOverflow = false;
+            while (const auto elem = ProjectMemberModel::fixedArrayElementTypeKey(leafKey))
+            {
+                const auto count = ProjectMemberModel::fixedArrayCount(leafKey);
+                if (!count.has_value() ||
+                    (*count > 0 && totalCount > std::numeric_limits<std::uint64_t>::max() / *count))
+                {
+                    fixedArrayOverflow = true;
+                    break;
+                }
+                totalCount *= *count;
+                leafKey = *elem;
+            }
+            if (!fixedArrayOverflow && leafKey.starts_with("type:") && !leafKey.ends_with('*'))
+                if (const auto type = nameLookup_->typeOrdinalForIdentity(leafKey.substr(5)))
+                    if (const auto* imported = nameLookup_->cppImportedType(*type);
+                        imported && imported->origin == CppImportedTypeOrigin::CppRecord && imported->objectLayout &&
+                        !imported->isIncomplete && imported->deferredImportError.empty() &&
+                        !nameLookup_->cppTrivialValueEligible(*type))
+                    {
+                        const std::uint64_t elemSize = imported->objectLayout->sizeBytes;
+                        const std::uint64_t elemAlign = imported->objectLayout->alignmentBytes;
+                        if (elemSize == 0 || totalCount <= std::numeric_limits<std::uint64_t>::max() / elemSize)
+                            cppField = TypeLayout{elemSize * totalCount, elemAlign};
+                    }
+        }
         const std::optional<TypeLayout> fieldLayout = member.cppInterfaceTypeOrdinal.has_value()
             ? std::optional<TypeLayout>(targetLayout_.layoutOf(BuiltinLayoutKind::Pointer))
             : cppField ? cppField : layoutTypeSyntax(member.declaredTypeSyntax, diagnostics, member.range);

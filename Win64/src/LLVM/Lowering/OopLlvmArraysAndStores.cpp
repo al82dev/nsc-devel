@@ -1412,12 +1412,68 @@ LLVMValueRef OopLlvmImplementation::lowerArrayAllocate(const frontend::ProjectOo
             LLVMConstInt(LLVMInt1TypeInContext(context_), 0, 0)};
         buildNoUnwindCall(memsetFunctionType_, memsetFunction_, memsetArgs, 4, "");
         LLVMBuildStore(builder_, count, memory);
+        // PBRT L03: counted `new T[n]` of a non-trivial C++ record default-constructs each element in
+        // forward order (`0 .. count - 1`) and marks its live bit alive right after construction completes.
+        const bool cppDefaultConstructedElements = !node->booleanValue && !hasCollectionSegments &&
+            node->targetTypeOrdinal.has_value() && !node->calleeName.empty() &&
+            nameLookup_.cppImportedType(*node->targetTypeOrdinal) != nullptr;
+        if (cppDefaultConstructedElements)
+        {
+            const auto target = functions_.find(node->calleeName);
+            if (target == functions_.end())
+                return failValue(error, "C++ dynamic array default constructor missing: " + node->calleeName);
+            const bool ctorTrivial = memberModel_ != nullptr && node->memberOrdinal.has_value() &&
+                *node->memberOrdinal < memberModel_->members().size() &&
+                memberModel_->members()[*node->memberOrdinal].cppLifetimeTrivial;
+            LLVMTypeRef i64 = LLVMInt64TypeInContext(context_);
+            LLVMBasicBlockRef loopEntry = LLVMGetInsertBlock(builder_);
+            LLVMBasicBlockRef condBlock = appendBlock("array.cpp.ctor.cond");
+            LLVMBasicBlockRef bodyBlock = appendBlock("array.cpp.ctor.body");
+            LLVMBasicBlockRef doneBlock = appendBlock("array.cpp.ctor.done");
+            LLVMBuildBr(builder_, condBlock);
+
+            enterBlock(condBlock);
+            LLVMValueRef idx = LLVMBuildPhi(builder_, i64, "array.cpp.ctor.idx");
+            LLVMValueRef zero = LLVMConstInt(i64, 0, 0);
+            LLVMAddIncoming(idx, &zero, &loopEntry, 1);
+            LLVMValueRef more = LLVMBuildICmp(builder_, LLVMIntULT, idx, count, "array.cpp.ctor.more");
+            LLVMBuildCondBr(builder_, more, bodyBlock, doneBlock);
+
+            enterBlock(bodyBlock);
+            if (!ctorTrivial)
+            {
+                LLVMValueRef elemOff = LLVMBuildAdd(
+                    builder_,
+                    LLVMBuildMul(builder_, idx, LLVMConstInt(i64, node->immediate, 0), "array.cpp.ctor.scaled"),
+                    LLVMConstInt(i64, dataOffset, 0), "array.cpp.ctor.off");
+                LLVMValueRef elemAddr = dynamicByteOffset(memory, elemOff, "array.cpp.ctor.elem");
+                LLVMValueRef ctorArgs[] = {elemAddr};
+                if (buildPotentiallyThrowingCall(
+                        target->second.functionType, target->second.function, ctorArgs, 1, "", error) == nullptr &&
+                    !error.empty())
+                    return nullptr;
+            }
+            if (!terminated())
+            {
+                if (tracked)
+                {
+                    const OopLlvmArrayElementLiveness liveness =
+                        arrayElementLiveness(memory, idx, dataOffset, node->immediate);
+                    setArrayElementAlive(liveness, true);
+                }
+                LLVMValueRef nextIdx = LLVMBuildAdd(builder_, idx, LLVMConstInt(i64, 1, 0), "array.cpp.ctor.next");
+                LLVMBasicBlockRef latch = LLVMGetInsertBlock(builder_);
+                LLVMBuildBr(builder_, condBlock);
+                LLVMAddIncoming(idx, &nextIdx, &latch, 1);
+            }
+            enterBlock(doneBlock);
+        }
         // NSC-LIMIT-017. The first child is the inferred count; the remaining children are
         // already converted element values. Initialize directly in the successful-allocation
         // block, in source order, so every expression is evaluated once and a null allocation is
         // never dereferenced.
-        if (!initializeArrayElements(
-                node, memory, dataOffset, segmentValues, segmentLengths, error)) return nullptr;
+        else if (!initializeArrayElements(
+                     node, memory, dataOffset, segmentValues, segmentLengths, error)) return nullptr;
         if (terminated())
         {
             // EN: LKF-440: an element never completed, so only a failed allocation reaches the merge.
