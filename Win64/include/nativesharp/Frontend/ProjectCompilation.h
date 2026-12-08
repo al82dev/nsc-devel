@@ -620,6 +620,7 @@ private:
     std::unique_ptr<ProjectGenericModel> genericModel_;
     std::unique_ptr<ProjectMemberModel> memberModel_;
     std::unique_ptr<ProjectNamespaceFunctionModel> namespaceFunctionModel_;
+    std::unordered_map<const ast::AstNode*, const ast::AstNode*> structBaseNodes_;
     std::unique_ptr<ProjectInheritanceModel> inheritanceModel_;
     std::unique_ptr<ProjectInterfaceModel> interfaceModel_;
     // NSC-LIMIT-007. Va entre las interfaces y los cuerpos, que es el unico sitio donde se puede:

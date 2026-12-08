@@ -561,15 +561,15 @@ private:
         const ClassMemberSymbol& symbol,
         const ClassMemberSymbol& previous) const;
     bool memberConflictsWithPrevious(
-        const ClassMemberSymbol& symbol,
-        const ClassMemberSymbol& previous,
+        ClassMemberSymbol& symbol,
+        ClassMemberSymbol& previous,
         const NamedTypeDeclaration& type,
         diagnostics::DiagnosticEngine& diagnostics) const;
     bool isDuplicateMember(
-        const ClassMemberSymbol& symbol,
+        ClassMemberSymbol& symbol,
         const NamedTypeDeclaration& type,
         const std::unordered_map<std::string, std::vector<std::size_t>>& byName,
-        diagnostics::DiagnosticEngine& diagnostics) const;
+        diagnostics::DiagnosticEngine& diagnostics);
     bool installSnapshotMember(
         std::size_t typeOrdinal,
         const NamedTypeDeclaration& type,

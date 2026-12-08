@@ -67,6 +67,8 @@ struct CppMethodDeclaration
     bool isDeleted = false;
     // T11-007: Clang's triviality of a special member; a trivial destructor has no effect to call.
     bool isTrivial = false;
+    // L11: true when a C++ constructor is declared `explicit` (excluded from implicit converting constructors).
+    bool isExplicit = false;
     // EN: T12-004. A method declared in a base and reached through this record, and the symbol of the
     //     Clang adapter that calls an inherited or virtual method on this record (cppMemberThunkSymbol).
     // ES: T12-004. Un metodo declarado en una base y alcanzado por este record, y el simbolo del adaptador

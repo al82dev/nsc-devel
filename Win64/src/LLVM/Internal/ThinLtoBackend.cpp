@@ -346,7 +346,20 @@ bool ThinLtoBackend::requiresLldForStaticInput(
         {
             std::vector<std::string> symbols;
             if (!appendUndefinedSymbols(*object, symbols, error)) return false;
-            if (std::find(symbols.begin(), symbols.end(), "_tls_index") != symbols.end()) found = true;
+            for (const std::string& sym : symbols)
+            {
+                // L05: MSVC /GS and CFG helper symbols pull msvcrt.lib(loadcfg.obj), whose CodeView relocations
+                // reference linker-synthesized __guard_fids_table that NSLink rejects with NSL1060.
+                if (sym == "_tls_index" || sym == "__security_cookie" || sym == "__security_check_cookie" ||
+                    sym == "__GSHandlerCheck" || sym == "__GSHandlerCheck_EH" || sym == "__GSHandlerCheck_SEH" ||
+                    sym == "__GSHandlerCheck_EH4" || sym == "__report_gsfailure" || sym == "_load_config_used" ||
+                    sym == "__guard_check_icall_fptr" || sym == "__guard_dispatch_icall_fptr" ||
+                    sym == "__guard_fids_table")
+                {
+                    found = true;
+                    return true;
+                }
+            }
             for (const llvm::object::SectionRef& section : object->sections())
             {
                 auto name = section.getName();
@@ -355,7 +368,12 @@ bool ThinLtoBackend::requiresLldForStaticInput(
                     error = llvm::toString(name.takeError());
                     return false;
                 }
-                if (*name == ".tls" || name->starts_with(".tls$")) found = true;
+                if (*name == ".tls" || name->starts_with(".tls$") ||
+                    *name == ".gfids$y" || *name == ".giats$y" || *name == ".gljmp$y" || *name == ".gehcont$y")
+                {
+                    found = true;
+                    return true;
+                }
             }
             return true;
         }
@@ -381,6 +399,7 @@ bool ThinLtoBackend::requiresLldForStaticInput(
                 llvm::consumeError(std::move(childError));
                 return false;
             }
+            if (found) break;
         }
         if (childError)
         {

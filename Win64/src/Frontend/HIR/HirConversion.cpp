@@ -26,6 +26,25 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
     {
         return value;
     }
+    // L10: slicing a derived NativeSharp struct value to its base struct subobject at offset 0.
+    if (conversion.kind == ProjectConversionKind::CppPointerUpcast &&
+        !conversion.sourceTypeKey.ends_with('*') && !conversion.targetTypeKey.ends_with('*'))
+    {
+        auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, syntax, conversion.sourceTypeKey);
+        temporary->elementTypeKey = conversion.sourceTypeKey;
+        temporary->children.push_back(std::move(value));
+        auto address = makeNode(ProjectOopHirNodeKind::AddressValue, syntax, conversion.sourceTypeKey + "*");
+        address->children.push_back(std::move(temporary));
+        ProjectImplicitConversion ptrUpcast = conversion;
+        ptrUpcast.sourceTypeKey += "*";
+        ptrUpcast.targetTypeKey += "*";
+        auto basePtr = makeNode(ProjectOopHirNodeKind::Conversion, syntax, ptrUpcast.targetTypeKey);
+        basePtr->conversion = ptrUpcast;
+        basePtr->children.push_back(std::move(address));
+        auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, syntax, conversion.targetTypeKey);
+        load->children.push_back(std::move(basePtr));
+        return load;
+    }
     if (conversion.kind == ProjectConversionKind::CFlexibleArrayToPointer &&
         value->kind == ProjectOopHirNodeKind::FieldValue)
     {
@@ -74,6 +93,45 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::wrapImplicitConversion(
          conversion.kind == ProjectConversionKind::UserDefinedExplicit) &&
         conversion.userDefinedMemberOrdinal.has_value())
     {
+        if (memberModel_ != nullptr &&
+            *conversion.userDefinedMemberOrdinal < memberModel_->members().size() &&
+            memberModel_->members()[*conversion.userDefinedMemberOrdinal].kind == ClassMemberKind::Constructor)
+        {
+            // L11: C++ converting constructor (`half(float)` -> ValueConstruction).
+            const ClassMemberSymbol& ctor = memberModel_->members()[*conversion.userDefinedMemberOrdinal];
+            if (!ctor.parameters.empty())
+            {
+                const MethodParameterSymbol& param = ctor.parameters[0];
+                const std::string& paramType = param.passKind == ParameterPassKind::Value
+                    ? param.typeKey : param.pointeeTypeKey;
+                if (value->typeKey != paramType && !paramType.empty())
+                {
+                    ProjectImplicitConversion preConv =
+                        ProjectTypeConversion::classifyImplicit(value->typeKey, paramType);
+                    if (!preConv.exists() && ProjectTypeConversion::isNumeric(value->typeKey) &&
+                        ProjectTypeConversion::isNumeric(paramType))
+                    {
+                        preConv = ProjectImplicitConversion{
+                            ProjectConversionKind::Numeric, 3, value->typeKey, paramType, std::nullopt};
+                    }
+                    if (preConv.exists() && preConv.kind != ProjectConversionKind::Identity)
+                        value = wrapImplicitConversion(std::move(value), preConv, syntax);
+                }
+                if (param.passKind == ParameterPassKind::In)
+                {
+                    auto temp = makeNode(ProjectOopHirNodeKind::TemporaryAddress, syntax, param.pointeeTypeKey);
+                    temp->elementTypeKey = param.pointeeTypeKey;
+                    temp->children.push_back(std::move(value));
+                    value = std::move(temp);
+                }
+            }
+            auto node = makeNode(ProjectOopHirNodeKind::ValueConstruction, syntax, conversion.targetTypeKey);
+            node->targetTypeOrdinal = ctor.declaringTypeOrdinal;
+            node->memberOrdinal = conversion.userDefinedMemberOrdinal;
+            node->argumentCount = 1;
+            node->children.push_back(std::move(value));
+            return node;
+        }
         auto node = makeNode(ProjectOopHirNodeKind::StaticCall, syntax, conversion.targetTypeKey);
         node->memberOrdinal = conversion.userDefinedMemberOrdinal;
         node->children.push_back(std::move(value));

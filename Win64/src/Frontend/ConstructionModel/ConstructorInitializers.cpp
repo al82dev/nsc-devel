@@ -43,6 +43,8 @@ bool ProjectConstructionModel::resolveConstructorInitializerTarget(
     binding.targetTypeOrdinal = explicitThis
         ? std::optional<std::size_t>(binding.containingTypeOrdinal)
         : inheritanceModel_->baseTypeOrdinal(binding.containingTypeOrdinal);
+    if (!binding.targetTypeOrdinal.has_value() && binding.kind == ConstructorInitializerKind::ExplicitBase)
+        binding.targetTypeOrdinal = inheritanceModel_->structBaseTypeOrdinal(binding.containingTypeOrdinal);
     if (binding.targetTypeOrdinal.has_value())
     {
         return true;

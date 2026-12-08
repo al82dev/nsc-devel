@@ -120,6 +120,42 @@ bool ProjectMethodBodyModel::betterCandidate(
                     *rightSymbol->genericTemplateOrdinal));
         }
     }
+    if (!strictlyBetter)
+    {
+        // L12: when two members of a closed generic type collapsed to the same signature after
+        // type-argument substitution, prefer the candidate with strictly more concrete template parameters.
+        const ClassMemberSymbol* leftSymbol = methodSymbol(left.memberOrdinal);
+        const ClassMemberSymbol* rightSymbol = methodSymbol(right.memberOrdinal);
+        if (leftSymbol != nullptr && rightSymbol != nullptr &&
+            leftSymbol->declaringTypeOrdinal == rightSymbol->declaringTypeOrdinal &&
+            leftSymbol->genericSignatureCollision && rightSymbol->genericSignatureCollision &&
+            leftSymbol->genericParamSubstituted.size() == leftSymbol->parameters.size() &&
+            rightSymbol->genericParamSubstituted.size() == rightSymbol->parameters.size() &&
+            left.argumentParameterOrdinals == right.argumentParameterOrdinals)
+        {
+            bool noMoreGeneric = true;
+            bool strictlyMoreConcrete = false;
+            for (std::size_t argIdx = 0; argIdx < left.conversions.size(); ++argIdx)
+            {
+                const std::size_t paramOrd = argIdx < left.argumentParameterOrdinals.size()
+                    ? left.argumentParameterOrdinals[argIdx] : argIdx;
+                if (paramOrd >= leftSymbol->genericParamSubstituted.size())
+                {
+                    noMoreGeneric = false;
+                    break;
+                }
+                const bool lSub = leftSymbol->genericParamSubstituted[paramOrd];
+                const bool rSub = rightSymbol->genericParamSubstituted[paramOrd];
+                if (lSub && !rSub)
+                {
+                    noMoreGeneric = false;
+                    break;
+                }
+                if (!lSub && rSub) strictlyMoreConcrete = true;
+            }
+            if (noMoreGeneric && strictlyMoreConcrete) return true;
+        }
+    }
     return strictlyBetter;
 }
 

@@ -199,8 +199,8 @@ bool ProjectMemberModel::controlledSpecializationsMayCoexist(
 }
 
 bool ProjectMemberModel::memberConflictsWithPrevious(
-    const ClassMemberSymbol& symbol,
-    const ClassMemberSymbol& previous,
+    ClassMemberSymbol& symbol,
+    ClassMemberSymbol& previous,
     const NamedTypeDeclaration& type,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
@@ -239,6 +239,17 @@ bool ProjectMemberModel::memberConflictsWithPrevious(
     // normalization. Let its closed candidates coexist here so the ordinary
     // overload resolver can later apply that proven partial order.
     if (controlledSpecializationsMayCoexist(symbol, previous)) return false;
+    // L12: distinct overloads in an open generic type (e.g. `operator *(V2<T>, T)` and
+    // `operator *(V2<T>, float)`) may collapse to the same closed signature (`T = float`).
+    // Let them coexist with distinct mangled symbols and rank concrete over generic in overload resolution.
+    if (!symbol.genericTemplateParamSignature.empty() &&
+        !previous.genericTemplateParamSignature.empty() &&
+        symbol.genericTemplateParamSignature != previous.genericTemplateParamSignature)
+    {
+        symbol.genericSignatureCollision = true;
+        previous.genericSignatureCollision = true;
+        return false;
+    }
     const std::string category = symbol.kind == ClassMemberKind::Constructor
         ? "constructor"
         : symbol.kind == ClassMemberKind::Destructor ? "destructor" : "method";
@@ -254,10 +265,10 @@ bool ProjectMemberModel::memberConflictsWithPrevious(
 }
 
 bool ProjectMemberModel::isDuplicateMember(
-    const ClassMemberSymbol& symbol,
+    ClassMemberSymbol& symbol,
     const NamedTypeDeclaration& type,
     const std::unordered_map<std::string, std::vector<std::size_t>>& byName,
-    diagnostics::DiagnosticEngine& diagnostics) const
+    diagnostics::DiagnosticEngine& diagnostics)
 {
     const auto sameName = byName.find(symbol.name);
     if (sameName == byName.end()) return false;
@@ -331,6 +342,65 @@ void ProjectMemberModel::collectTypeMember(
     validateCAbiMember(symbol, type, memberNode, nameLookup, diagnostics);
     validateUserOperator(symbol, type, diagnostics);
     validateUserConversion(symbol, type, diagnostics);
+    if (genericModel_ != nullptr &&
+        (symbol.kind == ClassMemberKind::Method || symbol.kind == ClassMemberKind::Constructor))
+    {
+        if (const GenericSpecializationRecord* spec =
+                genericModel_->specializationForTypeKey("type:" + type.identity.key());
+            spec != nullptr && spec->templateSyntax != nullptr && spec->specializedSyntax != nullptr)
+        {
+            const auto& specChildren = spec->specializedSyntax->children();
+            const auto& tmplChildren = spec->templateSyntax->children();
+            const auto foundIt = std::find(specChildren.begin(), specChildren.end(), memberNode);
+            if (foundIt != specChildren.end())
+            {
+                const std::size_t childIdx = static_cast<std::size_t>(foundIt - specChildren.begin());
+                if (childIdx < tmplChildren.size() && tmplChildren[childIdx] != nullptr &&
+                    tmplChildren[childIdx]->kind() == memberNode->kind())
+                {
+                    std::unordered_set<std::string_view> genParams;
+                    for (const std::string& gp : spec->templateSyntax->genericParameters())
+                        if (!gp.empty()) genParams.insert(gp);
+                    std::function<void(const ast::TypeSyntax*, std::string&, bool&)> describe =
+                        [&](const ast::TypeSyntax* ts, std::string& out, bool& usesGen) {
+                        if (ts == nullptr) return;
+                        if (ts->typeArguments().empty() && genParams.contains(ts->baseName())) usesGen = true;
+                        out += ts->baseName();
+                        if (!ts->typeArguments().empty())
+                        {
+                            out.push_back('<');
+                            for (std::size_t ai = 0; ai < ts->typeArguments().size(); ++ai)
+                            {
+                                if (ai != 0) out.push_back(',');
+                                describe(ts->typeArguments()[ai], out, usesGen);
+                            }
+                            out.push_back('>');
+                        }
+                        for (const ast::TypeModifierSyntax& mod : ts->modifiers())
+                        {
+                            out.push_back('#');
+                            out += std::to_string(static_cast<int>(mod.kind));
+                        }
+                    };
+                    std::string tmplSig;
+                    std::vector<bool> subMask;
+                    for (const ast::AstNode* param : tmplChildren[childIdx]->children())
+                    {
+                        if (param == nullptr || param->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
+                        if (!tmplSig.empty()) tmplSig.push_back(',');
+                        bool usesGen = false;
+                        describe(param->typeSyntax(), tmplSig, usesGen);
+                        subMask.push_back(usesGen);
+                    }
+                    if (subMask.size() == symbol.parameters.size())
+                    {
+                        symbol.genericTemplateParamSignature = std::move(tmplSig);
+                        symbol.genericParamSubstituted = std::move(subMask);
+                    }
+                }
+            }
+        }
+    }
     captureSnapshotMember(part, symbol);
     if (isDuplicateMember(symbol, type, byName, diagnostics)) return;
     // NSMeta X4-06 (X3-07 in lib): a precompiled class's further interface pointers keep their compiler name. / Los
