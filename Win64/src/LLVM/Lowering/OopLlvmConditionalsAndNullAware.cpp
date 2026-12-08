@@ -529,18 +529,65 @@ LLVMValueRef OopLlvmImplementation::lowerBlockExpression(
         {
             return failValue(error, "block expression has no result");
         }
+        // L-091: in-place C++ container braced initializer (`LocalDeclaration($cpp_braced_init, ValueConstruct)`,
+        // element population statements, `LocalValue($cpp_braced_init)`) constructed directly in caller's slot.
+        if (cppResultDestination_ != nullptr && node->children.size() >= 2 &&
+            node->children.front() != nullptr &&
+            node->children.front()->kind == frontend::ProjectOopMirNodeKind::LocalDeclaration &&
+            node->children.front()->localOrdinal.has_value() &&
+            node->children.front()->stringValue == "$cpp_braced_init" &&
+            node->children.front()->children.size() == 1 &&
+            node->children.front()->children.front() != nullptr &&
+            node->children.front()->children.front()->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+            node->children.back() != nullptr &&
+            node->children.back()->kind == frontend::ProjectOopMirNodeKind::LocalValue &&
+            node->children.back()->localOrdinal == node->children.front()->localOrdinal)
+        {
+            LLVMValueRef dest = cppResultDestination_;
+            cppResultDestination_ = nullptr;
+            const std::size_t tmpOrdinal = *node->children.front()->localOrdinal;
+            const auto prevIt = localStorage_.find(tmpOrdinal);
+            const bool hadPrev = prevIt != localStorage_.end();
+            LLVMValueRef prevVal = hadPrev ? prevIt->second : nullptr;
+            localStorage_[tmpOrdinal] = dest;
+            if (lowerValueConstruction(
+                    node->children.front()->children.front().get(), error, nullptr, false, dest) == nullptr)
+            {
+                if (hadPrev) localStorage_[tmpOrdinal] = prevVal;
+                else localStorage_.erase(tmpOrdinal);
+                return nullptr;
+            }
+            for (std::size_t index = 1; index + 1U < node->children.size(); ++index)
+            {
+                if (node->children[index] != nullptr &&
+                    !lowerStatement(node->children[index].get(), error))
+                {
+                    if (hadPrev) localStorage_[tmpOrdinal] = prevVal;
+                    else localStorage_.erase(tmpOrdinal);
+                    return nullptr;
+                }
+            }
+            if (hadPrev) localStorage_[tmpOrdinal] = prevVal;
+            else localStorage_.erase(tmpOrdinal);
+            return dest;
+        }
+        LLVMValueRef savedDestination = cppResultDestination_;
+        cppResultDestination_ = nullptr;
         for (std::size_t index = 0; index + 1U < node->children.size(); ++index)
         {
             if (node->children[index] != nullptr &&
                 !lowerStatement(node->children[index].get(), error))
             {
+                cppResultDestination_ = savedDestination;
                 return nullptr;
             }
         }
         if (node->children.back() == nullptr)
         {
+            cppResultDestination_ = savedDestination;
             return failValue(error, "block expression result is missing");
         }
+        cppResultDestination_ = savedDestination;
         return lowerExpression(node->children.back().get(), error);
     }
 

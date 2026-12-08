@@ -4057,6 +4057,12 @@ private:
         const ast::AstNode* expression,
         std::size_t memberOrdinal,
         std::string& error);
+    // L-091: lowers C++ braced initializer lists (`{}`, `{{...}}`, `{ {k, v}, ... }`, `Type{...}`).
+    std::unique_ptr<ProjectOopHirNode> lowerCppBracedInitializer(
+        const ast::AstNode* expression,
+        const MethodAggregateInitializerBinding& binding,
+        std::size_t memberOrdinal,
+        std::string& error);
 
     std::unique_ptr<ProjectOopHirNode> lowerAwaitExpression(
         const ast::AstNode* expression,

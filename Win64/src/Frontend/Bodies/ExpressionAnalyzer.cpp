@@ -104,6 +104,17 @@ void ProjectMethodBodyModel::appendIterativeExpressionChildren(
     }
     if (expression->kind() == ast::AstNodeKind::ObjectCreationExpression)
     {
+        if (std::ranges::any_of(
+                expression->children(),
+                [](const ast::AstNode* argument)
+                {
+                    return argument != nullptr &&
+                        argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                        argument->typeSyntax() == nullptr;
+                }))
+        {
+            return;
+        }
         for (const ast::AstNode* argument : expression->children())
         {
             children.push_back(ExpressionAnalysisRequest{
@@ -126,7 +137,9 @@ void ProjectMethodBodyModel::appendIterativeExpressionChildren(
             [](const ast::AstNode* argument)
             {
                 return argument != nullptr &&
-                    argument->kind() == ast::AstNodeKind::LambdaExpression;
+                    (argument->kind() == ast::AstNodeKind::LambdaExpression ||
+                     (argument->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+                      argument->typeSyntax() == nullptr));
             }))
     {
         return;

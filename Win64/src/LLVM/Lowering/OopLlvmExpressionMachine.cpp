@@ -753,6 +753,23 @@ bool OopLlvmImplementation::lowerExpressionFrame008OwnedTemporaryBorrow(
             values.push_back(storage->second);
             return true;
         }
+        // L-091: a C++ container braced initializer (BlockExpression) constructed directly in the owner's slot.
+        if (current->referenceResult && construction->kind == frontend::ProjectOopMirNodeKind::BlockExpression &&
+            construction->targetTypeOrdinal && nameLookup_.cppImportedType(*construction->targetTypeOrdinal) &&
+            nameLookup_.cppImportedType(*construction->targetTypeOrdinal)->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+            !nameLookup_.cppTrivialValueEligible(*construction->targetTypeOrdinal))
+        {
+            cppResultDestination_ = storage->second;
+            const LLVMValueRef built = lowerExpression(construction, error);
+            cppResultDestination_ = nullptr;
+            if (built == nullptr) { values.push_back(nullptr); return true; }
+            const auto flag = localValueDropFlags_.find(*current->localOrdinal);
+            if (flag != localValueDropFlags_.end())
+                LLVMBuildStore(builder_, LLVMConstInt(LLVMInt1TypeInContext(context_), 1, 0), flag->second);
+            activeCleanupRegions_.push_back(*current->cleanupRegionOrdinal);
+            values.push_back(storage->second);
+            return true;
+        }
         // X2-05: a NativeSharp function's constructed C++ result, built in the owner's slot. / El resultado C++
         //     construido de una funcion NativeSharp, en la ranura del dueno.
         if (current->referenceResult && (construction->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||

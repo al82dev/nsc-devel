@@ -2417,8 +2417,12 @@ bool planCppImplicitLifetimeFromValues(
             (imported->origin == frontend::CppImportedTypeOrigin::CStruct ||
              imported->origin == frontend::CppImportedTypeOrigin::CUnion)) continue;
         // SL2: a static local has no lexical cleanup region; it is destroyed by its exit handler (SL1).
-        if (local && (!node->localOrdinal || (!node->staticLocal && !node->cleanupRegionOrdinal) ||
-            !node->automaticDestruction || node->referenceLocal || node->typeKey != value->typeKey))
+        // L-091: a synthetic `$cpp_braced_init` local constructs in-place into the caller's destination slot,
+        // which owns cleanup and destruction.
+        const bool bracedInitTemp = local && node->stringValue == "$cpp_braced_init";
+        if (local && (!node->localOrdinal ||
+            (!bracedInitTemp && ((!node->staticLocal && !node->cleanupRegionOrdinal) || !node->automaticDestruction)) ||
+            node->referenceLocal || node->typeKey != value->typeKey))
         { error = "C++ local lifetime has incomplete cleanup or type identity"; return false; }
         // X2-05: a factory call converted to its construction (an operator) has no construction binding. / Una
         //     llamada a fabrica convertida en su construccion (un operador) no tiene binding de construccion.
@@ -2436,7 +2440,13 @@ bool planCppImplicitLifetimeFromValues(
             (value->children[0]->kind == frontend::ProjectOopMirNodeKind::AddressValue ||
              value->children[0]->kind == frontend::ProjectOopMirNodeKind::Conditional) &&
             value->children[0]->typeKey == value->typeKey + "*";
-        if (!factory && !copy && (!value->constructionOrdinal || *value->constructionOrdinal >= constructions.size() ||
+        // L-091: a C++ braced initializer (`{}` or `$cpp_braced_init` default construction) selects its C++
+        // constructor directly without a Stage 28 construction site.
+        const bool bracedInit = !value->constructionOrdinal && value->memberOrdinal &&
+            *value->memberOrdinal < members.members().size() &&
+            members.members()[*value->memberOrdinal].kind == frontend::ClassMemberKind::Constructor &&
+            members.members()[*value->memberOrdinal].isCppExternal;
+        if (!factory && !copy && !bracedInit && (!value->constructionOrdinal || *value->constructionOrdinal >= constructions.size() ||
             !value->memberOrdinal || *value->memberOrdinal >= members.members().size()))
         {
             // CL2: name the type, so a construction without a selected constructor can be found. / Nombra el tipo,
@@ -2448,7 +2458,7 @@ bool planCppImplicitLifetimeFromValues(
             return false;
         }
         const auto& constructor = members.members()[*value->memberOrdinal];
-        if ((!factory && !copy &&
+        if ((!factory && !copy && !bracedInit &&
              (constructions[*value->constructionOrdinal].targetTypeOrdinal != *value->targetTypeOrdinal ||
                           constructions[*value->constructionOrdinal].selectedConstructorMemberOrdinal !=
                               value->memberOrdinal)) ||

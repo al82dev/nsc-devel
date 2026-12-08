@@ -933,12 +933,11 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeAssignme
         right = bindLambdaToDelegate(
             expression->second(), left.typeKey, methodMemberOrdinal, scopeOrdinal, diagnostics);
     }
-    // NS1: the dynamic initializer of a namespace state (T18) is its declaration's initializer moved into an
-    //     assignment; a braced initializer is still filled against the state's declared type, as for a local
-    //     or a field (C7).
+    // NS1 / L-091: a braced initializer on the RHS of `=` binds against the LHS type (for namespace states,
+    //     C++ records/containers, and NativeSharp aggregates).
     else if (expression->tokenKind() == TokenKind::Equal &&
-             expression->auxiliaryText() == "namespace-state-initializer" &&
-             expression->second()->kind() == ast::AstNodeKind::AggregateInitializerExpression)
+             expression->second()->kind() == ast::AstNodeKind::AggregateInitializerExpression &&
+             expression->second()->typeSyntax() == nullptr)
     {
         // LT1: with the state's declared pointee qualifier. / Con el calificador declarado del estado.
         const bool previousPointeeReadonly = aggregateArrayPointeeReadonly_;

@@ -35,7 +35,7 @@ constexpr char kProjMagic[8] = {'N', 'S', 'C', 'M', 'E', 'M', 'P', 'R'};
 constexpr char kLibProjMagic[8] = {'N', 'S', 'C', 'L', 'I', 'B', 'M', 'P'};
 constexpr char kFuncProjMagic[8] = {'N', 'S', 'C', 'F', 'N', 'P', 'R', 'J'};
 constexpr char kGlobProjMagic[8] = {'N', 'S', 'C', 'G', 'L', 'P', 'R', 'J'};
-constexpr std::uint32_t kProjSchema = 5;
+constexpr std::uint32_t kProjSchema = 6;
 constexpr std::uint32_t kLibProjSchema = 2;
 std::atomic<std::uint64_t> gProjTempOrdinal{0};
 

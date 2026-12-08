@@ -252,7 +252,8 @@ bool OopLlvmImplementation::lowerStructuredExit(
             else if (innerValue != nullptr &&
                      (innerValue->kind == frontend::ProjectOopMirNodeKind::DirectStaticCall ||
                       innerValue->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
-                      innerValue->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall))
+                      innerValue->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall ||
+                      innerValue->kind == frontend::ProjectOopMirNodeKind::BlockExpression))
             {
                 cppResultDestination_ = sretStorage_;
                 const LLVMValueRef built = lowerExpression(value, error);

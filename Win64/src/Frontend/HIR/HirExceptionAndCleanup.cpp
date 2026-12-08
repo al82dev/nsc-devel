@@ -435,7 +435,9 @@ void ProjectOopHirModel::ownCppTemporaries()
         std::vector<ProjectOopHirNode*> order;
         indexHirParents(root.get(), parents, order);
         const auto cppConstruction = [&](const ProjectOopHirNode* value) {
-            return value != nullptr && value->kind == ProjectOopHirNodeKind::ValueConstruction &&
+            return value != nullptr &&
+                (value->kind == ProjectOopHirNodeKind::ValueConstruction ||
+                 value->kind == ProjectOopHirNodeKind::BlockExpression) &&
                 value->targetTypeOrdinal && nameLookup_->cppImportedType(*value->targetTypeOrdinal) != nullptr &&
                 nameLookup_->cppImportedType(*value->targetTypeOrdinal)->origin == CppImportedTypeOrigin::CppRecord &&
                 !nameLookup_->cppTrivialValueEligible(*value->targetTypeOrdinal);
@@ -771,7 +773,8 @@ bool ProjectOopHirModel::ownReceiverTemporary(std::unique_ptr<ProjectOopHirNode>
     if (std::unique_ptr<ProjectOopHirNode>& address = consumer->children.front();
         address != nullptr && address->kind == ProjectOopHirNodeKind::TemporaryAddress &&
         address->children.size() == 1 && address->children.front() != nullptr &&
-        address->children.front()->kind == ProjectOopHirNodeKind::ValueConstruction &&
+        (address->children.front()->kind == ProjectOopHirNodeKind::ValueConstruction ||
+         address->children.front()->kind == ProjectOopHirNodeKind::BlockExpression) &&
         address->children.front()->targetTypeOrdinal && nameLookup_ != nullptr &&
         nameLookup_->cppImportedType(*address->children.front()->targetTypeOrdinal) != nullptr &&
         nameLookup_->cppImportedType(*address->children.front()->targetTypeOrdinal)->origin == CppImportedTypeOrigin::CppRecord &&

@@ -441,7 +441,7 @@ bool ProjectMethodBodyModel::inTemporaryValueMaterializable(const ExpressionResu
         const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(value.typeKey).substr(5));
         const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
         if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord)
-            return nameLookup_->cppTransportValueEligible(*ordinal);
+            return !value.addressable || nameLookup_->cppTransportValueEligible(*ordinal);
     }
     return !memberModel_->typeTransitivelyOwnsStorage(value.typeKey) && !memberModel_->typeIsMoveOnly(value.typeKey);
 }

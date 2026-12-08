@@ -620,7 +620,8 @@ bool OopLlvmImplementation::emitTypeInitializerBody(
                     !innerInit->referenceResult
                 ? mirModel_.functionForMangledName(innerInit->calleeName) : nullptr;
             const bool cppStaticConstruct = cppStaticNonTrivial && innerInit != nullptr &&
-                ((innerInit->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+                (((innerInit->kind == frontend::ProjectOopMirNodeKind::ValueConstruct ||
+                   innerInit->kind == frontend::ProjectOopMirNodeKind::BlockExpression) &&
                   innerInit->targetTypeOrdinal == cppStaticOrdinal) ||
                  (cppStaticCallee != nullptr && cppStaticCallee->cppConstructedResult));
             if (cppStaticConstruct)

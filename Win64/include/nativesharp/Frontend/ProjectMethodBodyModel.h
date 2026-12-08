@@ -5568,6 +5568,14 @@ private:
         std::size_t scopeOrdinal,
         diagnostics::DiagnosticEngine& diagnostics,
         bool allowMoveSpread = false);
+    // L-091: braced initializer lists for C++ records and STL containers (`{}`, `{{...}}`, `{ {k, v}, ... }`).
+    bool tryBindCppBracedInitializer(
+        const ast::AstNode* syntax,
+        const std::string& targetTypeKey,
+        std::size_t methodMemberOrdinal,
+        std::size_t scopeOrdinal,
+        diagnostics::DiagnosticEngine& diagnostics,
+        ExpressionResult& outResult);
     void validateAggregateInitializerCompleteness(
         const ast::AstNode* syntax,
         std::string_view targetTypeKey,

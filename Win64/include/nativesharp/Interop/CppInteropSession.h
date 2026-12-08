@@ -271,6 +271,8 @@ struct CppTemplateArgument
     std::string templateName;
     // T13-005: a call argument passed as an lvalue (`ref`, `in`). / Un argumento de llamada pasado como lvalue.
     bool lvalue = false;
+    // L-091: a call argument that is explicitly a prvalue (e.g. a braced initializer or temporary C++ record).
+    bool prvalue = false;
     // STL: an `in` argument, a readonly place (`const T&` in a forwarding reference). / Un argumento `in`.
     bool constQualified = false;
     // T13-007: the NativeSharp struct of a NativeStruct argument. / El struct NativeSharp del argumento.

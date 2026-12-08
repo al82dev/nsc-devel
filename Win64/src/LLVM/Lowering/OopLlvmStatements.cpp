@@ -845,11 +845,13 @@ bool OopLlvmImplementation::lowerLocalDeclarationStatement(
                             if (built == nullptr) return fail(error, "C++ local requires in-place construction: " + error);
                         }
                         else if (innerInitializer != nullptr &&
-                                 innerInitializer->kind == frontend::ProjectOopMirNodeKind::ValueConstruct &&
+                                 (innerInitializer->kind == frontend::ProjectOopMirNodeKind::ValueConstruct ||
+                                  innerInitializer->kind == frontend::ProjectOopMirNodeKind::BlockExpression) &&
                                  innerInitializer->targetTypeOrdinal == cppOrdinal)
                         {
                             LLVMValueRef built = nullptr;
-                            if (initializer == innerInitializer)
+                            if (initializer == innerInitializer &&
+                                innerInitializer->kind == frontend::ProjectOopMirNodeKind::ValueConstruct)
                             {
                                 built = lowerValueConstruction(initializer, error, nullptr, false, address);
                             }

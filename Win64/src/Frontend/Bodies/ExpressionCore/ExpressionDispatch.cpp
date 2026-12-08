@@ -414,6 +414,22 @@ bool ProjectMethodBodyModel::analyzeExpressionCoreConstructionKinds(
                 request.allowMethodGroup, request.allowEvent,
                 request.allowMove, request.allowConstructorPropertyWrite);
             return true;
+        case ast::AstNodeKind::AggregateInitializerExpression:
+            if (expression->typeSyntax() != nullptr && memberModel_ != nullptr && nameLookup_ != nullptr)
+            {
+                const std::string targetType = memberModel_->canonicalTypeKey(
+                    expression->typeSyntax(), *nameLookup_);
+                result = bindAggregateInitializer(
+                    expression, targetType, methodMemberOrdinal, scopeOrdinal, diagnostics);
+                return true;
+            }
+            if (!activeTargetTypeKey_.empty())
+            {
+                result = bindAggregateInitializer(
+                    expression, activeTargetTypeKey_, methodMemberOrdinal, scopeOrdinal, diagnostics);
+                return true;
+            }
+            return false;
         case ast::AstNodeKind::PlacementConstructionExpression:
             result = analyzeExpressionKindPlacementConstructionExpression(
                 expression, methodMemberOrdinal, scopeOrdinal, diagnostics,

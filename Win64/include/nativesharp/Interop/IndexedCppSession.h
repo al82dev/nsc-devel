@@ -248,6 +248,7 @@ private:
     mutable std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>> overlayRecordExtras_;
     mutable std::vector<CppFunctionDeclaration> overlayFunctions_;
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayFunctionKeys_;
+    mutable std::unordered_map<std::string, std::size_t, basic::TransparentStringHash, std::equal_to<>> overlayFunctionByUsr_;
     mutable std::vector<CppTypeAliasDeclaration> overlayTypeAliases_;
     mutable std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> overlayTypeAliasKeys_;
     mutable std::vector<CppNativeStructLayout> overlayNativeLayouts_;

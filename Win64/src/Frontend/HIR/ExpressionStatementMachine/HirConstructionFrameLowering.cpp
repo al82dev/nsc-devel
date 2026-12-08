@@ -363,7 +363,11 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::materializeCppConstructio
     //     not the parameter's pointer) is materialized the same way.
     const bool constReferenceRecord = parameter.cppConstReference &&
         parameter.pointeeTypeKey.starts_with("type:") && child->typeKey == parameter.pointeeTypeKey;
-    if ((!parameter.cppRvalueReference && !constReferenceValue && !constReferenceRecord) ||
+    // L-091: a prvalue C++ record bound to a NativeSharp constructor's `in` parameter is materialized the same way.
+    const bool inTemporaryRecord = parameter.passKind == ParameterPassKind::In &&
+        !parameter.cppConstReference && !parameter.cppRvalueReference &&
+        parameter.pointeeTypeKey.starts_with("type:") && child->typeKey == parameter.pointeeTypeKey;
+    if ((!parameter.cppRvalueReference && !constReferenceValue && !constReferenceRecord && !inTemporaryRecord) ||
         parameter.isParameterPack || argumentSyntax->auxiliaryText().starts_with("pass:"))
         return child;
     auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, argumentSyntax,

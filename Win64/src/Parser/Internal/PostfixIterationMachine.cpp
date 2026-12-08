@@ -294,6 +294,12 @@ void Parser::PostfixIterationMachine::continueExpression(Work work)
     finish.flag = reference;
     finish.precedence = work.precedence;
     work_.push_back(std::move(finish));
+    // L-091: braced initializer list as assignment RHS (`x = { ... }`, `m[k] = { ... }`).
+    if (operation == TokenKind::Equal && !reference && parser_.at(TokenKind::LeftBrace))
+    {
+        complete(child, parser_.parseAggregateInitializer());
+        return;
+    }
     Work rhs{WorkKind::Expression, child};
     rhs.precedence = binary.has_value()
         ? binary->rightBindingPower
@@ -687,7 +693,14 @@ void Parser::PostfixIterationMachine::schedulePrimaryArgument(
         }
     }
     const std::size_t childSlot = work.childSlot;
+    const bool hasPassModifier = work.flag;
     work_.push_back(std::move(work));
+    // L-091: braced initializer list as constructor / primary argument (`new T({ ... }, {})`).
+    if (!hasPassModifier && parser_.at(TokenKind::LeftBrace))
+    {
+        complete(childSlot, parser_.parseAggregateInitializer());
+        return;
+    }
     scheduleChild(childSlot);
 }
 
@@ -1137,6 +1150,26 @@ void Parser::PostfixIterationMachine::startPrimary(Work work)
 {
     if (startReservedPrimary(work) || startKeywordPrimary(work) || startAggregatePrimary(work))
         return;
+    // L-091: direct-list-initialization `Type{ ... }` in expression position (e.g.
+    // `std.unordered_set<std.u32string>{u32line}`).
+    if (parser_.at(TokenKind::Identifier))
+    {
+        std::size_t afterType = parser_.index_;
+        if (parser_.scanTypeAt(parser_.index_, afterType) &&
+            afterType < parser_.tokens_.size() &&
+            parser_.tokens_[afterType].kind() == TokenKind::LeftBrace)
+        {
+            ast::TypeSyntax* type = parser_.parseType();
+            ast::AstNode* initializer = parser_.parseAggregateInitializer();
+            if (initializer != nullptr && type != nullptr)
+            {
+                initializer->setTypeSyntax(type);
+                initializer->setRange(parser_.join(type->range(), initializer->range()));
+            }
+            complete(work.resultSlot, initializer);
+            return;
+        }
+    }
     if (ast::AstNode* literal = parser_.tryParseCStyleFloatingLiteral())
         { complete(work.resultSlot, literal); return; }
     const lexer::Token& token = parser_.current();
@@ -1337,8 +1370,15 @@ void Parser::PostfixIterationMachine::continueCall(Work work)
         return;
     }
     work.childSlot = makeSlot();
+    const std::size_t childSlot = work.childSlot;
     work_.push_back(work);
-    scheduleChild(work.childSlot);
+    // L-091: braced initializer list as call argument (`f({ ... }, {})`).
+    if (!reference && parser_.at(TokenKind::LeftBrace))
+    {
+        complete(childSlot, parser_.parseAggregateInitializer());
+        return;
+    }
+    scheduleChild(childSlot);
 }
 
 void Parser::PostfixIterationMachine::appendIndex(Work& work, ast::AstNode* value)
