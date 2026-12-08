@@ -242,6 +242,15 @@ struct CppNativeStruct
     std::optional<std::string> baseRecordUsr;
 };
 inline constexpr std::string_view cppNativeStructNamespace = "__nsc";
+// EN: L-104. A containing NativeSharp type of a mirror is spelled as the C++ namespace `<Type>__nsc_t`, so it never
+//     clashes with the mirror of that type itself (`struct Outer` and `namespace Outer__nsc_t { struct Inner; }`).
+// ES: L-104. Un tipo NativeSharp contenedor de un espejo se escribe como el namespace C++ `<Tipo>__nsc_t`, para que no
+//     choque con el espejo del propio tipo.
+inline constexpr std::string_view cppNativeContainingTypeSuffix = "__nsc_t";
+inline std::string cppNativeContainingTypeNamespace(std::string_view type)
+{
+    return std::string(type) + std::string(cppNativeContainingTypeSuffix);
+}
 // T13-007: the layout Clang gives a mirror, checked against NativeSharp's. / El layout del espejo segun Clang.
 struct CppNativeStructLayout
 {

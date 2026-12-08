@@ -4479,10 +4479,20 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
                 continue;
             }
-            if (kindAt(member) == K::KwStruct || kindAt(member) == K::KwClass || kindAt(member) == K::KwEnum ||
-                kindAt(member) == K::KwInterface || kindAt(member) == K::KwDelegate)
+            // EN: L-104. A nested type declaration has no storage in the struct: it does not change the layout. A
+            //     nested struct or enum is scanned on its own (NT1) and mirrored when a field or argument needs it. A
+            //     delegate declaration ends with `;`.
+            // ES: L-104. Un tipo anidado no tiene almacenamiento en el struct: no cambia el layout. Un struct o enum
+            //     anidado se recorre por separado (NT1) y se espeja si un campo o argumento lo necesita.
+            if (kindAt(member) == K::KwDelegate)
             {
-                if (shape.unsupported.empty()) shape.unsupported = "it declares a nested type";
+                while (member < end && kindAt(member) != K::Semicolon) ++member;
+                ++member;
+                continue;
+            }
+            if (kindAt(member) == K::KwStruct || kindAt(member) == K::KwClass || kindAt(member) == K::KwEnum ||
+                kindAt(member) == K::KwInterface)
+            {
                 while (member < end && kindAt(member) != K::LeftBrace) ++member;
                 member = skipBalanced(member, K::LeftBrace, K::RightBrace);
                 continue;
@@ -6238,6 +6248,13 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
     structure->containingTypes = shape->containingTypes; // NT1
     structure->name = shape->name;
     structure->alignmentBytes = shape->alignment; // NA1
+    // EN: L-104. A member type name is looked up from inside the struct first (`Properties` in SpeedWeightedObject is
+    //     SpeedWeightedObject.Properties), then in its containing types and namespaces.
+    // ES: L-104. El nombre de tipo de un miembro se busca primero dentro del struct, luego en sus contenedores y
+    //     namespaces.
+    std::vector<std::string> memberScope = shape->namespaceSegments;
+    memberScope.insert(memberScope.end(), shape->containingTypes.begin(), shape->containingTypes.end());
+    memberScope.push_back(shape->name);
     const auto lookupMirrorCppType = [&](const std::string& rawName)
         -> std::optional<std::pair<std::string, std::string>> {
         if (auto direct = cppMirrorFieldType(project, rawName)) return direct;
@@ -6255,7 +6272,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
         mirrored.arrayExtents = field.arrayExtents; // NA1
         if (!field.structure.empty())
         {
-            const auto nested = resolveCppNativeStruct(project, field.structure, shape->namespaceSegments, depth + 1,
+            const auto nested = resolveCppNativeStruct(project, field.structure, memberScope, depth + 1,
                                               field.pointerDepth > 0 && field.arrayExtents.empty());
             // EN: NA1 / N-1. A field of an imported C++ type: a record (`btVector3` or `SceneNode` via `using Ogre;`)
             //     by its Clang USR, an alias of a builtin scalar (`btScalar`, `GLfloat`) as that scalar.
@@ -6330,7 +6347,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
                     self->name = structure->name;
                     mirroredParameter.structure = std::move(self);
                 }
-                else if (const auto nested = resolveCppNativeStruct(project, parameter.structure, shape->namespaceSegments,
+                else if (const auto nested = resolveCppNativeStruct(project, parameter.structure, memberScope,
                              depth + 1, parameter.reference || parameter.pointerDepth > 0);
                          nested && std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*nested))
                     mirroredParameter.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);

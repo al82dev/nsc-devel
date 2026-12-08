@@ -13104,7 +13104,7 @@ private:
             clang::DeclContext* scope = context.getTranslationUnitDecl();
             std::vector<std::string> path{std::string(cppNativeStructNamespace), structure.moduleName};
             path.insert(path.end(), structure.namespaceSegments.begin(), structure.namespaceSegments.end());
-            path.insert(path.end(), structure.containingTypes.begin(), structure.containingTypes.end());
+            for (const auto& type : structure.containingTypes) path.push_back(cppNativeContainingTypeNamespace(type)); // L-104
             for (const auto& segment : path)
             {
                 if (!valid(segment)) return {};
@@ -13184,7 +13184,8 @@ private:
         std::vector<std::string> path{std::string(cppNativeStructNamespace), structure.moduleName};
         path.insert(path.end(), structure.namespaceSegments.begin(), structure.namespaceSegments.end());
         // NT1: a nested NativeSharp struct is mirrored in namespaces named after its containing types.
-        path.insert(path.end(), structure.containingTypes.begin(), structure.containingTypes.end());
+        // L-104: `<Type>__nsc_t`, distinct from the mirror of the containing type. / Distinto del espejo del contenedor.
+        for (const auto& type : structure.containingTypes) path.push_back(cppNativeContainingTypeNamespace(type));
         for (const auto& segment : path)
         {
             auto* name = identifier(segment);
