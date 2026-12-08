@@ -467,9 +467,13 @@ void Parser::ParseContinuationCoordinator::startVariableDeclaration(
     bool expectSemicolon)
 {
     const std::size_t beginIndex = parser_.index_;
+    bool isThreadLocal = false;
     if (isStaticLocal)
     {
         const SourceRange staticRange = parser_.consume().range();
+        // L-103: `static thread_local T x = e;`, as Parser::parseStaticLocalStatement. / Como parseStaticLocalStatement.
+        isThreadLocal = parser_.atContextualKeyword("thread_local");
+        if (isThreadLocal) parser_.consume();
         if (!declarationStatementStarts())
         {
             parser_.diagnostics_.report(
@@ -486,6 +490,7 @@ void Parser::ParseContinuationCoordinator::startVariableDeclaration(
     const std::size_t frameIndex = variableFrames_.size();
     variableFrames_.push_back({beginIndex, work.resultSlot});
     variableFrames_.back().isStaticLocal = isStaticLocal;
+    variableFrames_.back().isThreadLocal = isThreadLocal; // L-103
     variableFrames_.back().expectSemicolon = expectSemicolon;
     parseVariablePrefix(variableFrames_.back());
     Work next{WorkKind::ContinueVariableDeclaration, work.resultSlot};
@@ -619,6 +624,8 @@ void Parser::ParseContinuationCoordinator::acceptVariableDeclarator(
 {
     VariableFrame& frame = variableFrames_[frameIndex];
     if (frame.isStaticLocal) variable->addModifier(TokenKind::KwStatic);
+    // L-103: the thread-local storage of a `static thread_local` local. / Almacenamiento por hilo.
+    if (frame.isStaticLocal && frame.isThreadLocal) variable->setAuxiliaryText("local:thread-local");
     if (frame.first == nullptr)
     {
         frame.first = variable;
