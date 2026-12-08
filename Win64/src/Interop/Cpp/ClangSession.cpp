@@ -2266,7 +2266,7 @@ void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTCo
         specializationNames->find(function->getCanonicalDecl()) : CppFunctionSpecializationNames::const_iterator{};
     const bool specialization = specializationNames && function && function->getPrimaryTemplate() &&
         requested != specializationNames->end();
-    if (!function || function->isImplicit() || function->getDeclName().isEmpty() ||
+    if (!function || function->isInvalidDecl() || function->isImplicit() || function->getDeclName().isEmpty() ||
         function->getDescribedFunctionTemplate() || function->isDependentContext() ||
         (function->getPrimaryTemplate() && function->getTemplateSpecializationKind() != clang::TSK_ExplicitSpecialization &&
          !specialization) ||
@@ -7704,6 +7704,7 @@ public:
             }
             else type = builtinTemplateArgumentType(context, argument.builtin);
             if (type.isNull()) return std::nullopt;
+            if (argument.pointeeConst && argument.pointerDepth > 0) type = context.getConstType(type);
             for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
             initializers.push_back(new (context) clang::OpaqueValueExpr(location, type,
                 argument.lvalue ? clang::VK_LValue : clang::VK_PRValue));
@@ -7846,6 +7847,7 @@ public:
                         " is a NativeSharp struct that has no C++ equivalent");
                     return result;
                 }
+                if (argument.pointeeConst && argument.pointerDepth > 0) type = context.getConstType(type);
                 for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
                 key += type.getCanonicalType().getAsString(policy);
                 explicitArguments.addArgument(
@@ -8405,6 +8407,7 @@ public:
                 result.diagnostics.push_back("a call argument has no C++ type");
                 return result;
             }
+            if (argument.pointeeConst && argument.pointerDepth > 0) type = context.getConstType(type);
             for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
             // STL: an `in` place is a const lvalue. / Un lugar `in` es un lvalue const.
             if (argument.constQualified) type = context.getConstType(type);
@@ -8435,6 +8438,7 @@ public:
             {
                 type = argument.nativeStruct ? nativeStructMirror(*argument.nativeStruct) : clang::QualType();
                 if (type.isNull()) return std::nullopt;
+                if (argument.pointeeConst && argument.pointerDepth > 0) type = context.getConstType(type);
                 for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
             }
             else if (argument.kind == CppTemplateArgument::Kind::Type)

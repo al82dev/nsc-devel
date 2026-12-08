@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace clang { class ASTUnit; class FrontendAction; }
+namespace clang { class ASTUnit; class CompilerInstance; class FrontendAction; }
 
 namespace nativesharp::interop::detail
 {
@@ -51,9 +51,13 @@ class DiagnosticCollector final : public clang::DiagnosticConsumer
 public:
     explicit DiagnosticCollector(std::vector<CppSessionDiagnostic>& diagnostics);
     void HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic& info) override;
+    void attachCompiler(clang::CompilerInstance* compiler) noexcept { compiler_ = compiler; }
+    void resetErrorTracking() noexcept { hasRealError_ = false; }
 
 private:
     std::vector<CppSessionDiagnostic>& diagnostics_;
+    clang::CompilerInstance* compiler_ = nullptr;
+    bool hasRealError_ = false;
 };
 // EN: AB0 I3 (T153-T155). The canonical sysroot: the session's <vc>, <winsdk> and <clang> roots (CppPathTokens)
 //     mounted at fixed virtual paths, /nsc-sysroot/vc/<version>, /nsc-sysroot/winsdk/<version> and

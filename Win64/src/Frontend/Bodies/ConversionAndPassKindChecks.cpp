@@ -182,6 +182,26 @@ ProjectImplicitConversion ProjectMethodBodyModel::classifyCFrontierConversion(
                 srcFn.callingConvention = language::CallingConvention::C;
                 srcFn.result = std::move(retKey);
                 srcFn.parameters = std::move(paramKeys);
+                if (nameLookup_ != nullptr && dlgOrd < nameLookup_->namedTypes().size())
+                {
+                    const ast::AstNode* dlgSyntax = nameLookup_->namedTypes()[dlgOrd].syntax;
+                    if (dlgSyntax != nullptr && dlgSyntax->kind() == ast::AstNodeKind::DelegateDeclaration)
+                    {
+                        if (dlgSyntax->typeSyntax() && dlgSyntax->typeSyntax()->isPointeeConst())
+                            srcFn.resultPointeeReadonly = true;
+                        std::vector<bool> roFlags;
+                        bool anyRo = false;
+                        for (const ast::AstNode* p : dlgSyntax->children())
+                        {
+                            if (!p || p->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
+                            const bool ro = p->typeSyntax() && p->typeSyntax()->isPointeeConst();
+                            roFlags.push_back(ro);
+                            anyRo = anyRo || ro;
+                        }
+                        if (anyRo && roFlags.size() == srcFn.parameters.size())
+                            srcFn.parameterPointeeReadonly = std::move(roFlags);
+                    }
+                }
                 if (language::functionTypesAssignable(srcFn, *function))
                     return {ProjectConversionKind::Function, 1, source.typeKey, target, std::nullopt};
             }

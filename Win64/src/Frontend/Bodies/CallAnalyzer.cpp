@@ -5167,6 +5167,24 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                             function.carrier = language::FunctionCarrier::Pointer;
                             function.callingConvention = language::CallingConvention::C;
                             function.result = std::move(retKey);
+                            if (nameLookup_ != nullptr && dlgOrd < nameLookup_->namedTypes().size())
+                            {
+                                const ast::AstNode* dlgSyntax = nameLookup_->namedTypes()[dlgOrd].syntax;
+                                if (dlgSyntax != nullptr && dlgSyntax->kind() == ast::AstNodeKind::DelegateDeclaration)
+                                {
+                                    if (dlgSyntax->typeSyntax() && dlgSyntax->typeSyntax()->isPointeeConst())
+                                        function.result = "cpointee:" + function.result;
+                                    std::size_t pIdx = 0;
+                                    for (const ast::AstNode* p : dlgSyntax->children())
+                                    {
+                                        if (!p || p->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
+                                        if (pIdx < paramKeys.size() && p->typeSyntax() &&
+                                            p->typeSyntax()->isPointeeConst())
+                                            paramKeys[pIdx] = "cpointee:" + paramKeys[pIdx];
+                                        ++pIdx;
+                                    }
+                                }
+                            }
                             function.parameters = std::move(paramKeys);
                             request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
                             continue;
@@ -5202,10 +5220,10 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                         }
                     // STL: `in x` is a readonly place. / `in x` es un lugar de solo lectura.
                     const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";
-                    // VA1: a pointer whose innermost pointee is const keeps that const in the macro wrapper.
-                    //     / Un puntero cuyo apuntado mas interno es const conserva ese const en el envoltorio.
-                    const bool constPointee = site->functionMacro && value.pointerPointeeReadonly &&
-                        value.typeKey.ends_with('*');
+                    // VA1 / B-T01-01: a pointer whose innermost pointee is const keeps that const in both
+                    //     macro wrappers and C++ function template deduction (`Matrix4 const*` in std::lower_bound).
+                    //     / Un puntero cuyo apuntado mas interno es const conserva ese const en macros y plantillas.
+                    const bool constPointee = value.pointerPointeeReadonly && value.typeKey.ends_with('*');
                     request.argumentTypeKeys.push_back(std::string(readonlyPlace ? "clvalue:" : place ? "lvalue:" :
                                                         signedCharOrigin ? "csigned:" : "") +
                                                        (constPointee ? "cpointee:" : "") + value.typeKey);
@@ -9936,6 +9954,23 @@ void ProjectMethodBodyModel::recordCppMemberTemplateDeduction(
                 function.carrier = language::FunctionCarrier::Pointer;
                 function.callingConvention = language::CallingConvention::C;
                 function.result = std::move(retKey);
+                if (nameLookup_ != nullptr && dlgOrd < nameLookup_->namedTypes().size())
+                {
+                    const ast::AstNode* dlgSyntax = nameLookup_->namedTypes()[dlgOrd].syntax;
+                    if (dlgSyntax != nullptr && dlgSyntax->kind() == ast::AstNodeKind::DelegateDeclaration)
+                    {
+                        if (dlgSyntax->typeSyntax() && dlgSyntax->typeSyntax()->isPointeeConst())
+                            function.result = "cpointee:" + function.result;
+                        std::size_t pIdx = 0;
+                        for (const ast::AstNode* p : dlgSyntax->children())
+                        {
+                            if (!p || p->kind() != ast::AstNodeKind::ParameterDeclaration) continue;
+                            if (pIdx < paramKeys.size() && p->typeSyntax() && p->typeSyntax()->isPointeeConst())
+                                paramKeys[pIdx] = "cpointee:" + paramKeys[pIdx];
+                            ++pIdx;
+                        }
+                    }
+                }
                 function.parameters = std::move(paramKeys);
                 request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
                 continue;
@@ -9943,7 +9978,9 @@ void ProjectMethodBodyModel::recordCppMemberTemplateDeduction(
         }
         if (!value.valid || value.typeKey.empty()) return;
         const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";
-        request.argumentTypeKeys.push_back((readonlyPlace ? "clvalue:" : place ? "lvalue:" : "") + value.typeKey);
+        const bool constPointee = value.pointerPointeeReadonly && value.typeKey.ends_with('*');
+        request.argumentTypeKeys.push_back(std::string(readonlyPlace ? "clvalue:" : place ? "lvalue:" : "") +
+                                           (constPointee ? "cpointee:" : "") + value.typeKey);
     }
     recordCppTemplateDeductionInCallable(std::move(request));
 }
