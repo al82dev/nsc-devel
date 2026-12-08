@@ -5027,6 +5027,84 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
     return std::nullopt;
 }
 
+// EN: L-062. C's variadic-argument operations. Each va_list operand must be an addressable place of pointer type (on
+//     Windows x64 va_list is `char*`); the HIR passes its address. va_start is valid only in a C-variadic method and
+//     names its last fixed parameter; va_arg's second argument is a type and gives the result type.
+// ES: L-062. Las operaciones de argumentos variables de C. Cada operando va_list debe ser un lugar direccionable de
+//     tipo puntero (en Windows x64 va_list es `char*`); el HIR pasa su direccion. va_start solo vale en un metodo
+//     C-variadico y nombra su ultimo parametro fijo; el segundo argumento de va_arg es un tipo y da el del resultado.
+std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::analyzeVariadicIntrinsicCall(
+    const ast::AstNode* expression,
+    std::size_t methodMemberOrdinal,
+    std::size_t scopeOrdinal,
+    diagnostics::DiagnosticEngine& diagnostics)
+{
+    const std::string_view intrinsic = expression->auxiliaryText();
+    if (intrinsic != "builtin-va_start" && intrinsic != "builtin-va_end" &&
+        intrinsic != "builtin-va_copy" && intrinsic != "builtin-va_arg")
+        return std::nullopt;
+    const std::string name(intrinsic.substr(8));
+    const auto fail = [&](const std::string& message)
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidCall, diagnostics::DiagnosticSeverity::Error,
+            expression->range(), name + ": " + message);
+        return std::optional<ExpressionResult>(ExpressionResult{});
+    };
+    const std::size_t expected = intrinsic == "builtin-va_end" ? 1U : 2U;
+    if (expression->children().size() != expected || !expression->typeSyntaxes().empty())
+        return fail("requires exactly " + std::to_string(expected) + " arguments and no generic type arguments");
+    const std::size_t placeCount = intrinsic == "builtin-va_copy" ? 2U : 1U;
+    for (std::size_t index = 0; index < placeCount; ++index)
+    {
+        // va_start and va_copy initialize their first va_list, as an assignment does.
+        if (index == 0U && (intrinsic == "builtin-va_start" || intrinsic == "builtin-va_copy"))
+            markAssignmentTarget(expression->children()[index], scopeOrdinal);
+        const ExpressionResult place = analyzeExpression(
+            expression->children()[index], methodMemberOrdinal, scopeOrdinal, diagnostics);
+        if (!place.valid) return ExpressionResult{};
+        if (!place.addressable || !ProjectTypeConversion::isPointer(place.typeKey))
+            return fail("argument " + std::to_string(index + 1U) +
+                " must be a va_list variable (an addressable pointer place), not '" + place.typeKey + "'");
+    }
+    const ClassMemberSymbol* method = memberModel_ != nullptr && methodMemberOrdinal < memberModel_->members().size()
+        ? &memberModel_->members()[methodMemberOrdinal] : nullptr;
+    std::string resultTypeKey = "builtin:void";
+    if (intrinsic == "builtin-va_start")
+    {
+        if (method == nullptr || !method->isVariadic || method->parameters.empty())
+            return fail("is valid only in a C-variadic method (one whose parameters end with '...')");
+        const ast::AstNode* last = expression->children()[1];
+        if (last == nullptr || last->kind() != ast::AstNodeKind::IdentifierExpression ||
+            last->text() != method->parameters.back().name)
+            return fail("the second argument must name the last fixed parameter '" +
+                method->parameters.back().name + "'");
+    }
+    if (intrinsic == "builtin-va_arg")
+    {
+        const ast::AstNode* typeArgument = expression->children()[1];
+        if (typeArgument == nullptr || typeArgument->kind() != ast::AstNodeKind::TypeArgumentExpression ||
+            typeArgument->typeSyntax() == nullptr || nameLookup_ == nullptr)
+            return fail("the second argument must be a type");
+        resultTypeKey = memberModel_->canonicalTypeKey(typeArgument->typeSyntax(), *nameLookup_);
+        if (isErrorType(resultTypeKey)) return ExpressionResult{};
+        if (resultTypeKey == "builtin:void") return fail("cannot read a void argument");
+    }
+    MethodCoreBinding binding;
+    binding.kind = intrinsic == "builtin-va_start" ? MethodCoreOperationKind::VaStart
+        : intrinsic == "builtin-va_end" ? MethodCoreOperationKind::VaEnd
+        : intrinsic == "builtin-va_copy" ? MethodCoreOperationKind::VaCopy
+        : MethodCoreOperationKind::VaArg;
+    binding.syntax = expression;
+    binding.methodMemberOrdinal = methodMemberOrdinal;
+    binding.scopeOrdinal = scopeOrdinal;
+    binding.resultTypeKey = resultTypeKey;
+    coreBindings_.push_back(std::move(binding));
+    ExpressionResult result;
+    result.typeKey = resultTypeKey;
+    result.valid = true;
+    return result;
+}
+
 bool ProjectMethodBodyModel::validateAssertionIntrinsicArguments(
     const ast::AstNode* expression,
     std::string_view assertionIntrinsic,
@@ -5496,6 +5574,9 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
     diagnostics::DiagnosticEngine& diagnostics)
 {
     if (const auto handled = analyzeAssertionIntrinsicCall(
+            expression, methodMemberOrdinal, scopeOrdinal, diagnostics);
+        handled.has_value()) return handled;
+    if (const auto handled = analyzeVariadicIntrinsicCall(
             expression, methodMemberOrdinal, scopeOrdinal, diagnostics);
         handled.has_value()) return handled;
     if (const auto handled = analyzeNamespaceCallHead(

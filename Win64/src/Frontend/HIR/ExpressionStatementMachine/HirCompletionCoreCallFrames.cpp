@@ -198,6 +198,15 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledIteratorCoreCallFrame(
     {
         IterativeExpressionFrame& frame = frames.back();
         frame.first->children.push_back(std::move(lowered));
+        // L-062: lower the next operand (the source of va_copy) before completing the node.
+        if (frame.first->children.size() < frame.operandSyntaxes.size())
+        {
+            current = frame.operandSyntaxes[frame.first->children.size()];
+            currentMemberOrdinal = frame.memberOrdinal;
+            currentAddressContext = frame.operandAddressContext;
+            descend = true;
+            break;
+        }
         if (!activeHirExceptionHandlers_.empty())
         {
             frame.first->exceptionTargetRegionOrdinal =

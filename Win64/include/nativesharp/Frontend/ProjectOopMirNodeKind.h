@@ -401,6 +401,11 @@ enum class ProjectOopMirNodeKind
     MatchValue,
     // NS304-T15-F05. `checked(expr)`/`saturating(expr)`; one operand and the policy string.
     OverflowPolicy,
-    SimdMaskElementLoad
+    SimdMaskElementLoad,
+    // L-062. va_start/va_end/va_copy/va_arg; every child is the address of a va_list (see the HIR nodes).
+    VaStart,
+    VaEnd,
+    VaCopy,
+    VaArg
 };
 }

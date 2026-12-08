@@ -3129,7 +3129,8 @@ ast::AstNode* Parser::parseMethodTail(
         isForceInline, isNoInline, isNoHeap, isUnsafe);
     parseGenericParameterList(method);
     KnownGenericTypeScope genericTypeScope(knownTypeNames_, method);
-    parseCallableParameterList(method);
+    // L-062: a method may end its parameters with C's `...` (it reads them with va_start/va_arg/va_end).
+    method->setVariadic(parseVariadicCallableParameters(method));
     parseThrowsClause(method);
     parseFloatingPointModeClause(method);
     parseFfiUnwindClause(method);

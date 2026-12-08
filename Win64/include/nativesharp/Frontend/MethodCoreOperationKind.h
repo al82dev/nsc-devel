@@ -569,6 +569,11 @@ enum class MethodCoreOperationKind
     // null-checked and get_Item runs only on the non-null path (lowered via lowerResolvedCall with
     // nullConditional=true).
     NullConditionalUserIndex,
-    SimdMaskElement
+    SimdMaskElement,
+    // L-062. `va_start(ap, last)`, `va_end(ap)`, `va_copy(dst, src)` and `va_arg(ap, T)`.
+    VaStart,
+    VaEnd,
+    VaCopy,
+    VaArg
 };
 }

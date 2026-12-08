@@ -79,6 +79,30 @@ bool ProjectOopHirModel::initializeIteratorCoreCallFrame(
     [[maybe_unused]] std::string& error)
 {
     frame.core = coreBinding(frame.syntax);
+    // EN: L-062. va_start(ap, last), va_end(ap), va_arg(ap, T): one operand, the address of ap. va_copy(dst, src): two
+    //     operands, both addresses. The analyzer validated the shapes.
+    // ES: L-062. va_start, va_end y va_arg: un operando, la direccion de ap. va_copy: dos, ambas direcciones.
+    if (frame.core != nullptr &&
+        (frame.core->kind == MethodCoreOperationKind::VaStart || frame.core->kind == MethodCoreOperationKind::VaEnd ||
+         frame.core->kind == MethodCoreOperationKind::VaCopy || frame.core->kind == MethodCoreOperationKind::VaArg))
+    {
+        const std::size_t operands = frame.core->kind == MethodCoreOperationKind::VaCopy ? 2U : 1U;
+        if (frame.addressContext || frame.syntax->children().size() < operands)
+        {
+            error = std::string(methodCoreOperationKindName(frame.core->kind)) + "() has an invalid call shape";
+            return false;
+        }
+        const ProjectOopHirNodeKind nodeKind =
+            frame.core->kind == MethodCoreOperationKind::VaStart ? ProjectOopHirNodeKind::VaStart
+            : frame.core->kind == MethodCoreOperationKind::VaEnd ? ProjectOopHirNodeKind::VaEnd
+            : frame.core->kind == MethodCoreOperationKind::VaCopy ? ProjectOopHirNodeKind::VaCopy
+            : ProjectOopHirNodeKind::VaArg;
+        frame.first = makeNode(nodeKind, frame.syntax, frame.core->resultTypeKey);
+        for (std::size_t index = 0; index < operands; ++index)
+            frame.operandSyntaxes.push_back(frame.syntax->children()[index]);
+        frame.operandAddressContext = true;
+        return true;
+    }
     if (frame.core == nullptr ||
         (frame.core->kind != MethodCoreOperationKind::IteratorMoveNext &&
          frame.core->kind != MethodCoreOperationKind::IteratorGetEnumerator &&

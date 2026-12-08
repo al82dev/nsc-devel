@@ -3385,6 +3385,12 @@ private:
         std::size_t methodMemberOrdinal,
         std::size_t scopeOrdinal,
         diagnostics::DiagnosticEngine& diagnostics);
+    // L-062: va_start / va_end / va_copy / va_arg.
+    std::optional<ExpressionResult> analyzeVariadicIntrinsicCall(
+        const ast::AstNode* expression,
+        std::size_t methodMemberOrdinal,
+        std::size_t scopeOrdinal,
+        diagnostics::DiagnosticEngine& diagnostics);
     bool validateAssertionIntrinsicArguments(
         const ast::AstNode* expression,
         std::string_view assertionIntrinsic,

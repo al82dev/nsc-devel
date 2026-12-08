@@ -547,12 +547,17 @@ void ProjectMemberModel::initializeMemberDispatchAndInterop(
         symbol.cAbiName = symbol.name;
     }
     symbol.isExportedC = symbol.isExported && symbol.isExternC;
-    if (symbol.isVariadic && !symbol.isImportedC)
+    // L-062: besides an extern C import, a static, non-generic method with a body may be C-variadic; its body reads
+    //     the extra arguments with va_start/va_arg/va_end, as a C function does.
+    const bool definedVariadic = symbol.isVariadic && symbol.isStatic && memberNode->first() != nullptr &&
+        memberNode->genericParameters().empty();
+    if (symbol.isVariadic && !symbol.isImportedC && !definedVariadic)
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidExternCSignature,
             diagnostics::DiagnosticSeverity::Error,
             symbol.range,
-            "a variadic callable must be a body-less extern C import declaration");
+            "a variadic callable must be a body-less extern C import declaration or a static, non-generic "
+            "method with a body");
     if (symbol.isReferenceReturn && (symbol.isExportedC || symbol.isImportedC))
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidType,

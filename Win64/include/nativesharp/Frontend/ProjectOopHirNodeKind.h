@@ -534,6 +534,12 @@ enum class ProjectOopHirNodeKind
     // NS304-T15-F05. `checked(expr)`/`saturating(expr)`. One operand; stringValue is the policy
     // ("checked"/"saturating"). The backend applies the policy to the decimal operations inside.
     OverflowPolicy,
-    SimdMaskElementValue
+    SimdMaskElementValue,
+    // L-062. C variadic argument access inside a C-variadic static method. Each child is the ADDRESS of a va_list:
+    //     VaStart/VaEnd [ap], VaCopy [destination, source], VaArg [ap] (typeKey is the argument type read).
+    VaStart,
+    VaEnd,
+    VaCopy,
+    VaArg
 };
 }

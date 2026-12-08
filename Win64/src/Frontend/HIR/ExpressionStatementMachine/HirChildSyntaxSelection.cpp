@@ -200,7 +200,8 @@ if (currentKind == IterativeExpressionKind::AssertionCore)
 }
 else if (currentKind == IterativeExpressionKind::IteratorCoreCall)
 {
-    current = frames.back().operandSyntaxes.front();
+    // L-062: va_copy has two operands; every other call of this frame has one.
+    current = frames.back().operandSyntaxes[frames.back().first->children.size()];
     currentAddressContext = frames.back().operandAddressContext;
 }
 else if (currentKind == IterativeExpressionKind::CoreOperandCall)

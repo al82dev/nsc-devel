@@ -414,6 +414,14 @@ const char* methodCoreOperationKindNamePart04(MethodCoreOperationKind kind) noex
             return "interpolation-handler";
         case MethodCoreOperationKind::NullConditionalUserIndex:
             return "null-conditional-user-index";
+        case MethodCoreOperationKind::VaStart:
+            return "va_start";
+        case MethodCoreOperationKind::VaEnd:
+            return "va_end";
+        case MethodCoreOperationKind::VaCopy:
+            return "va_copy";
+        case MethodCoreOperationKind::VaArg:
+            return "va_arg";
         case MethodCoreOperationKind::FileWriteAllText:
             return "file-write-all-text";
         case MethodCoreOperationKind::FileAppendAllText:

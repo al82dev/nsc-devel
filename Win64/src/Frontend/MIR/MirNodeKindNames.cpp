@@ -173,6 +173,10 @@ const char* projectOopMirNodeKindNameGroup03(ProjectOopMirNodeKind kind) noexcep
         case ProjectOopMirNodeKind::ArrayLength: return "array-length";
         case ProjectOopMirNodeKind::ArrayElementLoad: return "array-element-load";
         case ProjectOopMirNodeKind::SimdMaskElementLoad: return "simd-mask-element-load";
+        case ProjectOopMirNodeKind::VaStart: return "va-start";
+        case ProjectOopMirNodeKind::VaEnd: return "va-end";
+        case ProjectOopMirNodeKind::VaCopy: return "va-copy";
+        case ProjectOopMirNodeKind::VaArg: return "va-arg";
         case ProjectOopMirNodeKind::ArrayElementAddress: return "array-element-address";
         case ProjectOopMirNodeKind::RangeArrayElementLoad: return "range-array-element-load";
         case ProjectOopMirNodeKind::RangeArrayElementAddress: return "range-array-element-address";

@@ -154,6 +154,10 @@ using namespace llvm_api;
     case frontend::ProjectOopMirNodeKind::CoreSimdReciprocalSqrt: \
     case frontend::ProjectOopMirNodeKind::CoreSimdFusedMultiplyAdd: \
     case frontend::ProjectOopMirNodeKind::CoreCpuPrefetchRead: \
+    case frontend::ProjectOopMirNodeKind::VaStart: \
+    case frontend::ProjectOopMirNodeKind::VaEnd: \
+    case frontend::ProjectOopMirNodeKind::VaCopy: \
+    case frontend::ProjectOopMirNodeKind::VaArg: \
     case frontend::ProjectOopMirNodeKind::CoreCpuPause: \
     case frontend::ProjectOopMirNodeKind::CoreCpuReadTimestamp: \
     case frontend::ProjectOopMirNodeKind::CoreBitRotateLeft: \
@@ -945,6 +949,12 @@ LLVMValueRef OopLlvmImplementation::lowerExpressionGroup08(
             case frontend::ProjectOopMirNodeKind::CoreSimdFusedMultiplyAdd:
                 return lowerExpressionIterative(node, error);
             case frontend::ProjectOopMirNodeKind::CoreCpuPrefetchRead:
+                return lowerExpressionIterative(node, error);
+            // L-062: C variadic argument access.
+            case frontend::ProjectOopMirNodeKind::VaStart:
+            case frontend::ProjectOopMirNodeKind::VaEnd:
+            case frontend::ProjectOopMirNodeKind::VaCopy:
+            case frontend::ProjectOopMirNodeKind::VaArg:
                 return lowerExpressionIterative(node, error);
             case frontend::ProjectOopMirNodeKind::CoreCpuPause:
             {
