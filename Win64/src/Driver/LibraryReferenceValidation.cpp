@@ -636,10 +636,13 @@ bool validateProjectLibraryReferences(
                     const auto runtime = include.path.parent_path() / "lib" / "x64";
                     if (reference.language == interop::CppLanguageMode::Cpp)
                         addRuntime(runtime / "msvcprt.lib");
-                    if (reference.language == interop::CppLanguageMode::Cpp || staticLibrary)
-                        addRuntime(runtime / "vcruntime.lib");
+                    // L06: link msvcrt.lib before vcruntime.lib (canonical MSVC /MD order) so static
+                    // /GS helpers (gs_report.obj: __report_gsfailure + __report_rangecheckfailure) do not
+                    // collide with vcruntime.lib under lld-link /debug:full.
                     if (staticLibrary)
                         addRuntime(runtime / "msvcrt.lib");
+                    if (reference.language == interop::CppLanguageMode::Cpp || staticLibrary)
+                        addRuntime(runtime / "vcruntime.lib");
                     msvcRuntimeLinked = msvcRuntimeLinked || reference.language == interop::CppLanguageMode::Cpp ||
                         staticLibrary;
                 }
@@ -666,8 +669,8 @@ bool validateProjectLibraryReferences(
             {
                 const auto runtime = include.parent_path() / "lib" / "x64";
                 addLinkedRuntimeLibrary(runtime / "msvcprt.lib", linkedLibraries, libraries);
-                addLinkedRuntimeLibrary(runtime / "vcruntime.lib", linkedLibraries, libraries);
                 addLinkedRuntimeLibrary(runtime / "msvcrt.lib", linkedLibraries, libraries);
+                addLinkedRuntimeLibrary(runtime / "vcruntime.lib", linkedLibraries, libraries);
                 msvcRuntimeLinked = true;
             }
         }
