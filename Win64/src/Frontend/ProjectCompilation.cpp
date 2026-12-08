@@ -2311,12 +2311,17 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 {
                     std::string path(base.substr(5));
                     if (const auto module = path.find("::"); module != std::string::npos) path.erase(0, module + 2);
+                    // L-112: a NativeSharp class value is its object pointer (`Mirror*`); `NsClass*` is `Mirror**`.
+                    //     / Un valor de clase NativeSharp es el puntero a su objeto.
+                    const bool nativeClass = ordinal && *ordinal < nameLookup_->namedTypes().size() &&
+                        nameLookup_->namedTypes()[*ordinal].kind == NamedTypeDeclarationKind::Class;
                     const auto native = resolveCppNativeStruct(request.projectOrdinal, path, {}, 0,
-                                                               argument.pointerDepth > 0);
+                                                               argument.pointerDepth > 0 || nativeClass);
                     if (!native || !std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*native))
                     { mapped = false; break; }
                     argument.kind = interop::CppTemplateArgument::Kind::NativeStruct;
                     argument.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
+                    if (nativeClass) ++argument.pointerDepth;
                 }
             }
             else { mapped = false; break; }
@@ -5506,7 +5511,29 @@ private:
                 {
                     // T13-007: a NativeSharp struct. / Un struct NativeSharp.
                     const bool pointer = index < tokens_.size() && tokens_[index].kind() == lexer::TokenKind::Star;
-                    const auto native = nativeStruct_ ? nativeStruct_(path, pointer || allowOpaqueClass) : std::nullopt;
+                    // EN: L-112. A NativeSharp class written by value is its object: the C++ argument is the pointer to
+                    //     its mirror (`std.vector<ItemState>` is `std::vector<ItemState*>`). `NsClass*` there is an
+                    //     error with the replacement. Smart pointers keep the class mirror (L-096).
+                    // ES: L-112. Una clase NativeSharp escrita por valor es su objeto: el argumento C++ es el puntero
+                    //     a su espejo. `NsClass*` ahi es un error con el reemplazo. Los punteros inteligentes
+                    //     conservan el espejo de la clase (L-096).
+                    std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>, std::string>> classObject;
+                    if (!allowOpaqueClass && nativeStruct_)
+                        if (auto probe = nativeStruct_(path, true))
+                            if (const auto* found = std::get_if<std::shared_ptr<const interop::CppNativeStruct>>(&*probe);
+                                found && *found && (*found)->isClass)
+                                classObject = std::move(*probe);
+                    if (classObject && pointer)
+                    {
+                        if (reject_)
+                            reject_(SourceRange(tokens_[start].range().begin(), tokens_[index].range().end()),
+                                "a NativeSharp class as a C++ template argument is its object reference (a C++ '" +
+                                path + "*'); write '" + path + "' instead of '" + path + "*'");
+                        result.failed = true;
+                        return result;
+                    }
+                    const auto native = classObject ? classObject
+                        : nativeStruct_ ? nativeStruct_(path, pointer || allowOpaqueClass) : std::nullopt;
                     // EN: NA5. An alias of a builtin scalar that the template's session may not declare (`GLfloat`
                     //     of the GL C library for Bullet3's b3AlignedObjectArray) is that scalar.
                     // ES: NA5. Un alias de un escalar builtin que la sesion de la plantilla quiza no declara es ese
@@ -5538,6 +5565,7 @@ private:
                     {
                         value.kind = interop::CppTemplateArgument::Kind::NativeStruct;
                         value.nativeStruct = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*native);
+                        if (classObject) value.pointerDepth = 1; // L-112
                     }
                 }
             }
@@ -7421,6 +7449,18 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
         }
         // A NativeSharp struct argument starts the mirror at depth 0; depth 17 is past the nesting limit of
         // resolveCppNativeStruct, which then never resolved a struct here.
+        // L-112: a NativeSharp class by value is its object pointer; `NsClass*` is rejected by the token rewriter.
+        //     / Una clase NativeSharp por valor es el puntero a su objeto.
+        if (const auto probe = resolveCppNativeStruct(projectOrdinal, name, importedNamespaces, 0, true))
+            if (const auto* ptr = std::get_if<std::shared_ptr<const interop::CppNativeStruct>>(&*probe);
+                ptr && *ptr && (*ptr)->isClass)
+            {
+                if (out.pointerDepth > 0) return false;
+                out.kind = interop::CppTemplateArgument::Kind::NativeStruct;
+                out.nativeStruct = *ptr;
+                out.pointerDepth = 1;
+                return true;
+            }
         if (const auto native = resolveCppNativeStruct(projectOrdinal, name, importedNamespaces, 0,
                                                        out.pointerDepth > 0))
         {

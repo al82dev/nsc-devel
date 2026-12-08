@@ -43,6 +43,9 @@ struct CppEnumTypeIdentity
 struct CppType
 {
     CppTypeKind kind = CppTypeKind::Unsupported;
+    // L-112: the pointer that carries a C++ lvalue reference (cppReferenceCarrier), not a pointer of the declaration.
+    //     / El puntero que transporta una referencia lvalue C++, no un puntero de la declaracion.
+    bool referenceCarrier = false;
     std::string spelling;
     std::string canonicalSpelling;
     std::string unqualifiedCanonicalSpelling;
