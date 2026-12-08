@@ -7654,6 +7654,63 @@ public:
         return result;
     }
 
+    // EN: L-111. The live translation unit also declares `std::default_delete<ClassMirror>` (L-096 prints it only in
+    //     the source of reparses and adapters): when a later Sema action performs the pending instantiations (a
+    //     function template deduced after `std::unordered_map<std::string, std::unique_ptr<NsClass>>` was named),
+    //     `~unique_ptr` uses this specialization, not the primary template that needs a complete type. The
+    //     declaration is built in the AST, with no reparse; its call operator has no body here, as the adapters'
+    //     source defines it.
+    // ES: L-111. La unidad viva tambien declara `std::default_delete<EspejoClase>` (L-096 solo la escribe en la
+    //     fuente de reanalisis y adaptadores): cuando una accion posterior de Sema realiza las instanciaciones
+    //     pendientes, `~unique_ptr` usa esta especializacion y no la plantilla primaria. Se construye en el AST, sin
+    //     reanalisis; su operador de llamada no tiene cuerpo aqui, pues la fuente de los adaptadores lo define.
+    void declareClassMirrorDeleterLocked(clang::CXXRecordDecl* mirror) const
+    {
+        if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus) return;
+        auto& context = ast_->getASTContext();
+        ensureTemplatesByNameLocked();
+        clang::ClassTemplateDecl* deleter = nullptr;
+        if (const auto found = cache_.templatesByQualifiedName.find("std::default_delete");
+            found != cache_.templatesByQualifiedName.end())
+            for (const auto& [declaration, isFunction] : found->second)
+                if (!isFunction)
+                    if ((deleter = llvm::dyn_cast<clang::ClassTemplateDecl>(
+                             const_cast<clang::TemplateDecl*>(declaration))))
+                        break;
+        if (!deleter) return; // <memory> is not included: no unique_ptr can name the mirror.
+        const clang::QualType mirrorType = context.getCanonicalTagType(mirror);
+        const clang::TemplateArgument argument(mirrorType);
+        void* insertPosition = nullptr;
+        if (deleter->findSpecialization(llvm::ArrayRef(argument), insertPosition)) return;
+        const auto& sources = context.getSourceManager();
+        const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
+        auto* specialization = clang::ClassTemplateSpecializationDecl::Create(context, clang::TagTypeKind::Struct,
+            deleter->getDeclContext(), location, location, deleter, llvm::ArrayRef(argument), false, nullptr);
+        specialization->setSpecializationKind(clang::TSK_ExplicitSpecialization);
+        specialization->setLexicalDeclContext(context.getTranslationUnitDecl());
+        specialization->startDefinition();
+        clang::FunctionProtoType::ExtProtoInfo prototype;
+        prototype.TypeQuals.addConst();
+        prototype.ExceptionSpec.Type = clang::EST_BasicNoexcept;
+        const clang::QualType pointer = context.getPointerType(mirrorType);
+        const clang::QualType parameters[] = {pointer};
+        const clang::QualType callType = context.getFunctionType(context.VoidTy, parameters, prototype);
+        auto* call = clang::CXXMethodDecl::Create(context, specialization, location,
+            clang::DeclarationNameInfo(context.DeclarationNames.getCXXOperatorName(clang::OO_Call), location),
+            callType, context.getTrivialTypeSourceInfo(callType, location), clang::SC_None, false, true,
+            clang::ConstexprSpecKind::Unspecified, location);
+        call->setAccess(clang::AS_public);
+        auto* parameter = clang::ParmVarDecl::Create(context, call, location, location, &context.Idents.get("__p"),
+            pointer, context.getTrivialTypeSourceInfo(pointer, location), clang::SC_None, nullptr);
+        parameter->setScopeInfo(0, 0);
+        call->setParams({parameter});
+        specialization->addDecl(call);
+        specialization->completeDefinition();
+        deleter->AddSpecialization(specialization, insertPosition);
+        context.getTranslationUnitDecl()->addDecl(specialization);
+        invalidateAstCachesLocked(false);
+    }
+
     std::optional<CppTemplateInstantiation> instantiateMakeSharedClassLocked(const CppNativeStruct& structure) const
     {
         if (!ast_ || !ast_->hasSema() || !ast_->getASTContext().getLangOpts().CPlusPlus ||
@@ -13235,7 +13292,11 @@ private:
             scope->addDecl(record);
             nativeStructMirrors_.emplace(key, record);
             nativeStructMirrorOrder_.push_back(record); // MM1
-            if (structure.isClass) nativeClassMirrors_.push_back(record); // L-096
+            if (structure.isClass)
+            {
+                nativeClassMirrors_.push_back(record); // L-096
+                declareClassMirrorDeleterLocked(record); // L-111
+            }
             return context.getCanonicalTagType(record);
         }
         record->startDefinition();
