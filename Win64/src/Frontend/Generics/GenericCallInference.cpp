@@ -726,6 +726,211 @@ void ProjectGenericModel::recordGenericInferenceReturnType(
         inferredCallReturnTypes_[call] = inferredReturn;
 }
 
+// EN: L-126. C# overload resolution (ECMA-334 12.6.4) among the generic candidates whose type arguments were
+//     inferred for one call: `FillS<T, pack Args>(List<string>, T v, Args...)` and `FillS<pack Args>(List<string>,
+//     string v, Args...)`, or the `insertValues<pack Args>` front ends over `string`, `sbyte const*`,
+//     `in irr.core.stringw` and `char const*`. This pass runs before the semantic model, so each argument is
+//     classified against the parameter type with its inferred arguments substituted only as far as the syntax
+//     proves it:
+//     - identity: the same type (a parameter of a type parameter or of a pack element always is);
+//     - not applicable: two builtin value types (numeric, bool, char, string) with no implicit conversion, or a
+//       builtin value type against a pointer; the candidate is dropped;
+//     - otherwise a conversion that may exist (the semantic analysis decides it).
+//     A candidate is better than another when no argument converts worse and one converts better (identity beats
+//     a conversion; between two builtin numeric targets the one that converts implicitly to the other is better);
+//     with equal conversions, when its parameter types are more specific (a type that is not a bare type
+//     parameter is more specific than one). The candidates that no other is better than are kept.
+// ES: L-126. Resolucion de sobrecargas de C# entre los candidatos genericos cuyos argumentos de tipo se infirieron
+//     para una llamada. Esta pasada corre antes del modelo semantico: cada argumento se clasifica contra el tipo
+//     del parametro solo hasta donde la sintaxis lo prueba (identidad, no aplicable, conversion posible). Se
+//     conservan los candidatos de los que ningun otro es mejor.
+void ProjectGenericModel::selectBestGenericInferences(
+    ProjectSyntaxUnit& unit,
+    const ast::AstNode* call,
+    const std::string& namespaceName,
+    const GenericLookupScope& scope,
+    std::vector<std::tuple<
+        TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>>& successes)
+{
+    if (successes.size() < 2U) return;
+    enum class Fit { Identity, Conversion, None };
+    struct Argument
+    {
+        Fit fit = Fit::Conversion;
+        std::string builtinTarget; // the builtin numeric target of a conversion, else empty
+        std::size_t specificity = 0;
+    };
+    struct Ranked
+    {
+        std::vector<Argument> arguments;
+        bool applicable = true;
+    };
+    const std::size_t argumentCount = call->children().size();
+    std::vector<const ast::TypeSyntax*> actuals(argumentCount, nullptr);
+    for (std::size_t index = 0; index < argumentCount; ++index)
+    {
+        ast::TypeSyntax* actual = inferExpressionType(unit, call->children()[index], scope);
+        if (actual == nullptr) continue;
+        bool conflict = false;
+        const ast::TypeSyntax* resolved = cloneAliasType(unit.arena(), actual, {}, conflict);
+        actuals[index] = !conflict && resolved != nullptr ? resolved : actual;
+    }
+    const auto isBuiltinValue = [](const ast::TypeSyntax* type) {
+        return type != nullptr && type->baseTokenKind() != lexer::TokenKind::Identifier &&
+            type->modifiers().empty() && type->typeArguments().empty() && !type->isPackExpansion();
+    };
+    const auto isPointer = [](const ast::TypeSyntax* type) {
+        return type != nullptr && !type->modifiers().empty() &&
+            type->modifiers().back().kind == ast::TypeModifierSyntaxKind::Pointer;
+    };
+    const auto sameType = [&](const ast::TypeSyntax* left, const ast::TypeSyntax* right) {
+        if (typeSpelling(left) == typeSpelling(right)) return true;
+        if (left->baseTokenKind() != lexer::TokenKind::Identifier ||
+            right->baseTokenKind() != lexer::TokenKind::Identifier ||
+            !left->modifiers().empty() || !right->modifiers().empty() ||
+            !left->typeArguments().empty() || !right->typeArguments().empty())
+            return false;
+        const DeclaredTypeIdentity* a =
+            resolveDeclaredTypeIdentity(left, unit.projectOrdinal(), namespaceName, scope);
+        const DeclaredTypeIdentity* b =
+            resolveDeclaredTypeIdentity(right, unit.projectOrdinal(), namespaceName, scope);
+        return a != nullptr && b != nullptr && a->identityKey == b->identityKey;
+    };
+    std::vector<Ranked> ranked(successes.size());
+    for (std::size_t candidateIndex = 0; candidateIndex < successes.size(); ++candidateIndex)
+    {
+        TemplateState& candidate = *std::get<0>(successes[candidateIndex]);
+        const std::vector<ast::TypeSyntax*>& inferred = std::get<1>(successes[candidateIndex]);
+        Ranked& rank = ranked[candidateIndex];
+        std::vector<const ast::AstNode*> parameters;
+        std::vector<std::optional<std::size_t>> mapping;
+        bool extensionCandidate = false;
+        if (candidate.syntax == nullptr ||
+            !mapGenericCallArguments(call, candidate, parameters, mapping, extensionCandidate))
+        {
+            rank.applicable = false;
+            continue;
+        }
+        const std::unordered_set<std::string> genericParameters(
+            candidate.record.parameters.begin(), candidate.record.parameters.end());
+        std::unordered_map<std::string, const ast::TypeSyntax*> substitutions;
+        const std::size_t fixedCount = std::min(
+            inferred.size(), trailingPackIndex(candidate.record).value_or(candidate.record.parameters.size()));
+        for (std::size_t index = 0; index < fixedCount; ++index)
+            substitutions.emplace(candidate.record.parameters[index], inferred[index]);
+        rank.arguments.resize(argumentCount);
+        for (std::size_t index = 0; index < argumentCount; ++index)
+        {
+            Argument& argument = rank.arguments[index];
+            const ast::AstNode* parameter = parameters[*mapping[index]];
+            const ast::TypeSyntax* pattern = parameter->typeSyntax();
+            argument.specificity = genericPatternSpecificity(pattern, genericParameters);
+            // A pack element's type is the argument's own type. / El tipo de un elemento de pack es el del argumento.
+            if (pattern == nullptr || pattern->isPackExpansion()) { argument.fit = Fit::Identity; continue; }
+            const ast::TypeSyntax* actual = actuals[index];
+            if (actual == nullptr) continue;
+            bool conflict = false;
+            const ast::TypeSyntax* target = cloneAliasType(unit.arena(), pattern, substitutions, conflict);
+            if (conflict || target == nullptr) continue;
+            // An `in`/`ref` parameter's type carries the by-reference pointer. / Lleva el puntero por referencia.
+            const ast::TypeSyntax* byValue = nullptr;
+            if (parameter->auxiliaryText().starts_with("pass:") && isPointer(target))
+            {
+                bool valueConflict = false;
+                ast::TypeSyntax* value = cloneAliasType(unit.arena(), target, {}, valueConflict);
+                if (!valueConflict && value != nullptr)
+                {
+                    value->removeLastModifier();
+                    byValue = value;
+                }
+            }
+            if (sameType(actual, target) || (byValue != nullptr && sameType(actual, byValue)))
+            {
+                argument.fit = Fit::Identity;
+                continue;
+            }
+            const ast::TypeSyntax* valueTarget = byValue != nullptr ? byValue : target;
+            if (isBuiltinValue(actual) && isBuiltinValue(valueTarget))
+            {
+                std::optional<ProjectIntegerConstant> constant;
+                const ast::AstNode* expression = call->children()[index];
+                if (expression != nullptr && expression->kind() == ast::AstNodeKind::IntegerLiteralExpression)
+                    if (const auto value = ProjectIntegerEvaluator(nullptr).evaluate(expression))
+                    {
+                        const bool isSigned = ProjectIntegerEvaluator::isSignedInteger(value->typeKey);
+                        const bool negative = isSigned && value->asSigned() < 0;
+                        constant = ProjectIntegerConstant{
+                            negative ? ~value->bits + 1U : value->bits, !isSigned, negative};
+                    }
+                const std::string targetKey = "builtin:" + valueTarget->baseName();
+                if (!ProjectTypeConversion::classifyImplicit(
+                        "builtin:" + actual->baseName(), targetKey, constant).exists())
+                {
+                    rank.applicable = false;
+                    break;
+                }
+                if (ProjectTypeConversion::isNumeric(targetKey)) argument.builtinTarget = targetKey;
+                continue;
+            }
+            if ((isBuiltinValue(actual) && actual->baseName() != "string" && isPointer(valueTarget)) ||
+                (isBuiltinValue(valueTarget) && isPointer(actual)))
+            {
+                rank.applicable = false;
+                break;
+            }
+        }
+    }
+    const auto better = [&](const Ranked& left, const Ranked& right) {
+        bool betterConversion = false;
+        for (std::size_t index = 0; index < argumentCount; ++index)
+        {
+            const Argument& a = left.arguments[index];
+            const Argument& b = right.arguments[index];
+            if (a.fit == b.fit)
+            {
+                if (a.fit != Fit::Conversion || a.builtinTarget.empty() || b.builtinTarget.empty() ||
+                    a.builtinTarget == b.builtinTarget)
+                    continue;
+                const bool aToB = ProjectTypeConversion::classifyImplicit(a.builtinTarget, b.builtinTarget).exists();
+                const bool bToA = ProjectTypeConversion::classifyImplicit(b.builtinTarget, a.builtinTarget).exists();
+                if (bToA && !aToB) return false;
+                if (aToB && !bToA) betterConversion = true;
+                continue;
+            }
+            if (b.fit == Fit::Identity) return false;
+            betterConversion = true;
+        }
+        if (betterConversion) return true;
+        // Equal conversions: the more specific parameter types. / Conversiones iguales: los tipos mas especificos.
+        bool moreSpecific = false;
+        for (std::size_t index = 0; index < argumentCount; ++index)
+        {
+            const Argument& a = left.arguments[index];
+            const Argument& b = right.arguments[index];
+            if (a.fit != b.fit || a.builtinTarget != b.builtinTarget) return false;
+            if (a.specificity < b.specificity) return false;
+            if (a.specificity > b.specificity) moreSpecific = true;
+        }
+        return moreSpecific;
+    };
+    std::vector<bool> keep(successes.size(), false);
+    bool anyApplicable = false;
+    for (std::size_t index = 0; index < successes.size(); ++index)
+    {
+        if (!ranked[index].applicable) continue;
+        anyApplicable = true;
+        bool dominated = false;
+        for (std::size_t other = 0; other < successes.size() && !dominated; ++other)
+            dominated = other != index && ranked[other].applicable && better(ranked[other], ranked[index]);
+        keep[index] = !dominated;
+    }
+    // With no applicable candidate the call keeps its candidates and its diagnostic. / Sin candidatos aplicables
+    //     la llamada conserva sus candidatos y su diagnostico.
+    if (!anyApplicable) return;
+    std::size_t at = 0;
+    std::erase_if(successes, [&](const auto&) { return !keep[at++]; });
+}
+
 bool ProjectGenericModel::haveSameGenericInferenceArguments(
     const std::tuple<TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>& candidate,
     const std::tuple<TemplateState*, std::vector<ast::TypeSyntax*>, std::size_t>& first) const
@@ -790,6 +995,12 @@ bool ProjectGenericModel::commitGenericCallInference(
             substitutedTypeCloneSources_.emplace(clone, argument);
         call->addTypeSyntax(clone);
     }
+    // EN: L-125 / L-134. An empty pack infers no type argument at all (`count()` of `count<pack Args>(Args...)`,
+    //     `FillS(all_vals, v)` of `FillS<pack Args>(List<string>, string, Args...)`); the call is still generic,
+    //     as if written with an empty argument list `<>`.
+    // ES: L-125 / L-134. Un pack vacio no infiere ningun argumento de tipo; la llamada sigue siendo generica, como
+    //     escrita con una lista vacia `<>`.
+    if (std::get<1>(successes.front()).empty()) call->setFlag(true);
     return true;
 }
 
@@ -839,8 +1050,19 @@ bool ProjectGenericModel::inferGenericCall(
         unit, call, candidates, namespaceName, ownerName, scope, diagnostics,
         expectedType, inferenceDepth, successes);
     if (hasArityNonGeneric && successes.empty()) return true;
-    return commitGenericCallInference(
+    selectBestGenericInferences(unit, call, namespaceName, scope, successes); // L-126
+    const bool committed = commitGenericCallInference(
         unit, call, methodName, reportFailure, diagnostics, successes);
+    // EN: L-126. With several candidates, the one overload resolution chose is the one processGenericCall
+    //     specializes: the inferred type arguments alone may fit more than one of them (two pack methods).
+    // ES: L-126. Con varios candidatos, processGenericCall especializa el que eligio la resolucion de
+    //     sobrecargas: los argumentos de tipo inferidos solos pueden encajar en mas de uno.
+    if (committed && candidates.size() > 1U &&
+        std::ranges::all_of(successes, [&](const auto& success) {
+            return std::get<0>(success) == std::get<0>(successes.front());
+        }))
+        inferredGenericCallTemplates_[call] = std::get<0>(successes.front());
+    return committed;
 }
 
 // NSC305-G08. Materializes every shared-overload candidate of a generic call (see the header).
@@ -1739,6 +1961,15 @@ bool ProjectGenericModel::processGenericCall(
             if (unresolvedValueReceiver && resolution.named.empty() && sameOwnerAndArguments.empty())
                 resolution = lexicalResolution;
         }
+    }
+    // L-126: the overload chosen when the type arguments were inferred. / La sobrecarga elegida al inferir.
+    if (const auto chosen = inferredGenericCallTemplates_.find(call);
+        chosen != inferredGenericCallTemplates_.end() && chosen->second != nullptr &&
+        genericArityAccepts(chosen->second->record, call->typeSyntaxes().size()))
+    {
+        resolution.named = {chosen->second};
+        resolution.shared = {chosen->second};
+        resolution.unique = chosen->second;
     }
     const std::vector<TemplateState*>& namedAtWinningRung = resolution.named;
     const std::vector<TemplateState*>& shared = resolution.shared;
