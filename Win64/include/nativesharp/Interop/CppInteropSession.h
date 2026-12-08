@@ -264,6 +264,10 @@ struct CppTemplateArgument
     //     `quickSort(compareFunc)`) es un puntero a funcion C: functionParts[0] es su tipo de resultado y el resto los
     //     tipos de sus parametros, cada uno un argumento Type.
     std::vector<CppTemplateArgument> functionParts;
+    // L-102: a FunctionPointer argument written `fn(params) -> result` is the C++ function type itself
+    //     (`std::function<void(irr::video::IImage*)>`), not a pointer to it. / Un argumento FunctionPointer escrito
+    //     `fn(params) -> result` es el tipo funcion C++ mismo, no un puntero a el.
+    bool functionTypeOnly = false;
     std::string builtin;
     std::optional<std::string> recordUsr;
     // NA3: the qualified C++ name of the record (`tinyxml2::XMLElement`), so a session that does not declare it can

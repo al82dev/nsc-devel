@@ -8197,8 +8197,10 @@ public:
                     ok = !paramTypes.back().isNull() && !paramTypes.back()->isVoidType();
                 }
                 if (!ok) return std::nullopt;
-                const clang::QualType fnPtrType = context.getPointerType(
-                    context.getFunctionType(resType, paramTypes, clang::FunctionProtoType::ExtProtoInfo()));
+                // L-102: `fn(params) -> result` is the function type itself. / Es el tipo funcion mismo.
+                const clang::QualType fnType =
+                    context.getFunctionType(resType, paramTypes, clang::FunctionProtoType::ExtProtoInfo());
+                const clang::QualType fnPtrType = argument.functionTypeOnly ? fnType : context.getPointerType(fnType);
                 key += fnPtrType.getCanonicalType().getAsString(policy);
                 explicitArguments.addArgument(
                     sema.getTrivialTemplateArgumentLoc(clang::TemplateArgument(fnPtrType), clang::QualType(), location));
@@ -8739,8 +8741,8 @@ public:
                     complete = !paramTypes.back().isNull() && !paramTypes.back()->isVoidType();
                 }
                 if (!complete) return std::nullopt;
-                type = context.getPointerType(
-                    context.getFunctionType(resType, paramTypes, clang::FunctionProtoType::ExtProtoInfo()));
+                type = context.getFunctionType(resType, paramTypes, clang::FunctionProtoType::ExtProtoInfo());
+                if (!argument.functionTypeOnly) type = context.getPointerType(type); // L-102
             }
             else if (argument.kind == CppTemplateArgument::Kind::NativeStruct)
             {
