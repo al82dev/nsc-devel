@@ -2515,7 +2515,20 @@ bool OopLlvmImplementation::prepareDynamicCallArguments(
                 terminatedValue = value;
                 return true;
             }
-            LLVMTypeRef parameterType = abiParameterType(node->children[index]->typeKey, error);
+            // EN: L-141. An argument that arrives as an address (a temporary materialized in its owner slot for
+            //     an `in` parameter, OwnedTemporaryBorrow with a reference result) is passed as that address, as
+            //     declareFunctions types the `in` parameter. Its MIR type key is the value type: asking the ABI
+            //     type of a C++ record failed ("cannot map named value type"), and a 4-byte record gave i32 for a
+            //     pointer operand, which the verifier rejected.
+            // ES: L-141. Un argumento que llega como direccion (temporal materializado para un parametro `in`)
+            //     se pasa como esa direccion; su clave de tipo MIR es la del valor.
+            //     A TemporaryAddress (a trivial C++ value such as SColor) is the same case.
+            const bool addressArgument = (node->children[index]->referenceResult ||
+                                          node->children[index]->kind ==
+                                              frontend::ProjectOopMirNodeKind::TemporaryAddress) &&
+                LLVMTypeOf(value) == ptr;
+            LLVMTypeRef parameterType = addressArgument
+                ? ptr : abiParameterType(node->children[index]->typeKey, error);
             if (parameterType == nullptr)
             {
                 return false;
