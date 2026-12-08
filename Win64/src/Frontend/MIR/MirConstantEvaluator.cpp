@@ -385,6 +385,13 @@ std::optional<std::uint64_t> MirConstantEvaluator::integerValue(
             if (isConstantFieldRead(current))
             {
                 const ProjectOopMirStaticField* field = knownConstantField(current, knownFields);
+                // L-089: a NativeSharp enumerator is an integer constant of its enum type.
+                if (field != nullptr && field->isEnumConstant && field->hasConstantInitializer &&
+                    !ProjectTypeConversion::isIntegral(field->typeKey))
+                {
+                    finish(Result(field->constantIntegerValue));
+                    continue;
+                }
                 finish(field != nullptr && ProjectTypeConversion::isIntegral(field->typeKey)
                     ? Result(normalizeInteger(field->constantIntegerValue, field->typeKey))
                     : std::nullopt);

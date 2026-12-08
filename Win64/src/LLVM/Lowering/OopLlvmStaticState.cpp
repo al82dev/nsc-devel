@@ -164,7 +164,8 @@ bool OopLlvmImplementation::declareStaticFields(std::string& error, bool defineS
             globalsBySymbol.emplace(field.storageSymbol, global);
             if (cppRecordAlignment > 1U) LLVMSetAlignment(global, cppRecordAlignment); // SF1
             if (field.cppDllImport && !cppConstStatic) LLVMSetDLLStorageClass(global, LLVMDLLImportStorageClass);
-            if (field.isCppExternal && field.cppThreadLocal && !field.cppDllImport) LLVMSetThreadLocal(global, 1);
+            // L-089: also a NativeSharp `thread_local` static field.
+            if (field.cppThreadLocal && !field.cppDllImport) LLVMSetThreadLocal(global, 1);
             if ((!defineStorage || field.isCppExternal) && !cppConstStatic)
             {
                 LLVMSetLinkage(global, LLVMExternalLinkage);
@@ -230,7 +231,10 @@ LLVMValueRef OopLlvmImplementation::staticFieldInitializer(
         const auto* importedEnum = enumOrdinal ? nameLookup_.cppImportedType(*enumOrdinal) : nullptr;
         const bool cppEnum = fieldEnum && importedEnum &&
             importedEnum->origin == frontend::CppImportedTypeOrigin::CppEnum;
-        if (frontend::ProjectTypeConversion::isIntegral(field.typeKey) || field.isEnumConstant || cppEnum)
+        // L-089: a NativeSharp thread_local field of enum type keeps its constant in the TLS image.
+        const bool threadLocalEnum = fieldEnum != nullptr && field.cppThreadLocal && !field.isCppExternal;
+        if (frontend::ProjectTypeConversion::isIntegral(field.typeKey) || field.isEnumConstant || cppEnum ||
+            threadLocalEnum)
         {
             return LLVMConstInt(
                 type,
