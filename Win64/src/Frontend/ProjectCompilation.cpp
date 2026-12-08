@@ -4724,7 +4724,19 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
                 continue;
             }
-            if (!knownType || kindAt(member) != K::Identifier ||
+            // EN: L-110. A method named by a contextual keyword (`set`, `get`, `add`, `remove`, `value`...) is a method
+            //     name: SuperTuxKart UserPointer::set(PhysicalObject*).
+            // ES: L-110. Un metodo nombrado con una palabra clave contextual es un nombre de metodo.
+            const bool contextualMethodName = kindAt(member) != K::Identifier && member < tokens.size() &&
+                (kindAt(member + 1) == K::LeftParen || kindAt(member + 1) == K::Less) && [&] {
+                    const auto text = tokens[member].lexeme();
+                    return !text.empty() &&
+                        (std::isalpha(static_cast<unsigned char>(text.front())) || text.front() == '_') &&
+                        std::all_of(text.begin(), text.end(), [](char c) {
+                            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                        });
+                }();
+            if (!knownType || (kindAt(member) != K::Identifier && !contextualMethodName) ||
                 (returnReference && kindAt(member + 1) != K::LeftParen)) // MM2: no `ref` field. / Sin campo ref.
             {
                 if (shape.unsupported.empty())
