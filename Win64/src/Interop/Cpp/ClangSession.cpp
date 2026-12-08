@@ -2157,10 +2157,19 @@ bool offerVagueLinkageDefinitions(clang::CodeGenerator& generator, clang::ASTCon
 }
 
 // EN: T13-005. The NativeSharp name of a function template specialization requested from NativeSharp, by its
-//     canonical declaration. Only those specializations are imported, under that name.
-// ES: T13-005. El nombre NativeSharp de una especializacion de plantilla de funcion pedida desde NativeSharp,
-//     por su declaracion canonica. Solo esas especializaciones se importan, con ese nombre.
-using CppFunctionSpecializationNames = std::map<const clang::FunctionDecl*, std::string>;
+//     canonical declaration. Only those specializations are imported, under those names (a single
+//     specialization can be referenced both by explicit template arguments under a mangled name and
+//     by deduced call under its primary template name).
+// ES: T13-005. Los nombres NativeSharp de una especializacion de plantilla de funcion pedida desde NativeSharp,
+//     por su declaracion canonica. Solo esas especializaciones se importan, con esos nombres.
+using CppFunctionSpecializationNames = std::map<const clang::FunctionDecl*, std::vector<std::string>>;
+
+void addFunctionSpecializationName(CppFunctionSpecializationNames& names, const clang::FunctionDecl* canonical,
+                                   std::string name)
+{
+    auto& entries = names[canonical];
+    if (std::find(entries.begin(), entries.end(), name) == entries.end()) entries.push_back(std::move(name));
+}
 
 void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTContext& astContext,
                                clang::MangleContext& mangler,
@@ -2198,11 +2207,13 @@ void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTCo
         value.qualifiedName = function->getQualifiedNameAsString();
         // T13-005: a requested specialization is named like a function of the template's namespace.
         // T13-005: una especializacion pedida se nombra como una funcion del namespace de la plantilla.
+        std::optional<std::string> specializationNamespacePath;
         if (specialization)
         {
             const auto path = fullNamespacePath(function->getDeclContext());
-            if (!path) return;
-            value.name = requested->second;
+            if (!path || requested->second.empty()) return;
+            specializationNamespacePath = *path;
+            value.name = requested->second.front();
             value.qualifiedName = path->empty() ? value.name : *path + "::" + value.name;
             value.templateSpecialization = true;
         }
@@ -2494,6 +2505,17 @@ void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTCo
             value.dllImport = false;
             value.abiPlan.reset();
             value.cppFactoryResult = true;
+        }
+        if (specialization && specializationNamespacePath && requested->second.size() > 1)
+        {
+            for (std::size_t nameIndex = 1; nameIndex < requested->second.size(); ++nameIndex)
+            {
+                CppFunctionDeclaration alias = value;
+                alias.name = requested->second[nameIndex];
+                alias.qualifiedName = specializationNamespacePath->empty()
+                    ? alias.name : *specializationNamespacePath + "::" + alias.name;
+                result.push_back(std::move(alias));
+            }
         }
         result.push_back(std::move(value));
 }
@@ -7413,6 +7435,48 @@ public:
         return description;
     }
 
+    // B-T01-01: resolve nested member typedef/record chain (e.g. `std::vector<T>::iterator`) on a C++ record type.
+    clang::QualType resolveNestedMemberTypeLocked(
+        clang::QualType baseType, std::span<const std::string> nestedMembers, clang::SourceLocation location) const
+    {
+        auto& context = ast_->getASTContext();
+        auto& sema = postParseSema();
+        clang::QualType current = baseType;
+        for (const std::string& memberName : nestedMembers)
+        {
+            if (current.isNull()) return clang::QualType();
+            const auto* record = current->getAsCXXRecordDecl();
+            if (!record) return clang::QualType();
+            if (!record->isCompleteDefinition())
+            {
+                clang::Sema::SFINAETrap trap(sema);
+                if (sema.RequireCompleteType(location, current, clang::diag::err_incomplete_type))
+                    return clang::QualType();
+                record = current->getAsCXXRecordDecl();
+            }
+            if (!record || !record->isCompleteDefinition()) return clang::QualType();
+            clang::IdentifierInfo& ident = context.Idents.get(memberName);
+            auto lookupResult = record->lookup(clang::DeclarationName(&ident));
+            clang::QualType next;
+            for (const clang::NamedDecl* found : lookupResult)
+            {
+                if (const auto* td = llvm::dyn_cast<clang::TypedefNameDecl>(found))
+                {
+                    next = td->getUnderlyingType();
+                    break;
+                }
+                if (const auto* tag = llvm::dyn_cast<clang::TagDecl>(found))
+                {
+                    next = context.getCanonicalTagType(tag);
+                    break;
+                }
+            }
+            if (next.isNull()) return clang::QualType();
+            current = next.getCanonicalType();
+        }
+        return current;
+    }
+
     // EN: T5. The record a template argument names in this translation unit: the one with its USR, or else the
     //     specialization its description names, formed and completed here as a C++ unit naming it would. The
     //     formed record must have the same USR, so it is the same C++ type. Null when neither exists.
@@ -7703,6 +7767,49 @@ public:
                     sema.getTrivialTemplateArgumentLoc(clang::TemplateArgument(type), clang::QualType(), location));
                 continue;
             }
+            if (argument.kind == CppTemplateArgument::Kind::FunctionPointer)
+            {
+                const auto resolvePart = [&](const CppTemplateArgument& part) -> clang::QualType {
+                    clang::QualType type;
+                    if (part.kind == CppTemplateArgument::Kind::NativeStruct)
+                    {
+                        type = part.nativeStruct ? nativeStructMirror(*part.nativeStruct) : clang::QualType();
+                    }
+                    else if (part.kind == CppTemplateArgument::Kind::Type)
+                    {
+                        if (part.recordUsr)
+                        {
+                            const auto* tag = findTagByUsrLocked(*part.recordUsr);
+                            if (!tag && part.pointerDepth > 0) tag = declareForeignRecord(part.recordQualifiedName);
+                            if (!tag) return clang::QualType();
+                            type = context.getCanonicalTagType(tag);
+                            if (!part.nestedMembers.empty())
+                                type = resolveNestedMemberTypeLocked(type, part.nestedMembers, location);
+                        }
+                        else type = part.builtin == "void" ? context.VoidTy : builtinTemplateArgumentType(context, part.builtin);
+                    }
+                    if (type.isNull()) return type;
+                    if (part.pointeeConst && part.pointerDepth > 0) type = context.getConstType(type);
+                    for (unsigned depth = 0; depth < part.pointerDepth; ++depth) type = context.getPointerType(type);
+                    return type;
+                };
+                if (argument.functionParts.empty()) return std::nullopt;
+                const clang::QualType resType = resolvePart(argument.functionParts.front());
+                std::vector<clang::QualType> paramTypes;
+                bool ok = !resType.isNull();
+                for (std::size_t p = 1; ok && p < argument.functionParts.size(); ++p)
+                {
+                    paramTypes.push_back(resolvePart(argument.functionParts[p]));
+                    ok = !paramTypes.back().isNull() && !paramTypes.back()->isVoidType();
+                }
+                if (!ok) return std::nullopt;
+                const clang::QualType fnPtrType = context.getPointerType(
+                    context.getFunctionType(resType, paramTypes, clang::FunctionProtoType::ExtProtoInfo()));
+                key += fnPtrType.getCanonicalType().getAsString(policy);
+                explicitArguments.addArgument(
+                    sema.getTrivialTemplateArgumentLoc(clang::TemplateArgument(fnPtrType), clang::QualType(), location));
+                continue;
+            }
             if (argument.kind == CppTemplateArgument::Kind::Type)
             {
                 clang::QualType type;
@@ -7714,6 +7821,8 @@ public:
                     // Another session of the project declares that type. / Otra sesion del proyecto lo declara.
                     if (!tag) return std::nullopt;
                     type = context.getCanonicalTagType(tag);
+                    if (!argument.nestedMembers.empty())
+                        type = resolveNestedMemberTypeLocked(type, argument.nestedMembers, location);
                 }
                 else type = builtinTemplateArgumentType(context, argument.builtin);
                 if (type.isNull())
@@ -7872,7 +7981,8 @@ public:
         }
         for (auto* specialization : found)
         {
-            functionSpecializationNames_.emplace(specialization->getCanonicalDecl(), result.name);
+            addFunctionSpecializationName(functionSpecializationNames_, specialization->getCanonicalDecl(),
+                                          result.name);
             if (const auto usr = declarationUsr(specialization))
                 lastMutation_.functionUsrs.push_back(*usr);
         }
@@ -8121,14 +8231,23 @@ public:
         //     (resultado o parametro) de un argumento FunctionPointer.
         const auto functionPartType = [&](const CppTemplateArgument& part) {
             clang::QualType type;
-            if (part.kind != CppTemplateArgument::Kind::Type) return type;
-            if (part.recordUsr)
+            if (part.kind == CppTemplateArgument::Kind::NativeStruct)
             {
-                const auto* tag = tagForTemplateArgument(part);
-                if (!tag) return type;
-                type = context.getCanonicalTagType(tag);
+                type = part.nativeStruct ? nativeStructMirror(*part.nativeStruct) : clang::QualType();
             }
-            else type = part.builtin == "void" ? context.VoidTy : builtinTemplateArgumentType(context, part.builtin);
+            else if (part.kind == CppTemplateArgument::Kind::Type)
+            {
+                if (part.recordUsr)
+                {
+                    const auto* tag = tagForTemplateArgument(part);
+                    if (!tag) return type;
+                    type = context.getCanonicalTagType(tag);
+                    if (!part.nestedMembers.empty())
+                        type = resolveNestedMemberTypeLocked(type, part.nestedMembers, location);
+                }
+                else type = part.builtin == "void" ? context.VoidTy : builtinTemplateArgumentType(context, part.builtin);
+            }
+            else return type;
             if (type.isNull()) return type;
             if (part.pointeeConst && part.pointerDepth > 0) type = context.getConstType(type);
             for (unsigned depth = 0; depth < part.pointerDepth; ++depth) type = context.getPointerType(type);
@@ -8211,17 +8330,44 @@ public:
         clang::TemplateArgumentListInfo explicitArguments(location, location);
         for (const auto& argument : explicitTypes)
         {
-            if (argument.kind != CppTemplateArgument::Kind::Type) return std::nullopt;
             clang::QualType type;
-            if (argument.recordUsr)
+            if (argument.kind == CppTemplateArgument::Kind::FunctionPointer)
             {
-                const auto* tag = tagForTemplateArgument(argument);
-                if (!tag) return std::nullopt;
-                type = context.getCanonicalTagType(tag);
+                if (argument.functionParts.empty()) return std::nullopt;
+                const clang::QualType resType = functionPartType(argument.functionParts.front());
+                std::vector<clang::QualType> paramTypes;
+                bool complete = !resType.isNull();
+                for (std::size_t part = 1; complete && part < argument.functionParts.size(); ++part)
+                {
+                    paramTypes.push_back(functionPartType(argument.functionParts[part]));
+                    complete = !paramTypes.back().isNull() && !paramTypes.back()->isVoidType();
+                }
+                if (!complete) return std::nullopt;
+                type = context.getPointerType(
+                    context.getFunctionType(resType, paramTypes, clang::FunctionProtoType::ExtProtoInfo()));
             }
-            else type = builtinTemplateArgumentType(context, argument.builtin);
-            if (type.isNull()) return std::nullopt;
-            for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
+            else if (argument.kind == CppTemplateArgument::Kind::NativeStruct)
+            {
+                type = argument.nativeStruct ? nativeStructMirror(*argument.nativeStruct) : clang::QualType();
+                if (type.isNull()) return std::nullopt;
+                for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
+            }
+            else if (argument.kind == CppTemplateArgument::Kind::Type)
+            {
+                if (argument.recordUsr)
+                {
+                    const auto* tag = tagForTemplateArgument(argument);
+                    if (!tag) return std::nullopt;
+                    type = context.getCanonicalTagType(tag);
+                    if (!argument.nestedMembers.empty())
+                        type = resolveNestedMemberTypeLocked(type, argument.nestedMembers, location);
+                }
+                else type = builtinTemplateArgumentType(context, argument.builtin);
+                if (type.isNull()) return std::nullopt;
+                if (argument.pointeeConst && argument.pointerDepth > 0) type = context.getConstType(type);
+                for (unsigned depth = 0; depth < argument.pointerDepth; ++depth) type = context.getPointerType(type);
+            }
+            else return std::nullopt;
             explicitArguments.addArgument(clang::TemplateArgumentLoc(
                 clang::TemplateArgument(type), context.getTrivialTypeSourceInfo(type, location)));
         }
@@ -8343,7 +8489,7 @@ public:
         //     especializacion conserva el nombre de su propia plantilla.
         for (auto* specialization : found)
         {
-            functionSpecializationNames_.emplace(specialization->getCanonicalDecl(),
+            addFunctionSpecializationName(functionSpecializationNames_, specialization->getCanonicalDecl(),
                 specialization->getPrimaryTemplate() ? specialization->getPrimaryTemplate()->getNameAsString()
                                                      : result.name);
             if (const auto usr = declarationUsr(specialization))

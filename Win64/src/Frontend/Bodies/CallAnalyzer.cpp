@@ -5128,7 +5128,50 @@ std::optional<ProjectMethodBodyModel::ExpressionResult> ProjectMethodBodyModel::
                         argument->kind() == ast::AstNodeKind::UnaryExpression &&
                         std::string_view(argument->auxiliaryText()).starts_with("pass:");
                     const ExpressionResult value = analyzeExpression(
-                        place ? argument->first() : argument, methodMemberOrdinal, scopeOrdinal, diagnostics);
+                        place ? argument->first() : argument, methodMemberOrdinal, scopeOrdinal, diagnostics, !place);
+                    // B-T01-01 / FN1: static method passed by name to a free C++ function template (e.g. std::lower_bound).
+                    if (!site->functionMacro && value.methodGroup && !place)
+                    {
+                        const ClassMemberSymbol* target =
+                            value.methodCandidates.size() == 1 ? methodSymbol(value.methodCandidates.front()) : nullptr;
+                        if (target != nullptr && target->isStatic)
+                        {
+                            language::FunctionType function;
+                            function.carrier = language::FunctionCarrier::Pointer;
+                            function.callingConvention = language::CallingConvention::C;
+                            function.result = target->declaredTypeKey;
+                            bool allValue = true;
+                            for (const MethodParameterSymbol& parameter : target->parameters)
+                            {
+                                if (parameter.passKind != ParameterPassKind::Value) { allValue = false; break; }
+                                function.parameters.push_back(
+                                    (parameter.pointerPointeeReadonly ? "cpointee:" : "") + parameter.typeKey);
+                            }
+                            if (allValue)
+                            {
+                                request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
+                                continue;
+                            }
+                        }
+                    }
+                    // B-T01-01: an `extern C delegate` value deduces as its C function pointer signature.
+                    if (!site->functionMacro && !place && value.valid && isExternCDelegateTypeKey(value.typeKey) &&
+                        !language::isFunctionTypeIdentity(value.typeKey))
+                    {
+                        std::string retKey;
+                        std::vector<std::string> paramKeys;
+                        std::size_t dlgOrd = 0;
+                        if (delegateSignature(value.typeKey, retKey, paramKeys, dlgOrd))
+                        {
+                            language::FunctionType function;
+                            function.carrier = language::FunctionCarrier::Pointer;
+                            function.callingConvention = language::CallingConvention::C;
+                            function.result = std::move(retKey);
+                            function.parameters = std::move(paramKeys);
+                            request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
+                            continue;
+                        }
+                    }
                     valid = valid && value.valid && !value.typeKey.empty();
                     // EN: C5-02. An `sbyte` that a C function returns as `signed char` keeps that C type: `_Generic`
                     //     distinguishes it from `char`, which an `sbyte` is otherwise (item 5.5).
@@ -9880,6 +9923,23 @@ void ProjectMethodBodyModel::recordCppMemberTemplateDeduction(
             }
             request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
             continue;
+        }
+        if (!place && value.valid && isExternCDelegateTypeKey(value.typeKey) &&
+            !language::isFunctionTypeIdentity(value.typeKey))
+        {
+            std::string retKey;
+            std::vector<std::string> paramKeys;
+            std::size_t dlgOrd = 0;
+            if (delegateSignature(value.typeKey, retKey, paramKeys, dlgOrd))
+            {
+                language::FunctionType function;
+                function.carrier = language::FunctionCarrier::Pointer;
+                function.callingConvention = language::CallingConvention::C;
+                function.result = std::move(retKey);
+                function.parameters = std::move(paramKeys);
+                request.argumentTypeKeys.push_back(language::functionTypeIdentity(function));
+                continue;
+            }
         }
         if (!value.valid || value.typeKey.empty()) return;
         const bool readonlyPlace = place && std::string_view(argument->auxiliaryText()) == "pass:in";

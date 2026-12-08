@@ -1043,16 +1043,16 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                         };
 
                         functions.reserve(base->result.functions.size() + deltaFunctions.size());
-                        std::set<std::tuple<std::size_t, std::string, std::string>> seenFn;
+                        std::set<std::tuple<std::size_t, std::string, std::string, std::string>> seenFn;
                         for (const auto& fn : base->result.functions)
                         {
                             if (isNameTouched(fn.name)) continue;
-                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.mangledName).second)
+                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.name, fn.mangledName).second)
                                 functions.push_back(fn);
                         }
                         for (auto& fn : deltaFunctions)
                         {
-                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.mangledName).second)
+                            if (seenFn.emplace(fn.projectOrdinal, fn.namespaceName, fn.name, fn.mangledName).second)
                                 functions.push_back(std::move(fn));
                         }
 

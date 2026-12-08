@@ -27,7 +27,7 @@ namespace
 constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
 // Single canonical format carrying instantiations, integer/macro constants, record specialization descriptions,
 // and full semantic deltas (reusing CppHeaderIndexWriter/Reader) keyed by release+clang+options+headers.
-constexpr std::uint32_t kIncVersion = 4;
+constexpr std::uint32_t kIncVersion = 5;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
@@ -175,6 +175,7 @@ void appendTemplateArgKey(std::vector<std::uint8_t>& out, const CppTemplateArgum
     appendStr(out, arg.builtin);
     appendOptStr(out, arg.recordUsr);
     appendStr(out, arg.recordQualifiedName);
+    appendStrVec(out, arg.nestedMembers);
     appendU32(out, arg.pointerDepth);
     appendU64(out, static_cast<std::uint64_t>(arg.integral));
     appendStr(out, arg.templateName);
@@ -294,7 +295,7 @@ bool readTemplateArgFull(Reader& r, CppTemplateArgument& arg, unsigned depth = 0
     std::uint64_t integral = 0;
     std::uint32_t fnPartsCount = 0;
     if (!r.u8(kind) || !r.str(arg.builtin) || !r.optStr(arg.recordUsr) ||
-        !r.str(arg.recordQualifiedName) || !r.u32(arg.pointerDepth) || !r.u64(integral) ||
+        !r.str(arg.recordQualifiedName) || !r.strVec(arg.nestedMembers) || !r.u32(arg.pointerDepth) || !r.u64(integral) ||
         !r.str(arg.templateName) || !r.str(arg.sourceSpelling) || !r.u8(flags) || !r.u32(fnPartsCount))
         return false;
     arg.kind = static_cast<CppTemplateArgument::Kind>(kind);

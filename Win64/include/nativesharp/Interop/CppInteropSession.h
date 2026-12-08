@@ -257,6 +257,8 @@ struct CppTemplateArgument
     //     declare it for a pointer argument. / El nombre C++ calificado del record, para que una sesion que no lo
     //     declara pueda declararlo en un argumento puntero.
     std::string recordQualifiedName;
+    // B-T01-01: nested member type chain after a record/template specialization (e.g. `std.vector<T>.iterator`).
+    std::vector<std::string> nestedMembers;
     unsigned pointerDepth = 0;
     std::int64_t integral = 0;
     // Item 13.6: `integral` holds the bits of an unsigned value above INT64_MAX. / Guarda los bits de un valor sin

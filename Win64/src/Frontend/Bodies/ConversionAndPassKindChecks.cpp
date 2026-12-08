@@ -165,6 +165,27 @@ ProjectImplicitConversion ProjectMethodBodyModel::classifyCFrontierConversion(
                 language::functionTypesAssignable(language::lambdaSignatureForTarget(lambda->signature, *function),
                                                   *function))
                 return {ProjectConversionKind::Function, 1, source.typeKey, target, std::nullopt};
+    // B-T01-01: a named `extern C delegate` value carries a raw C function pointer and reaches a matching C/C++
+    // function pointer parameter (e.g. std::lower_bound comparator deduced from an `extern C delegate`).
+    if (parameter.passKind == ParameterPassKind::Value && isExternCDelegateTypeKey(source.typeKey) &&
+        !language::isFunctionTypeIdentity(source.typeKey))
+        if (const auto function = language::parseFunctionTypeIdentity(target);
+            function && function->carrier == language::FunctionCarrier::Pointer)
+        {
+            std::string retKey;
+            std::vector<std::string> paramKeys;
+            std::size_t dlgOrd = 0;
+            if (delegateSignature(source.typeKey, retKey, paramKeys, dlgOrd))
+            {
+                language::FunctionType srcFn;
+                srcFn.carrier = language::FunctionCarrier::Pointer;
+                srcFn.callingConvention = language::CallingConvention::C;
+                srcFn.result = std::move(retKey);
+                srcFn.parameters = std::move(paramKeys);
+                if (language::functionTypesAssignable(srcFn, *function))
+                    return {ProjectConversionKind::Function, 1, source.typeKey, target, std::nullopt};
+            }
+        }
     // EN: C3-06. An argument of a member type of a C transparent union parameter is that member, as C passes it.
     // ES: C3-06. Un argumento de un tipo miembro de un parametro union transparente C es ese miembro, como lo pasa C.
     if (parameter.passKind == ParameterPassKind::Value &&
