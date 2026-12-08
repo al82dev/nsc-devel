@@ -523,6 +523,22 @@ bool Parser::looksLikeParenthesizedType() const noexcept
     {
         cursor += 2U;
     }
+    // EN: QC3. `(std.map<T, U>)v`: a name the parser does not know closed by type arguments before `)` is a cast;
+    //     `(a.b<c, d>)` and `(a<b>)` are never expressions (a relational chain cannot end in `>`).
+    // ES: QC3. Un nombre que el parser no conoce cerrado por argumentos de tipo antes de `)` es un cast;
+    //     `(a.b<c, d>)` nunca es expresion (una cadena relacional no puede terminar en `>`).
+    if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Less)
+    {
+        if (!scanGenericTypeArgumentsAt(cursor)) return false;
+        while (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::Dot &&
+               tokens_[cursor + 1U].kind() == TokenKind::Identifier)
+        {
+            cursor += 2U;
+        }
+        if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst) ++cursor;
+        while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
+        return cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::RightParen;
+    }
     if (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::KwConst) ++cursor;
     if (cursor >= tokens_.size() || tokens_[cursor].kind() != TokenKind::Star) return false;
     while (cursor < tokens_.size() && tokens_[cursor].kind() == TokenKind::Star) ++cursor;
