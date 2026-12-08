@@ -2225,11 +2225,17 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 argument.kind = interop::CppTemplateArgument::Kind::FunctionPointer;
                 argument.functionParts.emplace_back();
                 mapped = mapPart(function->result, argument.functionParts.back());
-                for (const std::string& parameter : function->parameters)
+                if (mapped && function->resultPointeeReadonly && argument.functionParts.back().pointerDepth > 0)
+                    argument.functionParts.back().pointeeConst = true;
+                for (std::size_t pIndex = 0; pIndex < function->parameters.size(); ++pIndex)
                 {
                     if (!mapped) break;
                     argument.functionParts.emplace_back();
-                    mapped = mapPart(parameter, argument.functionParts.back());
+                    mapped = mapPart(function->parameters[pIndex], argument.functionParts.back());
+                    if (mapped && pIndex < function->parameterPointeeReadonly.size() &&
+                        function->parameterPointeeReadonly[pIndex] &&
+                        argument.functionParts.back().pointerDepth > 0)
+                        argument.functionParts.back().pointeeConst = true;
                 }
                 if (!mapped) break;
                 arguments.push_back(std::move(argument));
@@ -4187,6 +4193,7 @@ namespace
 struct NativeTypeShape
 {
     std::vector<std::string> namespaceSegments;
+    std::vector<std::string> importedNamespaces;
     std::string name;
     bool isClass = false;
     std::uint64_t alignment = 0; // NA1: `align(N) struct`
@@ -4258,6 +4265,7 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
     };
     std::vector<std::string> fileNamespace;
     std::vector<std::pair<int, std::size_t>> blocks; // brace depth at open, segments pushed
+    std::vector<std::pair<int, std::string>> activeUsings; // brace depth, imported dotted namespace
     std::vector<std::string> current;
     int depth = 0;
     for (std::size_t index = 0; index < tokens.size(); ++index)
@@ -4267,10 +4275,30 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         if (kind == K::RightBrace)
         {
             --depth;
+            while (!activeUsings.empty() && activeUsings.back().first > depth) activeUsings.pop_back();
             if (!blocks.empty() && blocks.back().first == depth)
             {
                 current.resize(current.size() - blocks.back().second);
                 blocks.pop_back();
+            }
+            continue;
+        }
+        // N-1: record enclosing `using A.B;` directives so C++ mirror struct fields can resolve imported C++ types.
+        if (kind == K::KwUsing)
+        {
+            std::string ns;
+            std::size_t next = index + 1;
+            while (kindAt(next) == K::Identifier)
+            {
+                if (!ns.empty()) ns += ".";
+                ns += tokens[next].lexeme();
+                if (kindAt(next + 1) != K::Dot) { ++next; break; }
+                next += 2;
+            }
+            if (!ns.empty() && kindAt(next) == K::Semicolon)
+            {
+                activeUsings.emplace_back(depth, std::move(ns));
+                index = next;
             }
             continue;
         }
@@ -4301,6 +4329,10 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         if ((kind != K::KwStruct && kind != K::KwClass) || kindAt(index + 1) != K::Identifier) continue;
         NativeTypeShape shape;
         shape.namespaceSegments = current;
+        for (const auto& [uDepth, ns] : activeUsings)
+            if (std::find(shape.importedNamespaces.begin(), shape.importedNamespaces.end(), ns) ==
+                shape.importedNamespaces.end())
+                shape.importedNamespaces.push_back(ns);
         shape.name = std::string(tokens[index + 1].lexeme());
         shape.isClass = kind == K::KwClass;
         // NA1: `align(N) struct Name`. / `align(N) struct Nombre`.
@@ -5955,6 +5987,13 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
     structure->namespaceSegments = shape->namespaceSegments;
     structure->name = shape->name;
     structure->alignmentBytes = shape->alignment; // NA1
+    const auto lookupMirrorCppType = [&](const std::string& rawName)
+        -> std::optional<std::pair<std::string, std::string>> {
+        if (auto direct = cppMirrorFieldType(project, rawName)) return direct;
+        for (const std::string& ns : shape->importedNamespaces)
+            if (auto imported = cppMirrorFieldType(project, ns + "." + rawName)) return imported;
+        return std::nullopt;
+    };
     for (const auto& field : shape->fields)
     {
         interop::CppNativeStructField mirrored;
@@ -5967,12 +6006,12 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
         {
             const auto nested = resolveCppNativeStruct(project, field.structure, shape->namespaceSegments, depth + 1,
                                               field.pointerDepth > 0 && field.arrayExtents.empty());
-            // EN: NA1. A field of an imported C++ type: a record (`btVector3`) by its Clang USR, an alias of a
-            //     builtin scalar (`btScalar`, `GLfloat`) as that scalar.
-            // ES: NA1. Un campo de un tipo C++ importado: un record por su USR de Clang, un alias de un escalar
-            //     builtin como ese escalar.
+            // EN: NA1 / N-1. A field of an imported C++ type: a record (`btVector3` or `SceneNode` via `using Ogre;`)
+            //     by its Clang USR, an alias of a builtin scalar (`btScalar`, `GLfloat`) as that scalar.
+            // ES: NA1 / N-1. Un campo de un tipo C++ importado: un record por su USR de Clang (tambien mediante
+            //     `using`), o un alias de un escalar builtin como ese escalar.
             const auto cppField = nested ? std::optional<std::pair<std::string, std::string>>{}
-                                         : cppMirrorFieldType(project, field.structure);
+                                         : lookupMirrorCppType(field.structure);
             if (cppField && !cppField->first.empty()) mirrored.builtin = cppField->first;
             else if (cppField) mirrored.recordUsr = cppField->second;
             else if (!nested || std::holds_alternative<std::string>(*nested))
@@ -6026,7 +6065,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
                              depth + 1, parameter.reference || parameter.pointerDepth > 0);
                          nested && std::holds_alternative<std::shared_ptr<const interop::CppNativeStruct>>(*nested))
                     mirroredParameter.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
-                else if (const auto cppType = cppMirrorFieldType(project, parameter.structure))
+                else if (const auto cppType = lookupMirrorCppType(parameter.structure))
                 {
                     if (!cppType->first.empty()) mirroredParameter.builtin = cppType->first;
                     else mirroredParameter.recordUsr = cppType->second;

@@ -113,6 +113,8 @@ protected:
     bool BeginSourceFileAction(clang::CompilerInstance& compiler) override
     {
         if (!clang::SyntaxOnlyAction::BeginSourceFileAction(compiler)) return false;
+        if (auto* collector = dynamic_cast<DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+            collector->attachCompiler(&compiler);
         if (!trace_) return true;
         auto& preprocessor = compiler.getPreprocessor();
         // T09-04: TraceCallbacks captures #if/#elif/#ifdef/#ifndef/__has_include/__has_embed and
@@ -120,6 +122,13 @@ protected:
         trace_->record("trace-format", "pp-callbacks-v2");
         preprocessor.addPPCallbacks(std::make_unique<TraceCallbacks>(trace_));
         return true;
+    }
+    void EndSourceFileAction() override
+    {
+        auto& compiler = getCompilerInstance();
+        if (auto* collector = dynamic_cast<DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+            collector->attachCompiler(nullptr);
+        clang::SyntaxOnlyAction::EndSourceFileAction();
     }
 private:
     std::shared_ptr<PreprocessingTrace> trace_;
@@ -149,6 +158,8 @@ public:
         //     Parser::ParseLateTemplatedFuncDef. La sesion analiza los cuerpos de las plantillas desde el principio,
         //     como clang-cl en modo C++20.
         if (invocation->getLangOpts().CPlusPlus) invocation->getLangOpts().DelayedTemplateParsing = false;
+        if (auto* collector = dynamic_cast<DiagnosticCollector*>(consumer))
+            collector->resetErrorTracking();
         auto diagnostics = clang::CompilerInstance::createDiagnostics(
             files->getVirtualFileSystem(), invocation->getDiagnosticOpts(), consumer, false);
         auto unit = clang::ASTUnit::create(invocation, nullptr, diagnostics,
@@ -314,6 +325,25 @@ std::string pathToUtf8(const std::filesystem::path& path)
     return {reinterpret_cast<const char*>(value.data()), value.size()};
 }
 
+class EmitPchFrontendAction final : public clang::GeneratePCHAction
+{
+protected:
+    bool BeginSourceFileAction(clang::CompilerInstance& compiler) override
+    {
+        if (!clang::GeneratePCHAction::BeginSourceFileAction(compiler)) return false;
+        if (auto* collector = dynamic_cast<detail::DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+            collector->attachCompiler(&compiler);
+        return true;
+    }
+    void EndSourceFileAction() override
+    {
+        auto& compiler = getCompilerInstance();
+        if (auto* collector = dynamic_cast<detail::DiagnosticCollector*>(compiler.getDiagnostics().getClient()))
+            collector->attachCompiler(nullptr);
+        clang::GeneratePCHAction::EndSourceFileAction();
+    }
+};
+
 class EmitPchToolAction final : public clang::tooling::ToolAction
 {
 public:
@@ -326,6 +356,8 @@ public:
     {
         if (invocation->getLangOpts().CPlusPlus)
             invocation->getLangOpts().DelayedTemplateParsing = false;
+        if (auto* collector = dynamic_cast<detail::DiagnosticCollector*>(consumer))
+            collector->resetErrorTracking();
         invocation->getFrontendOpts().OutputFile = outputPath_;
         invocation->getFrontendOpts().ProgramAction = clang::frontend::GeneratePCH;
 
@@ -334,7 +366,7 @@ public:
         compiler.createDiagnostics(consumer, false);
         if (!compiler.hasDiagnostics()) return false;
         compiler.createSourceManager();
-        clang::GeneratePCHAction action;
+        EmitPchFrontendAction action;
         return compiler.ExecuteAction(action);
     }
 
