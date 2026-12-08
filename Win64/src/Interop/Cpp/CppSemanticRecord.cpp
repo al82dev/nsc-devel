@@ -1496,9 +1496,18 @@ std::optional<compilation::TypeIdentity> nativeStructMirrorIdentity(
     const std::size_t first = 2;
     for (std::size_t split = record.namespaceSegments.size(); split >= first; --split)
     {
+        // L-104: each containing-type namespace is `<Type>__nsc_t`. / Cada namespace de tipo contenedor.
         std::vector<compilation::TypeNameSegment> containing;
+        bool containingSpelling = true;
         for (std::size_t at = split; at < record.namespaceSegments.size(); ++at)
-            containing.push_back({record.namespaceSegments[at], 0});
+        {
+            const std::string& segment = record.namespaceSegments[at];
+            if (!segment.ends_with(cppNativeContainingTypeSuffix) ||
+                segment.size() == cppNativeContainingTypeSuffix.size())
+            { containingSpelling = false; break; }
+            containing.push_back({segment.substr(0, segment.size() - cppNativeContainingTypeSuffix.size()), 0});
+        }
+        if (!containingSpelling) continue;
         compilation::TypeIdentity identity(record.namespaceSegments[1],
             std::vector<std::string>(record.namespaceSegments.begin() + first,
                                      record.namespaceSegments.begin() + static_cast<std::ptrdiff_t>(split)),

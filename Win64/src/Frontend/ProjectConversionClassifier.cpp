@@ -240,7 +240,9 @@ ProjectImplicitConversion ProjectConversionClassifier::classifyImplicit(
                 for (std::size_t dot = path.find_first_of(".+"); dot != std::string_view::npos;
                      dot = path.find_first_of(".+"))
                 {
-                    usr += "@N@" + std::string(path.substr(0, dot));
+                    // L-104: a containing type (`Outer+`) is the namespace `Outer__nsc_t`. / Un tipo contenedor.
+                    usr += "@N@" + (path[dot] == '+' ? interop::cppNativeContainingTypeNamespace(path.substr(0, dot))
+                                                     : std::string(path.substr(0, dot)));
                     path.remove_prefix(dot + 1);
                 }
                 usr += "@S@" + std::string(path);
