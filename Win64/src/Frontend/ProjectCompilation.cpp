@@ -4242,6 +4242,8 @@ struct NativeTypeShape
     std::string enumUnderlying;
     std::uint64_t alignment = 0; // NA1: `align(N) struct`
     std::string unsupported;
+    // L-106: the single base type written after `:` (`struct Vec3 : btVector3`). / El tipo base escrito tras `:`.
+    std::string base;
     struct Field
     {
         std::string name;
@@ -4425,6 +4427,25 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             if (const auto* value = std::get_if<std::uint64_t>(&tokens[index - 2].value())) shape.alignment = *value;
         std::size_t position = index + 2;
         if (kindAt(position) == K::Less) shape.unsupported = "it is generic";
+        // EN: L-106. `struct Name : Base { ... }`: the base is recorded; resolveCppNativeStruct mirrors a C++ record
+        //     base. More than one base, or a base that is not a plain (qualified) name, has no mirror.
+        // ES: L-106. Se registra la base; resolveCppNativeStruct espeja una base record C++. Mas de una base, o una base
+        //     que no es un nombre simple (calificado), no tiene espejo.
+        if (kind == K::KwStruct && kindAt(position) == K::Colon && kindAt(position + 1) == K::Identifier)
+        {
+            std::size_t at = position + 1;
+            std::string base(tokens[at].lexeme());
+            ++at;
+            while (kindAt(at) == K::Dot && kindAt(at + 1) == K::Identifier)
+            {
+                base += "." + std::string(tokens[at + 1].lexeme());
+                at += 2;
+            }
+            if (kindAt(at) == K::LeftBrace) shape.base = std::move(base);
+            else if (shape.unsupported.empty())
+                shape.unsupported = kindAt(at) == K::Comma ? "it has more than one base type"
+                                                           : "its base type is not a plain name";
+        }
         while (position < tokens.size() && kindAt(position) != K::LeftBrace && kindAt(position) != K::Semicolon)
             ++position;
         if (kindAt(position) != K::LeftBrace) continue;
@@ -4612,6 +4633,17 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                     captureMethod("op_Call", member + 3);
                 while (member < end && kindAt(member) != K::LeftBrace && kindAt(member) != K::Semicolon &&
                        kindAt(member) != K::FatArrow) ++member;
+                if (kindAt(member) == K::FatArrow)
+                    while (member < end && kindAt(member) != K::Semicolon) ++member;
+                member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
+                continue;
+            }
+            // EN: L-106. An indexer (`ref float this[int n] { ... }`, `T this[int i] => ...;`) has no storage: it does
+            //     not change the layout and the mirror does not declare it.
+            // ES: L-106. Un indexador no tiene almacenamiento: no cambia el layout y el espejo no lo declara.
+            if (knownType && kindAt(member) == K::KwThis && kindAt(member + 1) == K::LeftBracket)
+            {
+                member = skipBalanced(member + 1, K::LeftBracket, K::RightBracket);
                 if (kindAt(member) == K::FatArrow)
                     while (member < end && kindAt(member) != K::Semicolon) ++member;
                 member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
@@ -6235,14 +6267,31 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
             else if (cppField) mirrored.recordUsr = cppField->second;
             else if (!nested || std::holds_alternative<std::string>(*nested))
                 return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template "
-                    "argument: field '" + field.name + "' has a type with no C++ equivalent"));
+                    "argument: field '" + field.name + "' has a type with no C++ equivalent") +
+                    // L-106: the reason the field type has no mirror. / El motivo por el que el tipo no tiene espejo.
+                    (nested && std::holds_alternative<std::string>(*nested)
+                        ? " (" + std::get<std::string>(*nested) + ")" : std::string()));
             else mirrored.structure = std::get<std::shared_ptr<const interop::CppNativeStruct>>(*nested);
         }
         structure->fields.push_back(std::move(mirrored));
     }
+    // EN: L-106. A base that is an imported C++ record: the mirror derives from it. A base with no C++ record (a
+    //     NativeSharp interface) does not take part in the layout and is not mirrored.
+    // ES: L-106. Una base record C++ importado: el espejo deriva de ella. Una base sin record C++ (una interfaz
+    //     NativeSharp) no forma parte del layout y no se espeja.
+    if (!shape->base.empty())
+    {
+        if (const auto cppBase = lookupMirrorCppType(shape->base))
+        {
+            if (!cppBase->first.empty())
+                return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template argument: "
+                    "its base type '" + shape->base + "' is not a C++ record"));
+            structure->baseRecordUsr = cppBase->second;
+        }
+    }
     // MM1: a struct with no fields but methods (a functor) mirrors as an empty C++ struct. / Un struct sin campos pero
     //     con metodos (un functor) se espeja como un struct C++ vacio.
-    if (structure->fields.empty() && shape->methods.empty())
+    if (structure->fields.empty() && shape->methods.empty() && !structure->baseRecordUsr)
         return NativeResult(std::string("NativeSharp struct '" + key + "' cannot be a C++ template argument: "
             "it has no instance fields"));
     // EN: MM1. The methods its mirror declares. A parameter of the struct's own type names the mirror being built

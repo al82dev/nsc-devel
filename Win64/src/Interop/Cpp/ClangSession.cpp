@@ -13023,6 +13023,12 @@ private:
             if (const unsigned alignment = record->getMaxAlignment(); alignment != 0)
                 out << "alignas(" << alignment / context.getCharWidth() << ") ";
             out << record->getName();
+            // L-106: the C++ record base. / La base record C++.
+            if (record->isCompleteDefinition() && record->getNumBases() != 0)
+            {
+                out << " : public ";
+                record->bases_begin()->getType().getCanonicalType().print(out, policy);
+            }
             if (record->isCompleteDefinition())
             {
                 out << " {\n";
@@ -13160,9 +13166,18 @@ private:
             fields.emplace_back(type, name);
         }
         auto* recordName = identifier(structure.name);
+        // L-106: the C++ record base, which must be complete. / La base record C++, que debe estar completa.
+        const clang::CXXRecordDecl* baseRecord = nullptr;
+        if (!opaque && structure.baseRecordUsr)
+        {
+            const auto* tag = findTagByUsrLocked(*structure.baseRecordUsr);
+            const auto* candidate = tag ? llvm::dyn_cast<clang::CXXRecordDecl>(tag) : nullptr;
+            baseRecord = candidate ? candidate->getDefinition() : nullptr;
+            if (!baseRecord) return {};
+        }
         // MM1: a struct with no fields but methods (a functor) is an empty C++ struct. / Un struct sin campos pero con
         //     metodos (un functor) es un struct C++ vacio.
-        if (!recordName || (fields.empty() && !opaque && structure.methods.empty())) return {};
+        if (!recordName || (fields.empty() && !opaque && structure.methods.empty() && !baseRecord)) return {};
         const auto& sources = context.getSourceManager();
         const auto location = sources.getLocForEndOfFile(sources.getMainFileID());
         clang::DeclContext* scope = context.getTranslationUnitDecl();
@@ -13195,6 +13210,15 @@ private:
             return context.getCanonicalTagType(record);
         }
         record->startDefinition();
+        // L-106: `struct Mirror : public Base`. / El espejo deriva publicamente de la base.
+        if (baseRecord)
+        {
+            const auto baseType = context.getCanonicalTagType(baseRecord);
+            auto* specifier = new (context) clang::CXXBaseSpecifier(clang::SourceRange(location, location), false,
+                false, clang::AS_public, context.getTrivialTypeSourceInfo(baseType, location), clang::SourceLocation());
+            const clang::CXXBaseSpecifier* const bases[] = {specifier};
+            record->setBases(bases, 1);
+        }
         for (const auto& [type, name] : fields)
         {
             auto* field = clang::FieldDecl::Create(context, record, location, location, name, type,
