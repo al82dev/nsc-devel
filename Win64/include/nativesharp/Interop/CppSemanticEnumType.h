@@ -88,6 +88,39 @@ inline std::optional<CppScalarTypeMapping> projectCppSemanticEnumType(
     CppType unqualified = type;
     unqualified.isConst = false;
     const auto enumeration = frontend::cppAliasEnumType(unqualified);
+    // EN: L-101. The C++ mirror of a NativeSharp enum (`__nsc::<module>::<namespace>::<containing types>::Name`)
+    //     maps to that enum; the split of the trailing namespaces that names a mirrored type gives its containing
+    //     types, as for a struct mirror.
+    // ES: L-101. El espejo C++ de un enum NativeSharp corresponde a ese enum; la division de los ultimos namespaces
+    //     que nombra un tipo espejado da sus tipos contenedores, como para un espejo de struct.
+    if (enumeration && enumeration->pointerDepth == 0 &&
+        enumeration->name.starts_with(std::string(cppNativeStructNamespace) + "."))
+    {
+        std::vector<std::string> segments;
+        std::size_t begin = 0;
+        while (true)
+        {
+            const auto end = enumeration->name.find('.', begin);
+            segments.push_back(enumeration->name.substr(begin, end == std::string::npos ? end : end - begin));
+            if (end == std::string::npos) break;
+            begin = end + 1;
+        }
+        if (segments.size() < 3) return std::nullopt;
+        const std::string name = segments.back();
+        segments.pop_back();
+        for (std::size_t split = segments.size(); split >= 2; --split)
+        {
+            std::vector<compilation::TypeNameSegment> containing;
+            for (std::size_t at = split; at < segments.size(); ++at) containing.push_back({segments[at], 0});
+            compilation::TypeIdentity mirror(segments[1],
+                std::vector<std::string>(segments.begin() + 2, segments.begin() + static_cast<std::ptrdiff_t>(split)),
+                std::move(containing), name);
+            if (mirror.isValid() && lookup->typeOrdinalForIdentity(mirror.key()) &&
+                lookup->isCppNativeMirrorType(mirror.key()))
+                return CppScalarTypeMapping{"type:" + mirror.key(), type.canonicalSpelling, type.isConst, false};
+        }
+        return std::nullopt;
+    }
     const auto identity = projectCppEnumTypeIdentity(unqualified, moduleName);
     if (!enumeration || !identity) return std::nullopt;
     const auto ordinal = lookup->typeOrdinalForIdentity(identity->key());

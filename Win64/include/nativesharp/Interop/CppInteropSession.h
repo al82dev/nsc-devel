@@ -229,6 +229,12 @@ struct CppNativeStruct
     bool isClass = false;
     // MM1: the methods its mirror declares. / Los metodos que declara su espejo.
     std::vector<CppNativeStructMethod> methods;
+    // EN: L-101. A NativeSharp enum given as a C++ template argument (`std::atomic<SFXStatus>`): its mirror is a
+    //     scoped C++ enum with the same underlying type and no enumerators, which NativeSharp maps back to the enum.
+    // ES: L-101. Un enum NativeSharp dado como argumento de plantilla C++: su espejo es un enum C++ con ambito y el
+    //     mismo tipo subyacente, sin enumeradores, que NativeSharp vuelve a asociar con el enum.
+    bool isEnum = false;
+    std::string enumUnderlying;
 };
 inline constexpr std::string_view cppNativeStructNamespace = "__nsc";
 // T13-007: the layout Clang gives a mirror, checked against NativeSharp's. / El layout del espejo segun Clang.
