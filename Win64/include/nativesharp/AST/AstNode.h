@@ -101,6 +101,8 @@ public:
     // C2-02: inserts a child before `index` (an index equal to children().size() appends). / Inserta un hijo
     //     antes de `index`.
     void insertChild(std::size_t index, AstNode* node);
+    // Removes `count` children starting at `index` (clamped to the existing children).
+    void eraseChildren(std::size_t index, std::size_t count) noexcept;
     const std::vector<AstNode*>& children() const noexcept;
 
     bool flag() const noexcept;

@@ -98,6 +98,14 @@ void AstNode::insertChild(std::size_t index, AstNode* node)
 {
     children_.insert(children_.begin() + static_cast<std::ptrdiff_t>(index), node);
 }
+void AstNode::eraseChildren(std::size_t index, std::size_t count) noexcept
+{
+    if (index >= children_.size()) return;
+    const std::size_t last = std::min(children_.size(), index + count);
+    children_.erase(
+        children_.begin() + static_cast<std::ptrdiff_t>(index),
+        children_.begin() + static_cast<std::ptrdiff_t>(last));
+}
 const std::vector<AstNode*>& AstNode::children() const noexcept { return children_; }
 bool AstNode::flag() const noexcept { return flag_; }
 void AstNode::setFlag(bool value) noexcept { flag_ = value; }
