@@ -387,7 +387,8 @@ void appendMirNodeFields(
     appendMirNodeShapeFields(out, node);
     appendMirNodeFlags(out, node);
     internal::CachePayloadWriter::byte(out, (node.cppAtomicAccess ? 1U : 0U) |
-                                           (node.cppCBoolStorage ? 2U : 0U));
+                                           (node.cppCBoolStorage ? 2U : 0U) |
+                                           (node.threadLocalStorage ? 4U : 0U)); // L-103
     appendMirNodeOptionals(out, node);
     appendMirNodeVectors(out, node);
 }
@@ -696,9 +697,10 @@ bool readMirNodeFields(
     if (!reader.u32(flags)) return false;
     applyMirNodeFlags(flags, node);
     std::uint8_t atomicAccess = 0;
-    if (!reader.byte(atomicAccess) || atomicAccess > 3) return false;
+    if (!reader.byte(atomicAccess) || atomicAccess > 7) return false;
     node.cppAtomicAccess = (atomicAccess & 1U) != 0;
     node.cppCBoolStorage = (atomicAccess & 2U) != 0;
+    node.threadLocalStorage = (atomicAccess & 4U) != 0; // L-103
     if (!readMirNodeOptionals(reader, node)) return false;
     return readMirNodeVectors(reader, node);
 }

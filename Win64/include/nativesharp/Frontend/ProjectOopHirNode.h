@@ -126,6 +126,8 @@ struct ProjectOopHirNode final
     bool referenceMutable = false;
     // NativeSharp T01-F06. LocalDeclaration uses module storage and a once guard.
     bool staticLocal = false;
+    // L-103: the static local storage and its once guard are thread-local.
+    bool threadLocalStorage = false;
     // NativeSharp T06-F06. The local's storage/address is statically pinned for its lexical
     // lifetime. Kept in HIR so coroutine/debug/FFI consumers never infer it from source syntax.
     bool pinnedStorage = false;

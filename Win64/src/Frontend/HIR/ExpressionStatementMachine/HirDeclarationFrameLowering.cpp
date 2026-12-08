@@ -83,6 +83,7 @@ bool ProjectOopHirModel::initializeVariableDeclarationFrame(
     variable.node->referenceLocal = local.isReference;
     variable.node->referenceMutable = local.referenceMutable;
     variable.node->staticLocal = local.isStatic;
+    variable.node->threadLocalStorage = local.isThreadLocal; // L-103
     variable.node->pinnedStorage = local.isPinned;
     variable.node->ownership = local.ownership;
     variable.node->automaticDestruction =

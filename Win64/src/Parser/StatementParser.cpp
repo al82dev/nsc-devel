@@ -224,6 +224,9 @@ ast::AstNode* Parser::parseStaticLocalStatement()
 {
     if (looksLikeLocalFunction()) return parseLocalFunctionAsLambda();
     const SourceRange staticRange = consume().range();
+    // L-103: `static thread_local T x = e;` gives the static local one instance per thread.
+    const bool isThreadLocal = atContextualKeyword("thread_local");
+    if (isThreadLocal) consume();
     const bool declaration =
         (atContextualKeyword("pin") &&
          (peek().kind() == TokenKind::KwRaii ||
@@ -234,7 +237,13 @@ ast::AstNode* Parser::parseStaticLocalStatement()
          (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar ||
           peek().kind() == TokenKind::KwConst || peek().kind() == TokenKind::KwRaii)) ||
         (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference());
-    if (declaration) return parseVariableDeclaration(true, true);
+    if (declaration)
+    {
+        threadLocalStaticLocal_ = isThreadLocal;
+        ast::AstNode* result = parseVariableDeclaration(true, true);
+        threadLocalStaticLocal_ = false;
+        return result;
+    }
     diagnostics_.report(
         diagnostics::DiagnosticId::ExpectedDeclaration,
         diagnostics::DiagnosticSeverity::Error,
@@ -1263,6 +1272,8 @@ ast::AstNode* Parser::finishVariableDeclaration(
     }
     if (isScope) variable->setAuxiliaryText("local:scope");
     if (isStaticLocal) variable->addModifier(TokenKind::KwStatic);
+    // L-103: the thread-local storage of a `static thread_local` local. / Almacenamiento por hilo.
+    if (isStaticLocal && threadLocalStaticLocal_) variable->setAuxiliaryText("local:thread-local");
     ast::AstNode* declarationList = nullptr;
     while (consumeIf(TokenKind::Comma))
     {
@@ -1274,6 +1285,7 @@ ast::AstNode* Parser::finishVariableDeclaration(
             break;
         }
         if (isStaticLocal) declarator->addModifier(TokenKind::KwStatic);
+        if (isStaticLocal && threadLocalStaticLocal_) declarator->setAuxiliaryText("local:thread-local");
         if (declarationList == nullptr)
         {
             declarationList = arena_.make<ast::AstNode>(

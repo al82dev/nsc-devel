@@ -364,6 +364,16 @@ LLVMValueRef OopLlvmImplementation::collectStaticLocalStorage(
         LLVMSetLinkage(owner, LLVMPrivateLinkage);
         LLVMSetInitializer(owner, LLVMConstInt(i32, 0, 0));
 
+        // EN: L-103. A `static thread_local` local keeps its value, once state and owner per thread: the same
+        //     guard then initializes it once in each thread.
+        // ES: L-103. Un local `static thread_local` guarda su valor, estado y propietario por hilo: la misma guarda
+        //     lo inicializa una vez en cada hilo.
+        if (node->threadLocalStorage)
+        {
+            LLVMSetThreadLocal(storage, 1);
+            LLVMSetThreadLocal(state, 1);
+            LLVMSetThreadLocal(owner, 1);
+        }
         staticLocalStorage_.emplace(
             ordinal, StaticLocalStorage{node, storage, state, owner});
         return storage;

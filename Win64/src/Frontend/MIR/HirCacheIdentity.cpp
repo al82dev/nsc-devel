@@ -130,7 +130,7 @@ void appendNodeFlags(std::string& out, const ProjectOopHirNode& node)
         node.volatileAccess, node.cppAtomicAccess, node.cppCBoolStorage, node.baseReceiver, node.interfaceDispatch,
         node.targetIsInterface, node.dynamicDestruction, node.valueTypeNoOpDeletion,
         node.catchAll, node.catchHasFilter, node.catchExhaustive,
-        node.interfaceCleanupDispatch};
+        node.interfaceCleanupDispatch, node.threadLocalStorage};
     for (const bool value : values) CachePayloadWriter::byte(out, value ? 1U : 0U);
     CachePayloadWriter::byte(out, node.cppMicrosoftVolatileSemantics.has_value() ? 1U : 0U);
     CachePayloadWriter::byte(out, node.cppMicrosoftVolatileSemantics.value_or(false) ? 1U : 0U);
