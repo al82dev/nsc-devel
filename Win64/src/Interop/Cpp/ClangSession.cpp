@@ -10211,6 +10211,7 @@ public:
         functionSpecializationNames_.clear();
         nativeStructMirrors_.clear();
         nativeStructMirrorOrder_.clear(); // MM1
+        nativeClassMirrors_.clear(); // L-096
         nativeEnumMirrors_.clear(); // L-101
         nativeEnumMirrorOrder_.clear();
         nativeStructLayouts_.clear();
@@ -10336,6 +10337,7 @@ public:
         translationUnitScopeOwner_ = nullptr;
         nativeStructMirrors_.clear();
         nativeStructMirrorOrder_.clear();
+        nativeClassMirrors_.clear(); // L-096
         nativeEnumMirrors_.clear(); // L-101
         nativeEnumMirrorOrder_.clear();
         templateAlternates_.reset();
@@ -13062,6 +13064,26 @@ private:
             for (std::size_t index = 0; index < namespaces.size(); ++index) out << " }";
             out << "\n";
         }
+        // EN: L-096. `std::unique_ptr<NsClass>` deletes through `std::default_delete<ClassMirror>`; the mirror is
+        //     incomplete, so each class mirror specializes it to destroy the object with the NativeSharp runtime.
+        // ES: L-096. `std::unique_ptr<NsClass>` borra mediante `std::default_delete<EspejoClase>`; el espejo es
+        //     incompleto, asi que cada espejo de clase lo especializa para destruir el objeto con el runtime.
+        if (!nativeClassMirrors_.empty())
+        {
+            out << "#include <memory>\n";
+            out << "extern \"C\" void __nsc_destroy_class_object(void* __p) noexcept;\n";
+            clang::PrintingPolicy classPolicy(context.getLangOpts());
+            classPolicy.SuppressTagKeyword = true;
+            classPolicy.FullyQualifiedName = true;
+            for (const auto* record : nativeClassMirrors_)
+            {
+                const std::string spelling = clang::QualType(context.getCanonicalTagType(record)).getAsString(classPolicy);
+                out << "template<> struct std::default_delete<::" << spelling << "> {\n"
+                    << "constexpr default_delete() noexcept = default;\n"
+                    << "void operator()(::" << spelling << "* __p) const noexcept { __nsc_destroy_class_object(__p); }\n"
+                    << "};\n";
+            }
+        }
         if (!makeSharedClassHelperDefs_.empty())
         {
             out << "extern \"C\" void __nsc_destroy_class_object(void* __p) noexcept;\n";
@@ -13213,6 +13235,7 @@ private:
             scope->addDecl(record);
             nativeStructMirrors_.emplace(key, record);
             nativeStructMirrorOrder_.push_back(record); // MM1
+            if (structure.isClass) nativeClassMirrors_.push_back(record); // L-096
             return context.getCanonicalTagType(record);
         }
         record->startDefinition();
@@ -13785,6 +13808,8 @@ private:
     // MM1: the mirrors in the order they were completed, for the source of the member adapters. / Los espejos en el
     //     orden en que se completaron, para la fuente de los adaptadores de miembro.
     mutable std::vector<clang::CXXRecordDecl*> nativeStructMirrorOrder_;
+    // L-096: the opaque mirrors of NativeSharp classes. / Los espejos opacos de clases NativeSharp.
+    mutable std::vector<clang::CXXRecordDecl*> nativeClassMirrors_;
     // L-101: the mirrors of NativeSharp enums, by qualified C++ name, and in creation order. / Los espejos de enums.
     mutable std::map<std::string, clang::EnumDecl*> nativeEnumMirrors_;
     mutable std::vector<clang::EnumDecl*> nativeEnumMirrorOrder_;

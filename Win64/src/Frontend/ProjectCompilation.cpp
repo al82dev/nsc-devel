@@ -4874,8 +4874,12 @@ public:
         }
         // L-096: `std::shared_ptr<NsClass>`, `std::weak_ptr<NsClass>`, and `std::make_shared<NsClass>(...)` allow an
         //     opaque NativeSharp class mirror as their element type argument.
+        // EN: L-096. `std::unique_ptr<NsClass>` too: the mirror source specializes `std::default_delete` for the
+        //     class mirror with the runtime `__nsc_destroy_class_object`.
+        // ES: L-096. Tambien `std::unique_ptr<NsClass>`: la fuente de espejos especializa `std::default_delete` para el
+        //     espejo de la clase con `__nsc_destroy_class_object`.
         const bool isSharedOrWeakPtr = !found->second &&
-            (qualified == "std::shared_ptr" || qualified == "std::weak_ptr");
+            (qualified == "std::shared_ptr" || qualified == "std::weak_ptr" || qualified == "std::unique_ptr");
         const bool isMakeShared = found->second && qualified == "std::make_shared";
         std::vector<interop::CppTemplateArgument> arguments;
         Position cursor{position + 1, false};
