@@ -2399,8 +2399,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
         if (result.instantiated)
         {
             for (const auto& layout : session->nativeStructLayoutsSnapshot())
-                cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
-                    layout.namespaceSegments, mirrorContainingTypes(layout.containingTypes), layout.name).key(), layout);
+                cppNativeMirrorLayouts_.emplace(cppNativeMirrorLayoutKey(layout), layout);
             if (nameLookup_) nameLookup_->setCppNativeMirrorTypes(cppNativeMirrorTypes_);
         }
         if (result.instantiated && item.constructorTemplate) cppConstructorTemplatesDeduced_ = true;
@@ -4273,6 +4272,9 @@ struct NativeTypeShape
         bool reference = false;
         bool constReference = false;
         bool pointeeConst = false; // MM2
+        // L-146: the template arguments of a C++ class template specialization (`in std.pair<int, float> p`).
+        //     / Los argumentos de plantilla de una especializacion C++.
+        std::vector<std::string> templateArguments;
     };
     struct Method
     {
@@ -4460,6 +4462,59 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             ++position;
         if (kindAt(position) != K::LeftBrace) continue;
         const std::size_t end = skipBalanced(position, K::LeftBrace, K::RightBrace);
+        // EN: L-109 / L-146. The template argument list `<...>` at `at` of a C++ class template specialization
+        //     (`std.vector<uint>`, `std.pair<int, float>`), each argument as its token text (`>>` closes two lists).
+        //     On success `at` is past the list.
+        // ES: L-109 / L-146. La lista de argumentos de plantilla de una especializacion C++, cada argumento como su
+        //     texto. Si tiene exito `at` queda tras la lista.
+        const auto readTemplateArguments = [&](std::size_t& start, std::vector<std::string>& out) {
+            int angle = 0;
+            bool closed = false;
+            bool wordBefore = false;
+            std::string current;
+            std::size_t at = start;
+            for (; at < end && !closed; ++at)
+            {
+                const auto kind = kindAt(at);
+                if (kind == K::Less)
+                {
+                    if (angle++ > 0) current += '<';
+                    wordBefore = false;
+                    continue;
+                }
+                if (kind == K::Greater || kind == K::GreaterGreater)
+                {
+                    for (int closes = kind == K::GreaterGreater ? 2 : 1; closes > 0; --closes)
+                    {
+                        if (closed) return false;
+                        if (--angle == 0) closed = true;
+                        else current += '>';
+                    }
+                    wordBefore = false;
+                    continue;
+                }
+                if (kind == K::Comma && angle == 1)
+                {
+                    out.push_back(std::move(current));
+                    current.clear();
+                    wordBefore = false;
+                    continue;
+                }
+                if (kind == K::Semicolon || kind == K::LeftBrace || kind == K::RightBrace || kind == K::LeftParen ||
+                    kind == K::RightParen)
+                    break;
+                const std::string_view text = tokens[at].lexeme();
+                const bool word = !text.empty() &&
+                    (std::isalnum(static_cast<unsigned char>(text.front())) || text.front() == '_');
+                if (word && wordBefore) current += ' ';
+                current += text;
+                wordBefore = word;
+            }
+            if (!closed) return false;
+            out.push_back(std::move(current));
+            start = at;
+            return true;
+        };
         // Members at depth 1 of the body. / Miembros en el nivel 1 del cuerpo.
         for (std::size_t member = position + 1; !shape.isClass && member + 1 < end;)
         {
@@ -4554,57 +4609,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 //     kept as token text (`>>` closes two lists); resolveCppNativeStruct instantiates it.
                 // ES: L-109. Una especializacion de plantilla de clase C++. Sus argumentos se guardan como texto;
                 //     resolveCppNativeStruct la instancia.
-                if (kindAt(member) == K::Less)
-                {
-                    int angle = 0;
-                    bool closed = false;
-                    bool wordBefore = false;
-                    std::string current;
-                    std::size_t at = member;
-                    for (; at < end && !closed; ++at)
-                    {
-                        const auto kind = kindAt(at);
-                        if (kind == K::Less)
-                        {
-                            if (angle++ > 0) current += '<';
-                            wordBefore = false;
-                            continue;
-                        }
-                        if (kind == K::Greater || kind == K::GreaterGreater)
-                        {
-                            for (int closes = kind == K::GreaterGreater ? 2 : 1; closes > 0; --closes)
-                            {
-                                if (closed) { knownType = false; break; }
-                                if (--angle == 0) closed = true;
-                                else current += '>';
-                            }
-                            wordBefore = false;
-                            continue;
-                        }
-                        if (kind == K::Comma && angle == 1)
-                        {
-                            field.templateArguments.push_back(std::move(current));
-                            current.clear();
-                            wordBefore = false;
-                            continue;
-                        }
-                        if (kind == K::Semicolon || kind == K::LeftBrace || kind == K::RightBrace ||
-                            kind == K::LeftParen)
-                            break;
-                        const std::string_view text = tokens[at].lexeme();
-                        const bool word = !text.empty() &&
-                            (std::isalnum(static_cast<unsigned char>(text.front())) || text.front() == '_');
-                        if (word && wordBefore) current += ' ';
-                        current += text;
-                        wordBefore = word;
-                    }
-                    if (closed && knownType)
-                    {
-                        field.templateArguments.push_back(std::move(current));
-                        member = at;
-                    }
-                    else knownType = false;
-                }
+                if (kindAt(member) == K::Less && !readTemplateArguments(member, field.templateArguments))
+                    knownType = false;
             }
             else knownType = false;
             // MM2: `T const* f`. / Un apuntado const.
@@ -4691,6 +4697,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                             parameter.structure += "." + std::string(tokens[at + 1].lexeme());
                             at += 2;
                         }
+                        // L-146: `in std.pair<int, float> p`. / Una especializacion de plantilla C++.
+                        if (kindAt(at) == K::Less && !readTemplateArguments(at, parameter.templateArguments)) return;
                     }
                     else return;
                     // MM2: `T const* p`. / Un apuntado const.
@@ -6202,6 +6210,32 @@ struct ProjectCompilation::CppNativeMirrorState
     std::map<std::pair<std::size_t, std::string>, std::variant<std::string, std::pair<std::string, std::string>>>
         specializations;
 };
+// EN: L-146. The type identity of a mirror layout. A layout read back from the incremental template cache carries no
+//     containing types (the cache records module, namespace and name only), so a mirror of a nested struct
+//     (`ArenaGraph.Shortest`) would be checked against no NativeSharp type and reported as a layout mismatch. Its
+//     containing types are those of the single struct of that module, namespace and name mirrored in this
+//     compilation; with none, or more than one, the layout keeps its own identity.
+// ES: L-146. La identidad de tipo de un layout de espejo. Un layout leido de la cache incremental de plantillas no
+//     trae tipos contenedores, asi que el espejo de un struct anidado no se compararia con ningun tipo NativeSharp.
+//     Sus contenedores son los del unico struct espejado con ese modulo, namespace y nombre.
+std::string ProjectCompilation::cppNativeMirrorLayoutKey(const interop::CppNativeStructLayout& layout) const
+{
+    const std::string own = compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments,
+        mirrorContainingTypes(layout.containingTypes), layout.name).key();
+    if (!layout.containingTypes.empty() || cppNativeMirrorTypes_.contains(own) || !cppNativeMirrorState_) return own;
+    const interop::CppNativeStruct* nested = nullptr;
+    for (const auto& [where, structure] : cppNativeMirrorState_->structures)
+    {
+        if (!structure || structure->containingTypes.empty() || structure->moduleName != layout.moduleName ||
+            structure->namespaceSegments != layout.namespaceSegments || structure->name != layout.name)
+            continue;
+        if (nested && nested->containingTypes != structure->containingTypes) return own;
+        nested = structure.get();
+    }
+    return nested ? compilation::TypeIdentity(nested->moduleName, nested->namespaceSegments,
+                        mirrorContainingTypes(nested->containingTypes), nested->name).key()
+                  : own;
+}
 // EN: NA1. The C++ type a field of a mirrored NativeSharp struct names when it is no NativeSharp struct: an alias of
 //     a builtin scalar (`btScalar`, `GLfloat`) gives {builtin, ""}; an imported C++ record or an alias of one gives
 //     {"", usr}. The lookup is the one typeUsr uses for a template argument.
@@ -6593,7 +6627,14 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
             mirroredParameter.reference = parameter.reference;
             mirroredParameter.constReference = parameter.constReference;
             mirroredParameter.pointeeConst = parameter.pointeeConst; // MM2
-            if (!parameter.structure.empty())
+            if (!parameter.templateArguments.empty()) // L-146
+            {
+                std::string usr;
+                if (specializeFieldType(parameter.structure, parameter.templateArguments, usr))
+                { spellable = false; break; }
+                mirroredParameter.recordUsr = usr;
+            }
+            else if (!parameter.structure.empty())
             {
                 if (parameter.structure == shape->name || parameter.structure == key)
                 {
@@ -6829,8 +6870,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                 // NSMeta X4-06: the session of a class template a source uses. / La sesion de una plantilla usada.
                 if (!function) cppClassTemplateSessions_.emplace(projectOrdinal, session);
                 for (const auto& layout : result->nativeLayouts)
-                    cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments,
-                        mirrorContainingTypes(layout.containingTypes), layout.name).key(), layout);
+                    cppNativeMirrorLayouts_.emplace(cppNativeMirrorLayoutKey(layout), layout);
             }
             if (!name || rejected)
             {
@@ -7089,9 +7129,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                             {
                                 classInstantiated = true;
                                 for (const auto& layout : result->nativeLayouts)
-                                    cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
-                                        layout.namespaceSegments, mirrorContainingTypes(layout.containingTypes),
-                                        layout.name).key(), layout);
+                                    cppNativeMirrorLayouts_.emplace(cppNativeMirrorLayoutKey(layout), layout);
                                 return CppTemplateUseRewriter::Specialization{result->name, result->clangUsr,
                                                                               result->aliasTarget};
                             }
@@ -7555,10 +7593,7 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
                 spec = InstantiationResult{result->name, result->clangUsr, result->aliasTarget};
                 cppClassTemplateSessions_.emplace(projectOrdinal, session);
                 for (const auto& layout : result->nativeLayouts)
-                    cppNativeMirrorLayouts_.emplace(
-                        compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments,
-                            mirrorContainingTypes(layout.containingTypes), layout.name).key(),
-                        layout);
+                    cppNativeMirrorLayouts_.emplace(cppNativeMirrorLayoutKey(layout), layout);
             }
             if (!spec || rejected)
             {

@@ -470,6 +470,7 @@ private:
     //     espejados para plantillas C++.
     struct CppNativeMirrorState;
     std::shared_ptr<CppNativeMirrorState> cppNativeMirrorState_;
+    std::string cppNativeMirrorLayoutKey(const interop::CppNativeStructLayout& layout) const; // L-146
     using CppNativeResult = std::optional<std::variant<std::shared_ptr<const interop::CppNativeStruct>, std::string>>;
     CppNativeResult resolveCppNativeStruct(std::size_t project, const std::string& path,
         const std::vector<std::string>& scope, unsigned depth, bool pointer);
