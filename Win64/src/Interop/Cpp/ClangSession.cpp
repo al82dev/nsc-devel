@@ -86,6 +86,30 @@ namespace nativesharp::interop
 {
 namespace
 {
+// EN: MG1. A mangle context whose diagnostics go to an engine of its own. NSC mangles every declaration it
+//     indexes, and Clang reports some it cannot mangle yet ("cannot mangle this decltype() yet") as errors. On
+//     the session's engine those errors counted toward Clang's error limit: past it Clang reports "too many
+//     errors emitted" as fatal, and from then on Sema rejects every later template instantiation of the session
+//     with no diagnostic. The name Clang produces is the same; only the report is kept apart.
+// ES: MG1. Un contexto de mangling cuyos diagnosticos van a un motor propio. NSC hace mangling de cada
+//     declaracion que indexa, y Clang informa como error algunas que aun no sabe (decltype). En el motor de la
+//     sesion contaban para el limite de errores; al pasarlo, el error fatal hacia que Sema rechazara en silencio
+//     toda instanciacion posterior de la sesion.
+std::unique_ptr<clang::MangleContext> createSessionMangleContext(clang::ASTContext& context)
+{
+    struct QuietDiagnostics
+    {
+        clang::DiagnosticOptions options;
+        clang::IgnoringDiagConsumer consumer;
+        clang::DiagnosticsEngine engine{clang::DiagnosticIDs::create(), options, &consumer, false};
+    };
+    thread_local QuietDiagnostics quiet;
+    quiet.engine.Reset();
+    if (context.getTargetInfo().getCXXABI().isMicrosoft())
+        return std::unique_ptr<clang::MangleContext>(clang::MicrosoftMangleContext::create(context, quiet.engine));
+    return std::unique_ptr<clang::MangleContext>(clang::ItaniumMangleContext::create(context, quiet.engine));
+}
+
 // TR1: NSC_TRACE_CPP_EMIT=1 writes each step of the C++ definitions NSC asks Clang to emit to stderr, flushed at
 //     once, so a crash inside Clang's code generator is located at the definition being emitted.
 bool cppEmissionTraced()
@@ -2987,7 +3011,7 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                 {
                     const auto methodUsr = declarationUsr(method);
                     if (!methodUsr) continue;
-                    std::unique_ptr<clang::MangleContext> mangler(astContext.createMangleContext());
+                    std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(astContext));
                     llvm::SmallString<128> symbol;
                     llvm::raw_svector_ostream stream(symbol);
                     mangler->mangleName(clang::GlobalDecl(method), stream);
@@ -4887,7 +4911,7 @@ public:
         if (cache_.freeFunctions) return cache_.freeFunctions;
         if (!ast_) return nullptr;
         clang::ASTContext& context = ast_->getASTContext();
-        std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+        std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
         std::vector<CppFunctionDeclaration> result;
         std::set<const clang::FunctionDecl*> seen;
         llvm::LLVMContext llvmContext;
@@ -5442,7 +5466,7 @@ public:
             return cache_.records;
         }
         clang::ASTContext& context = ast_->getASTContext();
-        std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+        std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
         std::vector<CppRecordDeclaration> result;
         std::set<const clang::TagDecl*> seen;
         std::vector<const clang::RecordDecl*> observed;
@@ -5684,7 +5708,7 @@ public:
         if (!record || !record->isCompleteDefinition() || record->isDependentContext()) return std::nullopt;
         postParseSema().ForceDeclarationOfImplicitMembers(record);
         std::vector<CppImplicitLifetimeDeclaration> result;
-        std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+        std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
         for (const auto* method : record->methods())
         {
             if (!method->isImplicit()) continue;
@@ -6039,7 +6063,7 @@ public:
         };
         std::vector<Request> requests;
         std::set<std::string> found;
-        std::unique_ptr<clang::MangleContext> heapMangler(context.createMangleContext()); // HN1
+        std::unique_ptr<clang::MangleContext> heapMangler(createSessionMangleContext(context)); // HN1
         std::function<void(const clang::DeclContext&)> visit = [&](const clang::DeclContext& scope) {
             // X2: the implicit specializations of a class template (an iterator) have adapters too. / Las
             //     especializaciones implicitas de una plantilla de clase tambien tienen adaptadores.
@@ -7042,7 +7066,7 @@ public:
         std::string constructors;
         std::set<std::string> constructorEntries;
         {
-            std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+            std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
             for (const auto* constructor : interface->ctors())
             {
                 if (constructor->isDeleted() || constructor->getAccess() != clang::AS_public ||
@@ -9891,7 +9915,7 @@ public:
         if (cache_.globals) return cache_.globals;
         if (!ast_) return nullptr;
         clang::ASTContext& context = ast_->getASTContext();
-        std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+        std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
         std::vector<CppGlobalDeclaration> result;
         std::set<const clang::VarDecl*> seen;
         collectGlobals(*context.getTranslationUnitDecl(), context, *mangler, seen, result);
@@ -12026,7 +12050,7 @@ private:
         const std::string& snippet, std::vector<bool> references) const
     {
         auto& unitContext = unit.getASTContext();
-        std::unique_ptr<clang::MangleContext> mangler(unitContext.createMangleContext());
+        std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(unitContext));
         std::set<const clang::FunctionDecl*> seen;
         std::vector<CppFunctionDeclaration> collected;
         llvm::LLVMContext llvmContext;
@@ -13187,7 +13211,7 @@ private:
         // MM1: the mangled name of each declared method. / El nombre decorado de cada metodo declarado.
         if (!declaredMethods.empty())
         {
-            std::unique_ptr<clang::MangleContext> mangler(context.createMangleContext());
+            std::unique_ptr<clang::MangleContext> mangler(createSessionMangleContext(context));
             for (const auto& [method, declaration] : declaredMethods)
             {
                 llvm::SmallString<128> symbol;
