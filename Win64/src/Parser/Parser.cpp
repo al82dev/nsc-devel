@@ -523,6 +523,19 @@ bool Parser::looksLikeParenthesizedType() const noexcept
     {
         cursor += 2U;
     }
+    // EN: QC4. `(RaceManager.Difficulty) i`: a name the parser does not know, closed by `)` and followed by an
+    //     identifier, is a cast; `(a.b) c` is never an expression (two operands with no operator between them).
+    //     Contextual words that may follow a parenthesized expression keep it an expression.
+    // ES: QC4. Un nombre que el parser no conoce, cerrado por `)` y seguido de un identificador, es un cast;
+    //     `(a.b) c` nunca es expresion (dos operandos sin operador). Las palabras contextuales que pueden seguir a
+    //     una expresion entre parentesis la mantienen como expresion.
+    if (cursor + 1U < tokens_.size() && tokens_[cursor].kind() == TokenKind::RightParen &&
+        tokens_[cursor + 1U].kind() == TokenKind::Identifier)
+    {
+        const std::string_view next = tokens_[cursor + 1U].lexeme();
+        return next != "as" && next != "is" && next != "with" && next != "when" && next != "and" &&
+            next != "or" && next != "switch";
+    }
     // EN: QC3. `(std.map<T, U>)v`: a name the parser does not know closed by type arguments before `)` is a cast;
     //     `(a.b<c, d>)` and `(a<b>)` are never expressions (a relational chain cannot end in `>`).
     // ES: QC3. Un nombre que el parser no conoce cerrado por argumentos de tipo antes de `)` es un cast;
