@@ -130,14 +130,10 @@ std::optional<CppScalarTypeMapping> cCallbackRecordValueOfCFunction(const CppTyp
 //     programa lo declara; su layout de valor es el que Clang dio al espejo, comprobado frente al de NativeSharp.
 std::optional<std::string> nativeStructMirrorTypeKey(const CppType& type, const frontend::ProjectNameLookup* lookup)
 {
-    if (!lookup || type.kind != CppTypeKind::Record || type.isVolatile || !type.recordIdentity ||
-        type.recordIdentity->namespaceSegments.empty() ||
-        type.recordIdentity->namespaceSegments.front() != cppNativeStructNamespace) return std::nullopt;
-    const auto identity = projectCppRecordTypeIdentity(type, type.recordIdentity->namespaceSegments.size() > 1 ?
-        type.recordIdentity->namespaceSegments[1] : std::string());
+    if (!lookup) return std::nullopt;
+    const auto identity = nativeStructMirrorIdentity(type, *lookup); // NT1
     const auto ordinal = identity ? lookup->typeOrdinalForIdentity(identity->key()) : std::nullopt;
-    if (!ordinal || lookup->cppImportedType(*ordinal) || !lookup->isCppNativeMirrorType(identity->key()))
-        return std::nullopt;
+    if (!ordinal || lookup->cppImportedType(*ordinal)) return std::nullopt;
     return "type:" + identity->key();
 }
 

@@ -57,6 +57,19 @@
 
 namespace nativesharp::frontend
 {
+namespace
+{
+// NT1: the containing types of a mirrored NativeSharp struct as identity segments. / Los tipos contenedores de un
+//     struct NativeSharp espejado como segmentos de identidad.
+std::vector<compilation::TypeNameSegment> mirrorContainingTypes(const std::vector<std::string>& containingTypes)
+{
+    std::vector<compilation::TypeNameSegment> segments;
+    segments.reserve(containingTypes.size());
+    for (const auto& name : containingTypes) segments.push_back({name, 0});
+    return segments;
+}
+}
+
 void ProjectCompilation::setLifetime(ProjectCompilationLifetime& lifetime) noexcept
 {
     lifetime_ = &lifetime;
@@ -2382,7 +2395,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
         {
             for (const auto& layout : session->nativeStructLayoutsSnapshot())
                 cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
-                    layout.namespaceSegments, {}, layout.name).key(), layout);
+                    layout.namespaceSegments, mirrorContainingTypes(layout.containingTypes), layout.name).key(), layout);
             if (nameLookup_) nameLookup_->setCppNativeMirrorTypes(cppNativeMirrorTypes_);
         }
         if (result.instantiated && item.constructorTemplate) cppConstructorTemplatesDeduced_ = true;
@@ -4220,6 +4233,7 @@ namespace
 struct NativeTypeShape
 {
     std::vector<std::string> namespaceSegments;
+    std::vector<std::string> containingTypes; // NT1: the types it is nested in, outermost first.
     std::vector<std::string> importedNamespaces;
     std::string name;
     bool isClass = false;
@@ -4295,6 +4309,9 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
     std::vector<std::pair<int, std::size_t>> blocks; // brace depth at open, segments pushed
     std::vector<std::pair<int, std::string>> activeUsings; // brace depth, imported dotted namespace
     std::vector<std::string> current;
+    // NT1: the type bodies being scanned (brace depth at open), for the types nested in them.
+    std::vector<int> typeBlocks;
+    std::vector<std::string> currentTypes;
     int depth = 0;
     for (std::size_t index = 0; index < tokens.size(); ++index)
     {
@@ -4304,7 +4321,12 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         {
             --depth;
             while (!activeUsings.empty() && activeUsings.back().first > depth) activeUsings.pop_back();
-            if (!blocks.empty() && blocks.back().first == depth)
+            if (!typeBlocks.empty() && typeBlocks.back() == depth)
+            {
+                typeBlocks.pop_back();
+                currentTypes.pop_back();
+            }
+            else if (!blocks.empty() && blocks.back().first == depth)
             {
                 current.resize(current.size() - blocks.back().second);
                 blocks.pop_back();
@@ -4357,6 +4379,7 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         if ((kind != K::KwStruct && kind != K::KwClass) || kindAt(index + 1) != K::Identifier) continue;
         NativeTypeShape shape;
         shape.namespaceSegments = current;
+        shape.containingTypes = currentTypes; // NT1
         for (const auto& [uDepth, ns] : activeUsings)
             if (std::find(shape.importedNamespaces.begin(), shape.importedNamespaces.end(), ns) ==
                 shape.importedNamespaces.end())
@@ -4602,10 +4625,15 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
         }
         std::string key;
         for (const auto& segment : shape.namespaceSegments) key += segment + ".";
+        for (const auto& segment : shape.containingTypes) key += segment + "."; // NT1
         key += shape.name;
+        // NT1: the body is scanned next for the types nested in it (`private struct SaveValue` inside a class);
+        //     its closing brace leaves the type scope. / El cuerpo se recorre despues para sus tipos anidados.
+        typeBlocks.push_back(depth);
+        currentTypes.push_back(shape.name);
         shapes.emplace(std::move(key), std::move(shape));
-        index = end - 1;
-        // The closing brace of the type is consumed; depth is unchanged. / La llave de cierre ya se consumio.
+        ++depth;
+        index = position;
     }
 }
 
@@ -6050,12 +6078,14 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
         auto opaque = std::make_shared<interop::CppNativeStruct>();
         opaque->moduleName = projectGraph_->projects()[project].moduleName();
         opaque->namespaceSegments = shape->namespaceSegments;
+        opaque->containingTypes = shape->containingTypes; // NT1
         opaque->name = shape->name;
         opaque->opaque = true;
         opaque->isClass = shape->isClass;
         std::shared_ptr<const interop::CppNativeStruct> result = std::move(opaque);
         nativeStructs.emplace(std::make_pair(project, key + "#opaque"), result);
-        cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
+        cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments,
+            mirrorContainingTypes(result->containingTypes),
                                                                result->name).key());
         return NativeResult(result);
     }
@@ -6065,12 +6095,14 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
     if (const auto cached = nativeStructs.find({project, key}); cached != nativeStructs.end())
     {
         cppNativeMirrorTypes_.insert(compilation::TypeIdentity(cached->second->moduleName,
-            cached->second->namespaceSegments, {}, cached->second->name).key()); // MM1
+            cached->second->namespaceSegments, mirrorContainingTypes(cached->second->containingTypes),
+            cached->second->name).key()); // MM1
         return NativeResult(cached->second);
     }
     auto structure = std::make_shared<interop::CppNativeStruct>();
     structure->moduleName = projectGraph_->projects()[project].moduleName();
     structure->namespaceSegments = shape->namespaceSegments;
+    structure->containingTypes = shape->containingTypes; // NT1
     structure->name = shape->name;
     structure->alignmentBytes = shape->alignment; // NA1
     const auto lookupMirrorCppType = [&](const std::string& rawName)
@@ -6144,6 +6176,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
                     auto self = std::make_shared<interop::CppNativeStruct>();
                     self->moduleName = structure->moduleName;
                     self->namespaceSegments = structure->namespaceSegments;
+                    self->containingTypes = structure->containingTypes; // NT1
                     self->name = structure->name;
                     mirroredParameter.structure = std::move(self);
                 }
@@ -6165,7 +6198,8 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
     }
     std::shared_ptr<const interop::CppNativeStruct> result = std::move(structure);
     nativeStructs.emplace(std::make_pair(project, key), result);
-    cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments, {},
+    cppNativeMirrorTypes_.insert(compilation::TypeIdentity(result->moduleName, result->namespaceSegments,
+        mirrorContainingTypes(result->containingTypes),
                                                            result->name).key());
     return NativeResult(result);
 }
@@ -6372,7 +6406,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                 if (!function) cppClassTemplateSessions_.emplace(projectOrdinal, session);
                 for (const auto& layout : result->nativeLayouts)
                     cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments,
-                        {}, layout.name).key(), layout);
+                        mirrorContainingTypes(layout.containingTypes), layout.name).key(), layout);
             }
             if (!name || rejected)
             {
@@ -6632,7 +6666,8 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                                 classInstantiated = true;
                                 for (const auto& layout : result->nativeLayouts)
                                     cppNativeMirrorLayouts_.emplace(compilation::TypeIdentity(layout.moduleName,
-                                        layout.namespaceSegments, {}, layout.name).key(), layout);
+                                        layout.namespaceSegments, mirrorContainingTypes(layout.containingTypes),
+                                        layout.name).key(), layout);
                                 return CppTemplateUseRewriter::Specialization{result->name, result->clangUsr,
                                                                               result->aliasTarget};
                             }
@@ -7085,7 +7120,8 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
                 cppClassTemplateSessions_.emplace(projectOrdinal, session);
                 for (const auto& layout : result->nativeLayouts)
                     cppNativeMirrorLayouts_.emplace(
-                        compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments, {}, layout.name).key(),
+                        compilation::TypeIdentity(layout.moduleName, layout.namespaceSegments,
+                            mirrorContainingTypes(layout.containingTypes), layout.name).key(),
                         layout);
             }
             if (!spec || rejected)

@@ -119,14 +119,10 @@ const frontend::CppImportedTypeDeclaration* fieldRecordType(const frontend::Proj
 //     programa lo declara; su layout de valor es el que Clang dio al espejo, comprobado frente al de NativeSharp.
 std::optional<std::string> nativeStructMirrorFieldKey(const CppType& type, const frontend::ProjectNameLookup* lookup)
 {
-    if (!lookup || type.kind != CppTypeKind::Record || type.isVolatile || !type.recordIdentity ||
-        type.recordIdentity->namespaceSegments.empty() ||
-        type.recordIdentity->namespaceSegments.front() != cppNativeStructNamespace) return std::nullopt;
-    const auto identity = projectCppRecordTypeIdentity(type, type.recordIdentity->namespaceSegments.size() > 1 ?
-        type.recordIdentity->namespaceSegments[1] : std::string());
+    if (!lookup) return std::nullopt;
+    const auto identity = nativeStructMirrorIdentity(type, *lookup); // NT1
     const auto ordinal = identity ? lookup->typeOrdinalForIdentity(identity->key()) : std::nullopt;
-    if (!ordinal || lookup->cppImportedType(*ordinal) || !lookup->isCppNativeMirrorType(identity->key()))
-        return std::nullopt;
+    if (!ordinal || lookup->cppImportedType(*ordinal)) return std::nullopt;
     return "type:" + identity->key();
 }
 
@@ -1483,6 +1479,35 @@ std::optional<compilation::TypeIdentity> projectCppRecordTypeIdentity(
                                        std::move(enclosing), record.name);
     if (!identity.isValid()) return std::nullopt;
     return identity;
+}
+
+std::optional<compilation::TypeIdentity> nativeStructMirrorIdentity(
+    const CppType& type, const frontend::ProjectNameLookup& lookup)
+{
+    if (type.kind != CppTypeKind::Record || type.isVolatile || !type.recordIdentity) return std::nullopt;
+    const auto& record = *type.recordIdentity;
+    if (record.namespaceSegments.size() < 2 || record.namespaceSegments.front() != cppNativeStructNamespace ||
+        !record.containingRecords.empty() || record.anonymousContext || record.specializationContext ||
+        record.name.empty())
+        return std::nullopt;
+    // NT1: the mirror of a nested struct spells its containing types as the last namespaces; the split that names
+    //     a mirrored type is the struct. / El espejo de un struct anidado escribe sus tipos contenedores como los
+    //     ultimos namespaces; la division que nombra un tipo espejado es el struct.
+    const std::size_t first = 2;
+    for (std::size_t split = record.namespaceSegments.size(); split >= first; --split)
+    {
+        std::vector<compilation::TypeNameSegment> containing;
+        for (std::size_t at = split; at < record.namespaceSegments.size(); ++at)
+            containing.push_back({record.namespaceSegments[at], 0});
+        compilation::TypeIdentity identity(record.namespaceSegments[1],
+            std::vector<std::string>(record.namespaceSegments.begin() + first,
+                                     record.namespaceSegments.begin() + static_cast<std::ptrdiff_t>(split)),
+            std::move(containing), record.name);
+        if (identity.isValid() && lookup.typeOrdinalForIdentity(identity.key()) &&
+            lookup.isCppNativeMirrorType(identity.key()))
+            return identity;
+    }
+    return std::nullopt;
 }
 
 CppSemanticRecordsResult collectCppSemanticRecords(
