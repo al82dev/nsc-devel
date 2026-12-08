@@ -87,6 +87,16 @@ public:
     // L-099/L-100: dotted names of visible C++ class templates (`std.map`, `std.vector`, ...) so generic
     //     specializations defer their instantiation until after NativeSharp generic substitution.
     void setCppClassTemplateNames(std::set<std::string> names) { cppClassTemplateNames_ = std::move(names); }
+    // EN: L-126. The NativeSharp builtin keyword (`uint`, `float`...) of a C++ value whose type is a builtin scalar,
+    //     or empty: with no call argument count, the global `name` of the dotted namespace or record `owner`
+    //     (`SP.sp_solid_poly_count`); with one, the result of the instance or static method `name` of the dotted
+    //     record `owner` (or a base) taking that many arguments, when every such overload returns the same type
+    //     (`m_video_driver->getPrimitiveCountDrawn(0)`). Generic inference types pack arguments with it.
+    // ES: L-126. La palabra clave builtin NativeSharp de un valor C++ de tipo escalar builtin, o vacio: una global
+    //     o el resultado de un metodo de un record C++. La inferencia generica tipa con ella argumentos de pack.
+    using CppScalarTypeProvider = std::function<std::string(
+        const std::string& owner, const std::string& name, std::optional<std::size_t> callArguments)>;
+    void setCppScalarTypeProvider(CppScalarTypeProvider provider) { cppScalarTypeProvider_ = std::move(provider); }
     std::span<const GenericSpecializationRecord> specializations() const noexcept;
     // Returns the immediate source of a cloned construction, or null when it is unknown.
     // The source remains owned by the compilation's syntax arenas.
@@ -1159,6 +1169,16 @@ private:
     ast::TypeSyntax* inferCallExpressionType(
         ProjectSyntaxUnit& unit,
         const ast::AstNode* expression);
+    // L-126: an indexer read, and a C++ scalar global or method result. / Una lectura de indexador, y una global o
+    //     un resultado de metodo C++ escalar.
+    ast::TypeSyntax* inferIndexExpressionType(
+        ProjectSyntaxUnit& unit,
+        const ast::AstNode* expression,
+        const GenericLookupScope& scope);
+    ast::TypeSyntax* inferCppScalarExpressionType(
+        ProjectSyntaxUnit& unit,
+        const ast::AstNode* expression,
+        const GenericLookupScope& scope);
 
     bool inferTypeArguments(
         ProjectSyntaxUnit& unit,
@@ -1757,6 +1777,7 @@ private:
     std::unordered_map<std::string, std::vector<TemplateState*>> methodsByName_;
     std::set<std::string> cppFunctionTemplateNames_;
     std::set<std::string> cppClassTemplateNames_;
+    CppScalarTypeProvider cppScalarTypeProvider_; // L-126
     std::unordered_set<const ast::AstNode*> materializedGenericLambdas_;
     std::unordered_map<const ast::AstNode*, std::size_t> genericLambdaTemplateOrdinals_;
     std::unordered_map<const ast::AstNode*, std::string> genericLambdaCarrierKeys_;

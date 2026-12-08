@@ -1579,6 +1579,101 @@ bool ProjectCompilation::compileProjectGenerics(
                 classNames.insert(name);
         genericModel_->setCppClassTemplateNames(std::move(classNames));
     }
+    // EN: L-126. The C++ scalar values generic inference may type (ProjectGenericModel::setCppScalarTypeProvider),
+    //     read from the session snapshots on first use.
+    // ES: L-126. Los valores escalares C++ que la inferencia generica puede tipar, leidos de las sesiones al primer uso.
+    if (!cppProjectSessions_.empty())
+    {
+        struct ScalarIndex
+        {
+            bool built = false;
+            std::vector<std::shared_ptr<const std::vector<interop::CppRecordDeclaration>>> recordSnapshots;
+            std::multimap<std::string, const interop::CppRecordDeclaration*> records;
+            std::multimap<std::string, std::string> globals;
+        };
+        auto index = std::make_shared<ScalarIndex>();
+        const auto keyword = [](const interop::CppType& type) -> std::string {
+            static const std::map<std::string, std::string, std::less<>> scalars{
+                {"bool", "bool"}, {"signed char", "sbyte"}, {"unsigned char", "byte"}, {"short", "short"},
+                {"unsigned short", "ushort"}, {"int", "int"}, {"unsigned int", "uint"}, {"long", "int"},
+                {"unsigned long", "uint"}, {"long long", "long"}, {"unsigned long long", "ulong"},
+                {"float", "float"}, {"double", "double"}, {"wchar_t", "char"}, {"char16_t", "char"}};
+            if (type.kind != interop::CppTypeKind::Boolean && type.kind != interop::CppTypeKind::SignedInteger &&
+                type.kind != interop::CppTypeKind::UnsignedInteger && type.kind != interop::CppTypeKind::Floating)
+                return {};
+            const auto found = scalars.find(type.unqualifiedCanonicalSpelling);
+            return found == scalars.end() ? std::string() : found->second;
+        };
+        const auto dotted = [](std::string name) {
+            for (std::size_t at = 0; (at = name.find("::", at)) != std::string::npos;) name.replace(at, 2, ".");
+            return name;
+        };
+        genericModel_->setCppScalarTypeProvider(
+            [this, index, keyword, dotted](const std::string& owner, const std::string& name,
+                                           std::optional<std::size_t> callArguments) -> std::string {
+                if (!index->built)
+                {
+                    index->built = true;
+                    for (const auto& group : cppProjectSessions_)
+                        for (const auto& session : group.sessions)
+                        {
+                            if (!session) continue;
+                            if (auto records = session->recordsSnapshotShared())
+                            {
+                                for (const auto& record : *records)
+                                    index->records.emplace(dotted(record.qualifiedName), &record);
+                                index->recordSnapshots.push_back(std::move(records));
+                            }
+                            if (const auto globals = session->globalsSnapshotShared())
+                                for (const auto& global : *globals)
+                                    index->globals.emplace(dotted(global.qualifiedName), keyword(global.type));
+                        }
+                }
+                std::string result;
+                const auto agree = [&](const std::string& candidate) {
+                    if (candidate.empty() || (!result.empty() && result != candidate)) return false;
+                    result = candidate;
+                    return true;
+                };
+                if (!callArguments)
+                {
+                    const auto [begin, end] = index->globals.equal_range(owner + "." + name);
+                    for (auto it = begin; it != end; ++it)
+                        if (!agree(it->second)) return {};
+                    return result;
+                }
+                // The record and its bases, breadth first. / El record y sus bases, a lo ancho.
+                std::vector<std::string> pending{owner};
+                std::set<std::string> seen{owner};
+                for (std::size_t at = 0; at < pending.size() && at < 64U; ++at)
+                {
+                    const auto [begin, end] = index->records.equal_range(pending[at]);
+                    bool declared = false;
+                    for (auto it = begin; it != end; ++it)
+                    {
+                        for (const auto& method : it->second->methods)
+                            if (method.name == name && method.parameters.size() >= *callArguments)
+                            {
+                                declared = true;
+                                if (!agree(keyword(method.returnType))) return {};
+                            }
+                        for (const auto& base : it->second->bases)
+                            if (base.type.recordIdentity)
+                            {
+                                std::string qualified;
+                                for (const auto& segment : base.type.recordIdentity->namespaceSegments)
+                                    qualified += segment + ".";
+                                for (const auto& segment : base.type.recordIdentity->containingRecords)
+                                    qualified += segment + ".";
+                                qualified += base.type.recordIdentity->name;
+                                if (seen.insert(qualified).second) pending.push_back(qualified);
+                            }
+                    }
+                    if (declared) break; // a derived declaration hides the bases'. / Oculta las de las bases.
+                }
+                return result;
+            });
+    }
     // EN: The generic model's C1 record cache and C3 clone cache stay disconnected. C3 persists a
     //     clone after its nested references were rewritten, keys it only
     //     by the specialization key (self-references inside a restored clone keep the producer's

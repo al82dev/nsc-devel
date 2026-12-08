@@ -25,6 +25,7 @@
 #include "nativesharp/Diagnostics/DiagnosticSeverity.h"
 #include "nativesharp/Frontend/IntegerLiteralTyping.h"
 #include "nativesharp/Frontend/ProjectIntegerEvaluator.h"
+#include "nativesharp/Frontend/ProjectTypeConversion.h"
 #include "nativesharp/Language/CallableSemantics.h"
 #include "nativesharp/Lexer/TokenKind.h"
 
@@ -244,8 +245,37 @@ ast::TypeSyntax* ProjectGenericModel::inferBinaryExpressionType(
     ast::TypeSyntax* right = inferExpressionType(unit, expression->second(), scope);
     if (left == nullptr) return right;
     if (right == nullptr) return left;
-    if (typeSpelling(left) != typeSpelling(right)) return nullptr;
-    return left;
+    if (typeSpelling(left) == typeSpelling(right)) return left;
+    // EN: L-126. Two builtin numeric operands of different types (`sp_solid_poly_count / 1000`, uint and an int
+    //     literal) have the type of the binary numeric promotion; shifts keep the left operand's.
+    // ES: L-126. Dos operandos numericos builtin de tipos distintos tienen el tipo de la promocion numerica binaria.
+    const auto numericKey = [](const ast::TypeSyntax* type) -> std::string {
+        if (type->baseTokenKind() == lexer::TokenKind::Identifier || !type->modifiers().empty() ||
+            !type->typeArguments().empty())
+            return {};
+        std::string key = "builtin:" + type->baseName();
+        return ProjectTypeConversion::isNumeric(key) ? key : std::string();
+    };
+    const std::string leftKey = numericKey(left);
+    const std::string rightKey = numericKey(right);
+    if (leftKey.empty() || rightKey.empty()) return nullptr;
+    if (expression->tokenKind() == lexer::TokenKind::LessLess ||
+        expression->tokenKind() == lexer::TokenKind::GreaterGreater)
+        return nullptr;
+    const auto constantOf = [](const ast::AstNode* operand) -> std::optional<ProjectIntegerConstant> {
+        if (operand == nullptr || operand->kind() != ast::AstNodeKind::IntegerLiteralExpression) return std::nullopt;
+        const auto value = ProjectIntegerEvaluator(nullptr).evaluate(operand);
+        if (!value.has_value()) return std::nullopt;
+        const bool isSigned = ProjectIntegerEvaluator::isSignedInteger(value->typeKey);
+        const bool negative = isSigned && value->asSigned() < 0;
+        return ProjectIntegerConstant{negative ? ~value->bits + 1U : value->bits, !isSigned, negative};
+    };
+    const auto common = ProjectTypeConversion::commonNumericType(
+        leftKey, rightKey, constantOf(expression->first()), constantOf(expression->second()));
+    if (!common.has_value()) return nullptr;
+    if (*common == leftKey) return left;
+    if (*common == rightKey) return right;
+    return nullptr;
 }
 
 ast::TypeSyntax* ProjectGenericModel::inferTupleExpressionType(
@@ -280,6 +310,121 @@ ast::TypeSyntax* ProjectGenericModel::inferCallExpressionType(
         ? nullptr : cloneInferredType(unit, ordinary->second);
 }
 
+// EN: L-126. The element an indexer read produces: an array's element, or the result of the single `get_Item`
+//     accessor taking that many arguments of the generic class or struct the receiver names (`m_list[i]` of a
+//     `List<int>` is `int`), with the receiver's type arguments substituted. Several templates of that name and
+//     arity must agree on it.
+// ES: L-126. El elemento que produce una lectura de indexador: el de un arreglo, o el resultado del unico
+//     accesor `get_Item` con ese numero de argumentos de la clase o struct generico que nombra el receptor.
+ast::TypeSyntax* ProjectGenericModel::inferIndexExpressionType(
+    ProjectSyntaxUnit& unit,
+    const ast::AstNode* expression,
+    const GenericLookupScope& scope)
+{
+    ast::TypeSyntax* receiver = inferExpressionType(unit, expression->first(), scope);
+    if (receiver == nullptr) return nullptr;
+    if (!receiver->modifiers().empty())
+    {
+        const auto last = receiver->modifiers().back().kind;
+        if (last != ast::TypeModifierSyntaxKind::DynamicArray && last != ast::TypeModifierSyntaxKind::Array)
+            return nullptr;
+        return cloneType(unit.arena(), receiver, {}, receiver->modifiers().size() - 1U);
+    }
+    if (receiver->typeArguments().empty()) return nullptr;
+    const std::string& written = receiver->baseName();
+    const std::size_t dot = written.find_last_of('.');
+    const std::string name = dot == std::string::npos ? written : written.substr(dot + 1U);
+    ast::TypeSyntax* result = nullptr;
+    for (const TemplateState& state : templateStates_)
+    {
+        if (state.syntax == nullptr || state.record.name != name ||
+            (state.record.kind != GenericTemplateKind::Class && state.record.kind != GenericTemplateKind::Struct) ||
+            state.record.parameters.size() != receiver->typeArguments().size() ||
+            trailingPackIndex(state.record).has_value())
+            continue;
+        std::unordered_map<std::string, const ast::TypeSyntax*> substitutions;
+        for (std::size_t index = 0; index < state.record.parameters.size(); ++index)
+            substitutions.emplace(state.record.parameters[index], receiver->typeArguments()[index]);
+        for (const ast::AstNode* member : state.syntax->children())
+        {
+            if (member == nullptr || member->kind() != ast::AstNodeKind::IndexerDeclaration ||
+                member->typeSyntax() == nullptr)
+                continue;
+            const bool reads = std::ranges::any_of(member->children(), [&](const ast::AstNode* accessor) {
+                return accessor != nullptr && accessor->text() == "get_Item" &&
+                    valueParameterCount(accessor) == expression->children().size();
+            });
+            if (!reads) continue;
+            bool conflict = false;
+            ast::TypeSyntax* element = cloneAliasType(unit.arena(), member->typeSyntax(), substitutions, conflict);
+            if (conflict || element == nullptr) return nullptr;
+            if (result != nullptr && typeSpelling(result) != typeSpelling(element)) return nullptr;
+            result = element;
+        }
+    }
+    return result;
+}
+
+// EN: L-126. A C++ value of a builtin scalar type, from the C++ declarations (cppScalarTypeProvider_): a global named
+//     by a dotted path that is no local value (`SP.sp_solid_poly_count`), or the result of a method called on a
+//     receiver whose type names a C++ record, by value or through one pointer (`m_video_driver->getPrimitiveCountDrawn(0)`).
+// ES: L-126. Un valor C++ de tipo escalar builtin, desde las declaraciones C++: una global nombrada por una ruta
+//     con puntos que no es un valor local, o el resultado de un metodo llamado sobre un receptor de record C++.
+ast::TypeSyntax* ProjectGenericModel::inferCppScalarExpressionType(
+    ProjectSyntaxUnit& unit,
+    const ast::AstNode* expression,
+    const GenericLookupScope& scope)
+{
+    if (!cppScalarTypeProvider_) return nullptr;
+    const std::function<std::optional<std::string>(const ast::AstNode*)> dottedPath =
+        [&](const ast::AstNode* node) -> std::optional<std::string> {
+            if (node == nullptr) return std::nullopt;
+            if (node->kind() == ast::AstNodeKind::IdentifierExpression)
+            {
+                if (scope.findValueType(node->text()) != nullptr) return std::nullopt;
+                return node->text();
+            }
+            if (node->kind() != ast::AstNodeKind::MemberExpression) return std::nullopt;
+            const auto owner = dottedPath(node->first());
+            if (!owner) return std::nullopt;
+            return *owner + "." + node->text();
+        };
+    std::string keyword;
+    if (expression->kind() == ast::AstNodeKind::MemberExpression)
+    {
+        const auto owner = dottedPath(expression->first());
+        if (!owner) return nullptr;
+        keyword = cppScalarTypeProvider_(*owner, expression->text(), std::nullopt);
+    }
+    else if (expression->kind() == ast::AstNodeKind::CallExpression)
+    {
+        const ast::AstNode* callee = expression->first();
+        if (callee == nullptr || !expression->typeSyntaxes().empty() ||
+            (callee->kind() != ast::AstNodeKind::MemberExpression &&
+             callee->kind() != ast::AstNodeKind::PointerMemberExpression))
+            return nullptr;
+        ast::TypeSyntax* receiver = inferExpressionType(unit, callee->first(), scope);
+        if (receiver == nullptr || receiver->baseTokenKind() != lexer::TokenKind::Identifier ||
+            !receiver->typeArguments().empty())
+            return nullptr;
+        const std::size_t pointers = receiver->modifiers().size();
+        if (pointers > 1U ||
+            (pointers == 1U && receiver->modifiers().front().kind != ast::TypeModifierSyntaxKind::Pointer) ||
+            (callee->kind() == ast::AstNodeKind::PointerMemberExpression) != (pointers == 1U))
+            return nullptr;
+        keyword = cppScalarTypeProvider_(receiver->baseName(), callee->text(), expression->children().size());
+    }
+    static const std::unordered_map<std::string_view, lexer::TokenKind> keywords{
+        {"bool", lexer::TokenKind::KwBool}, {"sbyte", lexer::TokenKind::KwSByte},
+        {"byte", lexer::TokenKind::KwByte}, {"short", lexer::TokenKind::KwShort},
+        {"ushort", lexer::TokenKind::KwUShort}, {"int", lexer::TokenKind::KwInt},
+        {"uint", lexer::TokenKind::KwUInt}, {"long", lexer::TokenKind::KwLong},
+        {"ulong", lexer::TokenKind::KwULong}, {"float", lexer::TokenKind::KwFloat},
+        {"double", lexer::TokenKind::KwDouble}, {"char", lexer::TokenKind::KwChar}};
+    const auto found = keywords.find(keyword);
+    return found == keywords.end() ? nullptr : makeInferredBuiltinType(unit, expression, found->second, keyword);
+}
+
 ast::TypeSyntax* ProjectGenericModel::inferExpressionType(
     ProjectSyntaxUnit& unit,
     const ast::AstNode* expression,
@@ -294,8 +439,12 @@ ast::TypeSyntax* ProjectGenericModel::inferExpressionType(
     {
         case ast::AstNodeKind::IdentifierExpression:
         case ast::AstNodeKind::MatchValueExpression:
-        case ast::AstNodeKind::MemberExpression:
             return inferNamedExpressionType(unit, expression, scope);
+        case ast::AstNodeKind::MemberExpression:
+            if (ast::TypeSyntax* named = inferNamedExpressionType(unit, expression, scope)) return named;
+            return inferCppScalarExpressionType(unit, expression, scope); // L-126
+        case ast::AstNodeKind::IndexExpression:
+            return inferIndexExpressionType(unit, expression, scope); // L-126
         case ast::AstNodeKind::IntegerLiteralExpression:
             return inferIntegerLiteralType(unit, expression);
         case ast::AstNodeKind::FloatingLiteralExpression:
@@ -335,7 +484,8 @@ ast::TypeSyntax* ProjectGenericModel::inferExpressionType(
         case ast::AstNodeKind::TupleExpression:
             return inferTupleExpressionType(unit, expression, scope);
         case ast::AstNodeKind::CallExpression:
-            return inferCallExpressionType(unit, expression);
+            if (ast::TypeSyntax* result = inferCallExpressionType(unit, expression)) return result;
+            return inferCppScalarExpressionType(unit, expression, scope); // L-126
         default:
             return nullptr;
     }
