@@ -167,6 +167,7 @@ void appendNativeStructKey(std::vector<std::uint8_t>& out, const CppNativeStruct
         for (const auto& p : m.parameters) appendNativeParamKey(out, p, depth + 1);
     }
     appendOptStr(out, ns.baseRecordUsr); // L-106
+    appendU8(out, ns.hasDestructor ? 1U : 0U); // L-105
 }
 
 void appendTemplateArgKey(std::vector<std::uint8_t>& out, const CppTemplateArgument& arg, unsigned depth = 0)
@@ -289,7 +290,10 @@ bool readNativeStruct(Reader& r, CppNativeStruct& ns, unsigned depth)
         for (std::uint32_t p = 0; p < paramCount; ++p)
             if (!readNativeParam(r, m.parameters[p], depth + 1)) return false;
     }
-    return r.optStr(ns.baseRecordUsr); // L-106
+    std::uint8_t hasDestructor = 0;
+    if (!r.optStr(ns.baseRecordUsr) || !r.u8(hasDestructor)) return false; // L-106, L-105
+    ns.hasDestructor = hasDestructor != 0;
+    return true;
 }
 bool readTemplateArgFull(Reader& r, CppTemplateArgument& arg, unsigned depth = 0)
 {

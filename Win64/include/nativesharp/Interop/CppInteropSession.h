@@ -240,6 +240,11 @@ struct CppNativeStruct
     // ES: L-106. El record C++ importado del que deriva el struct, por su USR de Clang: el espejo deriva de el, asi
     //     que su layout empieza por el subobjeto base como el de NativeSharp.
     std::optional<std::string> baseRecordUsr;
+    // EN: L-105. The struct declares a destructor: the mirror declares `~Mirror()`, which NativeSharp defines with the
+    //     struct's destructor, so a C++ container destroys its elements as NativeSharp does.
+    // ES: L-105. El struct declara un destructor: el espejo declara `~Espejo()`, que NativeSharp define con el
+    //     destructor del struct, asi un contenedor C++ destruye sus elementos como NativeSharp.
+    bool hasDestructor = false;
 };
 inline constexpr std::string_view cppNativeStructNamespace = "__nsc";
 // EN: L-104. A containing NativeSharp type of a mirror is spelled as the C++ namespace `<Type>__nsc_t`, so it never

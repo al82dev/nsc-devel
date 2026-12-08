@@ -4244,6 +4244,8 @@ struct NativeTypeShape
     std::string unsupported;
     // L-106: the single base type written after `:` (`struct Vec3 : btVector3`). / El tipo base escrito tras `:`.
     std::string base;
+    // L-105: it declares `~Name()`. / Declara `~Nombre()`.
+    bool hasDestructor = false;
     struct Field
     {
         std::string name;
@@ -4474,7 +4476,11 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
             if (member + 1 >= end) break;
             if (kindAt(member) == K::Tilde)
             {
-                if (shape.unsupported.empty()) shape.unsupported = "it has a destructor";
+                // L-105: `~Name()` is mirrored as the C++ destructor. / Se espeja como el destructor C++.
+                if (kindAt(member + 1) == K::Identifier && tokens[member + 1].lexeme() == shape.name &&
+                    kindAt(member + 2) == K::LeftParen && kindAt(member + 3) == K::RightParen)
+                    shape.hasDestructor = true;
+                else if (shape.unsupported.empty()) shape.unsupported = "it has a destructor NSC cannot read";
                 while (member < end && kindAt(member) != K::LeftBrace && kindAt(member) != K::Semicolon) ++member;
                 member = kindAt(member) == K::LeftBrace ? skipBalanced(member, K::LeftBrace, K::RightBrace) : member + 1;
                 continue;
@@ -6248,6 +6254,7 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
     structure->containingTypes = shape->containingTypes; // NT1
     structure->name = shape->name;
     structure->alignmentBytes = shape->alignment; // NA1
+    structure->hasDestructor = shape->hasDestructor; // L-105
     // EN: L-104. A member type name is looked up from inside the struct first (`Properties` in SpeedWeightedObject is
     //     SpeedWeightedObject.Properties), then in its containing types and namespaces.
     // ES: L-104. El nombre de tipo de un miembro se busca primero dentro del struct, luego en sus contenedores y
