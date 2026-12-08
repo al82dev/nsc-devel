@@ -628,6 +628,8 @@ void ProjectMemberModel::initializeGeneratedMemberMetadata(
         metadata.starts_with("indexer:set:");
     symbol.isInit = metadata.find(":init") != std::string::npos;
     symbol.isRequired = metadata.find("required") != std::string::npos;
+    // L-089: a NativeSharp `thread_local` static field uses the same TLS storage as a C++ one.
+    if (metadata.find("thread-local") != std::string::npos) symbol.cppThreadLocal = true;
     symbol.isUserOperator = metadata.starts_with("operator:");
     symbol.isUserConversion = metadata.starts_with("conversion:");
     symbol.isImplicitUserConversion = metadata == "conversion:implicit";

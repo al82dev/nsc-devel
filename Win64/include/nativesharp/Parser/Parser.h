@@ -755,6 +755,8 @@ private:
         bool isNoInline = false;
         bool isNoHeap = false;
         bool isRequired = false;
+        // L-089: `thread_local` on a static field.
+        bool isThreadLocal = false;
         bool isUnsafe = false;
         bool isControlledSpecialization = false;
         SourceRange controlledSpecializationRange{};

@@ -621,7 +621,9 @@ bool Parser::tryParseStandardMemberModifier(MemberParseState& state)
           at(TokenKind::KwVirtual) || at(TokenKind::KwOverride) ||
           at(TokenKind::KwAbstract) || at(TokenKind::KwSealed) ||
           at(TokenKind::KwExport) || at(TokenKind::KwExtern) ||
-          atContextualKeyword("required")))
+          atContextualKeyword("required") ||
+          (atContextualKeyword("thread_local") && peek().kind() != TokenKind::Equal &&
+           peek().kind() != TokenKind::Semicolon && peek().kind() != TokenKind::LeftParen)))
         return false;
     const lexer::Token& modifier = consume();
     return tryParseMemberStorageModifier(state, modifier) ||
@@ -653,6 +655,12 @@ bool Parser::tryParseMemberStorageModifier(
             return true;
         default:
             break;
+    }
+    // L-089: `thread_local` gives a static field one instance per thread.
+    if (modifier.kind() == TokenKind::Identifier && modifier.lexeme() == "thread_local")
+    {
+        setMemberFlag(state.isThreadLocal, modifier, "duplicate thread_local modifier on class member");
+        return true;
     }
     if (modifier.lexeme() != "required") return false;
     setMemberFlag(state.isRequired, modifier, "duplicate required modifier on class member");
@@ -1848,6 +1856,20 @@ void Parser::applyFieldMetadata(
         std::string metadata = field->auxiliaryText();
         if (!metadata.empty()) metadata += ";";
         metadata += "required";
+        field->setAuxiliaryText(std::move(metadata));
+    }
+    // L-089: thread-local storage exists only for static fields.
+    if (state.isThreadLocal)
+    {
+        if (!state.isStatic || state.isConst)
+            diagnostics_.report(
+                diagnostics::DiagnosticId::ExpectedDeclaration,
+                diagnostics::DiagnosticSeverity::Error,
+                field->range(),
+                "thread_local applies only to a static, non-const field");
+        std::string metadata = field->auxiliaryText();
+        if (!metadata.empty()) metadata += ";";
+        metadata += "thread-local";
         field->setAuxiliaryText(std::move(metadata));
     }
 }

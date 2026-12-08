@@ -586,6 +586,9 @@ bool ProjectOopMirModel::lowerFieldInitializers(
     {
         if (field.constantArrayInitializer && !field.namespaceStateOrdinal.has_value())
             constantArrayMembers.insert(field.memberOrdinal);
+        // L-089: the initializer of a NativeSharp thread_local field lives in the TLS image.
+        else if (field.cppThreadLocal && !field.isCppExternal && !field.namespaceStateOrdinal.has_value())
+            constantArrayMembers.insert(field.memberOrdinal);
     }
     for (const ProjectOopHirFieldInitializer& source : hirModel.fieldInitializers())
     {
@@ -852,6 +855,37 @@ bool ProjectOopMirModel::buildStaticFields(
             continue;
         tryMaterializeConstantArrayStaticField(
             hirFieldInitializerByMember_[field.memberOrdinal], staticFields_, field);
+    }
+    // EN: L-089. A NativeSharp `thread_local` static field is initialized in the TLS image, which every thread copies
+    //     when it starts, so its initializer must be a compile-time constant (as C++ constant initialization).
+    // ES: L-089. Un campo estatico `thread_local` se inicializa en la imagen TLS, que cada hilo copia al iniciar,
+    //     asi que su inicializador debe ser una constante de compilacion.
+    for (ProjectOopMirStaticField& field : staticFields_)
+    {
+        if (!field.cppThreadLocal || field.isCppExternal || field.isImported ||
+            field.memberOrdinal >= hirFieldInitializerByMember_.size())
+            continue;
+        const ProjectOopHirFieldInitializer* initializer = hirFieldInitializerByMember_[field.memberOrdinal];
+        if (initializer == nullptr || initializer->value == nullptr || field.hasConstantInitializer) continue;
+        const ClassMemberSymbol& symbol = memberModel.members()[field.memberOrdinal];
+        std::string ignored;
+        materializeStaticFieldConstant(field.memberOrdinal, symbol, hirModel, field, ignored);
+        if (!field.hasConstantInitializer)
+        {
+            const std::optional<std::uint64_t> value =
+                MirConstantEvaluator::integerValue(initializer->value.get(), staticFields_);
+            if (value.has_value())
+            {
+                field.hasConstantInitializer = true;
+                field.constantIntegerValue = *value;
+            }
+        }
+        if (!field.hasConstantInitializer)
+        {
+            error = "thread_local static field '" + symbol.name +
+                "' needs a compile-time constant initializer: every thread starts from the same constant image";
+            return false;
+        }
     }
     return true;
 }
