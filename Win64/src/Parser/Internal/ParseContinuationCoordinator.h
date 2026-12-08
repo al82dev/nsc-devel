@@ -43,6 +43,7 @@ private:
         FinishReturn,
         FinishThrow,
         FinishJump,
+        FinishGotoCase,
         FinishYieldReturn,
         FinishStaticAssert,
         FinishDeconstruction,
@@ -425,6 +426,8 @@ private:
     void finishThrow(const Work& work);
     void startJump(const Work& work);
     void finishJump(const Work& work);
+    bool startLabelOrGoto(const Work& work);
+    void finishGotoCase(const Work& work);
     void startYield(const Work& work);
     void finishYieldReturn(const Work& work);
     void startStaticAssert(const Work& work);

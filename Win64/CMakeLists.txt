@@ -352,6 +352,7 @@ add_library(nsc_frontend STATIC
     src/Parser/MemberParser.cpp
     src/Parser/TypeParser.cpp
     src/Parser/StatementParser.cpp
+    src/Parser/GotoLowering.cpp
     src/Parser/ExpressionParser.cpp
     src/Parser/PatternParser.cpp
     src/Parser/GenericSyntaxParser.cpp

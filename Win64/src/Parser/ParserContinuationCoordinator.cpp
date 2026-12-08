@@ -120,6 +120,7 @@ bool Parser::ParseContinuationCoordinator::executeExpressionWork(const Work& wor
     case WorkKind::FinishReturn: finishReturn(work); return true;
     case WorkKind::FinishThrow: finishThrow(work); return true;
     case WorkKind::FinishJump: finishJump(work); return true;
+    case WorkKind::FinishGotoCase: finishGotoCase(work); return true;
     case WorkKind::FinishYieldReturn: finishYieldReturn(work); return true;
     case WorkKind::FinishStaticAssert: finishStaticAssert(work); return true;
     case WorkKind::FinishDeconstruction: finishDeconstruction(work); return true;

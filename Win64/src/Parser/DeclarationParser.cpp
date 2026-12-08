@@ -40,6 +40,7 @@ ast::AstNode* Parser::parseCompilationUnit()
     }
 
     unit->setRange(join(start, current().range()));
+    if (sawGotoSyntax_) lowerGotoStatements(unit);
     return unit;
 }
 

@@ -1344,7 +1344,12 @@ bool Parser::statementAlwaysDiverges(const ast::AstNode* statement) const
             values.push_back(true);
             break;
         case ast::AstNodeKind::BlockStatement:
-            if (current.node->children().empty())
+            // A goto marker (see Parser::lowerGotoStatements) always leaves the statement.
+            if (current.node->auxiliaryText() == "goto" ||
+                current.node->auxiliaryText() == "goto-case" ||
+                current.node->auxiliaryText() == "goto-default")
+                values.push_back(true);
+            else if (current.node->children().empty())
                 values.push_back(false);
             else
                 work.push_back({WorkKind::Evaluate, current.node->children().back()});

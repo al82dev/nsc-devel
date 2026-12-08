@@ -1927,6 +1927,8 @@ ast::AstNode* Parser::parseInterpolationFragment(
     const std::vector<lexer::Token> fragmentTokens = fragmentLexer.lexAll();
     Parser fragmentParser(fragmentTokens, arena_, diagnostics_, *this);
     ast::AstNode* hole = fragmentParser.parseExpression();
+    // A block lambda inside the hole may hold goto markers; the unit-level lowering owns them.
+    sawGotoSyntax_ = sawGotoSyntax_ || fragmentParser.sawGotoSyntax_;
     if (requireEnd && !fragmentParser.at(TokenKind::EndOfFile))
         diagnostics_.report(
             diagnostics::DiagnosticId::ExpectedExpression,

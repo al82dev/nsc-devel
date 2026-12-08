@@ -172,6 +172,7 @@ void Parser::ParseContinuationCoordinator::startStatement(const Work& work)
         complete(work.resultSlot, empty);
         return;
     }
+    if (startLabelOrGoto(work)) return;
     switch (classifyStatement())
     {
     case StatementKind::Block: work_.push_back({WorkKind::Block, work.resultSlot}); return;
@@ -346,6 +347,78 @@ void Parser::ParseContinuationCoordinator::finishJump(const Work& work)
     exit->setFirst(childValue(work));
     exit->setText(work.text);
     complete(work.resultSlot, exit);
+}
+
+// Recognizes `identifier :` (a statement label) and the contextual `goto` forms. Each one becomes
+// a marker block that Parser::lowerGotoStatements rewrites once the compilation unit is complete:
+//   "goto-label"   text() = label         (the labeled statement is the next list element)
+//   "goto"         text() = target label
+//   "goto-case"    first() = case value
+//   "goto-default"
+bool Parser::ParseContinuationCoordinator::startLabelOrGoto(const Work& work)
+{
+    const auto marker = [&](std::size_t beginIndex, std::string auxiliary)
+    {
+        ast::AstNode* node = parser_.arena_.make<ast::AstNode>(
+            ast::AstNodeKind::BlockStatement, parser_.tokenRangeFrom(beginIndex));
+        node->setAuxiliaryText(std::move(auxiliary));
+        parser_.sawGotoSyntax_ = true;
+        return node;
+    };
+    const std::size_t beginIndex = parser_.index_;
+    // `alias::Name` lexes as two ':' tokens; only a single ':' ends a label.
+    if (parser_.at(TokenKind::Identifier) && parser_.peek().kind() == TokenKind::Colon &&
+        parser_.peek(2).kind() != TokenKind::Colon)
+    {
+        const std::string name(parser_.consume().lexeme());
+        parser_.consume(); // ':'
+        ast::AstNode* label = marker(beginIndex, "goto-label");
+        label->setText(name);
+        complete(work.resultSlot, label);
+        return true;
+    }
+    if (!parser_.atContextualKeyword("goto")) return false;
+    const TokenKind next = parser_.peek().kind();
+    if (next == TokenKind::Identifier && parser_.peek(2).kind() == TokenKind::Semicolon)
+    {
+        parser_.consume(); // goto
+        const std::string name(parser_.consume().lexeme());
+        parser_.consume(); // ';'
+        ast::AstNode* jump = marker(beginIndex, "goto");
+        jump->setText(name);
+        complete(work.resultSlot, jump);
+        return true;
+    }
+    if (next == TokenKind::KwDefault)
+    {
+        parser_.consume(); // goto
+        parser_.consume(); // default
+        parser_.expect(TokenKind::Semicolon, "';' after 'goto default'");
+        complete(work.resultSlot, marker(beginIndex, "goto-default"));
+        return true;
+    }
+    if (next != TokenKind::KwCase) return false;
+    parser_.consume(); // goto
+    parser_.consume(); // case
+    Work finish{WorkKind::FinishGotoCase, work.resultSlot};
+    finish.beginIndex = beginIndex;
+    finish.childSlot = makeResultSlot();
+    const std::size_t childSlot = finish.childSlot;
+    work_.push_back(std::move(finish));
+    work_.push_back({WorkKind::Expression, childSlot});
+    return true;
+}
+
+// Completes `goto case value;` after its constant expression.
+void Parser::ParseContinuationCoordinator::finishGotoCase(const Work& work)
+{
+    parser_.expect(TokenKind::Semicolon, "';' after the 'goto case' value");
+    ast::AstNode* jump = parser_.arena_.make<ast::AstNode>(
+        ast::AstNodeKind::BlockStatement, parser_.tokenRangeFrom(work.beginIndex));
+    jump->setAuxiliaryText("goto-case");
+    jump->setFirst(childValue(work));
+    parser_.sawGotoSyntax_ = true;
+    complete(work.resultSlot, jump);
 }
 
 // Handles non-comprehension yield forms and schedules only yield-return's expression.
@@ -786,6 +859,15 @@ ast::AstNode* Parser::ParseContinuationCoordinator::wrapEmbedded(ast::AstNode* s
             diagnostics::DiagnosticSeverity::Error,
             statement->range(),
             "a declaration used as an if or else body requires an explicit '{ ... }' block");
+    // C# CS1023: a labeled statement is not an embedded statement; its scope would be the
+    // implicit block alone.
+    if (statement != nullptr && statement->kind() == ast::AstNodeKind::BlockStatement &&
+        statement->auxiliaryText() == "goto-label")
+        parser_.diagnostics_.report(
+            diagnostics::DiagnosticId::ExpectedToken,
+            diagnostics::DiagnosticSeverity::Error,
+            statement->range(),
+            "a labeled statement used as an embedded statement requires an explicit '{ ... }' block");
     const SourceRange range = statement != nullptr
         ? statement->range() : parser_.current().range();
     ast::AstNode* block = parser_.arena_.make<ast::AstNode>(

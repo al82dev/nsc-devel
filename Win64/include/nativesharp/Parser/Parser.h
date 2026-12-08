@@ -1260,6 +1260,16 @@ private:
         bool isStaticLocal,
         std::size_t beginIndex);
     ParseContinuationCoordinator* activeContinuationCoordinator_ = nullptr;
+    // Labeled statements and goto (C# semantics; the 1.0 specification does not define them).
+    // The statement parser records `label:`, `goto label;`, `goto case value;` and
+    // `goto default;` as marker blocks; once the compilation unit is complete, GotoLowering
+    // rewrites every marker into the structured exits later stages already implement (labeled
+    // loop expressions, labeled break/continue and an integer switch dispatch), so no stage
+    // after the parser ever sees a goto.
+    class GotoLowering;
+    bool sawGotoSyntax_ = false;
+    std::size_t nextGotoTemporary_ = 0;
+    void lowerGotoStatements(ast::AstNode* root);
     ast::AstNode* parseFloatingPointScopeStatement();
     ast::AstNode* parseUnsafeScopeStatement();
     std::optional<ast::AstNode*> tryParseScopedStatement();
