@@ -3756,10 +3756,41 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     const auto* ctor = llvm::dyn_cast<clang::CXXConstructorDecl>(method);
                     const bool adaptable = projected.kind == CppMethodKind::Method ||
                         (projected.kind == CppMethodKind::Constructor && ctor && !ctor->isCopyOrMoveConstructor());
+                    const bool hasNonTrivialByValueParam = adaptable && !projected.variadic &&
+                        !projected.isDeleted && projected.access == CppAccess::Public && projected.externalSymbol &&
+                        projected.clangUsr && ownerUsr && projected.refQualifier == CppMethodRefQualifier::None &&
+                        std::any_of(method->param_begin(), method->param_end(), [](const clang::ParmVarDecl* p) {
+                            return cppNonTrivialRecordValue(p->getType());
+                        });
                     const auto thunkStart = adaptable && !projected.variadic &&
                             !projected.isDeleted && projected.access == CppAccess::Public && projected.externalSymbol &&
                             projected.clangUsr && ownerUsr && projected.refQualifier == CppMethodRefQualifier::None
                         ? defaultArgumentThunkStart(projected.parameters, true) : std::nullopt;
+                    // L01: non-trivial C++ record parameters passed by value travel through the member/ctor adapter
+                    // as `const T&` (or `T&&` for move-only), matching X2-05 free-function by-value adapters.
+                    const auto adaptByValueParameters = [&](CppMethodDeclaration& target, std::size_t arity) {
+                        std::vector<clang::QualType> paramTypes;
+                        paramTypes.reserve(arity);
+                        for (std::size_t idx = 0; idx < arity && idx < method->getNumParams(); ++idx)
+                        {
+                            auto type = method->getParamDecl(static_cast<unsigned>(idx))->getType();
+                            if (cppNonTrivialRecordValue(type))
+                            {
+                                type = cppByValueAdapterType(astContext, type);
+                                auto& param = target.parameters[idx];
+                                param.typeSpelling = type.getAsString();
+                                param.canonicalTypeSpelling = type.getCanonicalType().getAsString();
+                                param.type = describeType(type, astContext);
+                            }
+                            paramTypes.push_back(type);
+                        }
+                        clang::FunctionProtoType::ExtProtoInfo info;
+                        if (const auto* proto = method->getType()->getAs<clang::FunctionProtoType>())
+                            info.ExceptionSpec = proto->getExtProtoInfo().ExceptionSpec;
+                        target.canonicalFunctionType = astContext
+                            .getFunctionType(method->getReturnType(), paramTypes, info)
+                            .getCanonicalType().getAsString();
+                    };
                     if (thunkStart)
                     {
                         for (std::size_t arity = *thunkStart; arity < projected.parameters.size(); ++arity)
@@ -3772,13 +3803,28 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             else thunk.dispatchSymbol = symbol;
                             thunk.isTrivial = false;
                             thunk.clangUsr = cppDefaultArgumentThunkUsr(*projected.clangUsr, arity);
-                            thunk.canonicalFunctionType = truncatedCanonicalFunctionType(*method, arity, astContext);
+                            if (hasNonTrivialByValueParam) adaptByValueParameters(thunk, arity);
+                            else thunk.canonicalFunctionType = truncatedCanonicalFunctionType(*method, arity, astContext);
                             thunk.isVirtual = false;
                             thunk.isPureVirtual = false;
                             thunk.dllImport = false;
                             value.methods.push_back(std::move(thunk));
                         }
                         for (auto& parameter : projected.parameters) clearDefaultArgument(parameter);
+                    }
+                    if (hasNonTrivialByValueParam)
+                    {
+                        const std::size_t fullArity = projected.parameters.size();
+                        const auto symbol = cppDefaultArgumentThunkSymbol(*ownerUsr, *projected.clangUsr, fullArity);
+                        if (projected.isStatic || projected.kind == CppMethodKind::Constructor)
+                            projected.externalSymbol = symbol;
+                        else projected.dispatchSymbol = symbol;
+                        projected.isTrivial = false;
+                        projected.clangUsr = cppDefaultArgumentThunkUsr(*projected.clangUsr, fullArity);
+                        adaptByValueParameters(projected, fullArity);
+                        projected.isVirtual = false;
+                        projected.isPureVirtual = false;
+                        projected.dllImport = false;
                     }
                     value.methods.push_back(std::move(projected));
                 }
@@ -4078,6 +4124,36 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 // ES: ID1. Un metodo publico heredado con argumentos predeterminados tambien se
                                 //     llama con menos argumentos: un adaptador de miembro del record derivado por
                                 //     cada numero de argumentos escritos, como los metodos propios (T19-006).
+                                const bool inheritedByValueParam = inherited.kind == CppMethodKind::Method &&
+                                    !inherited.isStatic && !inherited.variadic &&
+                                    inherited.refQualifier == CppMethodRefQualifier::None &&
+                                    std::any_of(method->param_begin(), method->param_end(),
+                                                [](const clang::ParmVarDecl* p) {
+                                                    return cppNonTrivialRecordValue(p->getType());
+                                                });
+                                const auto adaptInheritedByValue = [&](CppMethodDeclaration& target, std::size_t arity) {
+                                    std::vector<clang::QualType> paramTypes;
+                                    paramTypes.reserve(arity);
+                                    for (std::size_t idx = 0; idx < arity && idx < method->getNumParams(); ++idx)
+                                    {
+                                        auto type = method->getParamDecl(static_cast<unsigned>(idx))->getType();
+                                        if (cppNonTrivialRecordValue(type))
+                                        {
+                                            type = cppByValueAdapterType(astContext, type);
+                                            auto& param = target.parameters[idx];
+                                            param.typeSpelling = type.getAsString();
+                                            param.canonicalTypeSpelling = type.getCanonicalType().getAsString();
+                                            param.type = describeType(type, astContext);
+                                        }
+                                        paramTypes.push_back(type);
+                                    }
+                                    clang::FunctionProtoType::ExtProtoInfo info;
+                                    if (const auto* proto = method->getType()->getAs<clang::FunctionProtoType>())
+                                        info.ExceptionSpec = proto->getExtProtoInfo().ExceptionSpec;
+                                    target.canonicalFunctionType = astContext
+                                        .getFunctionType(method->getReturnType(), paramTypes, info)
+                                        .getCanonicalType().getAsString();
+                                };
                                 const auto inheritedThunkStart = inherited.kind == CppMethodKind::Method &&
                                         !inherited.isStatic && !inherited.variadic &&
                                         inherited.refQualifier == CppMethodRefQualifier::None
@@ -4092,13 +4168,24 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                         thunk.dispatchSymbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity);
                                         thunk.isTrivial = false;
                                         thunk.clangUsr = cppDefaultArgumentThunkUsr(*usr, arity);
-                                        thunk.canonicalFunctionType =
+                                        if (inheritedByValueParam) adaptInheritedByValue(thunk, arity);
+                                        else thunk.canonicalFunctionType =
                                             truncatedCanonicalFunctionType(*method, arity, astContext);
                                         thunk.isVirtual = false;
                                         thunk.isPureVirtual = false;
                                         value.methods.push_back(std::move(thunk));
                                     }
                                     for (auto& parameter : inherited.parameters) clearDefaultArgument(parameter);
+                                }
+                                if (inheritedByValueParam)
+                                {
+                                    const std::size_t fullArity = inherited.parameters.size();
+                                    inherited.dispatchSymbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, fullArity);
+                                    inherited.isTrivial = false;
+                                    inherited.clangUsr = cppDefaultArgumentThunkUsr(*usr, fullArity);
+                                    adaptInheritedByValue(inherited, fullArity);
+                                    inherited.isVirtual = false;
+                                    inherited.isPureVirtual = false;
                                 }
                                 value.methods.push_back(std::move(inherited));
                             }
@@ -5615,7 +5702,11 @@ public:
         //     direccion.
         emitted.clear();
         std::lock_guard lock(mutex_);
-        if (!ast_ || source_.empty() || !ast_->getASTContext().getLangOpts().CPlusPlus) return true;
+        // L02: a PCH-materialized session has an empty buffer source_ because all declarations come from
+        // `-include-pch`; still emit member/constructor thunks by compiling snippets on top of that PCH.
+        const bool hasPrecompiledHeader = options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty();
+        if (!ast_ || (source_.empty() && !hasPrecompiledHeader) || !ast_->getASTContext().getLangOpts().CPlusPlus)
+            return true;
         traceCppEmission("member adapters of " + inputPath_);
         std::set<std::string> wanted;
         for (const auto& symbol : symbols)
@@ -5642,10 +5733,16 @@ public:
                          // X3b: `self->Base::m(args)` non-virtual base call for `base.m(args)`. / Llamada no virtual
                          //     a la base para `base.m(args)`.
                          bool nonVirtual = false; };
-        const auto defaultArities = [](const clang::FunctionDecl& function) {
+        const auto hasByValueRecordParam = [](const clang::FunctionDecl& function) {
+            for (unsigned index = 0; index < function.getNumParams(); ++index)
+                if (cppNonTrivialRecordValue(function.getParamDecl(index)->getType())) return true;
+            return false;
+        };
+        const auto defaultArities = [&](const clang::FunctionDecl& function) {
             std::vector<std::size_t> arities;
             for (unsigned index = 0; index < function.getNumParams(); ++index)
                 if (function.getParamDecl(index)->hasDefaultArg()) arities.push_back(index);
+            if (hasByValueRecordParam(function)) arities.push_back(function.getNumParams());
             return arities;
         };
         std::vector<Request> requests;
@@ -5728,24 +5825,30 @@ public:
                                     //     default-argument adapter's identity; Clang supplies the remaining
                                     //     defaults.
                                     if (llvm::isa<clang::CXXConstructorDecl>(method) && !method->isImplicit())
+                                    {
+                                        const bool methodByValue = hasByValueRecordParam(*method);
                                         for (const auto arity : defaultArities(*method))
                                         {
                                             auto defaulted = cppVirtualBaseLifetimeSymbol(
                                                 *recordUsr, cppDefaultArgumentThunkUsr(*usr, arity));
                                             if (wanted.contains(defaulted) && found.insert(defaulted).second)
                                                 requests.push_back({std::move(defaulted), record, method, false,
-                                                                    nullptr, arity, false, false, true});
+                                                                    nullptr, arity, methodByValue, false, true});
                                         }
+                                    }
                                 }
                                 // T19-006: the record's own methods with default arguments. / Los propios.
                                 // ID1: and the inherited ones, called on the derived object. / Y los heredados.
+                                // L01: also constructors/methods taking non-trivial records by value.
                                 if (current == record || !llvm::isa<clang::CXXConstructorDecl>(method))
+                                {
+                                    const bool methodByValue = hasByValueRecordParam(*method);
                                     for (const auto arity : defaultArities(*method))
                                     {
                                         auto adapter = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity);
                                         if (wanted.contains(adapter) && found.insert(adapter).second)
                                             requests.push_back({std::move(adapter), record, method, false, nullptr,
-                                                                arity});
+                                                                arity, methodByValue});
                                         if (!method->isStatic() && !llvm::isa<clang::CXXConstructorDecl>(method) &&
                                             !llvm::isa<clang::CXXDestructorDecl>(method))
                                         {
@@ -5755,12 +5858,13 @@ public:
                                                 found.insert(nonVirtualDefault).second)
                                             {
                                                 Request request{std::move(nonVirtualDefault), record, method, false,
-                                                                nullptr, arity};
+                                                                nullptr, arity, methodByValue};
                                                 request.nonVirtual = true;
                                                 requests.push_back(std::move(request));
                                             }
                                         }
                                     }
+                                }
                                 // T12-004: an own member operator, called as a free function.
                                 // X2: a conversion operator too. / Tambien un operador de conversion.
                                 // X2: an inherited operator too, called on the derived object. / Tambien un operador
@@ -5829,11 +5933,13 @@ public:
                                     symbols.emplace_back(cppVirtualBaseLifetimeSymbol(*recordUsr,
                                         cppDefaultArgumentThunkUsr(*constructorUsr, arity)), arity);
                                 }
+                            const bool ctorByValue = hasByValueRecordParam(*constructor);
                             for (const auto& [symbol, arity] : symbols)
                                 if (auto heap = cppHeapConstructSymbol(symbol);
                                     wanted.contains(heap) && found.insert(heap).second)
                                 {
-                                    Request request{std::move(heap), record, constructor, false, nullptr, arity};
+                                    Request request{std::move(heap), record, constructor, false, nullptr, arity,
+                                                    ctorByValue};
                                     request.heapNew = true;
                                     requests.push_back(std::move(request));
                                 }
