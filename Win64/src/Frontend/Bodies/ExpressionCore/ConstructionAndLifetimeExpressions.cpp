@@ -669,6 +669,8 @@ void ProjectMethodBodyModel::completePlacementConstructionResult(
 bool ProjectMethodBodyModel::completePlacementImportedTarget(
     const ast::AstNode* expression,
     const CppImportedTypeDeclaration& imported,
+    std::string_view targetTypeKey,
+    std::optional<std::size_t> targetOrdinal,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
     const std::string name = imported.identity.fullyQualifiedName();
@@ -716,6 +718,37 @@ bool ProjectMethodBodyModel::completePlacementImportedTarget(
             "trailing placement construction is not supported for the C/C++ type '" + name + "'");
         return false;
     }
+    // EN: PC1. The lifetime has to be endable where it is started. An object in storage the program only
+    //     borrows is ended with `destroy`, which destroys it at its address by calling the record's IMPORTED
+    //     destructor; a record that needs destruction and whose destructor was not imported (it is private,
+    //     deleted, or its definition never reached this compilation) could be constructed here and never
+    //     destroyed, and the failure would appear far away, as a lowering that finds no destructor. It is
+    //     refused at the construction instead, which is the place that can name the type and the storage.
+    // ES: PC1. La vida debe poder terminarse donde empieza. Un objeto en almacenamiento prestado se termina
+    //     con `destroy`, que lo destruye en su direccion llamando al destructor IMPORTADO del record; un record
+    //     que necesita destruccion y cuyo destructor no se importo (es privado, esta borrado o su definicion
+    //     nunca llego a esta compilacion) podria construirse aqui y no destruirse nunca, y el fallo apareceria
+    //     lejos, como una bajada que no encuentra destructor. Se rechaza en la construccion.
+    if (record && memberModel_ != nullptr && targetOrdinal.has_value() &&
+        memberModel_->typeRequiresValueDrop(targetTypeKey))
+    {
+        bool destructor = false;
+        for (const std::size_t member : memberModel_->membersOfType(*targetOrdinal))
+            if (member < memberModel_->members().size() &&
+                memberModel_->members()[member].kind == ClassMemberKind::Destructor)
+            {
+                destructor = true;
+                break;
+            }
+        if (!destructor)
+        {
+            diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
+                diagnostics::DiagnosticSeverity::Error, expression->range(),
+                "placement construction of '" + name + "' has no imported destructor to end its lifetime "
+                    "with; the object could not be destroyed");
+            return false;
+        }
+    }
     return true;
 }
 
@@ -755,7 +788,7 @@ ProjectMethodBodyModel::analyzeExpressionKindPlacementConstructionExpression(
     const auto* importedTarget =
         targetOrdinal ? nameLookup_->cppImportedType(*targetOrdinal) : nullptr;
     if (importedTarget != nullptr &&
-        !completePlacementImportedTarget(expression, *importedTarget, diagnostics))
+        !completePlacementImportedTarget(expression, *importedTarget, targetType, targetOrdinal, diagnostics))
     {
         result.valid = false;
         return result;
@@ -1438,31 +1471,31 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
             //     sitio sobre almacenamiento de otro-- nunca pidio esa memoria, asi que borrarlo liberaria
             //     almacenamiento que el objeto no posee. Esa vida termina con `destroy p`, que lo destruye en su
             //     direccion y no libera nada.
+            // EN: The provenance travels with the expression, so the question is asked of the operand and not
+            //     of a name: a local carries what its initializer gave it, a `move` and a conversion keep it, a
+            //     conditional reports borrowed when either arm does, and an assignment joins it into the
+            //     destination local. A field, a call result, an element and a cast of an integer carry nothing,
+            //     and there the compiler knows no more than C++ does about where the storage came from.
+            // ES: La procedencia viaja con la expresion, asi que la pregunta se le hace al operando y no a un
+            //     nombre: un local lleva lo que le dio su inicializador, un `move` y una conversion lo
+            //     conservan, un condicional informa prestado si lo es alguna rama, y una asignacion lo une en el
+            //     local destino. Un campo, el resultado de una llamada, un elemento y la conversion de un
+            //     entero no llevan nada, y ahi el compilador no sabe de donde vino el almacenamiento mas de lo
+            //     que sabe C++.
             if (operand.valid && !expression->flag() && nameLookup_ != nullptr &&
-                operand.typeKey.size() > 1 && operand.typeKey.ends_with('*') &&
-                expression->first() != nullptr &&
-                expression->first()->kind() == ast::AstNodeKind::IdentifierExpression)
+                operand.storageOwnership == sema::OwnershipKind::Borrowed &&
+                operand.typeKey.size() > 1 && operand.typeKey.ends_with('*'))
             {
                 const std::string_view pointee(
                     operand.typeKey.data(), operand.typeKey.size() - 1);
                 const std::optional<std::size_t> pointeeOrdinal = namedTypeOrdinalForTypeKey(pointee);
-                const std::optional<ScopeName> deletedLocal =
-                    lookupScopeName(scopeOrdinal, expression->first()->text());
-                const bool borrowedStorage = deletedLocal.has_value() &&
-                    deletedLocal->kind == ScopeNameKind::Local &&
-                    deletedLocal->semanticOrdinal < locals_.size() &&
-                    locals_[deletedLocal->semanticOrdinal].storageOwnership ==
-                        sema::OwnershipKind::Borrowed;
-                if (borrowedStorage && pointeeOrdinal.has_value() &&
-                    nameLookup_->cppImportedTypeIndex(*pointeeOrdinal))
-                {
+                if (pointeeOrdinal.has_value() && nameLookup_->cppImportedTypeIndex(*pointeeOrdinal))
                     diagnostics.report(
                         diagnostics::DiagnosticId::InvalidOperand,
                         diagnostics::DiagnosticSeverity::Error,
                         expression->range(),
                         "delete of a C/C++ object in borrowed storage would release storage it does not own; "
                         "use destroy to end its lifetime");
-                }
             }
             const bool deletesBorrowedArray = operand.valid && expression->flag() &&
                 ProjectTypeConversion::isNativeArray(operand.typeKey) &&

@@ -1007,6 +1007,15 @@ ProjectMethodBodyModel::analyzeExpressionKindConditionalExpression(
         result.readonlyReceiver = true;
         result.ownership = sema::OwnershipKind::Borrowed;
     }
+    // EN: PC1. The same for the provenance of the storage: the result is one branch or the other, so storage
+    //     that either branch only borrows is storage the result only borrows. `delete` reads this to refuse to
+    //     release storage that does not belong to the object.
+    // ES: PC1. Lo mismo con la procedencia del almacenamiento: el resultado es una rama o la otra, asi que un
+    //     almacenamiento que cualquiera de las dos solo tiene prestado tambien lo tiene prestado el resultado.
+    //     `delete` lo lee para no liberar almacenamiento que no pertenece al objeto.
+    if (result.valid && (whenTrue.storageOwnership == sema::OwnershipKind::Borrowed ||
+                         whenFalse.storageOwnership == sema::OwnershipKind::Borrowed))
+        result.storageOwnership = sema::OwnershipKind::Borrowed;
     return result;
 }
 }

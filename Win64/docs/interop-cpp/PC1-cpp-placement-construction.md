@@ -47,9 +47,11 @@ Storage and lifetime:
   it. This is the ownership the placement expression already published, and it is why a local initialized by a
   placement construction is skipped by the automatic storage release of lexical cleanup;
 - the lifetime ends with `destroy p`, which destroys the object at its address and releases nothing;
-- `delete p` on a pointer whose storage is borrowed is now rejected for an imported type. C++'s `delete`
-  destroys the object AND releases its storage through the record's own `operator delete`; for storage the
-  object never allocated that would free memory it does not own. The diagnostic points at `destroy`;
+- `delete p` on a pointer whose storage is borrowed is rejected for an imported type. C++'s `delete` destroys
+  the object AND releases its storage through the record's own `operator delete`; for storage the object never
+  allocated that would free memory it does not own. The diagnostic points at `destroy`. The question is asked
+  of the operand's storage provenance, not of a name, so it follows the pointer through the forms that carry
+  that provenance (below);
 - the allocator form `new (allocator) T(args)` stays rejected for an imported type. That form OWNS the
   storage it allocated, and the obligation to return it to that allocator is carried by the object's class
   descriptor sidecar. An imported object has no descriptor and no header of this compiler's making, so there
@@ -61,6 +63,30 @@ Storage and lifetime:
 A NativeSharp target keeps its previous behaviour in every respect, including the zero-initialization of the
 storage before the constructor runs and the class descriptor written into the object header.
 
+## How the provenance of the storage travels
+
+The rejection of `delete` is only as good as the provenance it reads. What carries it today:
+
+- a local declared with an initializer takes the initializer's provenance
+  (`finishVariableAnalysis`, `pendingStorageOwnership`), so `T* q = p;` keeps it;
+- reading a local carries the local's provenance into the expression
+  (`analyzeLocalIdentifier`), which is what makes the previous point work and what the
+  `delete` check reads;
+- `move(p)` keeps it (`MoveExpressions.cpp`);
+- a conversion keeps it (`ConversionExpressions.cpp`), so a cast or an upcast of the pointer does not lose it;
+- a conditional reports borrowed when either branch does, by the same rule that already keeps the borrow of
+  either branch (added here);
+- an assignment joins it into the destination local, as the pointer's other MAY properties are joined
+  (`validateAssignmentTargetStorage`, added here): once any reachable assignment can leave the pointer on
+  borrowed storage, `delete` on that local stays refused.
+
+What carries nothing, and is therefore accepted as it was: a field, the result of a call, an element of an
+array, and a pointer rebuilt from an integer. The provenance of those is not a property of the expression and
+the compiler would have to prove it across stores it cannot see. Rejecting `delete` there would refuse the
+documented heap form too (a `T*` field or a factory result created with `new T(args)`, which HN1 supports and
+whose `delete` is correct), so the boundary is where C++ itself offers nothing: `delete` on a pointer whose
+origin the program does not state is the programmer's claim, in NativeSharp as in C++.
+
 ## Change
 
 - `src/Frontend/Bodies/ExpressionCore/ConstructionAndLifetimeExpressions.cpp`:
@@ -69,8 +95,18 @@ storage before the constructor runs and the class descriptor written into the ob
   - `analyzeExpressionKindPlacementConstructionExpression`: the rejection is gone; an imported target is
     checked by that function and then follows the ordinary construction site. The allocator form is rejected
     for an imported target, after allocator selection has been determined;
-  - `analyzeExpressionKindDeleteExpression`: `delete p` is rejected when `p` is a local whose storage
-    ownership is borrowed and whose pointee is an imported type.
+  - `analyzeExpressionKindDeleteExpression`: `delete p` is rejected when the OPERAND's storage ownership is
+    borrowed and its pointee is an imported type. Reading the operand instead of recognizing a local by name
+    is what makes the rejection follow aliases, moves, conversions and conditionals.
+  - `completePlacementImportedTarget` also refuses a record that needs destruction and has no imported
+    destructor member: `destroy` ends such an object by calling that destructor, so without it the object
+    could be constructed and never destroyed, and the failure would appear far away as a lowering that finds
+    no destructor.
+- `src/Frontend/Bodies/ExpressionCore/OperatorAndConditionalExpressions.cpp`: a conditional expression keeps
+  the borrowed storage provenance of either branch, beside the borrow of either branch it already kept.
+- `src/Frontend/Bodies/AssignmentAnalyzer.cpp`, `validateAssignmentTargetStorage`: an assignment to a pointer
+  local joins the source's borrowed storage provenance into the local, where that function already joins the
+  pointer's one-past-end and C alias properties.
 - `include/nativesharp/Frontend/ProjectMethodBodyModel.h`: declaration of `completePlacementImportedTarget`.
 - `src/Frontend/MIR/Internal/MirNodeMachine.cpp`, `PlacementConstruction`:
   - the size and alignment of an imported target come from the imported value layout of the target type, the
@@ -91,10 +127,35 @@ constructor member and the borrowed storage ownership for any type.
   own) to rejected. This is reachable today only through a pointer whose storage ownership is borrowed, which
   until now could not be produced by a placement construction of an imported type.
 
+## The route, checked statically
+
+- Constructor. The construction site selects among the type's imported constructors; the MIR placement node
+  carries the selected member and the LLVM lowering calls it with the storage first and the arguments after.
+  That is the same call the construction of a C++ value in its destination emits
+  (`lowerValueConstruction`, the ordinary branch), so the ABI assumption is not a new one.
+- Destructor. `destroy p` lowers to the in-place drop, which calls the record's imported destructor and
+  releases no storage (`emitValueDropAddress`); a record whose destructor is trivial drops to nothing, as in
+  C++. A record that needs destruction and has no imported destructor is now refused at the construction.
+- Layout and alignment. Both come from the imported value layout of the target type, the same query the value
+  construction uses. The destination is a `T*` of exact type, so its alignment is the type's.
+- Construction failure. The constructor call is a potentially throwing call, as everywhere else. Nothing is
+  registered to destroy a half-constructed object and nothing releases the storage: the storage is the
+  caller's and a constructor that throws leaves no object, which is what C++ does for placement.
+- Virtual bases. A record with virtual bases has its constructor and destructor imported as the virtual-base
+  lifetime adapters (X3-03): the interop layer sets `virtualBaseRecordUsr` on the record's lifetime family, so
+  the member the placement path calls is already that adapter, which passes the Microsoft most-derived flag.
+  No special case here.
+- `destroy` against storage release. `destroy` is the in-place drop; `delete` destroys and releases. The
+  placement expression publishes borrowed storage, cleanup never releases the storage of a
+  placement-constructed local, and `delete` on borrowed storage of an imported type is refused.
+
 ## Limits and pending
 
 - Not compiled, not linked and not run at this stage, by instruction: the chain was reviewed statically from
   the analysis through the MIR to the existing placement lowering.
+- Not verified: an object initializer on an imported placement target (`new (p) T { field = ... }`). The
+  lowering runs those assignments with the storage as the receiver, which for an imported record are ordinary
+  writes through its imported field offsets, but the combination was not observed.
 - Not verified: that the construction model resolves imported constructors for a site of placement kind
   exactly as it does for a value or heap site. Site kind does not take part in candidate collection or
   ranking as far as the code shows, and the HIR requires a resolved binding either way, but this has not been
