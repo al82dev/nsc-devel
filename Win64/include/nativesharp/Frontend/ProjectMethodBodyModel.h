@@ -6039,6 +6039,8 @@ private:
     std::unordered_set<std::size_t> assignedLocals_;
     std::unordered_map<std::size_t, std::size_t> activeUnionMembers_;
     std::unordered_set<std::size_t> nonNullStorages_;
+    // PC1: the storages whose current value may point at storage the program only borrows.
+    std::unordered_set<std::size_t> borrowedStorages_;
     std::unordered_map<std::size_t, OwnershipFlowIntegerRange> integerRanges_;
     std::unordered_map<std::size_t, std::size_t> activeVariantCases_;
     // State on each truth edge of a boolean expression. A collapsed post-expression snapshot is

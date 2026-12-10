@@ -96,6 +96,19 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeLocalIde
     applyIdentifierFlowFacts(result, scopeName.semanticOrdinal * 2U);
     result.objectLifetimeOwnership = local.objectLifetimeOwnership;
     result.storageOwnership = local.storageOwnership;
+    // EN: PC1. For a POINTER the provenance of the storage is a property of the value, not of the variable: a
+    //     local that received a placement pointer and was later assigned a pointer the program owns no longer
+    //     holds borrowed storage, and `delete` on it is legitimate. The flow fact answers that, and it is
+    //     joined with OR, so a path that leaves borrowed storage in the pointer keeps the answer. The symbol's
+    //     ownership stays the MAY property it was for every other kind of local.
+    // ES: PC1. Para un PUNTERO la procedencia del almacenamiento es propiedad del valor, no de la variable: un
+    //     local que recibio un puntero de construccion en sitio y luego uno propio ya no lleva almacenamiento
+    //     prestado, y `delete` sobre el es legitimo. Lo responde el hecho de flujo, unido con OR. La propiedad
+    //     del simbolo sigue siendo MAY para cualquier otra clase de local.
+    if (local.storageOwnership == sema::OwnershipKind::Borrowed &&
+        ProjectTypeConversion::isPointer(local.typeKey) &&
+        !borrowedStorages_.contains(scopeName.semanticOrdinal * 2U))
+        result.storageOwnership = sema::OwnershipKind::None;
     result.borrowedElementSlots = local.borrowedElementSlots;
     if (!applyLocalIdentifierOwnership(result, expression, scopeName, local, diagnostics)) return {};
     completeLocalIdentifier(

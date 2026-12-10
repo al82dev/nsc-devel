@@ -76,21 +76,19 @@ The rejection of `delete` is only as good as the provenance it reads. What carri
 - a conversion keeps it (`ConversionExpressions.cpp`), so a cast or an upcast of the pointer does not lose it;
 - a conditional reports borrowed when either branch does, by the same rule that already keeps the borrow of
   either branch (added here);
-- an assignment joins it into the destination local, as the pointer's other MAY properties are joined
-  (`validateAssignmentTargetStorage`, added here): once any reachable assignment can leave the pointer on
-  borrowed storage, `delete` on that local stays refused.
+- for a POINTER local the answer is FLOW-SENSITIVE, because the provenance of the storage is a property of
+  the value and not of the variable. A fact in the ownership-flow state (`OwnershipFlowStorageFacts::
+  borrowedStorage`) says that the local's current value may point at borrowed storage. A declaration that
+  gives a pointer local such a value seeds it; an assignment sets it when the source is borrowed and CLEARS it
+  when the source has any other provenance; the join of two branches takes the OR of them, so one path that
+  leaves borrowed storage in the pointer keeps `delete` refused. Reading the local reports the fact, so every
+  expression built from it carries it.
 
-That last one is a MAY join and never clears, which is a decision and not an oversight. A local that once
-received a placement pointer keeps the mark even after it is reassigned a pointer the program owns, so
-`p = new T(args); delete p;` after such an assignment is refused: a false rejection, and the diagnostic says
-what to do (delete that object through a pointer of its own). Clearing the mark correctly needs the fact to be
-flow-sensitive -- inserted on an assignment from borrowed storage, cleared on any other, and united at every
-control-flow join -- which means a new fact in the ownership-flow snapshot that every branch and loop captures
-and restores. The ownership-flow framework has the shape for it (`OwnershipFlowStorageFacts`, the dense
-storage facts captured and restored around branches), so it is a contained piece of work, but it is work on
-shared infrastructure that cannot be validated here, while the alternative is to accept a silent free of
-storage the object does not own. The conservative mark stays until that fact exists; the pointer's other
-qualifier joins in that same function are MAY properties for the same reason.
+So `p = new T(args); delete p;` after the same local held a placement pointer is accepted again, which a
+conservative MAY mark on the symbol refused, and `if (c) p = new (buf) T(); delete p;` stays refused. The
+symbol keeps the MAY ownership it always had, which is what a declaration copied from the local reads and what
+every other kind of local (a class reference, a `scope` local) uses unchanged: the flow fact narrows the answer
+only for pointer locals.
 
 What carries nothing, and is therefore accepted as it was: a field, the result of a call, an element of an
 array, and a pointer rebuilt from an integer. The provenance of those is not a property of the expression and
@@ -185,9 +183,16 @@ pointer local that copies a placement pointer now prints `borrowed`.
 
 - Not compiled, not linked and not run at this stage, by instruction: the chain was reviewed statically from
   the analysis through the MIR to the existing placement lowering.
-- Not verified: an object initializer on an imported placement target (`new (p) T { field = ... }`). The
-  lowering runs those assignments with the storage as the receiver, which for an imported record are ordinary
-  writes through its imported field offsets, but the combination was not observed.
+- An object initializer on an imported placement target is not a case: the extra children a construction node
+  can carry are the IMPLICIT field initializers of the target, collected only when the construction selected
+  the implicit default constructor (`collectImplicitOrdinaryConstructionFields`), and for an imported record
+  that selection means its default constructor is trivial, which by C++'s own rules makes the default
+  constructor of every field trivial too, so nothing is collected.
+- An abstract record, and a constructor that is deleted or inaccessible, are not checked here and are not
+  plumbed: `CppImportedTypeDeclaration` does not carry abstractness, and carrying it would mean a new flag in
+  the cached header index format. The exposure is the same as for `new T(args)` and it is a diagnosed interop
+  error when Clang refuses to generate the constructor adapter, not a silent miscompile. The decision is to
+  leave it there rather than change a cache format for a better message.
 - Not verified: that the construction model resolves imported constructors for a site of placement kind
   exactly as it does for a value or heap site. Site kind does not take part in candidate collection or
   ranking as far as the code shows, and the HIR requires a resolved binding either way, but this has not been

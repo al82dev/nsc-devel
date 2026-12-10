@@ -173,6 +173,7 @@ OwnershipFlowSnapshot ProjectMethodBodyModel::captureOwnershipFlow() const
             active != activeUnionMembers_.end())
             facts.activeUnionMember = active->second;
         facts.nonNull = nonNullStorages_.contains(storageKey);
+        facts.borrowedStorage = borrowedStorages_.contains(storageKey);
         if (const auto range = integerRanges_.find(storageKey); range != integerRanges_.end())
             facts.integerRange = range->second;
         if (const auto activeCase = activeVariantCases_.find(storageKey);
@@ -288,6 +289,7 @@ void ProjectMethodBodyModel::restoreOwnershipStorageFacts(
 {
     activeUnionMembers_.clear();
     nonNullStorages_.clear();
+    borrowedStorages_.clear();
     integerRanges_.clear();
     activeVariantCases_.clear();
     const auto restoreStorage = [&](std::size_t storageKey)
@@ -297,6 +299,7 @@ void ProjectMethodBodyModel::restoreOwnershipStorageFacts(
         if (facts->activeUnionMember.has_value())
             activeUnionMembers_.emplace(storageKey, *facts->activeUnionMember);
         if (facts->nonNull) nonNullStorages_.insert(storageKey);
+        if (facts->borrowedStorage) borrowedStorages_.insert(storageKey);
         if (facts->integerRange.has_value())
             integerRanges_.emplace(storageKey, *facts->integerRange);
         if (facts->activeVariantCase.has_value())
@@ -542,6 +545,9 @@ void ProjectMethodBodyModel::joinOwnershipStorageFact(
         joinedFacts.activeUnionMember = rightFacts->activeUnionMember;
     joinedFacts.nonNull = leftFacts != nullptr && rightFacts != nullptr &&
         leftFacts->nonNull && rightFacts->nonNull;
+    // PC1: one path that leaves borrowed storage in the pointer is enough to keep `delete` refused.
+    joinedFacts.borrowedStorage = (leftFacts != nullptr && leftFacts->borrowedStorage) ||
+        (rightFacts != nullptr && rightFacts->borrowedStorage);
     if (leftFacts != nullptr && rightFacts != nullptr &&
         leftFacts->integerRange.has_value() && rightFacts->integerRange.has_value())
     {

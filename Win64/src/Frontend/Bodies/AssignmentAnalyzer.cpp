@@ -1066,7 +1066,12 @@ bool ProjectMethodBodyModel::validateAssignmentTargetStorage(
         //     construccion en sitio sobre almacenamiento de otro-- `delete` debe seguir rechazado, porque
         //     liberarlo soltaria almacenamiento que el objeto no posee. `destroy` termina ese objeto.
         if (right.storageOwnership == sema::OwnershipKind::Borrowed)
+        {
             locals_[*assignmentTargetLocal].storageOwnership = sema::OwnershipKind::Borrowed;
+            borrowedStorages_.insert(*assignmentTargetLocal * 2U);
+        }
+        else
+            borrowedStorages_.erase(*assignmentTargetLocal * 2U);
         // EN: T08-D13. A reassigned C alias joins the contract of every assigned value: its mode becomes unknown
         //     (plain volatile, as a direct access to a record of mixed modes) when they disagree or the value is not
         //     a C alias, and its alignment is the smallest one.

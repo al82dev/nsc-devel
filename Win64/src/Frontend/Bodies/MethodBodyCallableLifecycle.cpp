@@ -173,6 +173,7 @@ void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& calla
     assignedLocals_.clear();
     activeUnionMembers_.clear();
     nonNullStorages_.clear();
+    borrowedStorages_.clear();
     integerRanges_.clear();
     activeVariantCases_.clear();
     conditionFlowBySyntax_.clear();
