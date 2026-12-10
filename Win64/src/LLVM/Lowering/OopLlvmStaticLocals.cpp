@@ -215,18 +215,28 @@ LLVMValueRef OopLlvmImplementation::staticLocalDestructor(std::size_t ordinal)
 //     registered, at most once (the initialization guard runs this code once), and the handlers run in reverse
 //     order of registration at normal termination. The node the runtime links is a private global of the module,
 //     so registration needs no allocation.
+//     L-103: a thread_local static local registers instead with `__nativesharp_thread_at_exit`, which keeps one
+//     list per thread and runs it when that thread ends, because that object has one instance per thread. Both
+//     registries take the same node shape and run their handlers in reverse order of registration.
 bool OopLlvmImplementation::emitStaticLocalExitRegistration(std::size_t ordinal, std::string& error)
 {
         const auto found = staticLocalStorage_.find(ordinal);
         if (found == staticLocalStorage_.end())
             return fail(error, "SL1 static local registration cannot find module storage");
         if (found->second.declaration == nullptr || !found->second.declaration->automaticDestruction) return true;
-        // EN: L-103. The exit handlers run once for the process; a per-thread object must be destroyed at the exit of
-        //     its own thread, which is not implemented.
-        // ES: L-103. Los manejadores de salida corren una vez por proceso; un objeto por hilo debe destruirse al
-        //     salir su hilo, lo que no esta implementado.
-        if (found->second.declaration->threadLocalStorage)
-            return fail(error, "L-103 a static thread_local local whose type needs destruction is not supported yet");
+        // EN: L-103. A per-thread object must be destroyed when its own thread ends, so a thread_local static local
+        //     registers with the image's thread exit registry (`__nativesharp_thread_at_exit`) and not with the
+        //     process one. The node is per thread as well: each thread links the destructor of its own instance
+        //     into its own list, and the thunk reads the thread-local state of the thread it runs on. A thread
+        //     that constructs nothing registers nothing, and a construction that fails leaves the state at 3, so
+        //     the thunk destroys only what this thread actually constructed.
+        // ES: L-103. Un objeto por hilo debe destruirse al terminar su propio hilo, asi que un local estatico
+        //     thread_local se registra en el registro de salida de hilo de la imagen (`__nativesharp_thread_at_exit`)
+        //     y no en el del proceso. El nodo tambien es por hilo: cada hilo enlaza el destructor de su propia
+        //     instancia en su propia lista, y el thunk lee el estado por hilo del hilo en que corre. Un hilo que no
+        //     construye nada no registra nada, y una construccion que falla deja el estado en 3, asi que el thunk
+        //     destruye solo lo que este hilo construyo.
+        const bool perThread = found->second.declaration->threadLocalStorage;
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMTypeRef fields[] = {ptr, ptr};
         LLVMTypeRef nodeType = LLVMStructTypeInContext(context_, fields, 2, 0);
@@ -239,11 +249,14 @@ bool OopLlvmImplementation::emitStaticLocalExitRegistration(std::size_t ordinal,
             LLVMSetInitializer(node, LLVMConstNamedStruct(nodeType, values, 2));
             LLVMSetLinkage(node, LLVMPrivateLinkage);
             LLVMSetAlignment(node, 8U);
+            if (perThread) LLVMSetThreadLocal(node, 1);
             found->second.exitNode = node;
         }
         LLVMTypeRef registerType = LLVMFunctionType(LLVMVoidTypeInContext(context_), &ptr, 1, 0);
-        LLVMValueRef registration = LLVMGetNamedFunction(module_, "__nativesharp_at_exit");
-        if (registration == nullptr) registration = LLVMAddFunction(module_, "__nativesharp_at_exit", registerType);
+        const char* const registrationName =
+            perThread ? "__nativesharp_thread_at_exit" : "__nativesharp_at_exit";
+        LLVMValueRef registration = LLVMGetNamedFunction(module_, registrationName);
+        if (registration == nullptr) registration = LLVMAddFunction(module_, registrationName, registerType);
         LLVMValueRef arguments[] = {node};
         buildNoUnwindCall(registerType, registration, arguments, 1, "");
         return true;

@@ -186,6 +186,13 @@ auto kernel32FoundationSymbols()
         "DeactivateActCtx",
         "ReleaseActCtx",
         "TlsSetValue",
+        // L-103: the thread exit registry of the image (see src/Runtime/WindowsRuntimeBuilder.cpp) destroys
+        //     each thread's `static thread_local` instances when that thread ends. Fiber local storage is the
+        //     only slot of these that calls back on thread exit, so it is the one the registry uses.
+        "FlsAlloc",
+        "FlsFree",
+        "FlsGetValue",
+        "FlsSetValue",
         "RaiseException",
         // Stage 53.1 "Time" -- NativeClock's three raw wrappers (see
         // src/Runtime/WindowsRuntimeBuilder.cpp) import these directly from KERNEL32.dll.
