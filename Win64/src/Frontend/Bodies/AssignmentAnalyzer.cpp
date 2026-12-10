@@ -1057,6 +1057,16 @@ bool ProjectMethodBodyModel::validateAssignmentTargetStorage(
         // a pointer readonly or one-past, later dereference must remain conservative.
         locals_[*assignmentTargetLocal].onePastEndPointer =
             locals_[*assignmentTargetLocal].onePastEndPointer || right.onePastEndPointer;
+        // EN: PC1. The provenance of the storage joins the same way and for the same reason: once any
+        //     reachable assignment can leave the pointer on storage the program only borrows -- a placement
+        //     construction into storage somebody else owns -- `delete` on it must stay refused, because
+        //     releasing it would free storage the object does not own. `destroy` ends such an object.
+        // ES: PC1. La procedencia del almacenamiento se une igual y por lo mismo: si alguna asignacion
+        //     alcanzable puede dejar el puntero sobre almacenamiento que el programa solo tiene prestado --una
+        //     construccion en sitio sobre almacenamiento de otro-- `delete` debe seguir rechazado, porque
+        //     liberarlo soltaria almacenamiento que el objeto no posee. `destroy` termina ese objeto.
+        if (right.storageOwnership == sema::OwnershipKind::Borrowed)
+            locals_[*assignmentTargetLocal].storageOwnership = sema::OwnershipKind::Borrowed;
         // EN: T08-D13. A reassigned C alias joins the contract of every assigned value: its mode becomes unknown
         //     (plain volatile, as a direct access to a record of mixed modes) when they disagree or the value is not
         //     a C alias, and its alignment is the smallest one.

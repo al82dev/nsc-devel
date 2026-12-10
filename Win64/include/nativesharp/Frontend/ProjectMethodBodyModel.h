@@ -2885,6 +2885,8 @@ private:
     bool completePlacementImportedTarget(
         const ast::AstNode* expression,
         const CppImportedTypeDeclaration& imported,
+        std::string_view targetTypeKey,
+        std::optional<std::size_t> targetOrdinal,
         diagnostics::DiagnosticEngine& diagnostics) const;
     void completePlacementConstructionResult(
         ExpressionResult& result,
