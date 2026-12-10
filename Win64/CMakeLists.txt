@@ -892,6 +892,7 @@ if(LLVM_FOUND)
         endif()
         add_library(nsc_cpp_interop STATIC src/Interop/Cpp/ClangSession.cpp src/Interop/Cpp/ClangAbiPlan.cpp src/Interop/Cpp/CppProjectSessions.cpp
             src/Interop/Cpp/ClangInvocationBuilder.cpp src/Interop/Cpp/ClangDiagnosticConsumer.cpp
+            src/Interop/Cpp/CppLibraryReferenceInput.cpp
             src/Interop/Cpp/ClangSessionAction.cpp src/Interop/Cpp/ClangCancellationFileSystem.cpp
             src/Interop/Cpp/CppSessionConfigurationIdentity.cpp
             src/Interop/Cpp/CppHeaderCacheKey.cpp src/Interop/Cpp/CppHeaderIndexWriter.cpp
