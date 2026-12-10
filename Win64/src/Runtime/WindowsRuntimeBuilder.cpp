@@ -1465,9 +1465,14 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     // __nativesharp_thread_at_exit_run(): runs the calling thread's list, one node at a time. The node is
     // taken off the list BEFORE its handler runs, so a handler that registers another per-thread object leaves
     // it at the head and it is destroyed next, before the nodes registered before it, and no node runs twice.
+    // The entry block of a function may have no predecessors, and the loop branches back to the block that
+    // takes the next node, so the entry is a block of its own that only enters the loop.
+    LLVMBasicBlockRef runEntry = LLVMAppendBasicBlockInContext(context, run, "entry");
     LLVMBasicBlockRef take = LLVMAppendBasicBlockInContext(context, run, "take");
     LLVMBasicBlockRef call = LLVMAppendBasicBlockInContext(context, run, "call");
     LLVMBasicBlockRef drained = LLVMAppendBasicBlockInContext(context, run, "done");
+    LLVMPositionBuilderAtEnd(builder, runEntry);
+    LLVMBuildBr(builder, take);
     LLVMPositionBuilderAtEnd(builder, take);
     LLVMValueRef node = LLVMBuildLoad2(builder, pointerType, head, "node");
     LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, node, nullPointer, "empty");
