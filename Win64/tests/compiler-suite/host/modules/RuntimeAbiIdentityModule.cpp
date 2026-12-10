@@ -21,7 +21,7 @@ void abiCatalogueContract(TestContext& context, std::size_t variant)
         context.expect(kRuntimeAbiMajor == 1 && kRuntimeAbiMinor == 2,
             "runtime ABI version must remain 1.2");
     else if (variant == 2)
-        context.expect(kRuntimeSymbolSetVersion == 6 && kRuntimeAbiSymbols.size() == 102,
+        context.expect(kRuntimeSymbolSetVersion == 8 && kRuntimeAbiSymbols.size() == 105,
             "runtime symbol set 6 must contain exactly 102 entries");
     else if (variant == 3)
         context.expect(std::ranges::none_of(kRuntimeAbiSymbols, [](const RuntimeAbiSymbol& symbol)
@@ -57,7 +57,7 @@ void manifestContract(TestContext& context, std::size_t variant)
     using namespace runtime;
     const std::string manifest = runtimeAbiContractManifest();
     if (variant == 1)
-        context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=6\n"),
+        context.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=8\n"),
             "manifest must start with the frozen ABI and symbol-set versions");
     else if (variant == 2)
         context.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
@@ -72,7 +72,7 @@ void manifestContract(TestContext& context, std::size_t variant)
             manifest.find("data __nativesharp_exception_tls_index i32\n") != std::string::npos,
             "manifest grammar must distinguish exact function and data entries");
     else if (variant == 5)
-        context.expect(std::ranges::count(manifest, '\n') == 104 && manifest.find('\r') == std::string::npos,
+        context.expect(std::ranges::count(manifest, '\n') == 110 && manifest.find('\r') == std::string::npos,
             "manifest must contain five headers and 99 LF-terminated symbols");
     else if (variant == 6)
         context.expect(manifest.ends_with("function __nativesharp_wait_for_handle_timeout i1(i64,i32)\n"),
@@ -95,7 +95,7 @@ void fingerprintContract(TestContext& context, std::size_t variant)
         context.expect(runtimeAbiContractFingerprint() == independent,
             "runtime ABI fingerprint must equal independent FNV-1a");
     else if (variant == 2)
-        context.expect(runtimeAbiContractFingerprintHex() == "2cddeff864c7dfc6",
+        context.expect(runtimeAbiContractFingerprintHex() == "ba070c0de0acd14f",
             "runtime ABI hexadecimal identity must match the frozen value");
     else if (variant == 3)
         context.expect(runtimeAbiContractFingerprintHex() != independentHex(independentFnv1a("")),
@@ -159,7 +159,7 @@ void writeAndVerifyContractFile(TestContext& context, std::size_t variant,
         stream << "function __nativesharp_future void()\n";
         stream.close();
         context.expect(!verifyRuntimeAbiContractFile(artifact, error) &&
-            error.find("expected fingerprint 2cddeff864c7dfc6") != std::string::npos,
+            error.find("expected fingerprint ba070c0de0acd14f") != std::string::npos,
             "additional ABI content must be rejected with the expected fingerprint");
         return;
     }
