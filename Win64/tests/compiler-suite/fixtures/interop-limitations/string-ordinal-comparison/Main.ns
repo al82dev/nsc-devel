@@ -7,7 +7,11 @@ namespace Fixture
     {
         string bone = "bone";
         raii string built = bone + "";
-        raii string arm = "ar" + "m";
+        // `"ar" + "m"` is folded by the parser into one string literal (NSC-STRCAT), and a literal is not an
+        // owner, so a raii local cannot hold it. The stem keeps `arm` a string built at run time, which is
+        // what this fixture compares in ordinal order against the literals below.
+        string stem = "ar";
+        raii string arm = stem + "m";
         string none = null;
         int failures = 0;
         if (built < bone || bone < built || !(built <= bone) || !(built >= bone)) failures = failures + 1;
