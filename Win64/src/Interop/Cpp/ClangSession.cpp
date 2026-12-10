@@ -7096,9 +7096,29 @@ public:
         if (ast_->hasSema())
             if (auto* constructor = postParseSema().LookupDefaultConstructor(const_cast<clang::CXXRecordDecl*>(interface)))
                 defaultConstructible = !constructor->isDeleted() && constructor->getAccess() == clang::AS_public;
+        // EN: AO1. The adapter is a subobject of the NativeSharp object, at `storageOffset` inside it, so the
+        //     address a C++ API holds is not the start of any allocation and the global `operator delete` must
+        //     never see it. The adapter declares its OWN `operator delete`, which the deleting variant of the
+        //     interface's virtual destructor calls instead: with that, nothing in the module refers to the
+        //     global one, and a batch module of many adapters gives each its own.
+        //     `__nsc_owned` is the ownership: null while C++ only borrows the object, and the address of the
+        //     NativeSharp object once the program hands it over with `<adapter>_transfer`. A deletion with it
+        //     null traps, exactly as before; with it set, the object is destroyed and its storage released by
+        //     the compiler's own entry for that class, through `__nativesharp_release_object`.
+        // ES: AO1. El adaptador es un subobjeto del objeto NativeSharp, en `storageOffset` dentro de el, asi
+        //     que la direccion que tiene un API C++ no es el inicio de ninguna asignacion y el `operator
+        //     delete` global no debe verla nunca. El adaptador declara el SUYO, que llama la variante de
+        //     borrado del destructor virtual de la interfaz. `__nsc_owned` es la propiedad: nulo mientras C++
+        //     solo tiene prestado el objeto, y la direccion del objeto NativeSharp cuando el programa lo
+        //     entrega con `<adapter>_transfer`. Un borrado con el nulo atrapa, como antes; con el puesto, el
+        //     objeto se destruye y su almacenamiento se libera con la entrada propia de esa clase.
         definitionOut =
+            "extern \"C\" void " + request.adapterName + "_delete(void*);\n"
+            "extern \"C\" void __nativesharp_release_object(void*);\n"
             "struct " + request.adapterName + " final : " + interfaceName + " {\n  using " + interfaceName +
-            "::" + interface->getNameAsString() + ";\n  void* __nsc_self;\n" + overrides + "};\n" +
+            "::" + interface->getNameAsString() + ";\n  void* __nsc_self;\n  void* __nsc_owned = nullptr;\n"
+            "  static void operator delete(void* p) { " + request.adapterName + "_delete(p); }\n" +
+            overrides + "};\n" +
             constructors +
             // X3-01: constructed once, while its vtable pointer is still null (a new object is zeroed), by
             //     default when `base(args)` did not construct it. / Construido una vez, mientras su puntero de
@@ -7113,7 +7133,23 @@ public:
             "extern \"C\" void " + request.adapterName + "_destroy(void* object) { void* s = "
             "static_cast<char*>(object) + " + std::to_string(request.storageOffset) +
             "; if (*static_cast<void**>(s)) { static_cast<" + request.adapterName + "*>(s)->~" +
-            request.adapterName + "(); *static_cast<void**>(s) = nullptr; } }\n";
+            request.adapterName + "(); *static_cast<void**>(s) = nullptr; } }\n"
+            // AO1: the program hands the object over to C++, which from then on may delete it. Only an adapter
+            //     that was constructed can carry the ownership; the storage of one that was not is zero.
+            "extern \"C\" void " + request.adapterName + "_transfer(void* object) { void* s = "
+            "static_cast<char*>(object) + " + std::to_string(request.storageOffset) +
+            "; if (*static_cast<void**>(s)) static_cast<" + request.adapterName +
+            "*>(s)->__nsc_owned = object; }\n"
+            // AO1: what the adapter's `operator delete` calls, after the deleting destructor has already
+            //     destroyed the adapter subobject. The vtable pointer is cleared first, so the destruction of
+            //     the NativeSharp object skips the adapter instead of destroying it twice, and the ownership is
+            //     cleared so a second deletion traps. `__nsc_owned` is a pointer with a trivial destructor and
+            //     the subobject's storage is intact until this returns, which is what makes reading it here
+            //     sound in practice.
+            "extern \"C\" void " + request.adapterName + "_delete(void* p) { auto* a = static_cast<" +
+            request.adapterName + "*>(p); void* owner = a->__nsc_owned; if (!owner) __builtin_trap(); "
+            "a->__nsc_owned = nullptr; *static_cast<void**>(p) = nullptr; "
+            "__nativesharp_release_object(owner); }\n";
         declarationsOut = declarations;
         bindOut = bind;
         constructorEntriesOut = constructorEntries;
@@ -7245,6 +7281,8 @@ public:
             if (const auto* function = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
                 function && function->getIdentifier() && function->hasBody() &&
                 (function->getName() == bind || function->getName() == request.adapterName + "_destroy" ||
+                 function->getName() == request.adapterName + "_transfer" ||
+                 function->getName() == request.adapterName + "_delete" ||
                  constructorEntries.contains(function->getName().str())))
             {
                 generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function)));
@@ -7267,6 +7305,8 @@ public:
         if (!module) { error = "Clang emitted no module"; return nullptr; }
         std::vector<std::string> exported(constructorEntries.begin(), constructorEntries.end());
         exported.push_back(request.adapterName + "_destroy");
+        exported.push_back(request.adapterName + "_transfer"); // AO1
+        exported.push_back(request.adapterName + "_delete");   // AO1
         for (const auto& name : exported)
             if (auto* entry = module->getFunction(name); entry && !entry->isDeclaration())
             {
@@ -7280,8 +7320,12 @@ public:
         // The vtables of the abstract bases, which the adapter's constructor installs for an instant, point at the C
         // runtime's `_purecall`; a private trap stands for it. / Las vtables de las bases abstractas apuntan al
         // `_purecall` del runtime de C; lo sustituye una trampa privada.
-        // The same for the `operator delete` of a virtual destructor's deleting variant: C++ must not delete a
-        // NativeSharp object. / Lo mismo para el `operator delete` del destructor virtual de borrado.
+        // AO1: the same for the GLOBAL `operator delete`, which is now a net rather than the path: every adapter
+        // declares its own `operator delete`, which the deleting variant of the interface's virtual destructor
+        // calls, and that one honours the deletion when the program handed the object over and traps when it did
+        // not. A reference to the global one would mean a path that bypassed it, and it must not free a pointer
+        // into the middle of a NativeSharp object. / Lo mismo para el `operator delete` GLOBAL, que ahora es una
+        // red y no el camino: cada adaptador declara el suyo.
         std::vector<llvm::Function*> runtime;
         for (auto& candidate : *module)
             if (candidate.isDeclaration() &&
@@ -7331,6 +7375,10 @@ public:
             wanted.insert(bind);
             wanted.insert(request.adapterName + "_destroy");
             exported.push_back(request.adapterName + "_destroy");
+            wanted.insert(request.adapterName + "_transfer"); // AO1
+            exported.push_back(request.adapterName + "_transfer");
+            wanted.insert(request.adapterName + "_delete");
+            exported.push_back(request.adapterName + "_delete");
             for (const std::string& entry : constructorEntries)
             {
                 wanted.insert(entry);
@@ -7486,8 +7534,12 @@ public:
         // The vtables of the abstract bases, which the adapter's constructor installs for an instant, point at the C
         // runtime's `_purecall`; a private trap stands for it. / Las vtables de las bases abstractas apuntan al
         // `_purecall` del runtime de C; lo sustituye una trampa privada.
-        // The same for the `operator delete` of a virtual destructor's deleting variant: C++ must not delete a
-        // NativeSharp object. / Lo mismo para el `operator delete` del destructor virtual de borrado.
+        // AO1: the same for the GLOBAL `operator delete`, which is now a net rather than the path: every adapter
+        // declares its own `operator delete`, which the deleting variant of the interface's virtual destructor
+        // calls, and that one honours the deletion when the program handed the object over and traps when it did
+        // not. A reference to the global one would mean a path that bypassed it, and it must not free a pointer
+        // into the middle of a NativeSharp object. / Lo mismo para el `operator delete` GLOBAL, que ahora es una
+        // red y no el camino: cada adaptador declara el suyo.
         std::vector<llvm::Function*> runtime;
         for (auto& candidate : *module)
             if (candidate.isDeclaration() &&
