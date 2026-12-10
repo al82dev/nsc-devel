@@ -1383,8 +1383,11 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
 //     constructed instance must be destroyed when ITS OWN thread ends. The storage, the state and the exit node
 //     of such a local are thread-local globals of the image, which on Windows is the image's static TLS: one
 //     copy per THREAD, shared by every fiber that runs on that thread, released by the loader when the thread
-//     ends. The registry keeps that same unit: the list head is a thread-local global too and its callback is a
-//     TLS callback of the image.
+//     ends. The registry keeps that same unit: the list head is a TLS slot of the image, taken with `TlsAlloc`
+//     on the first registration of the process, and its callback is a TLS callback of the image. A
+//     `thread_local` global would have been the shorter spelling, but the MSVC ABI reaches one through
+//     `_tls_index`, defined by the TLS support object of the C runtime, and this runtime is linked into images
+//     that carry no C runtime.
 //
 //     Fiber local storage is NOT used, and the unit is why. An FLS value follows the FIBER: its callback also
 //     runs when a fiber is deleted and when the slot is freed, and a thread that ends while running a fiber
@@ -1438,7 +1441,25 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMTypeRef handlerType = functionType(voidType, {});
     // The shape the loader calls: (image base, reason, reserved), the reasons of DllMain.
     LLVMTypeRef callbackType = functionType(voidType, {pointerType, i32Type, pointerType});
-    LLVMValueRef head = LLVMAddGlobal(module, pointerType, "nsc_thread_exit_head");
+    // EN: L-103. The list head is a Win32 TLS SLOT, not a `thread_local` global. The MSVC ABI reaches a
+    //     thread-local global through `_tls_index`, which the TLS support object of the C runtime defines, and
+    //     this runtime is linked into images that carry no C runtime: the symbol would be unresolved in every
+    //     one of them. `TlsAlloc`/`TlsGetValue`/`TlsSetValue` need nothing but KERNEL32, and the runtime
+    //     already keeps the thread's current exception in a slot of its own the same way.
+    // ES: L-103. La cabeza de la lista es una RANURA TLS de Win32, no un global `thread_local`. El ABI de MSVC
+    //     llega a un global thread-local por `_tls_index`, que define el objeto de soporte TLS del runtime de
+    //     C, y este runtime se enlaza en imagenes que no llevan runtime de C: el simbolo quedaria sin resolver
+    //     en todas. `TlsAlloc`/`TlsGetValue`/`TlsSetValue` no necesitan mas que KERNEL32, y el runtime ya
+    //     guarda asi la excepcion actual del hilo en una ranura propia.
+    LLVMValueRef slot = LLVMAddGlobal(module, i32Type, "nsc_thread_exit_slot");
+    LLVMTypeRef tlsAllocType = functionType(i32Type, {});
+    LLVMTypeRef tlsFreeType = functionType(i32Type, {i32Type});
+    LLVMTypeRef tlsGetValueType = functionType(pointerType, {i32Type});
+    LLVMTypeRef tlsSetValueType = functionType(i32Type, {i32Type, pointerType});
+    LLVMValueRef tlsAlloc = findOrDeclare(module, "TlsAlloc", tlsAllocType);
+    LLVMValueRef tlsFree = findOrDeclare(module, "TlsFree", tlsFreeType);
+    LLVMValueRef tlsGetValue = findOrDeclare(module, "TlsGetValue", tlsGetValueType);
+    LLVMValueRef tlsSetValue = findOrDeclare(module, "TlsSetValue", tlsSetValueType);
     LLVMValueRef callback = LLVMAddFunction(module, "nsc_thread_exit_callback", callbackType);
     // EN: L-103. The run is a symbol of the runtime ABI, not an internal one: the image's entry calls it when
     //     `main` returns, and the entry is built on its own for an image whose runtime comes from the support
@@ -1449,14 +1470,15 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMValueRef run = findOrDeclare(module, "__nativesharp_thread_at_exit_run", handlerType);
     LLVMValueRef registration = findOrDeclare(module, "__nativesharp_thread_at_exit", registerType);
     LLVMValueRef entryPointer = LLVMAddGlobal(module, pointerType, "__nsc_tls_callback_entry");
-    if (head == nullptr || callback == nullptr || run == nullptr || registration == nullptr ||
-        entryPointer == nullptr)
+    if (slot == nullptr || callback == nullptr || run == nullptr || registration == nullptr ||
+        entryPointer == nullptr || tlsAlloc == nullptr || tlsFree == nullptr ||
+        tlsGetValue == nullptr || tlsSetValue == nullptr)
     {
         return nullptr;
     }
-    LLVMSetInitializer(head, LLVMConstNull(pointerType));
-    LLVMSetLinkage(head, LLVMInternalLinkage);
-    LLVMSetThreadLocal(head, 1);
+    LLVMValueRef outOfIndexes = LLVMConstInt(i32Type, kTlsOutOfIndexes, 0);
+    LLVMSetInitializer(slot, outOfIndexes);
+    LLVMSetLinkage(slot, LLVMInternalLinkage);
     LLVMSetLinkage(callback, LLVMInternalLinkage);
     LLVMValueRef handlerOffset[] = {LLVMConstInt(i64Type, 8, 0)};
     LLVMValueRef nullPointer = LLVMConstNull(pointerType);
@@ -1472,14 +1494,19 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBasicBlockRef call = LLVMAppendBasicBlockInContext(context, run, "call");
     LLVMBasicBlockRef drained = LLVMAppendBasicBlockInContext(context, run, "done");
     LLVMPositionBuilderAtEnd(builder, runEntry);
-    LLVMBuildBr(builder, take);
+    LLVMValueRef runSlot = LLVMBuildLoad2(builder, i32Type, slot, "slot");
+    LLVMSetOrdering(runSlot, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMValueRef neverUsed = LLVMBuildICmp(builder, LLVMIntEQ, runSlot, outOfIndexes, "never_used");
+    LLVMBuildCondBr(builder, neverUsed, drained, take);
     LLVMPositionBuilderAtEnd(builder, take);
-    LLVMValueRef node = LLVMBuildLoad2(builder, pointerType, head, "node");
+    LLVMValueRef takeArguments[] = {runSlot};
+    LLVMValueRef node = LLVMBuildCall2(builder, tlsGetValueType, tlsGetValue, takeArguments, 1, "node");
     LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, node, nullPointer, "empty");
     LLVMBuildCondBr(builder, empty, drained, call);
     LLVMPositionBuilderAtEnd(builder, call);
     LLVMValueRef nodeNext = LLVMBuildLoad2(builder, pointerType, node, "next");
-    LLVMBuildStore(builder, nodeNext, head);
+    LLVMValueRef popArguments[] = {runSlot, nodeNext};
+    LLVMBuildCall2(builder, tlsSetValueType, tlsSetValue, popArguments, 2, "popped");
     LLVMValueRef nodeHandlerSlot = LLVMBuildGEP2(builder, i8Type, node, handlerOffset, 1, "handler_slot");
     LLVMValueRef nodeHandler = LLVMBuildLoad2(builder, pointerType, nodeHandlerSlot, "handler");
     LLVMBuildCall2(builder, handlerType, nodeHandler, nullptr, 0, "");
@@ -1534,10 +1561,51 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     // thread, right after that thread's instance is constructed. Every thread pushes on its own list, the
     // thread that runs the entry included: its objects are not handed to the process registry, because they
     // must be destroyed BEFORE the first static destructor and not interleaved with them.
-    LLVMPositionBuilderAtEnd(builder, LLVMAppendBasicBlockInContext(context, registration, "entry"));
-    LLVMValueRef currentHead = LLVMBuildLoad2(builder, pointerType, head, "head");
+    //
+    // The slot of the image is taken on the first registration of the whole process, with one exchange: the
+    // thread that loses the race frees the slot it had just reserved and keeps the winner's, so no slot is
+    // leaked and no registration is dropped. A `TlsAlloc` that fails leaves the registry unused -- there is
+    // nothing else a runtime can do with no slot left -- and the objects of that thread are then destroyed
+    // only by the drains of the exit paths, never twice.
+    LLVMBasicBlockRef registerEntry = LLVMAppendBasicBlockInContext(context, registration, "entry");
+    LLVMBasicBlockRef reserve = LLVMAppendBasicBlockInContext(context, registration, "reserve");
+    LLVMBasicBlockRef claim = LLVMAppendBasicBlockInContext(context, registration, "claim");
+    LLVMBasicBlockRef lost = LLVMAppendBasicBlockInContext(context, registration, "lost");
+    LLVMBasicBlockRef push = LLVMAppendBasicBlockInContext(context, registration, "push");
+    LLVMBasicBlockRef unavailable = LLVMAppendBasicBlockInContext(context, registration, "unavailable");
+    LLVMPositionBuilderAtEnd(builder, registerEntry);
+    LLVMValueRef knownSlot = LLVMBuildLoad2(builder, i32Type, slot, "known_slot");
+    LLVMSetOrdering(knownSlot, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMValueRef unclaimed = LLVMBuildICmp(builder, LLVMIntEQ, knownSlot, outOfIndexes, "unclaimed");
+    LLVMBuildCondBr(builder, unclaimed, reserve, push);
+    LLVMPositionBuilderAtEnd(builder, reserve);
+    LLVMValueRef reserved = LLVMBuildCall2(builder, tlsAllocType, tlsAlloc, nullptr, 0, "reserved");
+    LLVMValueRef reserveFailed = LLVMBuildICmp(
+        builder, LLVMIntEQ, reserved, outOfIndexes, "reserve_failed");
+    LLVMBuildCondBr(builder, reserveFailed, unavailable, claim);
+    LLVMPositionBuilderAtEnd(builder, claim);
+    LLVMValueRef exchange = LLVMBuildAtomicCmpXchg(builder, slot, outOfIndexes, reserved,
+        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef claimed = LLVMBuildExtractValue(builder, exchange, 1, "claimed");
+    LLVMValueRef winner = LLVMBuildExtractValue(builder, exchange, 0, "winner_slot");
+    LLVMBuildCondBr(builder, claimed, push, lost);
+    LLVMPositionBuilderAtEnd(builder, lost);
+    LLVMValueRef freeArguments[] = {reserved};
+    LLVMBuildCall2(builder, tlsFreeType, tlsFree, freeArguments, 1, "released");
+    LLVMBuildBr(builder, push);
+    LLVMPositionBuilderAtEnd(builder, push);
+    LLVMValueRef activeSlot = LLVMBuildPhi(builder, i32Type, "active_slot");
+    LLVMValueRef slotValues[] = {knownSlot, reserved, winner};
+    LLVMBasicBlockRef slotBlocks[] = {registerEntry, claim, lost};
+    LLVMAddIncoming(activeSlot, slotValues, slotBlocks, 3);
+    LLVMValueRef headArguments[] = {activeSlot};
+    LLVMValueRef currentHead = LLVMBuildCall2(
+        builder, tlsGetValueType, tlsGetValue, headArguments, 1, "head");
     LLVMBuildStore(builder, currentHead, LLVMGetParam(registration, 0));
-    LLVMBuildStore(builder, LLVMGetParam(registration, 0), head);
+    LLVMValueRef pushArguments[] = {activeSlot, LLVMGetParam(registration, 0)};
+    LLVMBuildCall2(builder, tlsSetValueType, tlsSetValue, pushArguments, 2, "pushed");
+    LLVMBuildRetVoid(builder);
+    LLVMPositionBuilderAtEnd(builder, unavailable);
     LLVMBuildRetVoid(builder);
     LLVMDisposeBuilder(builder);
 

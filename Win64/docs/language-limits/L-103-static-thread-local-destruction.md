@@ -86,7 +86,7 @@ switch, which is the contract of the image's static TLS. A fiber-local lifetime 
 
 - `src/Runtime/WindowsRuntimeBuilder.cpp`:
   - `buildThreadExitRegistry`, the per-thread twin of `buildAtExitRegistry`, keeps the calling thread's handler
-    list in a THREAD-LOCAL global of the image and is driven by a TLS CALLBACK of the image, which is the
+    list in a WIN32 TLS SLOT of the image and is driven by a TLS CALLBACK of the image, which is the
     mechanism a C runtime itself uses for `thread_local` destructors and which the loader calls with no C
     runtime startup: process attach and detach, thread attach and detach. The callback drains the calling
     thread's list at thread detach and at process detach, which covers a DLL unload, whichever thread unloads
@@ -146,6 +146,15 @@ switch, which is the contract of the image's static TLS. A fiber-local lifetime 
   verified: it needs a link to observe. If it does not, the drains of the exit paths still destroy the objects
   of the thread that ends the process, in the right order against the static objects, and what is lost is the
   destruction of a thread that ends while the program runs.
+- Corrected after the first run of the suite: the list head was a `thread_local` global, and the MSVC ABI
+  reaches one through `_tls_index`, which the TLS support object of the C runtime defines. This runtime is
+  linked into images with no C runtime, so NSLink reported `_tls_index` unresolved and NOTHING built against
+  the independent runtime library could link -- not only programs using a per-thread static local. The head
+  is now a TLS slot taken with `TlsAlloc` on the first registration of the process, with one exchange that
+  settles the race (the loser frees its slot with `TlsFree` and keeps the winner's), read and written with
+  `TlsGetValue`/`TlsSetValue`. `TlsFree` joins the imported Windows symbols; the other three were already
+  imported for the exception slot. Demonstrated by building and running the three fixtures of CL-LANG-016
+  outside the suite: each links and reaches its exit code 42.
 - Corrected after review: the detach block of the callback was entered for thread detach and for process
   detach alike and ran the image's exit handlers in both, so an ordinary thread exit destroyed every static
   object of a living process and claimed the process list, leaving nothing to destroy at the real end. The
