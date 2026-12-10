@@ -172,6 +172,7 @@ auto kernel32FoundationSymbols()
         "GetStdHandle",
         "WriteFile",
         "TlsAlloc",
+        "TlsFree",
         "TlsGetValue",
         "GetModuleHandleExA",
         "GetModuleHandleExW",
