@@ -119,7 +119,12 @@ void testBodylessAllowedContexts(TestContext& context)
 
 void testConcreteBodylessMethod(TestContext& context)
 {
-    DeclarationFixture fixture("class C { int Read(); }");
+    // `int Read();` inside a class is no longer the invalid form: the parser marks it as a method
+    // declaration whose defining body another declaration of the same type supplies, and the member model
+    // merges the two (ProjectMemberModel::isMethodDeclarationMerge) or reports the method as undefined.
+    // What still has to be diagnosed is a concrete method with neither a body nor the semicolon that makes
+    // it a declaration, which is the form this case keeps.
+    DeclarationFixture fixture("class C { int Read() }");
     context.expect(diagnosticContains(fixture, "non-abstract class methods require a body"),
         "TP-PAR-275 concrete bodyless method must diagnose");
 }
