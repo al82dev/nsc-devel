@@ -514,6 +514,7 @@ bool LlvmOptimizer::internalizeAndPruneBeforeOptimization(
 
 #else
     (void)preservedSymbols;
+    (void)sharedVagueSymbols;
 #endif
     llvm_api::LLVMPassBuilderOptionsRef options = llvm_api::LLVMCreatePassBuilderOptions();
     if (options == nullptr)
