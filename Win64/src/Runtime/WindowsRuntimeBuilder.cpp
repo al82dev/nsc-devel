@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace nativesharp::runtime
 {
@@ -532,6 +533,23 @@ bool buildStart(
         LLVMValueRef cleanupArgs[] = {mainArguments.allocation, mainArguments.snapshot, mainArguments.count};
         LLVMBuildCall2(builder, mainArguments.cleanupType, mainArguments.cleanup, cleanupArgs, 3, "");
     }
+    // EN: L-103. Returning from `main` is a requested exit, and an exit destroys the objects with thread
+    //     storage duration of the calling thread BEFORE any object with static storage duration
+    //     ([support.start.term], [basic.start.term]). This is the only point that holds for both entry shapes:
+    //     the result is about to be handed to the C runtime, whose termination runs the static destructors and
+    //     the handlers of `atexit`, or to `__nativesharp_environment_exit`, which runs the image's own.
+    // ES: L-103. Volver de `main` es una salida solicitada, y una salida destruye los objetos de duracion por
+    //     hilo del hilo que la pide ANTES de cualquier objeto de duracion estatica. Este es el unico punto que
+    //     vale para las dos formas de entrada: el resultado esta a punto de pasar al runtime de C, cuya
+    //     terminacion ejecuta los destructores estaticos, o a `__nativesharp_environment_exit`.
+    LLVMTypeRef runThreadType = functionType(voidType, {});
+    LLVMValueRef runThreadAtExit = findOrDeclare(module, "__nativesharp_thread_at_exit_run", runThreadType);
+    if (runThreadAtExit == nullptr)
+    {
+        LLVMDisposeBuilder(builder);
+        return false;
+    }
+    LLVMBuildCall2(builder, runThreadType, runThreadAtExit, nullptr, 0, "");
     if (returnsResult)
     {
         // CR2: returning hands termination to the C runtime; a later requested exit must not start it again.
@@ -1285,11 +1303,11 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     LLVMBasicBlockRef take = LLVMAppendBasicBlockInContext(context, run, "take");
     LLVMBasicBlockRef call = LLVMAppendBasicBlockInContext(context, run, "call");
     LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(context, run, "done");
-    // L-103: the thread-duration objects still on the calling thread's own list are destroyed before the
-    // process-duration ones. The thread the image was attached on does not use that list -- its objects are
-    // registered here, one by one, so that termination runs them in the single order of registration -- so what
-    // this drain covers is a thread that ends the process without being the attach thread, and an image whose
-    // TLS callbacks never ran. A thread that ends on its own destroys its objects in its detach callback.
+    // L-103: the last net. The objects with thread storage duration of the calling thread are destroyed before
+    // any of the process at the two points an ending passes through (the return from `main` and
+    // `__nativesharp_environment_exit`), so by here the list is normally empty. It is drained again because
+    // this list can also be reached from the C runtime's `atexit` without passing through either, and because a
+    // static destructor running now may reach a per-thread static local for the first time.
     LLVMBasicBlockRef threadHandlers = LLVMAppendBasicBlockInContext(context, run, "thread_handlers");
     LLVMPositionBuilderAtEnd(builder, runEntry);
     LLVMValueRef previous = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, started,
@@ -1298,7 +1316,7 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     LLVMBuildCondBr(builder, claimed, threadHandlers, done);
     LLVMPositionBuilderAtEnd(builder, threadHandlers);
     LLVMTypeRef runThreadType = functionType(voidType, {});
-    LLVMValueRef runThread = findOrDeclare(module, "nsc_run_thread_at_exit", runThreadType);
+    LLVMValueRef runThread = findOrDeclare(module, "__nativesharp_thread_at_exit_run", runThreadType);
     if (runThread == nullptr)
     {
         LLVMDisposeBuilder(builder);
@@ -1334,40 +1352,47 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
 //     constructed instance must be destroyed when ITS OWN thread ends. The storage, the state and the exit node
 //     of such a local are thread-local globals of the image, which on Windows is the image's static TLS: one
 //     copy per THREAD, shared by every fiber that runs on that thread, released by the loader when the thread
-//     ends. The registry has to keep that same unit, so its list head is a thread-local global too and its
-//     callback is a TLS callback of the image.
+//     ends. The registry keeps that same unit: the list head is a thread-local global too and its callback is a
+//     TLS callback of the image.
 //
-//     Fiber local storage is NOT used here, and the unit is why. An FLS value follows the FIBER: its callback
-//     also runs when a fiber is deleted and when the slot is freed, and a thread that ends while running a
-//     fiber other than the one that registered gets no callback for that list. Against objects whose lifetime
-//     is the thread's that is premature destruction and lost registrations. The TLS callback directory is what
-//     a C runtime itself uses for `thread_local` destructors, and the loader calls it with no C runtime
-//     startup: at process attach and detach, and at every thread attach and detach.
+//     Fiber local storage is NOT used, and the unit is why. An FLS value follows the FIBER: its callback also
+//     runs when a fiber is deleted and when the slot is freed, and a thread that ends while running a fiber
+//     other than the one that registered gets no callback for that list. Against objects whose lifetime is the
+//     thread's that is premature destruction and lost registrations. The TLS callback directory is what a C
+//     runtime itself uses for `thread_local` destructors, and the loader calls it with no C runtime startup: at
+//     process attach and detach, and at every thread attach and detach.
 //
 //     Registration cannot fail and allocates nothing. The node belongs to the local (one per ordinal, in the
 //     image's TLS template) and the list is private to the thread, so the push is a plain load and store, with
-//     no atomics and no slot to reserve. There is no failure to report and no instance left constructed
-//     without its destructor scheduled.
+//     no atomics and no slot to reserve, for EVERY thread.
 //
-//     The thread the loader attaches the image on -- the thread that runs the entry of an executable --
-//     registers with the PROCESS registry, `__nativesharp_at_exit`, instead. That is where the destruction
-//     order of that thread's objects belongs: with the C runtime those registrations are forwarded one by one
-//     to `atexit`, so a thread-duration object constructed after a static one is destroyed before it, in
-//     reverse order of registration and interleaved with the C++ static destructors, which is what C++ asks
-//     for the objects of the main thread. No thread exit callback runs for the thread that ends the process, so
-//     the alternative was a single drain that ran AFTER every static destructor.
+//     ORDER. Inside a thread the list runs newest registration first, and the run POPS ONE NODE AT A TIME, so
+//     an object constructed by a destructor is destroyed before the ones registered before it: reverse order of
+//     construction, including objects that appear while the list is already running.
 //
-//     Its own list is still drained everywhere else: a thread that ends on its own, in its detach callback; the
-//     thread that unloads a NativeSharp DLL or ends the process without being the attach thread, in the process
-//     detach callback and at the start of `nsc_run_at_exit`. A thread that is killed, or that ends while the
-//     process is already terminating, runs nothing, as nothing else of it runs either.
+//     Against the objects of the process the contract is not an interleaving. [support.start.term] says that a
+//     call to `exit` first destroys the objects with thread storage duration associated with the CALLING
+//     thread, and only then the objects with static storage duration and the functions registered with
+//     `atexit`; [basic.start.term] states the same as a happens-before. So the list of the calling thread is
+//     drained at the START of every ending, before any static destructor can run:
+//       - when `main` returns, in the entry, before the result is handed to the C runtime or to
+//         `__nativesharp_environment_exit` (buildStart above);
+//       - on a requested exit, at the top of `__nativesharp_environment_exit`, before the C runtime's
+//         termination hook and before the image's own exit handlers (buildEnvironmentExit below);
+//       - as a last resort, at the start of `nsc_run_at_exit`, which also catches a per-thread object that a
+//         static destructor reaches for the first time while termination is already running.
+//     Each drain is idempotent: the list is empty once it has run.
+//
+//     A thread that ends on its own is drained by its detach callback, as soon as its objects can be destroyed.
+//     A thread killed with TerminateThread, and a thread that ends while the process is already terminating,
+//     run nothing, as nothing else of them runs either.
 //
 //     DLL: the callback and the list live in the image. The loader stops calling it the moment the image is
 //     unloaded, so no callback is left pointing at code that is gone and no process-wide slot is left behind.
-//     The thread that unloads the image destroys its own objects in the process detach callback. The objects of
-//     threads that are still running are NOT destroyed: the loader releases their TLS block for the unloaded
-//     module without calling anything, and nothing in a process may reach another thread's thread-local
-//     storage. A C runtime has the same hole.
+//     The thread that unloads the image destroys its own objects in the process detach callback, whichever
+//     thread that is -- it need not be the one that loaded it. The objects of threads that are still running
+//     are NOT destroyed: the loader releases their TLS block for the unloaded module without calling anything,
+//     and nothing in a process may reach another thread's thread-local storage. A C runtime has the same hole.
 LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef module)
 {
     LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
@@ -1377,84 +1402,60 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef registerType = functionType(voidType, {pointerType});
     LLVMTypeRef handlerType = functionType(voidType, {});
-    LLVMTypeRef threadIdType = functionType(i32Type, {});
     // The shape the loader calls: (image base, reason, reserved), the reasons of DllMain.
     LLVMTypeRef callbackType = functionType(voidType, {pointerType, i32Type, pointerType});
     LLVMValueRef head = LLVMAddGlobal(module, pointerType, "nsc_thread_exit_head");
-    LLVMValueRef attach = LLVMAddGlobal(module, i32Type, "nsc_thread_exit_attach_thread");
-    LLVMValueRef currentThreadId = findOrDeclare(module, "GetCurrentThreadId", threadIdType);
-    LLVMValueRef processRegistration = findOrDeclare(module, "__nativesharp_at_exit", registerType);
     LLVMValueRef callback = LLVMAddFunction(module, "nsc_thread_exit_callback", callbackType);
-    LLVMValueRef run = LLVMAddFunction(module, "nsc_run_thread_at_exit", handlerType);
+    // EN: L-103. The run is a symbol of the runtime ABI, not an internal one: the image's entry calls it when
+    //     `main` returns, and the entry is built on its own for an image whose runtime comes from the support
+    //     library. `findOrDeclare` keeps the declaration the entry may already have made.
+    // ES: L-103. La ejecucion es un simbolo del ABI del runtime, no interno: la entrada de la imagen lo llama
+    //     al volver de `main`, y la entrada se construye sola para una imagen cuyo runtime viene de la
+    //     biblioteca de soporte. `findOrDeclare` conserva la declaracion que la entrada ya pudo hacer.
+    LLVMValueRef run = findOrDeclare(module, "__nativesharp_thread_at_exit_run", handlerType);
     LLVMValueRef registration = findOrDeclare(module, "__nativesharp_thread_at_exit", registerType);
     LLVMValueRef entryPointer = LLVMAddGlobal(module, pointerType, "__nsc_tls_callback_entry");
-    if (head == nullptr || attach == nullptr || currentThreadId == nullptr || processRegistration == nullptr ||
-        callback == nullptr || run == nullptr || registration == nullptr || entryPointer == nullptr)
+    if (head == nullptr || callback == nullptr || run == nullptr || registration == nullptr ||
+        entryPointer == nullptr)
     {
         return nullptr;
     }
     LLVMSetInitializer(head, LLVMConstNull(pointerType));
     LLVMSetLinkage(head, LLVMInternalLinkage);
     LLVMSetThreadLocal(head, 1);
-    // Zero is no thread: a thread identifier never is, so an image whose TLS callbacks never run (no TLS
-    // directory) leaves every thread on the list below instead of silently sending one to the process registry.
-    LLVMSetInitializer(attach, LLVMConstInt(i32Type, 0, 0));
-    LLVMSetLinkage(attach, LLVMInternalLinkage);
     LLVMSetLinkage(callback, LLVMInternalLinkage);
-    LLVMSetLinkage(run, LLVMInternalLinkage);
     LLVMValueRef handlerOffset[] = {LLVMConstInt(i64Type, 8, 0)};
     LLVMValueRef nullPointer = LLVMConstNull(pointerType);
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
 
-    // nsc_run_thread_at_exit(): takes the calling thread's list and runs it, newest registration first, and
-    // keeps taking until it comes back empty -- a destructor may reach a per-thread static local for the first
-    // time and register one more handler. The list is detached before it runs, so nothing runs twice.
+    // __nativesharp_thread_at_exit_run(): runs the calling thread's list, one node at a time. The node is
+    // taken off the list BEFORE its handler runs, so a handler that registers another per-thread object leaves
+    // it at the head and it is destroyed next, before the nodes registered before it, and no node runs twice.
     LLVMBasicBlockRef take = LLVMAppendBasicBlockInContext(context, run, "take");
-    LLVMBasicBlockRef clear = LLVMAppendBasicBlockInContext(context, run, "clear");
     LLVMBasicBlockRef call = LLVMAppendBasicBlockInContext(context, run, "call");
     LLVMBasicBlockRef drained = LLVMAppendBasicBlockInContext(context, run, "done");
     LLVMPositionBuilderAtEnd(builder, take);
-    LLVMValueRef list = LLVMBuildLoad2(builder, pointerType, head, "list");
-    LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, list, nullPointer, "empty");
-    LLVMBuildCondBr(builder, empty, drained, clear);
-    LLVMPositionBuilderAtEnd(builder, clear);
-    LLVMBuildStore(builder, nullPointer, head);
-    LLVMBuildBr(builder, call);
+    LLVMValueRef node = LLVMBuildLoad2(builder, pointerType, head, "node");
+    LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, node, nullPointer, "empty");
+    LLVMBuildCondBr(builder, empty, drained, call);
     LLVMPositionBuilderAtEnd(builder, call);
-    LLVMValueRef node = LLVMBuildPhi(builder, pointerType, "node");
     LLVMValueRef nodeNext = LLVMBuildLoad2(builder, pointerType, node, "next");
+    LLVMBuildStore(builder, nodeNext, head);
     LLVMValueRef nodeHandlerSlot = LLVMBuildGEP2(builder, i8Type, node, handlerOffset, 1, "handler_slot");
     LLVMValueRef nodeHandler = LLVMBuildLoad2(builder, pointerType, nodeHandlerSlot, "handler");
     LLVMBuildCall2(builder, handlerType, nodeHandler, nullptr, 0, "");
-    LLVMValueRef last = LLVMBuildICmp(builder, LLVMIntEQ, nodeNext, nullPointer, "last");
-    LLVMBuildCondBr(builder, last, take, call);
-    LLVMValueRef nodeIncoming[] = {list, nodeNext};
-    LLVMBasicBlockRef nodeBlocks[] = {clear, call};
-    LLVMAddIncoming(node, nodeIncoming, nodeBlocks, 2);
+    LLVMBuildBr(builder, take);
     LLVMPositionBuilderAtEnd(builder, drained);
     LLVMBuildRetVoid(builder);
 
-    // nsc_thread_exit_callback(image, reason, reserved): the TLS callback. Process attach records the thread
-    // the image was attached on, before any code of the program runs. Thread detach destroys that thread's
-    // objects; process detach destroys the calling thread's, which is what a DLL unload and an exit from a
-    // thread that is not the attach thread need. A thread attach has nothing to do.
+    // nsc_thread_exit_callback(image, reason, reserved): the TLS callback. Thread detach destroys that thread's
+    // objects; process detach destroys the calling thread's, which is what a DLL unload needs and what catches
+    // an exit that did not pass through the drains named above. Process and thread attach have nothing to do.
     LLVMBasicBlockRef callbackEntry = LLVMAppendBasicBlockInContext(context, callback, "entry");
-    LLVMBasicBlockRef callbackAttach = LLVMAppendBasicBlockInContext(context, callback, "attach");
-    LLVMBasicBlockRef callbackCheck = LLVMAppendBasicBlockInContext(context, callback, "check");
     LLVMBasicBlockRef callbackDetach = LLVMAppendBasicBlockInContext(context, callback, "detach");
     LLVMBasicBlockRef callbackDone = LLVMAppendBasicBlockInContext(context, callback, "done");
     LLVMPositionBuilderAtEnd(builder, callbackEntry);
     LLVMValueRef reason = LLVMGetParam(callback, 1);
-    LLVMValueRef isProcessAttach = LLVMBuildICmp(
-        builder, LLVMIntEQ, reason, LLVMConstInt(i32Type, 1, 0), "process_attach");
-    LLVMBuildCondBr(builder, isProcessAttach, callbackAttach, callbackCheck);
-    LLVMPositionBuilderAtEnd(builder, callbackAttach);
-    LLVMValueRef attachId = LLVMBuildCall2(builder, threadIdType, currentThreadId, nullptr, 0, "attach_thread");
-    LLVMValueRef attachStore = LLVMBuildStore(builder, attachId, attach);
-    LLVMSetOrdering(attachStore, LLVMAtomicOrderingSequentiallyConsistent);
-    LLVMSetAlignment(attachStore, 4);
-    LLVMBuildBr(builder, callbackDone);
-    LLVMPositionBuilderAtEnd(builder, callbackCheck);
     LLVMValueRef isThreadDetach = LLVMBuildICmp(
         builder, LLVMIntEQ, reason, LLVMConstInt(i32Type, 3, 0), "thread_detach");
     LLVMValueRef isProcessDetach = LLVMBuildICmp(
@@ -1468,27 +1469,10 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBuildRetVoid(builder);
 
     // __nativesharp_thread_at_exit(node): what the lowering of a `static thread_local` local calls once per
-    // thread, right after that thread's instance is constructed. The attach thread hands the node to the
-    // process registry, so its objects take their place in the one order that termination runs; every other
-    // thread pushes it on its own list, which needs no atomics because no other thread can reach it.
-    LLVMBasicBlockRef pushEntry = LLVMAppendBasicBlockInContext(context, registration, "entry");
-    LLVMBasicBlockRef pushProcess = LLVMAppendBasicBlockInContext(context, registration, "process");
-    LLVMBasicBlockRef pushThread = LLVMAppendBasicBlockInContext(context, registration, "thread");
-    LLVMPositionBuilderAtEnd(builder, pushEntry);
-    LLVMValueRef callerId = LLVMBuildCall2(builder, threadIdType, currentThreadId, nullptr, 0, "caller_thread");
-    LLVMValueRef attachLoad = LLVMBuildLoad2(builder, i32Type, attach, "attach_thread");
-    LLVMSetOrdering(attachLoad, LLVMAtomicOrderingSequentiallyConsistent);
-    LLVMSetAlignment(attachLoad, 4);
-    LLVMValueRef recorded = LLVMBuildICmp(
-        builder, LLVMIntNE, attachLoad, LLVMConstInt(i32Type, 0, 0), "attach_recorded");
-    LLVMValueRef isAttachThread = LLVMBuildICmp(builder, LLVMIntEQ, callerId, attachLoad, "is_attach_thread");
-    LLVMValueRef toProcess = LLVMBuildAnd(builder, recorded, isAttachThread, "to_process");
-    LLVMBuildCondBr(builder, toProcess, pushProcess, pushThread);
-    LLVMPositionBuilderAtEnd(builder, pushProcess);
-    LLVMValueRef processArguments[] = {LLVMGetParam(registration, 0)};
-    LLVMBuildCall2(builder, registerType, processRegistration, processArguments, 1, "");
-    LLVMBuildRetVoid(builder);
-    LLVMPositionBuilderAtEnd(builder, pushThread);
+    // thread, right after that thread's instance is constructed. Every thread pushes on its own list, the
+    // thread that runs the entry included: its objects are not handed to the process registry, because they
+    // must be destroyed BEFORE the first static destructor and not interleaved with them.
+    LLVMPositionBuilderAtEnd(builder, LLVMAppendBasicBlockInContext(context, registration, "entry"));
     LLVMValueRef currentHead = LLVMBuildLoad2(builder, pointerType, head, "head");
     LLVMBuildStore(builder, currentHead, LLVMGetParam(registration, 0));
     LLVMBuildStore(builder, LLVMGetParam(registration, 0), head);
@@ -1498,22 +1482,33 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     // The loader reads the callbacks of the image from the TLS directory, between the `A` and `Z` markers of
     // the `.CRT$XL*` group that the TLS support object of the C runtime defines along with that directory. A
     // pointer in `.CRT$XLB` is one of them. It is a definition nothing in the image refers to, so it is kept
-    // visible, and pinned in `llvm.used` when the module has no such list yet, for the optimizer to leave it
-    // alone. An image with no TLS directory ignores it, and then the attach thread above is never recorded.
+    // visible and pinned in `llvm.used`: when the module already has such a list, the entry is appended to it
+    // rather than left out. An image with no TLS directory ignores the pointer, and then only the drains of the
+    // exit paths above destroy a thread's objects.
     LLVMSetInitializer(entryPointer, callback);
     LLVMSetSection(entryPointer, ".CRT$XLB");
     LLVMSetGlobalConstant(entryPointer, 1);
     LLVMSetAlignment(entryPointer, 8U);
-    if (LLVMGetNamedGlobal(module, "llvm.used") == nullptr)
+    std::vector<LLVMValueRef> used;
+    if (LLVMValueRef existing = LLVMGetNamedGlobal(module, "llvm.used"); existing != nullptr)
     {
-        LLVMValueRef entries[] = {entryPointer};
-        LLVMValueRef used = LLVMAddGlobal(module, LLVMArrayType2(pointerType, 1), "llvm.used");
-        if (used != nullptr)
+        if (LLVMValueRef initializer = LLVMGetInitializer(existing); initializer != nullptr)
         {
-            LLVMSetInitializer(used, LLVMConstArray2(pointerType, entries, 1));
-            LLVMSetLinkage(used, LLVMAppendingLinkage);
-            LLVMSetSection(used, "llvm.metadata");
+            const unsigned count = LLVMGetNumOperands(initializer);
+            for (unsigned index = 0; index < count; ++index)
+                if (LLVMValueRef entry = LLVMGetOperand(initializer, index); entry != nullptr)
+                    used.push_back(entry);
         }
+        LLVMDeleteGlobal(existing);
+    }
+    used.push_back(entryPointer);
+    if (LLVMValueRef list = LLVMAddGlobal(
+            module, LLVMArrayType2(pointerType, used.size()), "llvm.used");
+        list != nullptr)
+    {
+        LLVMSetInitializer(list, LLVMConstArray2(pointerType, used.data(), used.size()));
+        LLVMSetLinkage(list, LLVMAppendingLinkage);
+        LLVMSetSection(list, "llvm.metadata");
     }
     return run;
 }
@@ -1569,6 +1564,21 @@ bool buildEnvironmentExit(
     LLVMBasicBlockRef hooked = LLVMAppendBasicBlockInContext(context, function, "hooked");
     LLVMBasicBlockRef direct = LLVMAppendBasicBlockInContext(context, function, "direct");
     LLVMPositionBuilderAtEnd(builder, entry);
+    // EN: L-103. First of all, the objects with thread storage duration of the calling thread
+    //     ([support.start.term]): before the C runtime's termination, which runs the static destructors and the
+    //     handlers of `atexit`, and before the image's own exit handlers in the branch without a hook. The
+    //     drain is idempotent, so an exit reached after `main` returned finds the list empty.
+    // ES: L-103. Primero los objetos de duracion por hilo del hilo que llama: antes de la terminacion del
+    //     runtime de C, que ejecuta los destructores estaticos y los manejadores de `atexit`, y antes de los
+    //     manejadores de salida de la imagen en la rama sin gancho. El drenaje es idempotente.
+    LLVMTypeRef runThreadType = functionType(voidType, {});
+    LLVMValueRef runThread = findOrDeclare(module, "__nativesharp_thread_at_exit_run", runThreadType);
+    if (runThread == nullptr)
+    {
+        LLVMDisposeBuilder(builder);
+        return false;
+    }
+    LLVMBuildCall2(builder, runThreadType, runThread, nullptr, 0, "");
     LLVMValueRef installed = LLVMBuildLoad2(builder, pointerType, hook, "exit_hook");
     LLVMValueRef hasHook = LLVMBuildICmp(
         builder, LLVMIntNE, installed, LLVMConstNull(pointerType), "has_exit_hook");

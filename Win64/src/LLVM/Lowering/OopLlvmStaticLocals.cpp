@@ -217,9 +217,9 @@ LLVMValueRef OopLlvmImplementation::staticLocalDestructor(std::size_t ordinal)
 //     so registration needs no allocation.
 //     L-103: a thread_local static local registers instead with `__nativesharp_thread_at_exit`, because that
 //     object has one instance per thread. That registry keeps one list per thread, in the image's thread-local
-//     storage, and runs it in the thread's own exit callback; for the thread the image was attached on it hands
-//     the node to `__nativesharp_at_exit` instead, so the objects of that thread are destroyed in the one order
-//     termination runs. Both registries take the same node shape and run in reverse order of registration.
+//     storage, and runs it when that thread ends and at the start of every ending of the process, before any
+//     object of static storage duration is destroyed. Both registries take the same node shape and run their
+//     handlers in reverse order of registration.
 bool OopLlvmImplementation::emitStaticLocalExitRegistration(std::size_t ordinal, std::string& error)
 {
         const auto found = staticLocalStorage_.find(ordinal);

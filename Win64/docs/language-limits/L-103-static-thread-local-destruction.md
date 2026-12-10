@@ -34,6 +34,20 @@ THREAD.
 4. The FLS index and its callback are process-wide and outlive the image. In a DLL that is unloaded while
    other threads are running, the slot stays registered with a callback that points into code that is gone.
 
+The second implementation moved the list to the image's thread-local storage and drove it from a TLS callback,
+which answers 1, 3 and 4, but it answered 2 the wrong way: it handed the objects of the thread that loaded the
+image to the PROCESS registry, one by one, so that `atexit` would interleave them with the static destructors
+in reverse order of registration. That is not the contract. [support.start.term] says a call to `exit` destroys
+FIRST the objects with thread storage duration associated with the calling thread, and only then the objects
+with static storage duration and the functions registered with `atexit`; [basic.start.term] states it as a
+happens-before: "the completions of the destructors for all initialized objects with thread storage duration
+within that thread strongly happen before the initiation of the destructors of any object with static storage
+duration". Interleaving breaks it with a two-line counterexample: a per-thread object constructed, a static
+object constructed after it, and termination destroys the static one first. Two more defects came with that
+decision: the node of such an object is in the thread's own storage, so a process list that still holds it
+after the thread ended holds a pointer into released storage, and the destructor it runs reads the state of
+whichever thread runs it; and nothing said that `atexit` can fail, while the per-thread push cannot.
+
 ## Rule
 
 A `static thread_local` local of a type that needs destruction is accepted. Per thread, and only for the
@@ -51,12 +65,19 @@ thread that constructed an instance:
 A static local that is not thread-local keeps the previous behaviour exactly: one instance, registered with
 `__nativesharp_at_exit`, destroyed at normal process termination in reverse order of registration.
 
-Order. For the thread the image was attached on -- the thread that runs the entry of an executable -- the
-objects are registered with the process registry, one by one. With the C runtime those registrations are
-forwarded one by one to `atexit`, so a thread-duration object constructed after a static one is destroyed
-before it, in reverse order of registration and interleaved with the C++ static destructors, which is what
-C++ asks for the objects of the main thread. Any other thread destroys its own objects when it ends, which is
-as soon as they can be destroyed.
+Order inside a thread: the list runs newest registration first and POPS ONE NODE AT A TIME, so an object
+constructed by a destructor is destroyed before the objects registered before it. Reverse order of
+construction holds even for objects that appear while the list is already running.
+
+Order against the objects of the process: every ending drains the calling thread's list BEFORE the first
+static destructor, which is the contract quoted above. The drains are at the three points an ending passes
+through -- the return from `main` (in the entry, before the result reaches the C runtime or
+`__nativesharp_environment_exit`), the top of `__nativesharp_environment_exit` (before the C runtime's
+termination hook and before the image's own handlers), and the start of `nsc_run_at_exit` as the last net.
+Each is idempotent: the list is empty once it has run. No thread's objects are registered with the process
+registry, so no list outlives the storage of the thread that owns it.
+
+A thread that ends on its own destroys its objects in its detach callback, as soon as they can be destroyed.
 
 Fibers. The objects are per thread, so they are not destroyed when a fiber ends and they survive a fiber
 switch, which is the contract of the image's static TLS. A fiber-local lifetime is not offered.
@@ -67,22 +88,33 @@ switch, which is the contract of the image's static TLS. A fiber-local lifetime 
   - `buildThreadExitRegistry`, the per-thread twin of `buildAtExitRegistry`, keeps the calling thread's handler
     list in a THREAD-LOCAL global of the image and is driven by a TLS CALLBACK of the image, which is the
     mechanism a C runtime itself uses for `thread_local` destructors and which the loader calls with no C
-    runtime startup: process attach and detach, thread attach and detach. The callback records the attach
-    thread at process attach, drains the calling thread's list at thread detach, and drains it at process
-    detach, which covers a DLL unload and an exit from a thread that is not the attach thread. The callback's
-    address is a pointer in `.CRT$XLB`, kept visible and pinned in `llvm.used` when the module has no such
-    list yet.
-  - `__nativesharp_thread_at_exit` pushes the node on that list with a plain load and store -- the list is
-    private to the thread, so no atomics and no allocation are involved and there is no failure to report --
-    except on the attach thread, whose node it hands to `__nativesharp_at_exit`.
-  - `nsc_run_thread_at_exit` takes the thread's list and runs it, newest registration first, and keeps taking
-    until it comes back empty, so a destructor that reaches a per-thread static local for the first time is
-    run too; the list is detached before it runs, so nothing runs twice.
-  - `buildAtExitRegistry` still calls `nsc_run_thread_at_exit` on the branch that claims the process list.
-    What that drain now covers is a thread that ends the process without being the attach thread, and an image
-    whose TLS callbacks never ran.
-  - `buildEnvironmentExit` builds the thread registry before the process one, so the call above resolves to a
-    definition in the same module.
+    runtime startup: process attach and detach, thread attach and detach. The callback drains the calling
+    thread's list at thread detach and at process detach, which covers a DLL unload, whichever thread unloads
+    it. The callback's address is a pointer in `.CRT$XLB`, kept visible and pinned in `llvm.used`: when the
+    module already has such a list, the entry is appended to it instead of being left out.
+  - `__nativesharp_thread_at_exit` pushes the node on that list with a plain load and store, for EVERY thread:
+    the list is private to the thread, so no atomics, no allocation and no slot are involved, and there is no
+    failure to report.
+  - `__nativesharp_thread_at_exit_run` runs the thread's list, popping one node at a time, which is what makes
+    the order hold for an object constructed by a destructor.
+  - `buildStart` drains the calling thread's list in the block that follows the return from `main`, for both
+    entry shapes: before the result is handed to the C runtime, whose termination runs the static destructors
+    and the handlers of `atexit`, and before `__nativesharp_environment_exit` in the entry that ends the
+    process itself.
+  - `buildEnvironmentExit` drains it at the top of `__nativesharp_environment_exit`, before the C runtime's
+    termination hook and before the image's own exit handlers, and builds the thread registry before the
+    process one.
+  - `buildAtExitRegistry` still drains it on the branch that claims the process list: that is the last net,
+    for a list reached from the C runtime's `atexit` without passing through the drains above and for a
+    per-thread object that a static destructor reaches for the first time while termination is running.
+- `include/nativesharp/Runtime/RuntimeAbiContract.h`: `__nativesharp_thread_at_exit` (`void(ptr)`) and
+  `__nativesharp_thread_at_exit_run` (`void()`) are symbols of the runtime ABI and are now contracted, with
+  the symbol set at version 7. The first was already defined by the runtime module without being contracted,
+  which the ABI verification rejects as an uncontracted symbol; the second is needed by the entry, which is
+  built on its own for an image whose runtime comes from the support library. The checked-in bootstrap
+  contract and the expectations that freeze the symbol set were updated with it, the manifest fingerprint
+  included (recomputed by hand: `41aa8f6784585b20`, with the method verified against the state in which the
+  previous literal was written).
 - `src/Linker/WindowsRuntimeImports.cpp`: nothing added. The fiber local storage imports of the first
   implementation (`FlsAlloc`, `FlsFree`, `FlsGetValue`, `FlsSetValue`) are gone with it; the registry needs
   only `GetCurrentThreadId`, which the foundation symbols already carried.
@@ -106,16 +138,22 @@ switch, which is the contract of the image's static TLS. A fiber-local lifetime 
 - Not compiled, not linked and not run at this stage, by instruction: the lowering and the emitted IR are
   reviewed statically only.
 - The TLS callback depends on the image having a TLS directory, which is what gives the image its static TLS
-  in the first place: the same support the per-thread storage of these locals already needs. If an image has
-  TLS data but no callback directory, the attach thread is never recorded, every thread uses its own list, and
-  only the thread that ends the process drains its own. Not verified on a linked image.
+  in the first place: the same support the per-thread storage of these locals already needs. Whether the
+  pointer in `.CRT$XLB` reaches the directory of the final image, in every form the link takes, is NOT
+  verified: it needs a link to observe. If it does not, the drains of the exit paths still destroy the objects
+  of the thread that ends the process, in the right order against the static objects, and what is lost is the
+  destruction of a thread that ends while the program runs.
 - A thread killed with `TerminateThread` runs no handler, as nothing else of that thread runs either, and
   neither does a thread that ends while the process is already terminating.
 - When a DLL is unloaded, the thread that unloads it destroys its own objects in the process detach callback.
   The objects of threads that are still running are not destroyed: the loader releases their TLS block for the
   unloaded module without calling anything, and nothing in a process may reach another thread's thread-local
   storage. A C runtime has the same hole.
-- The objects of the attach thread are registered with the process registry. If that thread ends before the
-  process, its objects are destroyed at termination instead of at its own exit; the handler then runs on
-  another thread, where the state guard of the thunk reads a state that is not `initialized` and destroys
-  nothing. That is a missed destructor, never a wrong one.
+- A static destructor that reaches a per-thread static local for the FIRST time while termination is already
+  running registers it after the drains of the exit path have run; it is then destroyed by the last net inside
+  `nsc_run_at_exit`, or by the process detach callback, which is after other static destructors. Ordering it
+  before them would need the per-thread list to be consulted between every two static destructors, which the
+  C runtime's `atexit` does not offer.
+- The fingerprint literal of the ABI contract test was stale before this change: it was written for the state
+  with 99 symbols and symbol set 4, while the symbol set had since moved to 6. It now matches the contract
+  again. Not executed (tests are not run at this stage).

@@ -22,7 +22,10 @@ inline constexpr std::uint16_t kRuntimeAbiMinor = 2;
 // Version 5 adds the process exit hook that an entry started by the C runtime installs (CR2).
 // Version 6 adds the image's exit handlers: their registration and the C runtime `atexit` that an entry started by
 // the C runtime installs (SL1).
-inline constexpr std::uint16_t kRuntimeSymbolSetVersion = 6;
+// Version 7 adds the image's per-thread exit handlers: the registration of the destructor of a `static
+// thread_local` local and the run of the calling thread's list, which the entry calls when `main` returns and
+// the exit path calls before any object of static storage duration is destroyed (L-103).
+inline constexpr std::uint16_t kRuntimeSymbolSetVersion = 7;
 
 inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_alloc", RuntimeAbiSymbolKind::Function, "ptr(i64)"},
@@ -119,6 +122,8 @@ inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_system_info_get_page_size", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_system_info_get_processor_architecture", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_system_info_get_total_physical_memory_bytes", RuntimeAbiSymbolKind::Function, "i64()"},
+    RuntimeAbiSymbol{"__nativesharp_thread_at_exit", RuntimeAbiSymbolKind::Function, "void(ptr)"},
+    RuntimeAbiSymbol{"__nativesharp_thread_at_exit_run", RuntimeAbiSymbolKind::Function, "void()"},
     RuntimeAbiSymbol{"__nativesharp_thread_create", RuntimeAbiSymbolKind::Function, "i64(ptr)"},
     RuntimeAbiSymbol{"__nativesharp_thread_detach", RuntimeAbiSymbolKind::Function, "void(i64)"},
     RuntimeAbiSymbol{"__nativesharp_thread_join", RuntimeAbiSymbolKind::Function, "void(i64)"},
