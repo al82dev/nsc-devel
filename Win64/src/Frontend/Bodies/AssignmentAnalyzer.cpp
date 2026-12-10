@@ -3364,6 +3364,20 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
     }
     if (!validateAssignmentTargetStorage(
             expression, right, assignmentTargetLocal, scopeOrdinal, diagnostics)) return false;
+    // EN: PC1. A field of `this` that receives a pointer to an object in storage the program only borrows is
+    //     remembered for this body, so `delete this.field` is refused here as it is for a local. A field is
+    //     reachable from every method of the type, and nothing in the body model answers what another method
+    //     stores in it, so the set only grows and says nothing beyond this body.
+    // ES: PC1. Un campo de `this` que recibe un puntero a un objeto en almacenamiento prestado se recuerda
+    //     para este cuerpo, asi `delete this.campo` se rechaza aqui como para un local. Un campo es alcanzable
+    //     desde todo metodo del tipo y el modelo de cuerpos no responde que guarda otro metodo en el, asi que
+    //     el conjunto solo crece y no dice nada fuera de este cuerpo.
+    if (right.storageOwnership == sema::OwnershipKind::Borrowed && expression->first() != nullptr)
+        if (const MethodNameBinding* assigned = nameBinding(expression->first(), methodMemberOrdinal);
+            assigned != nullptr && !assigned->name.empty() &&
+            (assigned->kind == MethodNameBindingKind::ImplicitField ||
+             assigned->kind == MethodNameBindingKind::ExplicitThisField))
+            borrowedStorageFields_.insert(assigned->name);
     if (delegateTarget && assignmentTargetLocal.has_value() &&
         *assignmentTargetLocal < locals_.size() && expression->second() != nullptr)
     {

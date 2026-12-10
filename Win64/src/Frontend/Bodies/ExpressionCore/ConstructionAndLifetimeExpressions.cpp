@@ -1513,6 +1513,31 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                         "would release storage the object does not own; end a placement-constructed object "
                         "with destroy, and delete one created with new through its own pointer");
             }
+            // EN: PC1. The same for a field of `this` that an assignment in this body left pointing at an
+            //     object in borrowed storage. A field read carries no provenance of its own, so the body's own
+            //     record of such assignments is what answers here.
+            // ES: PC1. Lo mismo para un campo de `this` que una asignacion de este cuerpo dejo apuntando a un
+            //     objeto en almacenamiento prestado. La lectura de un campo no lleva procedencia propia, asi
+            //     que responde el registro que el cuerpo hizo de esas asignaciones.
+            if (operand.valid && !expression->flag() && nameLookup_ != nullptr && deletedName != nullptr &&
+                !deletedName->name.empty() && operand.typeKey.size() > 1 && operand.typeKey.ends_with('*') &&
+                (deletedName->kind == MethodNameBindingKind::ImplicitField ||
+                 deletedName->kind == MethodNameBindingKind::ExplicitThisField) &&
+                borrowedStorageFields_.contains(deletedName->name))
+            {
+                const std::string_view fieldPointee(
+                    operand.typeKey.data(), operand.typeKey.size() - 1);
+                if (const std::optional<std::size_t> fieldOrdinal =
+                        namedTypeOrdinalForTypeKey(fieldPointee);
+                    fieldOrdinal.has_value() && nameLookup_->cppImportedTypeIndex(*fieldOrdinal))
+                    diagnostics.report(
+                        diagnostics::DiagnosticId::InvalidOperand,
+                        diagnostics::DiagnosticSeverity::Error,
+                        expression->range(),
+                        "delete of a C/C++ object through a field that may hold storage it only borrows "
+                        "would release storage the object does not own; end a placement-constructed object "
+                        "with destroy");
+            }
             const bool deletesBorrowedArray = operand.valid && expression->flag() &&
                 ProjectTypeConversion::isNativeArray(operand.typeKey) &&
                 !consumedOwnedArrayLocal.has_value() &&

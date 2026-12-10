@@ -174,6 +174,7 @@ void ProjectMethodBodyModel::resetCallableScratch(const ClassMemberSymbol& calla
     activeUnionMembers_.clear();
     nonNullStorages_.clear();
     borrowedStorages_.clear();
+    borrowedStorageFields_.clear();
     integerRanges_.clear();
     activeVariantCases_.clear();
     conditionFlowBySyntax_.clear();

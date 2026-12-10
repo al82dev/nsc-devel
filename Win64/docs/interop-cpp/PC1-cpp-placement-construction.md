@@ -90,8 +90,15 @@ symbol keeps the MAY ownership it always had, which is what a declaration copied
 every other kind of local (a class reference, a `scope` local) uses unchanged: the flow fact narrows the answer
 only for pointer locals.
 
-What carries nothing, and is therefore accepted as it was: a field, the result of a call, an element of an
-array, and a pointer rebuilt from an integer. The provenance of those is not a property of the expression and
+A field of `this` is covered inside the body that stores into it: an assignment that leaves such a field
+pointing at an object in borrowed storage is remembered for that body, and `delete this.field` is refused
+there, with its own diagnostic. A field is reachable from every method of the type and the body model answers
+nothing about what another method stores in it, so the record only grows and says nothing beyond the body
+being analyzed: a field written in one method and deleted in another is not covered, and closing that needs a
+whole-program provenance, which is not implemented.
+
+What carries nothing, and is therefore accepted as it was: the result of a call, an element of an array, a
+parameter, and a pointer rebuilt from an integer. The provenance of those is not a property of the expression and
 the compiler would have to prove it across stores it cannot see. Rejecting `delete` there would refuse the
 documented heap form too (a `T*` field or a factory result created with `new T(args)`, which HN1 supports and
 whose `delete` is correct), so the boundary is where C++ itself offers nothing: `delete` on a pointer whose
