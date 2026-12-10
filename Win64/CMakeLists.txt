@@ -904,7 +904,8 @@ if(LLVM_FOUND)
             src/Interop/Cpp/CppPathTokens.cpp
             src/Interop/Cpp/CppScalarTypeMapping.cpp src/Interop/Cpp/CppSemanticFunction.cpp src/Interop/Cpp/CppSemanticRecord.cpp
             src/Interop/Cpp/CppSemanticInventory.cpp src/Interop/Cpp/CppSemanticFunctionGroups.cpp
-            src/Interop/Cpp/CppNamespaceInventory.cpp)
+            src/Interop/Cpp/CppNamespaceInventory.cpp
+            src/Interop/Cpp/LlvmSmallVectorBaseInstantiation.cpp)
         target_include_directories(nsc_cpp_interop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
         target_include_directories(nsc_cpp_interop SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
         target_link_libraries(nsc_cpp_interop PRIVATE nsc_compilation clangTooling clangCodeGen clangUnifiedSymbolResolution)
