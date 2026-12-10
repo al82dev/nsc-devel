@@ -80,6 +80,18 @@ The rejection of `delete` is only as good as the provenance it reads. What carri
   (`validateAssignmentTargetStorage`, added here): once any reachable assignment can leave the pointer on
   borrowed storage, `delete` on that local stays refused.
 
+That last one is a MAY join and never clears, which is a decision and not an oversight. A local that once
+received a placement pointer keeps the mark even after it is reassigned a pointer the program owns, so
+`p = new T(args); delete p;` after such an assignment is refused: a false rejection, and the diagnostic says
+what to do (delete that object through a pointer of its own). Clearing the mark correctly needs the fact to be
+flow-sensitive -- inserted on an assignment from borrowed storage, cleared on any other, and united at every
+control-flow join -- which means a new fact in the ownership-flow snapshot that every branch and loop captures
+and restores. The ownership-flow framework has the shape for it (`OwnershipFlowStorageFacts`, the dense
+storage facts captured and restored around branches), so it is a contained piece of work, but it is work on
+shared infrastructure that cannot be validated here, while the alternative is to accept a silent free of
+storage the object does not own. The conservative mark stays until that fact exists; the pointer's other
+qualifier joins in that same function are MAY properties for the same reason.
+
 What carries nothing, and is therefore accepted as it was: a field, the result of a call, an element of an
 array, and a pointer rebuilt from an integer. The provenance of those is not a property of the expression and
 the compiler would have to prove it across stores it cannot see. Rejecting `delete` there would refuse the
@@ -101,7 +113,13 @@ origin the program does not state is the programmer's claim, in NativeSharp as i
   - `completePlacementImportedTarget` also refuses a record that needs destruction and has no imported
     destructor member: `destroy` ends such an object by calling that destructor, so without it the object
     could be constructed and never destroyed, and the failure would appear far away as a lowering that finds
-    no destructor.
+    no destructor. The two questions are asked in the only order that works: whether the object NEEDS
+    destroying is Clang's answer about the record (`cppValueTraits->trivialDestructor`), and whether this
+    compilation CAN destroy it is the member model's. Asking `typeRequiresValueDrop` first would answer no for
+    exactly the record being refused, because that query is true of a type that HAS a destructor member -- it
+    is kept as a second trigger, for the NativeSharp side of the question (a record whose fields own storage),
+    and for a record restored from a precompiled surface, whose value traits are absent and whose destructor
+    that surface publishes when it has one.
 - `src/Frontend/Bodies/ExpressionCore/OperatorAndConditionalExpressions.cpp`: a conditional expression keeps
   the borrowed storage provenance of either branch, beside the borrow of either branch it already kept.
 - `src/Frontend/Bodies/AssignmentAnalyzer.cpp`, `validateAssignmentTargetStorage`: an assignment to a pointer
@@ -137,7 +155,11 @@ constructor member and the borrowed storage ownership for any type.
   releases no storage (`emitValueDropAddress`); a record whose destructor is trivial drops to nothing, as in
   C++. A record that needs destruction and has no imported destructor is now refused at the construction.
 - Layout and alignment. Both come from the imported value layout of the target type, the same query the value
-  construction uses. The destination is a `T*` of exact type, so its alignment is the type's.
+  construction uses, and the object occupies exactly that size and alignment. What is CHECKED is the declared
+  type of the destination: the operand must be a `T*`, which carries the type's alignment as a contract. That
+  it is a real address with that much room and that alignment is the caller's claim, as it is for C++'s
+  placement new: a `T*` obtained by casting an arbitrary address asserts the contract rather than proving it,
+  and this analysis does not inspect the address.
 - Construction failure. The constructor call is a potentially throwing call, as everywhere else. Nothing is
   registered to destroy a half-constructed object and nothing releases the storage: the storage is the
   caller's and a constructor that throws leaves no object, which is what C++ does for placement.
@@ -148,6 +170,16 @@ constructor member and the borrowed storage ownership for any type.
 - `destroy` against storage release. `destroy` is the in-place drop; `delete` destroys and releases. The
   placement expression publishes borrowed storage, cleanup never releases the storage of a
   placement-constructed local, and `delete` on borrowed storage of an imported type is refused.
+
+## What else the provenance touches
+
+Nothing else decides differently. Every other reader of an expression's or a local's storage ownership compares
+it against `Owned` (the automatic release of a local's storage in cleanup, the argument classification of a
+call, the storage release of a coroutine frame), so a pointer that now reports `Borrowed` where it reported
+nothing changes none of them. The two readers that test for `None` are the classification of an async yield
+result and its branch evidence, and both also require a numeric or boolean type or a specific node kind, which
+a pointer is not. The visible effect is the model dump, which prints the storage ownership of each local: a
+pointer local that copies a placement pointer now prints `borrowed`.
 
 ## Limits and pending
 
