@@ -681,6 +681,14 @@ void LLVMSetGlobalConstant(LLVMValueRef global, LLVMBool isConstant);
 LLVMValueRef LLVMAddFunction(LLVMModuleRef module, const char* name, LLVMTypeRef functionType);
 LLVMValueRef LLVMGetNamedFunction(LLVMModuleRef module, const char* name);
 LLVMTypeRef LLVMGlobalGetValueType(LLVMValueRef global);
+// L-103: the globals of a named section and the rewrite of an existing one, which the TLS callback
+// entry of the image needs: the pointer goes in `.CRT$XLB`, and pinning it in `llvm.used` means
+// reading the list the module may already have, deleting it and defining it again with one more
+// entry. `LLVMGetNamedGlobal` is the name-based lookup, not the alias or ifunc one.
+LLVMValueRef LLVMGetNamedGlobal(LLVMModuleRef module, const char* name);
+LLVMValueRef LLVMGetInitializer(LLVMValueRef global);
+void LLVMDeleteGlobal(LLVMValueRef global);
+void LLVMSetSection(LLVMValueRef global, const char* section);
 // MM1: llvm-c/Core.h aliases (a C++ mirror method defined by a NativeSharp method). / Alias de llvm-c/Core.h.
 LLVMValueRef LLVMAddAlias2(LLVMModuleRef module, LLVMTypeRef valueType, unsigned addressSpace,
                            LLVMValueRef aliasee, const char* name);
