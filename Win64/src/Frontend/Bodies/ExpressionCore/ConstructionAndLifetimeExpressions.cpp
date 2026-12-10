@@ -12,6 +12,7 @@
 #include "nativesharp/Frontend/ProjectGenericModel.h"
 
 #include "nativesharp/Frontend/EnumUnderlyingType.h"
+#include "nativesharp/Interop/CppRecordDeclaration.h"
 
 #include "nativesharp/Diagnostics/DiagnosticEngine.h"
 #include "nativesharp/Diagnostics/DiagnosticId.h"
@@ -729,8 +730,22 @@ bool ProjectMethodBodyModel::completePlacementImportedTarget(
     //     que necesita destruccion y cuyo destructor no se importo (es privado, esta borrado o su definicion
     //     nunca llego a esta compilacion) podria construirse aqui y no destruirse nunca, y el fallo apareceria
     //     lejos, como una bajada que no encuentra destructor. Se rechaza en la construccion.
-    if (record && memberModel_ != nullptr && targetOrdinal.has_value() &&
-        memberModel_->typeRequiresValueDrop(targetTypeKey))
+    // EN: PC1. Whether the object NEEDS destroying is Clang's answer about the record; whether this
+    //     compilation CAN destroy it is the member model's. They must be asked in that order, because
+    //     `typeRequiresValueDrop` is true of a type that HAS a destructor member: asked first it answers false
+    //     for exactly the record whose destructor was not imported, which is the case being refused here. The
+    //     value traits are absent for a record restored from a precompiled surface; such a surface publishes
+    //     the destructor of a record that has one, so the member model answers for it.
+    // ES: PC1. Si el objeto NECESITA destruirse lo responde Clang sobre el record; si esta compilacion PUEDE
+    //     destruirlo lo responde el modelo de miembros. Hay que preguntarlo en ese orden, porque
+    //     `typeRequiresValueDrop` es cierto de un tipo que TIENE miembro destructor: preguntado primero
+    //     responde falso justo para el record cuyo destructor no se importo, que es el caso que se rechaza
+    //     aqui. Los rasgos de valor faltan en un record restaurado de una superficie precompilada; esa
+    //     superficie publica el destructor del record que lo tiene, asi que el modelo de miembros responde.
+    const bool nonTrivialDestruction = record &&
+        ((imported.cppValueTraits && !imported.cppValueTraits->trivialDestructor) ||
+         (memberModel_ != nullptr && memberModel_->typeRequiresValueDrop(targetTypeKey)));
+    if (nonTrivialDestruction && memberModel_ != nullptr && targetOrdinal.has_value())
     {
         bool destructor = false;
         for (const std::size_t member : memberModel_->membersOfType(*targetOrdinal))
@@ -1494,8 +1509,9 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                         diagnostics::DiagnosticId::InvalidOperand,
                         diagnostics::DiagnosticSeverity::Error,
                         expression->range(),
-                        "delete of a C/C++ object in borrowed storage would release storage it does not own; "
-                        "use destroy to end its lifetime");
+                        "delete of a C/C++ object through a pointer that may hold storage it only borrows "
+                        "would release storage the object does not own; end a placement-constructed object "
+                        "with destroy, and delete one created with new through its own pointer");
             }
             const bool deletesBorrowedArray = operand.valid && expression->flag() &&
                 ProjectTypeConversion::isNativeArray(operand.typeKey) &&
