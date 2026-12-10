@@ -90,7 +90,10 @@ switch, which is the contract of the image's static TLS. A fiber-local lifetime 
     mechanism a C runtime itself uses for `thread_local` destructors and which the loader calls with no C
     runtime startup: process attach and detach, thread attach and detach. The callback drains the calling
     thread's list at thread detach and at process detach, which covers a DLL unload, whichever thread unloads
-    it. The callback's address is a pointer in `.CRT$XLB`, kept visible and pinned in `llvm.used`: when the
+    it. The image's own exit handlers are reached from the callback ONLY at process detach: a thread that ends
+    in a program that keeps running must leave every static object of the process alive, and the run of the
+    process list claims termination once, so running it there would also stop the real end from destroying
+    anything. The callback's address is a pointer in `.CRT$XLB`, kept visible and pinned in `llvm.used`: when the
     module already has such a list, the entry is appended to it instead of being left out.
   - `__nativesharp_thread_at_exit` pushes the node on that list with a plain load and store, for EVERY thread:
     the list is private to the thread, so no atomics, no allocation and no slot are involved, and there is no
@@ -143,6 +146,11 @@ switch, which is the contract of the image's static TLS. A fiber-local lifetime 
   verified: it needs a link to observe. If it does not, the drains of the exit paths still destroy the objects
   of the thread that ends the process, in the right order against the static objects, and what is lost is the
   destruction of a thread that ends while the program runs.
+- Corrected after review: the detach block of the callback was entered for thread detach and for process
+  detach alike and ran the image's exit handlers in both, so an ordinary thread exit destroyed every static
+  object of a living process and claimed the process list, leaving nothing to destroy at the real end. The
+  call is now on a branch taken only at process detach. Demonstrated by reading the emitted control flow;
+  not executed.
 - A thread killed with `TerminateThread` runs no handler, as nothing else of that thread runs either, and
   neither does a thread that ends while the process is already terminating.
 - When a DLL is unloaded, the thread that unloads it destroys its own objects in the process detach callback.

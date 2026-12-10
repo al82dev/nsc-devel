@@ -1414,7 +1414,10 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
 //         static destructor reaches for the first time while termination is already running.
 //     Each drain is idempotent: the list is empty once it has run.
 //
-//     A thread that ends on its own is drained by its detach callback, as soon as its objects can be destroyed.
+//     A thread that ends on its own is drained by its detach callback, as soon as its objects can be destroyed,
+//     and that detach destroys NOTHING of the process: the image's exit handlers are reached from the callback
+//     only at process detach, because a thread ending in a program that keeps running must leave every static
+//     object alive.
 //     A thread killed with TerminateThread, and a thread that ends while the process is already terminating,
 //     run nothing, as nothing else of them runs either.
 //
@@ -1480,10 +1483,13 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBuildRetVoid(builder);
 
     // nsc_thread_exit_callback(image, reason, reserved): the TLS callback. Thread detach destroys that thread's
-    // objects; process detach destroys the calling thread's, which is what a DLL unload needs and what catches
-    // an exit that did not pass through the drains named above. Process and thread attach have nothing to do.
+    // objects AND NOTHING ELSE: the process goes on living, so its static objects are not its business.
+    // Process detach destroys the calling thread's objects, which is what a DLL unload needs and what catches
+    // an exit that did not pass through the drains named above, and only then the image's exit handlers.
+    // Process and thread attach have nothing to do.
     LLVMBasicBlockRef callbackEntry = LLVMAppendBasicBlockInContext(context, callback, "entry");
     LLVMBasicBlockRef callbackDetach = LLVMAppendBasicBlockInContext(context, callback, "detach");
+    LLVMBasicBlockRef callbackProcessExit = LLVMAppendBasicBlockInContext(context, callback, "process_exit");
     LLVMBasicBlockRef callbackDone = LLVMAppendBasicBlockInContext(context, callback, "done");
     LLVMPositionBuilderAtEnd(builder, callbackEntry);
     LLVMValueRef reason = LLVMGetParam(callback, 1);
@@ -1495,15 +1501,23 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBuildCondBr(builder, ending, callbackDetach, callbackDone);
     LLVMPositionBuilderAtEnd(builder, callbackDetach);
     LLVMBuildCall2(builder, handlerType, run, nullptr, 0, "");
-    // EN: SL1. At process detach the image's own exit handlers are run too, after the thread's. The run claims
-    //     termination once, so this has no effect when an ending already ran them, which is every ordinary
-    //     path; what it covers is the image whose list nothing else ran -- a C runtime that refused the
-    //     registration of the runner, or a process that ended without passing through either exit path.
-    // ES: SL1. En el desenganche del proceso se ejecutan tambien los manejadores de salida de la imagen,
-    //     despues de los del hilo. La ejecucion reclama la terminacion una sola vez, asi que no tiene efecto
-    //     cuando una salida ya los corrio, que es todo camino ordinario; cubre la imagen cuya lista no corrio
-    //     nadie: un runtime de C que rechazo el registro del ejecutor, o un proceso que termino sin pasar por
-    //     ninguna de las dos rutas de salida.
+    LLVMBuildCondBr(builder, isProcessDetach, callbackProcessExit, callbackDone);
+
+    // EN: SL1. The image's own exit handlers are run here ONLY when the image is going away, after the
+    //     thread's objects. The list of the process belongs to the process: running it at the detach of a
+    //     thread would destroy every static object of a program that keeps running, and the run claims
+    //     termination once, so nothing would destroy them again at the real end. What this covers is the
+    //     image whose list nothing else ran -- a C runtime that refused the registration of the runner, or a
+    //     process that ended without passing through either exit path -- and when an ending already ran it,
+    //     the claim makes this call do nothing.
+    // ES: SL1. Los manejadores de salida de la imagen se ejecutan aqui SOLO cuando la imagen se va, despues
+    //     de los objetos del hilo. La lista del proceso es del proceso: ejecutarla al desenganche de un hilo
+    //     destruiria todos los objetos estaticos de un programa que sigue corriendo, y la ejecucion reclama
+    //     la terminacion una sola vez, asi que nadie los volveria a destruir en el final de verdad. Lo que
+    //     cubre es la imagen cuya lista no corrio nadie -- un runtime de C que rechazo el registro del
+    //     ejecutor, o un proceso que termino sin pasar por ninguna de las dos rutas de salida -- y cuando una
+    //     salida ya la corrio, la reclamacion deja esta llamada sin efecto.
+    LLVMPositionBuilderAtEnd(builder, callbackProcessExit);
     if (LLVMValueRef processHandlers = LLVMGetNamedFunction(module, "nsc_run_at_exit");
         processHandlers != nullptr)
         LLVMBuildCall2(builder, handlerType, processHandlers, nullptr, 0, "");
