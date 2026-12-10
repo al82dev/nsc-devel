@@ -1247,7 +1247,7 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     LLVMValueRef started = LLVMAddGlobal(module, i8Type, "nsc_at_exit_started");
     LLVMValueRef install = findOrDeclare(module, "__nativesharp_at_exit_install", registerType);
     LLVMValueRef registration = findOrDeclare(module, "__nativesharp_at_exit", registerType);
-    LLVMValueRef run = LLVMAddFunction(module, "nsc_run_at_exit", handlerType);
+    LLVMValueRef run = findOrDeclare(module, "nsc_run_at_exit", handlerType);
     if (head == nullptr || forward == nullptr || started == nullptr || install == nullptr ||
         registration == nullptr || run == nullptr)
     {
@@ -1286,8 +1286,21 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     LLVMValueRef handlerSlot = LLVMBuildGEP2(builder, i8Type, node, handlerOffset, 1, "handler_slot");
     LLVMValueRef handler = LLVMBuildLoad2(builder, pointerType, handlerSlot, "handler");
     LLVMValueRef forwardArguments[1] = {handler};
-    LLVMBuildCall2(builder, forwardType, target, forwardArguments, 1, "");
-    LLVMBuildRetVoid(builder);
+    // EN: SL1. `atexit` returns non-zero when it did not take the handler (its table is full). Dropping the
+    //     registration would leave a constructed object with no destructor scheduled and say nothing, so the
+    //     node goes on the image's own list instead, which `nsc_run_at_exit` runs. The order of a handler that
+    //     lands there is the image's list, not the C runtime's: it runs with the image's handlers rather than
+    //     interleaved with the C++ static destructors. That is the cost of the fallback, and it only applies
+    //     to the registrations the C runtime refused.
+    // ES: SL1. `atexit` devuelve distinto de cero cuando no acepto el manejador (su tabla esta llena).
+    //     Descartar el registro dejaria un objeto construido sin destructor programado y sin aviso, asi que el
+    //     nodo pasa a la lista propia de la imagen, que ejecuta `nsc_run_at_exit`. Un manejador que acaba ahi
+    //     corre con los de la imagen y no intercalado con los destructores estaticos de C++: ese es el costo
+    //     del respaldo, y solo afecta a los registros que el runtime de C rechazo.
+    LLVMValueRef accepted = LLVMBuildCall2(builder, forwardType, target, forwardArguments, 1, "accepted");
+    LLVMValueRef taken = LLVMBuildICmp(
+        builder, LLVMIntEQ, accepted, LLVMConstInt(i32Type, 0, 0), "forward_taken");
+    LLVMBuildCondBr(builder, taken, pushed, push);
     LLVMPositionBuilderAtEnd(builder, push);
     LLVMValueRef current = LLVMBuildLoad2(builder, pointerType, head, "head");
     LLVMSetOrdering(current, LLVMAtomicOrderingSequentiallyConsistent);
@@ -1324,22 +1337,40 @@ LLVMValueRef buildAtExitRegistry(LLVMContextRef context, LLVMModuleRef module)
     }
     LLVMBuildCall2(builder, runThreadType, runThread, nullptr, 0, "");
     LLVMBuildBr(builder, take);
+    // EN: SL1. The list is run POPPING ONE NODE AT A TIME, not by detaching it whole. Detaching it ran every
+    //     node that was already there before any node registered while it ran, so an object constructed by a
+    //     destructor -- a static local a destructor reaches for the first time -- was destroyed AFTER objects
+    //     constructed before it, which reverses the order C++ asks for ([basic.start.term]: reverse order of
+    //     the completion of construction, with a registration during termination running before the handlers
+    //     registered earlier). Popping leaves such a node at the head and destroys it next.
+    //     The pop is a compare-and-exchange because another thread may still be pushing: only one caller ever
+    //     runs the list (the first claims termination), so nothing competes for the pop itself, and a node is
+    //     never reused once popped. Reading the node's `next` before the exchange is safe for the same reason:
+    //     a push writes the `next` of ITS own node, never of a node already on the list.
+    // ES: SL1. La lista se ejecuta SACANDO UN NODO A LA VEZ, no separandola completa. Separarla ejecutaba todos
+    //     los nodos ya presentes antes que cualquiera registrado durante la ejecucion, asi que un objeto
+    //     construido por un destructor se destruia DESPUES de objetos construidos antes que el, al reves del
+    //     orden que pide C++. Sacar de a uno lo deja en la cabeza y lo destruye a continuacion.
+    //     El retiro es un compare-and-exchange porque otro hilo puede seguir empujando; solo un llamador
+    //     ejecuta la lista, asi que nada compite por el retiro y un nodo no se reutiliza. Leer su `next` antes
+    //     del intercambio es seguro: un empuje escribe el `next` de SU nodo, nunca de uno ya enlazado.
+    LLVMBasicBlockRef claim = LLVMAppendBasicBlockInContext(context, run, "claim");
     LLVMPositionBuilderAtEnd(builder, take);
-    LLVMValueRef list = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, head,
-        LLVMConstNull(pointerType), LLVMAtomicOrderingSequentiallyConsistent, 0);
-    LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, list, LLVMConstNull(pointerType), "empty");
-    LLVMBuildCondBr(builder, empty, done, call);
-    LLVMPositionBuilderAtEnd(builder, call);
-    LLVMValueRef entry = LLVMBuildPhi(builder, pointerType, "entry");
+    LLVMValueRef entry = LLVMBuildLoad2(builder, pointerType, head, "entry");
+    LLVMSetOrdering(entry, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMValueRef empty = LLVMBuildICmp(builder, LLVMIntEQ, entry, LLVMConstNull(pointerType), "empty");
+    LLVMBuildCondBr(builder, empty, done, claim);
+    LLVMPositionBuilderAtEnd(builder, claim);
     LLVMValueRef next = LLVMBuildLoad2(builder, pointerType, entry, "next");
+    LLVMValueRef popped = LLVMBuildAtomicCmpXchg(builder, head, entry, next,
+        LLVMAtomicOrderingSequentiallyConsistent, LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef won = LLVMBuildExtractValue(builder, popped, 1, "popped");
+    LLVMBuildCondBr(builder, won, call, take);
+    LLVMPositionBuilderAtEnd(builder, call);
     LLVMValueRef entryHandlerSlot = LLVMBuildGEP2(builder, i8Type, entry, handlerOffset, 1, "handler_slot");
     LLVMValueRef entryHandler = LLVMBuildLoad2(builder, pointerType, entryHandlerSlot, "handler");
     LLVMBuildCall2(builder, handlerType, entryHandler, nullptr, 0, "");
-    LLVMValueRef last = LLVMBuildICmp(builder, LLVMIntEQ, next, LLVMConstNull(pointerType), "last");
-    LLVMBuildCondBr(builder, last, take, call);
-    LLVMValueRef incoming[] = {list, next};
-    LLVMBasicBlockRef incomingBlocks[] = {take, call};
-    LLVMAddIncoming(entry, incoming, incomingBlocks, 2);
+    LLVMBuildBr(builder, take);
     LLVMPositionBuilderAtEnd(builder, done);
     LLVMBuildRetVoid(builder);
     LLVMDisposeBuilder(builder);
@@ -1464,6 +1495,18 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     LLVMBuildCondBr(builder, ending, callbackDetach, callbackDone);
     LLVMPositionBuilderAtEnd(builder, callbackDetach);
     LLVMBuildCall2(builder, handlerType, run, nullptr, 0, "");
+    // EN: SL1. At process detach the image's own exit handlers are run too, after the thread's. The run claims
+    //     termination once, so this has no effect when an ending already ran them, which is every ordinary
+    //     path; what it covers is the image whose list nothing else ran -- a C runtime that refused the
+    //     registration of the runner, or a process that ended without passing through either exit path.
+    // ES: SL1. En el desenganche del proceso se ejecutan tambien los manejadores de salida de la imagen,
+    //     despues de los del hilo. La ejecucion reclama la terminacion una sola vez, asi que no tiene efecto
+    //     cuando una salida ya los corrio, que es todo camino ordinario; cubre la imagen cuya lista no corrio
+    //     nadie: un runtime de C que rechazo el registro del ejecutor, o un proceso que termino sin pasar por
+    //     ninguna de las dos rutas de salida.
+    if (LLVMValueRef processHandlers = LLVMGetNamedFunction(module, "nsc_run_at_exit");
+        processHandlers != nullptr)
+        LLVMBuildCall2(builder, handlerType, processHandlers, nullptr, 0, "");
     LLVMBuildBr(builder, callbackDone);
     LLVMPositionBuilderAtEnd(builder, callbackDone);
     LLVMBuildRetVoid(builder);
@@ -1543,14 +1586,15 @@ bool buildEnvironmentExit(
     }
     LLVMSetInitializer(hook, LLVMConstNull(pointerType));
     LLVMSetLinkage(hook, LLVMInternalLinkage);
-    // L-103: the per-thread registry is built first, because `nsc_run_at_exit` drains the current thread's
-    // list before running the process handlers.
-    if (buildThreadExitRegistry(context, module) == nullptr)
+    LLVMValueRef runAtExit = buildAtExitRegistry(context, module);
+    if (runAtExit == nullptr)
     {
         return false;
     }
-    LLVMValueRef runAtExit = buildAtExitRegistry(context, module);
-    if (runAtExit == nullptr)
+    // L-103: the per-thread registry is built after the process one, so its process detach callback sees the
+    // runner of the image's list. Neither depends on the other's symbols being created first: both are reached
+    // through `findOrDeclare`.
+    if (buildThreadExitRegistry(context, module) == nullptr)
     {
         return false;
     }
