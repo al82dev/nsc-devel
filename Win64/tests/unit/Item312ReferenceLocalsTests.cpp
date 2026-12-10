@@ -205,6 +205,71 @@ public class Program
             "aliases mutate locals, ref parameters, struct fields, raw elements, and object fields");
     }
 
+    // EN: L-166. `ref readonly T x = ref place;` is the declared form of the readonly reference the
+    //     foreach and pattern bindings already produce: it aliases the place, reads what the place holds
+    //     at every use, and rejects every write through the alias.
+    // ES: L-166. `ref readonly T x = ref lugar;` es la forma declarada de la referencia readonly que ya
+    //     producen los enlaces de foreach y de patron: alias del lugar, lee lo que el lugar tiene en cada
+    //     uso, y rechaza toda escritura por el alias.
+    const auto readonlyRoot = root / "readonly_reference";
+    writeProject(readonlyRoot, R"NS(
+public struct Pair
+{
+    public int Left;
+    public int Right;
+}
+
+public class Program
+{
+    private static Pair shared;
+
+    private static ref Pair SharedPair()
+    {
+        return ref shared;
+    }
+
+    public static int Main()
+    {
+        shared.Left = 3;
+        shared.Right = 4;
+        ref readonly Pair view = ref shared;
+        if (view.Left != 3 || view.Right != 4) { return 1; }
+
+        ref readonly Pair call = ref SharedPair();
+        if (call.Left != 3 || call.Right != 4) { return 2; }
+
+        int value = 9;
+        ref readonly int scalar = ref value;
+        if (scalar != 9) { return 3; }
+        value = 11;
+        return scalar == 11 ? 0 : 4;
+    }
+}
+)NS");
+
+    const std::string readonlyProject = (readonlyRoot / "ReferenceLocals.nsproj").string();
+    const std::array<std::string_view, 3> readonlyBodyArguments = {
+        "--dump-project-method-bodies", readonlyProject, "-O0"};
+    output.clear();
+    error.clear();
+    tests.expect(runDriver(readonlyBodyArguments, output, error) == ExitCode::Success,
+        "readonly reference locals pass semantic analysis (" + error + ")");
+
+    const std::string readonlyExecutable = (readonlyRoot / "ReferenceLocals.exe").string();
+    const std::array<std::string_view, 5> readonlyExecutableArguments = {
+        "-O0", "--emit-project-oop-exe", readonlyProject, "-o", readonlyExecutable};
+    output.clear();
+    error.clear();
+    const bool readonlyEmitted =
+        runDriver(readonlyExecutableArguments, output, error) == ExitCode::Success;
+    tests.expect(readonlyEmitted, "readonly reference-local fixture links at O0 (" + error + ")");
+    if (readonlyEmitted)
+    {
+        const std::string readonlyCommand = "\"" + readonlyExecutable + "\"";
+        tests.expect(std::system(readonlyCommand.c_str()) == 0,
+            "readonly aliases read places, ref-returning calls, and later writes to the place");
+    }
+
     expectReject(tests, root, "literal", R"NS(
 public class Program { public static int Main() { ref int value = ref 1; return 0; } }
 )NS", "reference-local initializer must be a mutable addressable storage location");
@@ -237,6 +302,51 @@ public class Program
 
     expectReject(tests, root, "ref_var", R"NS(
 public class Program { public static int Main() { int source = 1; ref var value = ref source; return value; } }
+)NS", "reference locals require an explicit element type");
+
+    expectReject(tests, root, "readonly_reference_write", R"NS(
+public class Program
+{
+    public static int Main()
+    {
+        int source = 1;
+        ref readonly int value = ref source;
+        value = 2;
+        return value;
+    }
+}
+)NS", "left side of assignment is not assignable");
+
+    // EN: D-001. A name the parser does not know yet is still a type name: the three shapes below must
+    //     report the cause, "unknown type name 'Nope'", and not a stray token several places later.
+    // ES: D-001. Un nombre que el parser aun no conoce sigue siendo un nombre de tipo: las tres formas de
+    //     abajo deben reportar la causa, "unknown type name 'Nope'", y no un token suelto varios lugares
+    //     despues.
+    expectReject(tests, root, "unknown_reference_type", R"NS(
+public struct S { public int v; }
+public class Program
+{
+    private static S shared;
+    public static int Main() { ref Nope value = ref shared; return 0; }
+}
+)NS", "unknown type name 'Nope'");
+
+    expectReject(tests, root, "unknown_reference_generic_argument", R"NS(
+public class Box<T> { public T item; }
+public class Program
+{
+    private static Box<int> shared = new Box<int>();
+    public static int Main() { ref Box<Nope> value = ref shared; return 0; }
+}
+)NS", "unknown type name 'Nope'");
+
+    expectReject(tests, root, "unknown_base_class", R"NS(
+public class Derived : Nope { }
+public class Program { public static int Main() { return 0; } }
+)NS", "unknown type name 'Nope'");
+
+    expectReject(tests, root, "readonly_ref_var", R"NS(
+public class Program { public static int Main() { int source = 1; ref readonly var value = ref source; return value; } }
 )NS", "reference locals require an explicit element type");
 
     return tests.resultKeeping(root);

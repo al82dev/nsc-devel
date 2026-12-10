@@ -174,6 +174,7 @@ private:
         bool isRaii = false;
         bool isVolatile = false;
         bool isReferenceLocal = false;
+        bool isReadonlyReference = false;
         bool isPinned = false;
         bool isScope = false;
         bool expectSemicolon = true;
