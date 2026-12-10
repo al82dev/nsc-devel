@@ -42,8 +42,11 @@ fs::path externalCoreDirectory(const fs::path& repository)
 #endif
     fs::path root = repository.lexically_normal();
     if (root.filename().empty()) root = root.parent_path();
+    // The repository root this suite is given is the compiler directory (<workspace>/<repository>/Win64), and
+    // nativesharp-libraries is a sibling of the repository, in the workspace: two levels up, which is what
+    // nsc-builder calls WORKSPACE_ROOT. NSC_LIBRARIES_SOURCE_ROOT overrides it, as it does there.
     const fs::path libraries = configured && *configured
-        ? fs::path(configured) : root.parent_path() / "nativesharp-libraries";
+        ? fs::path(configured) : root.parent_path().parent_path() / "nativesharp-libraries";
     return libraries / "stdlib/NativeSharp.Core";
 }
 
