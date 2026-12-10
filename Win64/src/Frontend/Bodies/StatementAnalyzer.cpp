@@ -3927,7 +3927,18 @@ bool ProjectMethodBodyModel::classifyVariableReferenceLocal(
     bool& isPinnedLocal,
     const ast::AstNode* variable) const
 {
-    isPinnedReferenceLocal = variable->auxiliaryText() == "local:pinned-ref";
+    // EN: L-166. A declared `ref readonly T x = ref place;` is the written form of the readonly reference
+    //     the foreach and pattern bindings already produce: the local reads the place and the body model
+    //     rejects every write through it. Its pinned spelling keeps the pinned behaviour as well.
+    // ES: L-166. Un `ref readonly T x = ref lugar;` escrito es la forma declarada de la referencia readonly
+    //     que ya producen los enlaces de foreach y de patron: el local lee el lugar y el modelo del cuerpo
+    //     rechaza toda escritura por el. Su forma anclada conserva ademas el comportamiento de anclaje.
+    const bool isReadonlyDeclaredReference =
+        variable->auxiliaryText() == "local:ref-readonly";
+    const bool isPinnedReadonlyDeclaredReference =
+        variable->auxiliaryText() == "local:pinned-ref-readonly";
+    isPinnedReferenceLocal = variable->auxiliaryText() == "local:pinned-ref" ||
+        isPinnedReadonlyDeclaredReference;
     const bool isReadonlyForeachReference =
         variable->auxiliaryText() == "local:foreach-ref";
     const bool isMutableForeachReference =
@@ -3936,9 +3947,11 @@ bool ProjectMethodBodyModel::classifyVariableReferenceLocal(
         variable->auxiliaryText() == "local:pattern-ref";
     const bool isMutablePatternReference =
         variable->auxiliaryText() == "local:pattern-ref-mut";
-    isReadonlyReference = isReadonlyForeachReference || isReadonlyPatternReference;
+    isReadonlyReference = isReadonlyForeachReference || isReadonlyPatternReference ||
+        isReadonlyDeclaredReference || isPinnedReadonlyDeclaredReference;
     isPinnedLocal = variable->auxiliaryText() == "local:pinned" || isPinnedReferenceLocal;
     return variable->auxiliaryText() == "local:ref" || isPinnedReferenceLocal ||
+        isReadonlyDeclaredReference ||
         isReadonlyForeachReference || isMutableForeachReference ||
         isReadonlyPatternReference || isMutablePatternReference;
 }

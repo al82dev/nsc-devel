@@ -233,9 +233,7 @@ ast::AstNode* Parser::parseStaticLocalStatement()
           (peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref"))) ||
         at(TokenKind::KwRaii) || at(TokenKind::KwConst) ||
         at(TokenKind::KwVolatile) || at(TokenKind::KwVar) ||
-        (atContextualKeyword("ref") &&
-         (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar ||
-          peek().kind() == TokenKind::KwConst || peek().kind() == TokenKind::KwRaii)) ||
+        referenceLocalDeclarationStarts() ||
         (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference());
     if (declaration)
     {
@@ -363,9 +361,7 @@ std::optional<ast::AstNode*> Parser::tryParseDeclarationStatement()
          (peek().kind() == TokenKind::KwRaii ||
           (peek().kind() == TokenKind::Identifier && peek().lexeme() == "ref"))) ||
         at(TokenKind::KwRaii) || at(TokenKind::KwConst) || at(TokenKind::KwVolatile) || at(TokenKind::KwVar) ||
-        (atContextualKeyword("ref") &&
-         (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar ||
-          peek().kind() == TokenKind::KwConst || peek().kind() == TokenKind::KwRaii)) ||
+        referenceLocalDeclarationStarts() ||
         (looksLikeVariableDeclaration() && !looksLikeClosedGenericTypeReference()))
     {
         return parseVariableDeclaration(true);
@@ -1131,6 +1127,7 @@ ast::AstNode* Parser::parseVariableDeclarator(
     bool isRaii,
     bool isVolatile,
     bool isReferenceLocal,
+    bool isReadonlyReference,
     bool isPinned)
 {
     if (!at(TokenKind::Identifier))
@@ -1149,8 +1146,14 @@ ast::AstNode* Parser::parseVariableDeclarator(
     variable->setFlag(isConst);
     if (isRaii) variable->addModifier(TokenKind::KwRaii);
     if (isVolatile) variable->addModifier(TokenKind::KwVolatile);
+    // EN: A `ref readonly` local reads through the reference and never writes through it, like the
+    //     reference a foreach or pattern binding produces; the marker carries that to the body model.
+    // ES: Un local `ref readonly` lee por la referencia y nunca escribe por ella, como la referencia que
+    //     produce un enlace de foreach o de patron; el marcador lo lleva al modelo del cuerpo.
     if (isReferenceLocal)
-        variable->setAuxiliaryText(isPinned ? "local:pinned-ref" : "local:ref");
+        variable->setAuxiliaryText(isPinned
+            ? (isReadonlyReference ? "local:pinned-ref-readonly" : "local:pinned-ref")
+            : (isReadonlyReference ? "local:ref-readonly" : "local:ref"));
     else if (isPinned) variable->setAuxiliaryText("local:pinned");
 
     if (consumeIf(TokenKind::Equal))
@@ -1190,13 +1193,20 @@ ast::AstNode* Parser::parseVariableDeclaration(bool expectSemicolon, bool isStat
     const bool isPinned = isPinnedReferenceSyntax ||
         (atContextualKeyword("pin") && peek().kind() == TokenKind::KwRaii);
     if (isPinned) consume();
-    const bool isReferenceLocal = atContextualKeyword("ref") &&
-        (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar ||
-         peek().kind() == TokenKind::KwConst || peek().kind() == TokenKind::KwRaii);
+    const bool isReferenceLocal = referenceLocalDeclarationStarts();
     if (isReferenceLocal) consume();
+    // EN: `ref readonly T x = ref place;` is the local form of the readonly reference return the member
+    //     parser already accepts: the local reads the place and cannot write through it.
+    // ES: `ref readonly T x = ref lugar;` es la forma local del retorno por referencia readonly que el
+    //     parser de miembros ya acepta: el local lee el lugar y no puede escribir por el.
+    const bool isReadonlyReference = isReferenceLocal && consumeIf(TokenKind::KwReadonly);
     const bool isRaii = consumeIf(TokenKind::KwRaii);
     const bool isVolatile = consumeIf(TokenKind::KwVolatile);
-    const bool isConst = consumeIf(TokenKind::KwConst);
+    // EN: The readonly reference is const storage: writing through it is the same error as writing to a
+    //     `const` local, which every existing check already reports.
+    // ES: La referencia readonly es almacenamiento const: escribir por ella es el mismo error que escribir
+    //     en un local `const`, que todas las comprobaciones existentes ya reportan.
+    const bool isConst = consumeIf(TokenKind::KwConst) || isReadonlyReference;
     // NS304-T13-F03: `scope Tipo x = ...` — contextual frame-storage modifier (no reserved keyword).
     const bool isScope = atContextualKeyword("scope") &&
         (canStartTypeAt(index_ + 1) || peek().kind() == TokenKind::KwVar);
@@ -1247,6 +1257,7 @@ ast::AstNode* Parser::parseVariableDeclaration(bool expectSemicolon, bool isStat
         isRaii,
         isVolatile,
         isReferenceLocal,
+        isReadonlyReference,
         isPinned,
         isScope);
 }
@@ -1260,11 +1271,12 @@ ast::AstNode* Parser::finishVariableDeclaration(
     bool isRaii,
     bool isVolatile,
     bool isReferenceLocal,
+    bool isReadonlyReference,
     bool isPinned,
     bool isScope)
 {
     ast::AstNode* variable = parseVariableDeclarator(
-        type, false, isConst, isRaii, isVolatile, isReferenceLocal, isPinned);
+        type, false, isConst, isRaii, isVolatile, isReferenceLocal, isReadonlyReference, isPinned);
     if (variable == nullptr)
     {
         synchronizeStatement();
@@ -1278,7 +1290,7 @@ ast::AstNode* Parser::finishVariableDeclaration(
     while (consumeIf(TokenKind::Comma))
     {
         ast::AstNode* declarator = parseVariableDeclarator(
-            type, true, isConst, isRaii, isVolatile, isReferenceLocal, isPinned);
+            type, true, isConst, isRaii, isVolatile, isReferenceLocal, isReadonlyReference, isPinned);
         if (declarator == nullptr)
         {
             synchronizeStatement();

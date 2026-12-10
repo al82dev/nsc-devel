@@ -97,10 +97,7 @@ bool Parser::ParseContinuationCoordinator::declarationStatementStarts() const no
         return true;
     if (parser_.at(TokenKind::KwRaii) || parser_.at(TokenKind::KwConst) ||
         parser_.at(TokenKind::KwVolatile) || parser_.at(TokenKind::KwVar)) return true;
-    if (parser_.atContextualKeyword("ref") &&
-        (parser_.canStartTypeAt(parser_.index_ + 1) ||
-         parser_.peek().kind() == TokenKind::KwVar || parser_.peek().kind() == TokenKind::KwConst ||
-         parser_.peek().kind() == TokenKind::KwRaii)) return true;
+    if (parser_.referenceLocalDeclarationStarts()) return true;
     return parser_.looksLikeVariableDeclaration() && !parser_.looksLikeClosedGenericTypeReference();
 }
 
@@ -579,13 +576,18 @@ void Parser::ParseContinuationCoordinator::parseVariablePrefix(VariableFrame& fr
     frame.isPinned = pinnedReference ||
         (parser_.atContextualKeyword("pin") && parser_.peek().kind() == TokenKind::KwRaii);
     if (frame.isPinned) parser_.consume();
-    frame.isReferenceLocal = parser_.atContextualKeyword("ref") &&
-        (parser_.canStartTypeAt(parser_.index_ + 1) || parser_.peek().kind() == TokenKind::KwVar ||
-         parser_.peek().kind() == TokenKind::KwConst || parser_.peek().kind() == TokenKind::KwRaii);
+    frame.isReferenceLocal = parser_.referenceLocalDeclarationStarts();
     if (frame.isReferenceLocal) parser_.consume();
+    // EN: `ref readonly` locals reach the body model through this analyzer too, so it reads the same
+    //     modifier as the direct statement parser.
+    // ES: Los locales `ref readonly` llegan al modelo del cuerpo tambien por este analizador, asi que lee
+    //     el mismo modificador que el parser directo de sentencias.
+    frame.isReadonlyReference = frame.isReferenceLocal && parser_.consumeIf(TokenKind::KwReadonly);
     frame.isRaii = parser_.consumeIf(TokenKind::KwRaii);
     frame.isVolatile = parser_.consumeIf(TokenKind::KwVolatile);
-    frame.isConst = parser_.consumeIf(TokenKind::KwConst);
+    // EN: Same rule as the direct parser: a readonly reference local is const storage.
+    // ES: Misma regla que el parser directo: un local de referencia readonly es almacenamiento const.
+    frame.isConst = parser_.consumeIf(TokenKind::KwConst) || frame.isReadonlyReference;
     frame.isScope = parser_.atContextualKeyword("scope") &&
         (parser_.canStartTypeAt(parser_.index_ + 1) || parser_.peek().kind() == TokenKind::KwVar);
     if (frame.isScope) parser_.consume();
@@ -626,7 +628,9 @@ ast::AstNode* Parser::ParseContinuationCoordinator::makeVariableDeclarator(
     if (frame.isRaii) variable->addModifier(TokenKind::KwRaii);
     if (frame.isVolatile) variable->addModifier(TokenKind::KwVolatile);
     if (frame.isReferenceLocal)
-        variable->setAuxiliaryText(frame.isPinned ? "local:pinned-ref" : "local:ref");
+        variable->setAuxiliaryText(frame.isPinned
+            ? (frame.isReadonlyReference ? "local:pinned-ref-readonly" : "local:pinned-ref")
+            : (frame.isReadonlyReference ? "local:ref-readonly" : "local:ref"));
     else if (frame.isPinned) variable->setAuxiliaryText("local:pinned");
     return variable;
 }

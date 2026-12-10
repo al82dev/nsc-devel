@@ -1560,7 +1560,13 @@ void Parser::parseClassBaseTypes(ast::AstNode* declaration, bool isStatic)
     bool first = true;
     do
     {
-        if (!canStartTypeAt(index_))
+        // EN: D-001. After ':' an identifier can only be a base type, so an unknown name is parsed as
+        //     the type it is and name lookup reports "unknown type name 'U'"; the message below stays
+        //     for tokens that cannot begin a type at all.
+        // ES: D-001. Tras ':' un identificador solo puede ser un tipo base, asi que un nombre desconocido
+        //     se analiza como el tipo que es y la resolucion de nombres reporta "unknown type name 'U'";
+        //     el mensaje de abajo queda para los tokens que no pueden empezar un tipo.
+        if (!canStartTypeAt(index_) && !at(TokenKind::Identifier))
         {
             diagnostics_.report(
                 diagnostics::DiagnosticId::ExpectedType,

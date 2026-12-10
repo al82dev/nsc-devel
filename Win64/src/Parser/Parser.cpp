@@ -370,6 +370,28 @@ bool Parser::looksLikeVariableDeclaration() const noexcept
         tokens_[cursor].kind() == TokenKind::Identifier;
 }
 
+// EN: D-001. The single rule for "a reference local starts here". `ref` is contextual, so it opens a
+//     declaration when a type follows it: a known type, `var`, `const`, `raii`, `readonly` (L-166), or a
+//     type-shaped prefix whose leading name the parser does not know yet. That last case is what
+//     looksLikeVariableDeclaration already accepts for ordinary locals, and it is what lets name lookup
+//     report "unknown type name 'U'" instead of the parser reporting a stray token three places later.
+// ES: D-001. La regla unica de "aqui empieza un local de referencia". `ref` es contextual, asi que abre
+//     una declaracion cuando le sigue un tipo: uno conocido, `var`, `const`, `raii`, `readonly` (L-166) o
+//     un prefijo con forma de tipo cuyo nombre inicial el parser aun no conoce. Ese ultimo caso es el que
+//     looksLikeVariableDeclaration ya acepta para los locales comunes, y es el que permite que la
+//     resolucion de nombres diga "unknown type name 'U'" en vez de que el parser reporte un token suelto
+//     tres lugares despues.
+bool Parser::referenceLocalDeclarationStarts() const noexcept
+{
+    if (!atContextualKeyword("ref")) return false;
+    return canStartTypeAt(index_ + 1) ||
+        peek().kind() == TokenKind::KwVar ||
+        peek().kind() == TokenKind::KwConst ||
+        peek().kind() == TokenKind::KwRaii ||
+        peek().kind() == TokenKind::KwReadonly ||
+        looksLikeVariableDeclaration();
+}
+
 // NS304-T04-F06: `type name (...)` al principio de una sentencia es una funcion local. Se
 // distingue de una declaracion de variable (`type name ;`/`=`) por el `(` tras el nombre.
 bool Parser::looksLikeLocalFunction() const noexcept

@@ -141,6 +141,7 @@ private:
     std::size_t scanPointerQualifiersAt(std::size_t cursor) const noexcept;
     bool scanArraySuffixAt(std::size_t& cursor) const noexcept;
     bool looksLikeVariableDeclaration() const noexcept;
+    bool referenceLocalDeclarationStarts() const noexcept;
     bool looksLikeLocalFunction() const noexcept;
     ast::AstNode* parseLocalFunctionAsLambda();
     bool looksLikeConditionDeclaration() const noexcept;
@@ -1463,6 +1464,7 @@ private:
         bool isRaii,
         bool isVolatile,
         bool isReferenceLocal,
+        bool isReadonlyReference,
         bool isPinned);
     ast::AstNode* parseVariableDeclaration(bool expectSemicolon, bool isStaticLocal = false);
     ast::AstNode* finishVariableDeclaration(
@@ -1474,6 +1476,7 @@ private:
         bool isRaii,
         bool isVolatile,
         bool isReferenceLocal,
+        bool isReadonlyReference,
         bool isPinned,
         bool isScope);
     // C7 "aggregate initializer": the braced right-hand side of a declaration.
