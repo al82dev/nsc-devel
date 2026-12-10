@@ -25,7 +25,10 @@ inline constexpr std::uint16_t kRuntimeAbiMinor = 2;
 // Version 7 adds the image's per-thread exit handlers: the registration of the destructor of a `static
 // thread_local` local and the run of the calling thread's list, which the entry calls when `main` returns and
 // the exit path calls before any object of static storage duration is destroyed (L-103).
-inline constexpr std::uint16_t kRuntimeSymbolSetVersion = 7;
+// Version 8 adds the release of an object by its address -- the destruction entry of its class descriptor and
+// the release of its storage, which `delete` of a class reference emits -- so the C++ adapter of a class that
+// implements a C++ interface can honour a deletion made by a C++ API that was given the object (AO1).
+inline constexpr std::uint16_t kRuntimeSymbolSetVersion = 8;
 
 inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_alloc", RuntimeAbiSymbolKind::Function, "ptr(i64)"},
@@ -111,6 +114,7 @@ inline constexpr std::array kRuntimeAbiSymbols = {
     RuntimeAbiSymbol{"__nativesharp_process_get_working_set_size", RuntimeAbiSymbolKind::Function, "i64()"},
     RuntimeAbiSymbol{"__nativesharp_process_run", RuntimeAbiSymbolKind::Function, "i32(ptr,ptr,ptr)"},
     RuntimeAbiSymbol{"__nativesharp_process_set_priority_class", RuntimeAbiSymbolKind::Function, "void(i32)"},
+    RuntimeAbiSymbol{"__nativesharp_release_object", RuntimeAbiSymbolKind::Function, "void(ptr)"},
     RuntimeAbiSymbol{"__nativesharp_semaphore_close", RuntimeAbiSymbolKind::Function, "void(i64)"},
     RuntimeAbiSymbol{"__nativesharp_semaphore_create", RuntimeAbiSymbolKind::Function, "i64(i32,i32)"},
     RuntimeAbiSymbol{"__nativesharp_semaphore_create_named", RuntimeAbiSymbolKind::Function, "i64(i32,i32,ptr)"},

@@ -19,8 +19,8 @@ int main()
     TestContext tests;
     tests.expect(kRuntimeAbiMajor == 1 && kRuntimeAbiMinor == 2,
         "runtime ABI has one authoritative semantic version");
-    tests.expect(kRuntimeSymbolSetVersion == 7 && kRuntimeAbiSymbols.size() == 104,
-        "runtime symbol set 7 freezes all 104 NativeSharp-prefixed exports");
+    tests.expect(kRuntimeSymbolSetVersion == 8 && kRuntimeAbiSymbols.size() == 105,
+        "runtime symbol set 8 freezes all 105 NativeSharp-prefixed exports");
     tests.expect(std::is_sorted(kRuntimeAbiSymbols.begin(), kRuntimeAbiSymbols.end(),
                      [](const RuntimeAbiSymbol& left, const RuntimeAbiSymbol& right) {
                          return left.name < right.name;
@@ -28,7 +28,7 @@ int main()
         "runtime ABI symbols have deterministic canonical order");
 
     const std::string manifest = runtimeAbiContractManifest();
-    tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=7\n"),
+    tests.expect(manifest.starts_with("NSRUNTIMEABI 1.2\nsymbol_set=8\n"),
         "runtime ABI manifest carries independent ABI and symbol-set versions");
     tests.expect(manifest.find("target=x86_64-pc-windows-msvc\n") != std::string::npos &&
                      manifest.find("calling_convention=win64-c\n") != std::string::npos,
@@ -38,7 +38,7 @@ int main()
                          std::string::npos &&
                      manifest.find("data __nativesharp_exception_tls_index i32\n") != std::string::npos,
         "runtime ABI manifest distinguishes exact function and data types");
-    tests.expect(runtimeAbiContractFingerprintHex() == "41aa8f6784585b20",
+    tests.expect(runtimeAbiContractFingerprintHex() == "ba070c0de0acd14f",
         "runtime ABI contract fingerprint changes only with reviewed contract evidence");
 
     const std::filesystem::path evidence =
@@ -57,7 +57,7 @@ int main()
         altered << "function __nativesharp_future void()\n";
     }
     tests.expect(!verifyRuntimeAbiContractFile(artifact, error) &&
-                         error.find("expected fingerprint 41aa8f6784585b20") != std::string::npos,
+                         error.find("expected fingerprint ba070c0de0acd14f") != std::string::npos,
         "runtime ABI artifact rejects unversioned contract drift");
 
     WindowsRuntimeBuilder builder;

@@ -2465,6 +2465,39 @@ bool OopLlvmImplementation::lowerExpressionFrame041Convert(
         if (bind == nullptr) bind = LLVMAddFunction(module_, symbol.c_str(), bindType);
         LLVMValueRef arguments[] = {storage, value};
         LLVMValueRef bound = LLVMBuildCall2(builder_, bindType, bind, arguments, 2, "cpp.interface");
+        // EN: AO1. A conversion whose operand is a MOVE is the program handing the object over: `move(x)`
+        //     leaves the local moved-from and the program may not use it again, so from here on the C++ side
+        //     is the only owner and a `delete` by that API must destroy the object instead of trapping. The
+        //     transfer entry records the object's address in the adapter, which is what the adapter's own
+        //     `operator delete` needs. Any other conversion is a borrow and keeps the trap: the API may use
+        //     the object but not end it.
+        // ES: AO1. Una conversion cuyo operando es un MOVE es el programa entregando el objeto: `move(x)` deja
+        //     el local movido y el programa ya no puede usarlo, asi que desde aqui el lado C++ es el unico
+        //     dueno y un `delete` de ese API debe destruir el objeto en vez de atrapar. La entrada de
+        //     transferencia anota la direccion del objeto en el adaptador. Cualquier otra conversion es un
+        //     prestamo y conserva la trampa.
+        const frontend::ProjectOopMirNode* converted =
+            current->children.empty() ? nullptr : current->children.front().get();
+        // AO1: and only when the object's storage is the object's to release. An object constructed in storage
+        //     the program only borrows carries that in the move, and handing it over would let the C++ API's
+        //     delete release storage that is not the object's; the transfer is not recorded for it, so such a
+        //     deletion keeps trapping instead.
+        if (converted != nullptr && converted->storageOwnership != sema::OwnershipKind::Borrowed &&
+            (converted->kind == frontend::ProjectOopMirNodeKind::MoveValue ||
+             converted->kind == frontend::ProjectOopMirNodeKind::MoveOwnedField ||
+             converted->kind == frontend::ProjectOopMirNodeKind::MoveArrayElement ||
+             converted->kind == frontend::ProjectOopMirNodeKind::MoveIteratorCurrent))
+        {
+            const std::string transferSymbol = interop::cppInterfaceAdapterName(
+                nameLookup_.namedTypes()[field.declaringTypeOrdinal].identity.key(),
+                *interface->clangUsr) + "_transfer";
+            LLVMTypeRef transferType = LLVMFunctionType(LLVMVoidTypeInContext(context_), &pointer, 1, 0);
+            LLVMValueRef transfer = LLVMGetNamedFunction(module_, transferSymbol.c_str());
+            if (transfer == nullptr)
+                transfer = LLVMAddFunction(module_, transferSymbol.c_str(), transferType);
+            LLVMValueRef transferArguments[] = {value};
+            LLVMBuildCall2(builder_, transferType, transfer, transferArguments, 1, "");
+        }
         if (upcastOffset != 0)
         {
             LLVMValueRef baseOffset = LLVMConstInt(LLVMInt64TypeInContext(context_), upcastOffset, 0);

@@ -1556,6 +1556,50 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     return run;
 }
 
+// AO1: destroys a NativeSharp object and releases its storage, given its address. It is what `delete` of a
+//     class reference emits, as a function a C or C++ caller can call: the object's first word is its class
+//     descriptor, and the descriptor's slot 5 is the destruction entry that destroys the object AND releases
+//     its storage (slot 7 is the object-only one). The layout is the one emitted for every class descriptor
+//     (base, vtable, slot count, stable type id, interface map, destruction, type name, object destruction),
+//     eight pointer-sized slots, so slot 5 is at byte 40.
+//
+//     The C++ adapter of a class that implements a C++ interface calls it when a C++ API that was given the
+//     object deletes it: the adapter's own `operator delete` cannot free a pointer into the middle of a
+//     NativeSharp allocation, and the destruction of the object is the compiler's, not Clang's. A null address
+//     does nothing, as `delete null` does.
+LLVMValueRef buildReleaseObject(LLVMContextRef context, LLVMModuleRef module)
+{
+    LLVMTypeRef voidType = LLVMVoidTypeInContext(context);
+    LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
+    LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
+    LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
+    LLVMTypeRef type = functionType(voidType, {pointerType});
+    LLVMTypeRef entryType = functionType(voidType, {pointerType});
+    LLVMValueRef function = findOrDeclare(module, "__nativesharp_release_object", type);
+    if (function == nullptr || !LLVMIsDeclaration(function)) return nullptr;
+    LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
+    LLVMBasicBlockRef release = LLVMAppendBasicBlockInContext(context, function, "release");
+    LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(context, function, "done");
+    LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
+    LLVMPositionBuilderAtEnd(builder, entry);
+    LLVMValueRef object = LLVMGetParam(function, 0);
+    LLVMValueRef isNull = LLVMBuildICmp(
+        builder, LLVMIntEQ, object, LLVMConstNull(pointerType), "object_is_null");
+    LLVMBuildCondBr(builder, isNull, done, release);
+    LLVMPositionBuilderAtEnd(builder, release);
+    LLVMValueRef descriptor = LLVMBuildLoad2(builder, pointerType, object, "descriptor");
+    LLVMValueRef slotOffset[] = {LLVMConstInt(i64Type, 40, 0)};
+    LLVMValueRef slot = LLVMBuildGEP2(builder, i8Type, descriptor, slotOffset, 1, "destruction_slot");
+    LLVMValueRef destruction = LLVMBuildLoad2(builder, pointerType, slot, "destruction_entry");
+    LLVMValueRef arguments[] = {object};
+    LLVMBuildCall2(builder, entryType, destruction, arguments, 1, "");
+    LLVMBuildBr(builder, done);
+    LLVMPositionBuilderAtEnd(builder, done);
+    LLVMBuildRetVoid(builder);
+    LLVMDisposeBuilder(builder);
+    return function;
+}
+
 bool buildEnvironmentExit(
     LLVMContextRef context,
     LLVMModuleRef module,
@@ -8026,6 +8070,7 @@ bool buildRuntimeConsoleAndEnvironmentFamily(RuntimeModuleState& state, bool inc
             state.getActiveProcessorCount, state.getActiveProcessorCountType) &&
         buildEnvironmentExit(
             state.context, state.module, state.exitProcess, state.exitProcessType) &&
+        buildReleaseObject(state.context, state.module) != nullptr &&
         buildEnvironmentGetVariable(
             state.context, state.module, state.getProcessHeap, state.getProcessHeapType,
             state.heapAlloc, state.heapAllocType,
