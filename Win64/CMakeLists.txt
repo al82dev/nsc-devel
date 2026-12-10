@@ -7611,11 +7611,46 @@ if(NSC_BUILD_TESTS)
     set(NSC_INTEGRATION_LIBRARIES "${CMAKE_CURRENT_BINARY_DIR}/integration-libraries")
     set(NSC_REFERENCE_EXAMPLES "A:/native-sharp-reference/code-examples" CACHE PATH
         "Reference code examples used by the original-source integration scripts")
-    get_filename_component(_nsc_test_clang_directory "${NSC_TEST_CLANG_EXECUTABLE}" DIRECTORY)
-    file(GLOB _nsc_test_asan_runtimes
-        "${_nsc_test_clang_directory}/../lib/clang/*/lib/windows/clang_rt.asan_dynamic-x86_64.dll")
-    list(SORT _nsc_test_asan_runtimes)
-    list(GET _nsc_test_asan_runtimes -1 NSC_TEST_ASAN_RUNTIME)
+    # EN: The ASan gates need the clang_rt.asan_dynamic runtime that a Clang installation ships with its
+    #     compiler-rt, and not every Clang carries one: the Clang beside LLVM_DIR may have no compiler-rt
+    #     while another Clang does. NSC_TEST_ASAN_CLANG, the test Clang and the Clang on PATH are searched in
+    #     that order, the Clang that owns the runtime is kept with it, and when none provides one the gates
+    #     are left without a runtime. A missing compiler-rt must not fail the configuration: taking the last
+    #     element of the empty list did exactly that, and the BuildSystem root-graph contract configures this
+    #     tree from a clean cache and requires it to finish.
+    # ES: Las pruebas de ASan necesitan el runtime clang_rt.asan_dynamic que una instalacion de Clang trae con
+    #     su compiler-rt, y no todo Clang lo trae: el Clang junto a LLVM_DIR puede no tener compiler-rt y otro
+    #     si. Se buscan en orden NSC_TEST_ASAN_CLANG, el Clang de pruebas y el del PATH, se guarda junto al
+    #     runtime el Clang que lo trae y, si ninguno lo tiene, las pruebas quedan sin runtime. Que falte
+    #     compiler-rt no debe tumbar la configuracion: tomar el ultimo elemento de la lista vacia hacia justo
+    #     eso, y el contrato del grafo raiz de BuildSystem configura este arbol desde cache limpia y exige
+    #     que termine.
+    set(NSC_TEST_ASAN_CLANG "" CACHE FILEPATH
+        "Clang whose compiler-rt provides the ASan runtime; empty searches the test Clang and PATH")
+    find_program(NSC_TEST_PATH_CLANG_EXECUTABLE NAMES clang clang.exe)
+    set(NSC_TEST_ASAN_RUNTIME "")
+    set(NSC_TEST_ASAN_CLANG_EXECUTABLE "")
+    foreach(_nsc_asan_clang IN ITEMS "${NSC_TEST_ASAN_CLANG}" "${NSC_TEST_CLANG_EXECUTABLE}"
+            "${NSC_TEST_PATH_CLANG_EXECUTABLE}")
+        if(NSC_TEST_ASAN_RUNTIME OR NOT _nsc_asan_clang)
+            continue()
+        endif()
+        get_filename_component(_nsc_asan_clang_directory "${_nsc_asan_clang}" DIRECTORY)
+        file(GLOB _nsc_test_asan_runtimes
+            "${_nsc_asan_clang_directory}/../lib/clang/*/lib/windows/clang_rt.asan_dynamic-x86_64.dll")
+        if(_nsc_test_asan_runtimes)
+            list(SORT _nsc_test_asan_runtimes)
+            list(GET _nsc_test_asan_runtimes -1 NSC_TEST_ASAN_RUNTIME)
+            set(NSC_TEST_ASAN_CLANG_EXECUTABLE "${_nsc_asan_clang}")
+        endif()
+    endforeach()
+    if(NSC_TEST_ASAN_RUNTIME)
+        message(STATUS "NativeSharp ASan gates: ${NSC_TEST_ASAN_CLANG_EXECUTABLE} with ${NSC_TEST_ASAN_RUNTIME}")
+    else()
+        set(NSC_TEST_ASAN_CLANG_EXECUTABLE "${NSC_TEST_CLANG_EXECUTABLE}")
+        message(STATUS "NativeSharp ASan gates: no compiler-rt runtime beside the test Clang or the one on "
+            "PATH; they have none. Set NSC_TEST_ASAN_CLANG to a Clang that ships compiler-rt.")
+    endif()
     add_test(NAME nsc.fixture.integration-libraries COMMAND "${CMAKE_COMMAND}"
         "-DCOMPILER=$<TARGET_FILE:nsc>"
         "-DLIBRARIES_SOURCE_ROOT=${NSC_LIBRARIES_SOURCE_ROOT}"
@@ -7659,9 +7694,10 @@ if(NSC_BUILD_TESTS)
     nsc_add_integration_script(precompiled_receiver_lifetime PRECREATE ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
     nsc_add_integration_script(book_ownership_and_errors PRECREATE ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
     nsc_add_integration_script(asan_heap_realloc_preserve PRECREATE ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>"
-        "--clang" "${NSC_TEST_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}" "--temp-root" "@WORK@")
+        "--clang" "${NSC_TEST_ASAN_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}"
+        "--temp-root" "@WORK@")
     nsc_add_integration_script(asan_runtime_path_validation ARGUMENTS "$<TARGET_FILE:nsc>"
-        "${NSC_TEST_CLANG_EXECUTABLE}" "${NSC_TEST_ASAN_RUNTIME}")
+        "${NSC_TEST_ASAN_CLANG_EXECUTABLE}" "${NSC_TEST_ASAN_RUNTIME}")
     nsc_add_integration_script(async_call_suspending_cleanup ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
     nsc_add_integration_script(async_cancel_await_cleanup ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
     nsc_add_integration_script(async_cancel_finally_await_exception ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
@@ -7914,7 +7950,8 @@ if(NSC_BUILD_TESTS)
         "NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY=${NSC_WINDOWS_RUNTIME_IMPORT_LIBRARY_DIRECTORY}"
         "NSC_LINKER=${NSC_NSLINK_EXECUTABLE}")
     nsc_add_integration_script(shared_public_constructor_asan ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@" ENVIRONMENT
-        "NSC_TEST_ASAN_CLANG=${NSC_TEST_CLANG_EXECUTABLE}" "NSC_TEST_ASAN_RUNTIME=${NSC_TEST_ASAN_RUNTIME}"
+        "NSC_TEST_ASAN_CLANG=${NSC_TEST_ASAN_CLANG_EXECUTABLE}"
+        "NSC_TEST_ASAN_RUNTIME=${NSC_TEST_ASAN_RUNTIME}"
         "NSC_LIBRARIES_SOURCE_ROOT=${NSC_LIBRARIES_SOURCE_ROOT}")
     nsc_add_integration_script(shared_readonly_clone_binary ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@" "${NSC_LIBRARIES_SOURCE_ROOT}" ENVIRONMENT
         "NSC_WINDOWS_RUNTIME_LIBRARY=${NSC_WINDOWS_RUNTIME_LIBRARY}"
@@ -7980,7 +8017,7 @@ if(NSC_BUILD_TESTS)
             "${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.nsmeta" "--collections-library"
             "${NSC_INTEGRATION_LIBRARIES}/Generic.lib" "--collections-metadata"
             "${NSC_INTEGRATION_LIBRARIES}/Generic.nsmeta" "--temp-root" "@WORK@" "--mode" "both" "--asan-clang"
-            "${NSC_TEST_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}")
+            "${NSC_TEST_ASAN_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}")
     endif()
     nsc_add_integration_script(sort_with_binary_semantics PRECREATE LIBRARIES ARGUMENTS "--compiler"
         "$<TARGET_FILE:nsc>" "--original" "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/sort_with_alias.py"
@@ -7988,7 +8025,7 @@ if(NSC_BUILD_TESTS)
         "${NSC_INTEGRATION_LIBRARIES}/NativeSharpCore.nsmeta" "--collections-library"
         "${NSC_INTEGRATION_LIBRARIES}/Generic.lib" "--collections-metadata"
         "${NSC_INTEGRATION_LIBRARIES}/Generic.nsmeta" "--temp-root" "@WORK@" "--mode" "both" "--asan-clang"
-        "${NSC_TEST_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}")
+        "${NSC_TEST_ASAN_CLANG_EXECUTABLE}" "--asan-runtime" "${NSC_TEST_ASAN_RUNTIME}")
     nsc_add_integration_script(static_ref_readonly_aggregate_alias ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
     nsc_add_integration_script(static_ref_readonly_class_alias ARGUMENTS "$<TARGET_FILE:nsc>" "@WORK@")
     nsc_add_integration_script(string_builder_snapshot ARGUMENTS "--compiler" "$<TARGET_FILE:nsc>" "--linker"
