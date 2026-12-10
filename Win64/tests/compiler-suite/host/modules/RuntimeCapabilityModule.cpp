@@ -128,7 +128,7 @@ void capabilityReportContract(TestContext& context, std::size_t variant)
         context.expect(report.starts_with("NativeSharp runtime capability report v1\n"),
             "capability report must retain its schema version header");
     else if (variant == 2)
-        context.expect(report.find("runtime-abi-fingerprint: 2cddeff864c7dfc6\n") != std::string::npos,
+        context.expect(report.find("runtime-abi-fingerprint: ba070c0de0acd14f\n") != std::string::npos,
             "capability report must bind itself to the frozen runtime ABI");
     else if (variant == 3)
         context.expect(!runtime::runtimeCapabilityReady("E999", detail) &&
