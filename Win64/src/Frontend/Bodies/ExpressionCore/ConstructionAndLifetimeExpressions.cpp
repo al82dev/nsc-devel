@@ -660,6 +660,65 @@ void ProjectMethodBodyModel::completePlacementConstructionResult(
     }
 }
 
+// EN: PC1. The conditions an imported C/C++ target must meet to be constructed in caller-supplied storage.
+//     What they protect is the storage contract: a placement destination is `T*` of exact type, and the object
+//     built there occupies the size and alignment of the imported layout. Without that layout there is neither.
+// ES: PC1. Las condiciones que un tipo C/C++ importado debe cumplir para construirse en almacenamiento del
+//     llamador. Lo que protegen es el contrato del almacenamiento: el destino es un `T*` del tipo exacto y el
+//     objeto ocupa el tamano y la alineacion del layout importado. Sin ese layout no hay ninguno de los dos.
+bool ProjectMethodBodyModel::completePlacementImportedTarget(
+    const ast::AstNode* expression,
+    const CppImportedTypeDeclaration& imported,
+    diagnostics::DiagnosticEngine& diagnostics) const
+{
+    const std::string name = imported.identity.fullyQualifiedName();
+    if (!imported.objectLayout.has_value() || imported.isIncomplete ||
+        !imported.deferredImportError.empty())
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
+            diagnostics::DiagnosticSeverity::Error, expression->range(),
+            "placement construction requires a complete C/C++ type; '" + name +
+                "' has no imported object layout");
+        return false;
+    }
+    const bool aggregate = imported.origin == CppImportedTypeOrigin::CStruct ||
+        imported.origin == CppImportedTypeOrigin::CUnion;
+    const bool record = imported.origin == CppImportedTypeOrigin::CppRecord;
+    if (!aggregate && !record)
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
+            diagnostics::DiagnosticSeverity::Error, expression->range(),
+            "placement construction requires a C/C++ class, struct or union; '" + name + "' is not one");
+        return false;
+    }
+    // EN: T19-002. A C struct or union has no constructors: placing one without arguments is its zero value, as
+    //     `new S()` and `default(S)` are. With arguments there is nothing to call.
+    // ES: T19-002. Un struct o una union C no tiene constructores: ponerlo sin argumentos es su valor cero, como
+    //     `new S()` y `default(S)`. Con argumentos no hay nada que llamar.
+    if (aggregate && !expression->children().empty())
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
+            diagnostics::DiagnosticSeverity::Error, expression->range(),
+            "C type '" + name + "' has no constructors; placement construction without arguments gives its "
+                "zero value");
+        return false;
+    }
+    // EN: NS304-T13-F06. A `trailing:` construction places a header plus a flexible tail whose extent this
+    //     compiler computes from the header's own layout. The tail of an imported record is laid out by Clang
+    //     and its extent is not described here, so the two cannot be combined yet.
+    // ES: NS304-T13-F06. Una construccion `trailing:` pone un encabezado mas una cola flexible cuya extension
+    //     calcula este compilador a partir de su propio layout. La cola de un record importado la dispone Clang
+    //     y su extension no se describe aqui, asi que todavia no se pueden combinar.
+    if (expression->auxiliaryText() == "trailing")
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
+            diagnostics::DiagnosticSeverity::Error, expression->range(),
+            "trailing placement construction is not supported for the C/C++ type '" + name + "'");
+        return false;
+    }
+    return true;
+}
+
 ProjectMethodBodyModel::ExpressionResult
 ProjectMethodBodyModel::analyzeExpressionKindPlacementConstructionExpression(
     const ast::AstNode* expression,
@@ -676,11 +735,28 @@ ProjectMethodBodyModel::analyzeExpressionKindPlacementConstructionExpression(
     const std::string targetType =
         memberModel_->canonicalTypeKey(expression->typeSyntax(), *nameLookup_);
     const auto targetOrdinal = nameLookup_->resolvedTypeOrdinal(expression->typeSyntax());
-    if (targetOrdinal && nameLookup_->cppImportedTypeIndex(*targetOrdinal))
+    // EN: PC1. Placement construction of an imported C/C++ type is the same operation as the construction of a
+    //     C++ value in its destination: the constructor NativeSharp calls for an imported record is the adapter
+    //     Clang generates for it, whose first parameter is the storage the object is built in. What placement adds
+    //     is only where that storage comes from -- the caller's `T*` instead of a local or a field -- so the
+    //     target must be a type whose layout is known (its size and alignment are the storage contract) and the
+    //     object must be one this compiler can construct. Those are the conditions checked here; everything after
+    //     is the ordinary construction site, which resolves the constructor among the imported ones with the same
+    //     overload rules as any other type.
+    //
+    //     The storage stays BORROWED: the object's lifetime is owned by the expression, the storage is not, and
+    //     nothing in this path may free it. The lifetime ends with `destroy p`, which destroys the object at its
+    //     address without releasing the storage and already calls the imported destructor of a C++ record.
+    // ES: PC1. La construccion en sitio de un tipo C/C++ importado es la misma operacion que la construccion de
+    //     un valor C++ en su destino: el constructor que NativeSharp llama para un record importado es el
+    //     adaptador que genera Clang, cuyo primer parametro es el almacenamiento donde se construye el objeto. Lo
+    //     unico que agrega la construccion en sitio es de donde viene ese almacenamiento. El almacenamiento sigue
+    //     siendo PRESTADO y nada en este camino lo libera; la vida termina con `destroy p`.
+    const auto* importedTarget =
+        targetOrdinal ? nameLookup_->cppImportedType(*targetOrdinal) : nullptr;
+    if (importedTarget != nullptr &&
+        !completePlacementImportedTarget(expression, *importedTarget, diagnostics))
     {
-        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
-            diagnostics::DiagnosticSeverity::Error, expression->range(),
-            "C/C++ placement construction requires its object lifetime to be implemented");
         result.valid = false;
         return result;
     }
@@ -715,6 +791,26 @@ ProjectMethodBodyModel::analyzeExpressionKindPlacementConstructionExpression(
     // NS304-T13-F02: `new (allocator) T(args)` with `allocator : IAllocator` is allocator
     // selection, not raw placement against a T* destination.
     if (storageValid) configureAllocatorConstruction(site, expression, storage);
+    // EN: PC1. The allocator form OWNS the storage it allocated, and the obligation to return it to that
+    //     allocator is carried by the object's class descriptor sidecar. An imported C/C++ object has no
+    //     descriptor and no header of this compiler's making, so there is nowhere to record which allocator must
+    //     release it: the object would be destroyed and its storage leaked, or released by the wrong allocator.
+    //     Raw placement against a `T*` has no such obligation and is the form that is supported.
+    // ES: PC1. La forma con asignador POSEE el almacenamiento, y la obligacion de devolverlo la lleva el
+    //     sidecar del descriptor del objeto. Un objeto C/C++ importado no tiene descriptor ni encabezado de este
+    //     compilador, asi que no hay donde anotar que asignador debe liberarlo. La construccion en sitio contra
+    //     un `T*` no tiene esa obligacion y es la forma admitida.
+    if (importedTarget != nullptr && site.kind == ProjectConstructionSiteKind::Allocator)
+    {
+        diagnostics.report(diagnostics::DiagnosticId::InvalidAllocationType,
+            diagnostics::DiagnosticSeverity::Error, expression->range(),
+            "allocator construction of the C/C++ type '" +
+                importedTarget->identity.fullyQualifiedName() +
+                "' is not supported; construct it in storage of exact type '" + requiredStorageType +
+                "' and end its lifetime with destroy");
+        result.valid = false;
+        return result;
+    }
     if (storageValid && site.kind != ProjectConstructionSiteKind::Allocator &&
         storage.typeKey != requiredStorageType)
     {
@@ -1330,6 +1426,44 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeExpressi
                     diagnostics::DiagnosticSeverity::Error,
                     expression->range(),
                     "cannot delete owner field object while a borrowed view is alive");
+            // EN: PC1. `delete p` of a pointer to an imported C/C++ record is C++'s delete: it destroys the
+            //     object AND releases its storage through the record's own operator delete. A pointer whose
+            //     storage the program only borrows -- a local initialized by a placement construction into
+            //     storage somebody else owns -- never allocated that memory, so deleting it would release
+            //     storage the object does not own. The lifetime of such an object ends with `destroy p`, which
+            //     destroys it at its address and releases nothing.
+            // ES: PC1. `delete p` de un puntero a un record C/C++ importado es el delete de C++: destruye el
+            //     objeto Y libera su almacenamiento con el operator delete del record. Un puntero cuyo
+            //     almacenamiento el programa solo tiene prestado --un local inicializado por una construccion en
+            //     sitio sobre almacenamiento de otro-- nunca pidio esa memoria, asi que borrarlo liberaria
+            //     almacenamiento que el objeto no posee. Esa vida termina con `destroy p`, que lo destruye en su
+            //     direccion y no libera nada.
+            if (operand.valid && !expression->flag() && nameLookup_ != nullptr &&
+                operand.typeKey.size() > 1 && operand.typeKey.ends_with('*') &&
+                expression->first() != nullptr &&
+                expression->first()->kind() == ast::AstNodeKind::IdentifierExpression)
+            {
+                const std::string_view pointee(
+                    operand.typeKey.data(), operand.typeKey.size() - 1);
+                const std::optional<std::size_t> pointeeOrdinal = namedTypeOrdinalForTypeKey(pointee);
+                const std::optional<ScopeName> deletedLocal =
+                    lookupScopeName(scopeOrdinal, expression->first()->text());
+                const bool borrowedStorage = deletedLocal.has_value() &&
+                    deletedLocal->kind == ScopeNameKind::Local &&
+                    deletedLocal->semanticOrdinal < locals_.size() &&
+                    locals_[deletedLocal->semanticOrdinal].storageOwnership ==
+                        sema::OwnershipKind::Borrowed;
+                if (borrowedStorage && pointeeOrdinal.has_value() &&
+                    nameLookup_->cppImportedTypeIndex(*pointeeOrdinal))
+                {
+                    diagnostics.report(
+                        diagnostics::DiagnosticId::InvalidOperand,
+                        diagnostics::DiagnosticSeverity::Error,
+                        expression->range(),
+                        "delete of a C/C++ object in borrowed storage would release storage it does not own; "
+                        "use destroy to end its lifetime");
+                }
+            }
             const bool deletesBorrowedArray = operand.valid && expression->flag() &&
                 ProjectTypeConversion::isNativeArray(operand.typeKey) &&
                 !consumedOwnedArrayLocal.has_value() &&
