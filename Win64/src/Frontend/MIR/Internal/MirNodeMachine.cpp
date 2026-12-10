@@ -2520,7 +2520,26 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup23(
             }
             const NamedTypeDeclaration& target =
                 model_.nameLookup_->namedTypes()[*node->targetTypeOrdinal];
-            if (target.kind == NamedTypeDeclarationKind::Struct)
+            // EN: PC1. An imported C/C++ object occupies the layout Clang gave it, which is the same layout the
+            //     construction of that type's value in its destination uses and the same one the destination `T*`
+            //     was required to point at. The struct layout model below describes NativeSharp structs only.
+            // ES: PC1. Un objeto C/C++ importado ocupa el layout que le dio Clang, el mismo que usa la
+            //     construccion del valor de ese tipo en su destino y el mismo al que debia apuntar el `T*`
+            //     destino. El modelo de layout de structs de abajo describe solo structs NativeSharp.
+            const auto* importedTarget = model_.nameLookup_->cppImportedType(*node->targetTypeOrdinal);
+            if (importedTarget != nullptr)
+            {
+                const auto layout = model_.objectLayoutModel_->valueLayoutForTypeKey(
+                    *model_.nameLookup_, "type:" + target.identity.key());
+                if (!layout.has_value() || layout->first == 0 || layout->second == 0)
+                {
+                    error = "PC1 placement construction has no imported object layout";
+                    return -1;
+                }
+                result->immediate = layout->first;
+                result->alignment = layout->second;
+            }
+            else if (target.kind == NamedTypeDeclarationKind::Struct)
             {
                 const StructValueLayout* layout =
                     model_.objectLayoutModel_->structLayoutForType(*node->targetTypeOrdinal);
@@ -2545,7 +2564,17 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup23(
                 result->alignment = layout->alignment;
             }
             result->kind = ProjectOopMirNodeKind::PlacementConstruct;
-            result->zeroInitialize = true;
+            // EN: PC1. A C++ constructor initializes the object itself, exactly as `::new (p) T(args)` does, so
+            //     zeroing the caller's storage first would be a write C++ never makes. Without a constructor to
+            //     call (a C struct or union, which has none) the placement IS the zero value, and the zeroing is
+            //     what writes it. A NativeSharp target keeps the zeroing it has always had: its header and its
+            //     reference fields are expected to start empty.
+            // ES: PC1. Un constructor C++ inicializa el objeto por si mismo, igual que `::new (p) T(args)`, asi
+            //     que poner a cero el almacenamiento del llamador seria una escritura que C++ nunca hace. Sin
+            //     constructor que llamar (un struct o una union C, que no tienen) la construccion en sitio ES el
+            //     valor cero y el puesto a cero es lo que lo escribe. Un destino NativeSharp conserva el puesto a
+            //     cero de siempre.
+            result->zeroInitialize = importedTarget == nullptr || !node->memberOrdinal.has_value();
             if (node->memberOrdinal.has_value())
             {
                 const ProjectOopHirFunction* constructor =

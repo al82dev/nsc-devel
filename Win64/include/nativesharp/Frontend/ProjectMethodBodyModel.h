@@ -2881,6 +2881,11 @@ private:
     std::string configureAllocatorResultProfile(
         ProjectConstructionSite& site,
         const ast::AstNode* expression);
+    // PC1: the conditions an imported C/C++ target must meet to be constructed in caller-supplied storage.
+    bool completePlacementImportedTarget(
+        const ast::AstNode* expression,
+        const CppImportedTypeDeclaration& imported,
+        diagnostics::DiagnosticEngine& diagnostics) const;
     void completePlacementConstructionResult(
         ExpressionResult& result,
         const NamedTypeDeclaration* target,
