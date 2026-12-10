@@ -306,6 +306,7 @@ add_executable(
     host/modules/ParserPostfixIterationMachineProductTestShim.cpp
     host/modules/ParserStructuredControlProductTestShim.cpp
     host/modules/ParserTypeProductTestShim.cpp
+    host/modules/ParserGotoLoweringProductTestShim.cpp
     host/modules/ParserStatementProductTestShim.cpp
     host/modules/ParserExpressionProductTestShim.cpp
     host/modules/ParserPatternProductTestShim.cpp
@@ -425,6 +426,10 @@ add_executable(
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/Version.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/Sha256.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/ArtifactTransaction.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/DiagnosticTrace.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/HeapIntegrityCheck.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/PhaseCounters.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Basic/PhaseTraceLog.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Source/SourceAccessRecording.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Source/SourceFile.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Source/SourceManager.cpp"
@@ -539,6 +544,9 @@ add_executable(
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Passes/OptimizationDumper.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Passes/PassPipelineDumper.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/CppDiagnosticAdapter.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/CppMemberProjectionCache.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/CppProviderMemo.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/CppReferenceDemandScanner.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/FrontendCompilation.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/CompilationStage.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Frontend/StageBoundaryVerifier.cpp"
@@ -817,6 +825,7 @@ add_executable(
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/MigrationGuide.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/NumericContract.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/Internal/CommandOutput.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/Internal/DriverExecutionScope.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/Internal/EnvironmentOverride.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/Internal/Json.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Driver/Internal/JsonParser.cpp"
@@ -871,6 +880,7 @@ add_executable(
     "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/LlvmProcessTrace.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/LlvmTargetMachine.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/LlvmVersion.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/ProjectOopFunctionAnalysis.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/ProjectOopFunctionReachability.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/ThinLtoLibrarySidecarCodec.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/Lowering/OopLlvmAggregatesAndStrings.cpp"
@@ -928,6 +938,7 @@ add_executable(
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/LibraryMetadataVerification.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/Internal/CppCRecordMetadataCodec.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/Cpp/CppBinaryDependencies.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/Cpp/CppLibraryReferenceInput.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/Cpp/CppSemanticInventory.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/Cpp/CppSemanticRecord.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../src/Interop/Cpp/CppSemanticFunction.cpp"
@@ -1030,10 +1041,20 @@ target_compile_definitions(
         "NSC_SUITE_WINDOWS_RUNTIME_LIBRARY=\"${NSC_COMPILER_SUITE_DEFAULT_WINDOWS_RUNTIME_LIBRARY}\""
         "NSC_SUITE_CLANG_ROOT=\"${NSC_COMPILER_SUITE_CLANG_ROOT}\"")
 target_compile_features(nsc_component_tests PRIVATE cxx_std_20)
-# EN: The suite links only LLVM-C, so ThinLtoBackend uses its fallback without the LLVM C++ API, as in the dynamic
-#     host build. ES: El suite solo enlaza LLVM-C; ThinLtoBackend usa su respaldo sin la API C++ de LLVM, como el
-#     host dinamico.
-set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/Internal/ThinLtoBackend.cpp"
+# EN: The suite links only LLVM-C, so every product source that reaches for the LLVM C++ API takes its fallback
+#     instead, as in the dynamic host build. These are the three that do -- ThinLtoBackend, LlvmModule and
+#     LlvmOptimizer -- and each already guards both its `llvm/...` includes and the code behind them with this
+#     definition. Without it the include fails outright, because the target carries no LLVM header directory and
+#     the C++ API has no import library here.
+# ES: El suite solo enlaza LLVM-C, asi que todo fuente del producto que recurre a la API C++ de LLVM toma su
+#     respaldo, como el host dinamico. Son estos tres -- ThinLtoBackend, LlvmModule y LlvmOptimizer -- y cada uno
+#     ya protege con esta definicion sus inclusiones `llvm/...` y el codigo que las usa. Sin ella la inclusion
+#     falla de entrada, porque el objetivo no lleva directorio de cabeceras de LLVM ni hay biblioteca de
+#     importacion de la API C++ aqui.
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/Internal/ThinLtoBackend.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/LlvmModule.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../src/LLVM/LlvmOptimizer.cpp"
     TARGET_DIRECTORY nsc_component_tests PROPERTIES COMPILE_DEFINITIONS NSC_THINLTO_UNAVAILABLE=1)
 target_link_libraries(
     nsc_component_tests
