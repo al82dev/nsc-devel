@@ -6170,6 +6170,17 @@ std::size_t ProjectMethodBodyModel::registerVariableLocal(
 {
     const std::size_t localOrdinal = locals_.size();
     locals_.push_back(std::move(local));
+    // EN: PC1. A pointer local whose initializer gave it storage the program only borrows -- a placement
+    //     construction into storage somebody else owns -- starts with the flow fact set, so `delete` on it is
+    //     refused from here on and a later assignment of another provenance can clear it. The symbol keeps the
+    //     ownership as a MAY property, which is what a declaration copied from this local reads.
+    // ES: PC1. Un local puntero cuyo inicializador le dio almacenamiento prestado arranca con el hecho de
+    //     flujo puesto, asi que `delete` queda rechazado desde aqui y una asignacion posterior con otra
+    //     procedencia puede limpiarlo. El simbolo conserva la propiedad como MAY, que es lo que lee una
+    //     declaracion copiada de este local.
+    if (locals_[localOrdinal].storageOwnership == sema::OwnershipKind::Borrowed &&
+        ProjectTypeConversion::isPointer(locals_[localOrdinal].typeKey))
+        borrowedStorages_.insert(localOrdinal * 2U);
     if (isVariableLengthArray)
         locals_[localOrdinal].variableLengthArrayRootLocalOrdinal = localOrdinal;
     scopes_[scopeOrdinal].localOrdinals.push_back(localOrdinal);
