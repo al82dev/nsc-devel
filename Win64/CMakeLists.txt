@@ -1449,6 +1449,15 @@ add_custom_command(TARGET nsc POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E env
         "NSC_LINKER=${NSC_NSLINK_EXECUTABLE}"
         $<TARGET_FILE:nsc> --write-windows-runtime-library "${NSC_WINDOWS_RUNTIME_LIBRARY}"
+    # El nsc recien construido resuelve su biblioteca de runtime en <ejecutable>/../lib/nativesharp/runtime y,
+    # si no esta, cae en NSC_DEFAULT_WINDOWS_RUNTIME_LIBRARY, que apunta al prefijo de instalacion. En un arbol
+    # de desarrollo eso significa enlazar contra el runtime de la instalacion anterior, con el ABI de entonces:
+    # el compilador de hoy emite llamadas a simbolos que esa biblioteca no tiene y la verificacion las rechaza.
+    # La copia deja junto al ejecutable la biblioteca que el mismo acaba de generar.
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+        "$<TARGET_FILE_DIR:nsc>/../lib/nativesharp/runtime"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${NSC_WINDOWS_RUNTIME_LIBRARY}"
+        "$<TARGET_FILE_DIR:nsc>/../lib/nativesharp/runtime/NativeSharp.Runtime.Win32.lib"
     BYPRODUCTS "${NSC_TOOLCHAIN_CONTRACT}"
                "${NSC_COMPATIBILITY_POLICY}"
                "${NSC_MIGRATION_BASELINE}"
