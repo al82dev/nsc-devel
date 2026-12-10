@@ -2804,7 +2804,24 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssignmentExpression
         }
         else if (!hasConversion && isNaturallyAddressable(expression->second()))
         {
-            rhsNode = lowerExpression(expression->second(), memberOrdinal, true, error);
+            // EN: L-120. A C++ operator= takes its right operand by reference, and `x = move(place)`
+            //     passes a reference to that place, exactly as `x = std::move(place)` does in C++: the
+            //     operator C++ selected is the one that decides whether it moves out of the place or
+            //     copies it. The move's own contract -- the source is not read again -- is checked by the
+            //     body model, so what the operator receives here is the place's address. Without this the
+            //     move lowering was asked for an address it does not produce and the assignment failed
+            //     with "move value is not addressable".
+            // ES: L-120. Un operator= de C++ toma su operando derecho por referencia, y `x = move(lugar)`
+            //     pasa una referencia a ese lugar, igual que `x = std::move(lugar)` en C++: el operador que
+            //     C++ selecciono es el que decide si se mueve del lugar o lo copia. El contrato del move
+            //     --no volver a leer el origen-- lo comprueba el modelo del cuerpo, asi que lo que recibe
+            //     el operador aqui es la direccion del lugar. Sin esto se le pedia a la bajada del move una
+            //     direccion que no produce y la asignacion fallaba con "move value is not addressable".
+            const ast::AstNode* rhsSyntax = expression->second();
+            if (rhsSyntax->kind() == ast::AstNodeKind::MoveExpression &&
+                rhsSyntax->first() != nullptr && isNaturallyAddressable(rhsSyntax->first()))
+                rhsSyntax = rhsSyntax->first();
+            rhsNode = lowerExpression(rhsSyntax, memberOrdinal, true, error);
             if (rhsNode == nullptr) return nullptr;
         }
         else
@@ -2876,12 +2893,38 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerMoveExpressionImplCa
     bool addressContext,
     std::string& error)
 {
+    const MethodMoveBinding* move = moveBinding(expression);
     if (addressContext)
     {
-        error = "Stage 49 move value is not addressable";
-        return nullptr;
+        // EN: L-120. A C++ operator that takes its operand by reference -- `operator=` above all --
+        //     receives a reference to the moved place, exactly as `std::move(place)` gives in C++: the
+        //     operator C++ selected is the one that decides whether it moves out of that place or copies
+        //     it. So a move of an imported C/C++ object lowers here to the place's address. The move's own
+        //     contract, that the source is not read again, is checked by the body model. A NativeSharp
+        //     owner is deliberately NOT addressable this way: its transfer clears the source storage, and
+        //     an address alone would skip that clearing and leave two owners of one object.
+        // ES: L-120. Un operador C++ que toma su operando por referencia --sobre todo `operator=`-- recibe
+        //     una referencia al lugar movido, igual que `std::move(lugar)` en C++: el operador que C++
+        //     selecciono es el que decide si se mueve de ese lugar o lo copia. Asi que el move de un objeto
+        //     C/C++ importado se baja aqui a la direccion del lugar. El contrato del move, que el origen no
+        //     se vuelve a leer, lo comprueba el modelo del cuerpo. Un dueno de NativeSharp a proposito NO es
+        //     direccionable asi: su transferencia limpia el almacenamiento de origen, y una direccion sola
+        //     se saltaria esa limpieza y dejaria dos duenos de un mismo objeto.
+        bool importedObject = false;
+        if (move != nullptr && nameLookup_ != nullptr && move->typeKey.starts_with("type:"))
+        {
+            const auto typeOrdinal =
+                nameLookup_->typeOrdinalForIdentity(std::string_view(move->typeKey).substr(5));
+            importedObject = typeOrdinal.has_value() &&
+                nameLookup_->cppImportedType(*typeOrdinal) != nullptr;
+        }
+        if (!importedObject || expression->first() == nullptr)
+        {
+            error = "Stage 49 move value is not addressable";
+            return nullptr;
+        }
+        return lowerExpression(expression->first(), memberOrdinal, true, error);
     }
-    const MethodMoveBinding* move = moveBinding(expression);
     if (move == nullptr)
     {
         error = "Stage 49 move expression has no semantic move binding";
