@@ -164,6 +164,7 @@ public:
     std::optional<bool> structurallyEquivalentRecordFromIndex(
         const CppInteropSession& other, std::string_view name) const override;
     std::optional<bool> declaresRecordUsr(std::string_view usr) const override;
+    std::optional<std::string> cppExceptionTypeDescriptor(std::string_view usr) const override;
 
     std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const override;
     std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const override;

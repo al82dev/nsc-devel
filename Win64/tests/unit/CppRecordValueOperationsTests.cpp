@@ -29,6 +29,7 @@ int main(int argc, char** argv)
         struct DeletedAssign { int x; DeletedAssign& operator=(const DeletedAssign&) = delete; };
         struct PrivateAssign { int x; private: PrivateAssign& operator=(const PrivateAssign&) = default; };
         struct Incomplete;
+        namespace EhProbe { struct Value {}; class Object {}; }
     )cpp"};
     CppClangSessionFactory factory;
     auto opened = factory.open(std::move(options), {});
@@ -77,7 +78,27 @@ int main(int argc, char** argv)
     const auto privateAssign = session->recordValueOperations("PrivateAssign");
     if (!privateAssign || !selected(privateAssign->assignFromConst, CppAccess::Private)) return 18;
     if (session->recordValueOperations("Incomplete") || session->recordValueOperations("Missing")) return 10;
-    if (!session->close().succeeded || session->recordValueOperations("Plain")) return 11;
+    const auto records = session->recordsSnapshot();
+    std::string valueUsr;
+    std::string objectUsr;
+    std::string incompleteUsr;
+    if (!records) return 19;
+    for (const auto& record : *records)
+    {
+        if (!record.clangUsr) continue;
+        if (record.qualifiedName == "EhProbe::Value") valueUsr = *record.clangUsr;
+        if (record.qualifiedName == "EhProbe::Object") objectUsr = *record.clangUsr;
+        if (record.qualifiedName == "Incomplete") incompleteUsr = *record.clangUsr;
+    }
+    if (valueUsr.empty() || objectUsr.empty() || incompleteUsr.empty()) return 19;
+    const auto value = session->cppExceptionTypeDescriptor(valueUsr);
+    const auto object = session->cppExceptionTypeDescriptor(objectUsr);
+    if (!value || *value != "??_R0?AUValue@EhProbe@@@8" ||
+        !object || *object != "??_R0?AVObject@EhProbe@@@8" ||
+        session->cppExceptionTypeDescriptor(incompleteUsr) ||
+        session->cppExceptionTypeDescriptor("missing-usr")) return 20;
+    if (!session->close().succeeded || session->recordValueOperations("Plain") ||
+        session->cppExceptionTypeDescriptor(valueUsr)) return 11;
     CppSessionOptions cOptions;
     cOptions.language = CppLanguageMode::C;
     cOptions.languageStandard = "c11";

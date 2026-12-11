@@ -743,6 +743,12 @@ public:
     //     a live session looks in its own AST, an indexed one in its header index. nullopt means it cannot tell,
     //     so the caller must try the session. It lets a caller skip the sessions that would only fail.
     virtual std::optional<bool> declaresRecordUsr(std::string_view) const { return std::nullopt; }
+    // Microsoft C++ EH type descriptor identity for a complete record in this session.
+    // This observes a symbol name only; it does not emit the descriptor or authorize a catch.
+    virtual std::optional<std::string> cppExceptionTypeDescriptor(std::string_view) const
+    {
+        return std::nullopt;
+    }
     // Named namespace/file variables; nullopt means closed.
     virtual std::optional<std::vector<CppGlobalDeclaration>> globalsSnapshot() const = 0;
     virtual std::shared_ptr<const std::vector<CppGlobalDeclaration>> globalsSnapshotShared() const
