@@ -2408,9 +2408,13 @@ void ProjectNamespaceFunctionModel::walkNamespaceNode(
     //     se demanda como una llamada a `operator<op>`; el proveedor C++ agrega los namespaces que lo declaran.
     if (captureCppFunctionDemands_ &&
         (node->kind() == ast::AstNodeKind::BinaryExpression || node->kind() == ast::AstNodeKind::UnaryExpression))
-        if (const auto spelling = cppOperatorSpelling(node->tokenKind()); !spelling.empty())
+    {
+        if (node->kind() == ast::AstNodeKind::UnaryExpression && node->auxiliaryText() == "arrow")
+            captureCppFunctionDemand(nameLookup, unit, node, lexicalNamespace, environment, "operator->", false);
+        else if (const auto spelling = cppOperatorSpelling(node->tokenKind()); !spelling.empty())
             captureCppFunctionDemand(nameLookup, unit, node, lexicalNamespace, environment,
                                      "operator" + std::string(spelling), false);
+    }
     // X2-08: `o(args)` may call a C++ `operator()`. / `o(args)` puede llamar un `operator()` C++.
     if (captureCppFunctionDemands_ && node->kind() == ast::AstNodeKind::CallExpression &&
         node->first() != nullptr && node->first()->kind() != ast::AstNodeKind::MemberExpression)
