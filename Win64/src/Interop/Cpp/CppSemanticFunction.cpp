@@ -2260,6 +2260,9 @@ bool planCppImplicitLifetimeEmission(
             (member.kind != frontend::ClassMemberKind::Constructor && member.kind != frontend::ClassMemberKind::Destructor) ||
             member.declaringTypeOrdinal >= lookup.namedTypes().size())
         { error = "selected member is not an implicit C++ default constructor or destructor"; return false; }
+        // An implicit lifetime member declared dllimport belongs to the supplying DLL. Its ABI symbol is
+        // referenced through the import library; generating another definition in the client is incorrect.
+        if (member.cppDllImport) continue;
         const auto* owner = lookup.cppImportedType(member.declaringTypeOrdinal);
         if (!owner || owner->projectOrdinal >= graph.projects().size())
         { error = "selected C++ lifetime owner is unavailable"; return false; }
