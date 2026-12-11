@@ -2695,10 +2695,24 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerAssignmentExpression
             namespaceSetter->selectedConversions[1].kind != ProjectConversionKind::Identity;
         // T19-007: a temporary bound to a `const P&` right-hand side (`v += w * s`) is materialized for the call.
         //     / Un temporal enlazado a un lado derecho `const P&` se materializa para la llamada.
+        // EN: L-120. `move(place)` denotes the place, so a `const T&` right-hand side needs no temporary:
+        //     in C++ `x = std::move(place)` binds the parameter of the selected operator to the place
+        //     itself, and that operator is the one that decides whether it copies from it or moves out of
+        //     it. Materializing a temporary here made a copy the program never asked for, and left a C++
+        //     value under the call that the body cannot hold.
+        // ES: L-120. `move(lugar)` denota el lugar, asi que un lado derecho `const T&` no necesita
+        //     temporal: en C++ `x = std::move(lugar)` enlaza el parametro del operador seleccionado con el
+        //     lugar mismo, y es ese operador el que decide si copia de el o se mueve de el. Materializar un
+        //     temporal aqui hacia una copia que el programa no pidio, y dejaba bajo la llamada un valor C++
+        //     que el cuerpo no puede sostener.
+        const ast::AstNode* rightSyntax = expression->second();
+        const bool rightIsMovedPlace = rightSyntax != nullptr &&
+            rightSyntax->kind() == ast::AstNodeKind::MoveExpression && rightSyntax->first() != nullptr &&
+            isNaturallyAddressable(rightSyntax->first());
         const bool rightTemporary = rightByAddress &&
             (rightHasConversion ||
              (target.parameters[1].passKind == ParameterPassKind::In &&
-              !isNaturallyAddressable(expression->second())));
+              !isNaturallyAddressable(expression->second()) && !rightIsMovedPlace));
         auto value = lowerExpression(expression->second(), memberOrdinal, rightByAddress && !rightTemporary, error);
         if (value == nullptr) return nullptr;
         if (rightHasConversion)
