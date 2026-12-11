@@ -2365,13 +2365,6 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
                 arguments.push_back(std::move(argument));
                 continue;
             }
-            if (base == "string-literal")
-            {
-                argument.builtin = "const char";
-                argument.pointerDepth = 1;
-                arguments.push_back(std::move(argument));
-                continue;
-            }
             if (request.functionMacro && base == "builtin:null")
             {
                 argument.token = true;
@@ -2382,6 +2375,13 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
             if (base.starts_with("lvalue:")) { argument.lvalue = true; base.remove_prefix(7); }
             if (base.starts_with("clvalue:")) { argument.lvalue = argument.constQualified = true; base.remove_prefix(8); }
             if (base.starts_with("prvalue:")) { argument.prvalue = true; base.remove_prefix(8); }
+            if (base == "string-literal")
+            {
+                argument.builtin = "const char";
+                argument.pointerDepth = 1;
+                arguments.push_back(std::move(argument));
+                continue;
+            }
             if (base.starts_with("csigned:")) { argument.cSignedChar = true; base.remove_prefix(8); }
             if (base.starts_with("cpointee:")) { argument.pointeeConst = true; base.remove_prefix(9); }
             while (base.ends_with('*')) { ++argument.pointerDepth; base.remove_suffix(1); }
