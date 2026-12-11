@@ -4772,24 +4772,18 @@ bool ProjectMethodBodyModel::tryCppAssignment(
             : std::nullopt;
         std::vector<std::string> notes =
             cppOperatorImportNotes(expression, left, right, false, callerProject);
-        // EN: C++ gives a complete record an implicit copy assignment unless that assignment is deleted or
-        //     suppressed, so for a complete record there is always a candidate: reaching here means the
-        //     assignment C++ selects cannot be used -- deleted, or not accessible from here. For an
-        //     incomplete record nothing is known about its members, so there is no candidate to speak of.
-        //     That is the whole difference between the two messages, and neither claims a selected operator
-        //     is deleted when nothing was selected.
-        // ES: C++ da a un record completo una asignacion por copia implicita salvo que esa asignacion este
-        //     borrada o suprimida, asi que un record completo siempre tiene candidato: llegar aqui significa
-        //     que la asignacion que C++ selecciona no se puede usar --borrada, o no accesible desde aqui.
-        //     De un record incompleto no se sabe nada de sus miembros, asi que no hay candidato del que
-        //     hablar. Esa es toda la diferencia entre los dos mensajes, y ninguno afirma que un operador
-        //     seleccionado este borrado cuando no se selecciono ninguno.
+        // EN: A complete declaration alone does not prove which operator Clang selected, or even
+        //     that the relevant adapter was imported. Deferred candidates are reported as notes;
+        //     the primary diagnostic only states what this model established.
+        // ES: Una declaracion completa no prueba que operador selecciono Clang ni que el
+        //     adaptador pertinente se haya importado. Los candidatos diferidos se informan en
+        //     notas; el diagnostico principal solo afirma lo que este modelo establecio.
         const std::string operand = prvalue ? "an rvalue" : "an lvalue";
         const std::string message = imported->isIncomplete
             ? "C++ type '" + imported->identity.fullyQualifiedName() + "' is incomplete here, so no "
               "operator= of it is known and this assignment from " + operand + " has no candidate"
             : "C++ type '" + imported->identity.fullyQualifiedName() + "' cannot be assigned from " + operand +
-              ": the operator= C++ selects for it is deleted or not accessible";
+              ": no usable imported operator= candidate was found";
         diagnostics.reportStructured(
             diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
             expression->range(), message, {}, std::move(notes));
