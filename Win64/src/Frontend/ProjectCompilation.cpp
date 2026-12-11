@@ -7302,7 +7302,7 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                         return std::nullopt;
                     }).match(index);
             }
-            if (!use || use->failed || use->next.half)
+            if (!use || use->failed)
             {
                 if (changed) rewritten.push_back(tokens[index]);
                 if (const auto extra = extraCloseParens.find(index); extra != extraCloseParens.end())
@@ -7384,14 +7384,26 @@ bool ProjectCompilation::applyCppTemplateUses(std::string& loadError)
                     }
                 for (unsigned depth = 0; depth < target.pointerDepth; ++depth)
                     rewritten.emplace_back(lexer::TokenKind::Star, whole, "*");
-                index = use->next.index;
+                if (use->next.half)
+                {
+                    // The first half of >> closed this template; retain the outer >.
+                    rewritten.emplace_back(lexer::TokenKind::Greater, tokens[use->closeIndex].range(), ">");
+                    index = use->next.index + 1;
+                }
+                else index = use->next.index;
                 continue;
             }
             for (auto prefix = index; prefix < use->nameIndex; ++prefix) rewritten.push_back(tokens[prefix]);
             const auto& lexeme = cppTemplateLexemes_.emplace_back(use->name);
             rewritten.emplace_back(lexer::TokenKind::Identifier,
                 SourceRange(tokens[use->nameIndex].range().begin(), tokens[use->closeIndex].range().end()), lexeme);
-            index = use->next.index;
+            if (use->next.half)
+            {
+                // The first half of >> closed this template; retain the outer >.
+                rewritten.emplace_back(lexer::TokenKind::Greater, tokens[use->closeIndex].range(), ">");
+                index = use->next.index + 1;
+            }
+            else index = use->next.index;
         }
         if (changed) tokens = std::move(rewritten);
     }
