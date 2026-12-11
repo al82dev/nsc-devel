@@ -13719,7 +13719,8 @@ private:
                 llvm::SmallString<128> symbol;
                 llvm::raw_svector_ostream stream(symbol);
                 mangler->mangleName(clang::GlobalDecl(declaration), stream);
-                mirrored.methodSymbols.emplace_back(method->name, method->parameters.size(), std::string(symbol.str()));
+                mirrored.methodSymbols.emplace_back(method->name, method->parameters.size(), std::string(symbol.str()),
+                                                    method->sourceFileId, method->sourceOffset);
             }
         }
         // L-105: the destructor, by the name `~`, in its base and complete variants. / En sus variantes base y completa.
@@ -13733,7 +13734,7 @@ private:
                 mangler->mangleName(clang::GlobalDecl(destructor, kind), stream);
                 if (std::none_of(mirrored.methodSymbols.begin(), mirrored.methodSymbols.end(),
                         [&](const auto& entry) { return std::get<2>(entry) == symbol.str(); }))
-                    mirrored.methodSymbols.emplace_back("~", 0, std::string(symbol.str()));
+                    mirrored.methodSymbols.emplace_back("~", 0, std::string(symbol.str()), 0, 0);
             }
         }
         nativeStructLayouts_.push_back(std::move(mirrored));

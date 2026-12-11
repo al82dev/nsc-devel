@@ -1527,12 +1527,10 @@ bool ProjectCompilation::buildObjectLayoutModel()
     for (const auto& [key, mirror] : cppNativeMirrorLayouts_)
     {
         const auto ordinal = built ? nameLookup_->typeOrdinalForIdentity(key) : std::nullopt;
-        // EN: MM1. Each method the mirror declares is defined by the NativeSharp method of the same name and
-        //     parameter count, under the mirror's mangled name too.
-        // ES: MM1. Cada metodo que declara el espejo lo define el metodo NativeSharp del mismo nombre y numero de
-        //     parametros, tambien con el nombre decorado del espejo.
+        // The source location identifies the exact overload used to build each C++ mirror declaration.
+        // Matching name and arity alone can bind distinct overloads to every mirror symbol.
         if (ordinal)
-            for (const auto& [name, parameterCount, symbol] : mirror.methodSymbols)
+            for (const auto& [name, parameterCount, symbol, sourceFileId, sourceOffset] : mirror.methodSymbols)
             {
                 // L-105: `~` is the struct's destructor. / `~` es el destructor del struct.
                 if (name == "~")
@@ -1544,12 +1542,26 @@ bool ProjectCompilation::buildObjectLayoutModel()
                             memberModel_->addCppMirrorSymbol(member, symbol);
                     continue;
                 }
+                std::vector<std::size_t> matches;
                 for (const std::size_t member : memberModel_->findMembers(*ordinal, name))
-                    if (member < memberModel_->members().size() &&
-                        memberModel_->members()[member].kind == ClassMemberKind::Method &&
-                        !memberModel_->members()[member].isStatic &&
-                        memberModel_->members()[member].parameters.size() == parameterCount)
-                        memberModel_->addCppMirrorSymbol(member, symbol);
+                {
+                    if (member >= memberModel_->members().size()) continue;
+                    const auto& candidate = memberModel_->members()[member];
+                    if (candidate.kind != ClassMemberKind::Method || candidate.isStatic ||
+                        candidate.parameters.size() != parameterCount) continue;
+                    if (sourceFileId != 0 && (!candidate.range.isValid() ||
+                        candidate.range.begin().fileId().value() != sourceFileId ||
+                        candidate.range.begin().offset() > sourceOffset || candidate.range.end().offset() < sourceOffset))
+                        continue;
+                    matches.push_back(member);
+                }
+                if (matches.size() == 1) memberModel_->addCppMirrorSymbol(matches.front(), symbol);
+                else
+                {
+                    diagnostics_.report(diagnostics::DiagnosticId::InvalidType, diagnostics::DiagnosticSeverity::Error,
+                        SourceRange{}, "C++ mirror method does not resolve to exactly one NativeSharp overload: " + key + "::" + name);
+                    built = false;
+                }
             }
         const auto* layout = ordinal ? objectLayoutModel_->structLayoutForType(*ordinal) : nullptr;
         if (!built || (layout && layout->size == mirror.sizeBytes && layout->alignment == mirror.alignmentBytes &&

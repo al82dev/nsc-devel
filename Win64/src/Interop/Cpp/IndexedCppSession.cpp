@@ -94,9 +94,9 @@ std::string nativeLayoutIdentityKey(const CppNativeStructLayout& l)
     k += "|" + std::to_string(l.sizeBytes) + "|" + std::to_string(l.alignmentBytes);
     for (const auto off : l.fieldOffsets) k += "," + std::to_string(off);
     k += "|M";
-    for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+    for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
     {
-        k += ";" + mName + ":" + std::to_string(pCount) + "=" + mSym;
+        k += ";" + mName + ":" + std::to_string(pCount) + "=" + mSym + ":" + std::to_string(fileId) + ":" + std::to_string(offset);
     }
     return k;
 }

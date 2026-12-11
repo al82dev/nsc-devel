@@ -4410,6 +4410,8 @@ struct NativeTypeShape
     };
     struct Method
     {
+        std::uint32_t sourceFileId = 0;
+        std::uint32_t sourceOffset = 0;
         std::string name;
         std::string returnBuiltin;
         std::vector<Parameter> parameters;
@@ -4784,6 +4786,8 @@ void scanNativeTypes(std::span<const lexer::Token> tokens, std::map<std::string,
                 if (isStatic || !isPublic || !field.arrayExtents.empty()) return;
                 if (!field.templateArguments.empty()) return; // L-109: a specialization result is not mirrored.
                 NativeTypeShape::Method method;
+                method.sourceFileId = tokens[open].range().begin().fileId().value();
+                method.sourceOffset = tokens[open].range().begin().offset();
                 method.name = std::move(name);
                 // MM2: a result that is not a builtin scalar is spelled as a parameter. / Se escribe como un parametro.
                 if (field.pointerDepth != 0 || !field.structure.empty() || returnReference)
@@ -6756,6 +6760,8 @@ ProjectCompilation::CppNativeResult ProjectCompilation::resolveCppNativeStruct(
     for (const auto& method : shape->methods)
     {
         interop::CppNativeStructMethod mirrored;
+        mirrored.sourceFileId = method.sourceFileId;
+        mirrored.sourceOffset = method.sourceOffset;
         mirrored.name = method.name;
         mirrored.returnBuiltin = method.returnBuiltin;
         mirrored.isConst = method.isConst;

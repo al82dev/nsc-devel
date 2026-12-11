@@ -1713,11 +1713,13 @@ bool appendBaseProjectionKey(
                 pushU32(bytes, static_cast<std::uint32_t>(l.fieldOffsets.size()));
                 for (const auto off : l.fieldOffsets) pushU64(bytes, off);
                 pushU32(bytes, static_cast<std::uint32_t>(l.methodSymbols.size()));
-                for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+                for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
                 {
                     pushStr(bytes, mName);
                     pushU64(bytes, static_cast<std::uint64_t>(pCount));
                     pushStr(bytes, mSym);
+                    pushU32(bytes, fileId);
+                    pushU32(bytes, offset);
                 }
             }
         }
@@ -1964,11 +1966,13 @@ std::optional<CppLibraryMemberProjectionKey> CppMemberProjectionCache::computeLi
         pushU32(bytes, static_cast<std::uint32_t>(l.fieldOffsets.size()));
         for (const auto off : l.fieldOffsets) pushU64(bytes, off);
         pushU32(bytes, static_cast<std::uint32_t>(l.methodSymbols.size()));
-        for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+        for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
         {
             pushStr(bytes, mName);
             pushU64(bytes, static_cast<std::uint64_t>(pCount));
             pushStr(bytes, mSym);
+            pushU32(bytes, fileId);
+            pushU32(bytes, offset);
         }
     }
 

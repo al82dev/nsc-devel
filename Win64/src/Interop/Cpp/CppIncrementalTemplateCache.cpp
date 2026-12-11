@@ -27,7 +27,7 @@ namespace
 constexpr char kIncMagic[8] = {'N', 'S', 'C', 'P', 'P', 'I', 'N', 'C'};
 // Single canonical format carrying instantiations, integer/macro constants, record specialization descriptions,
 // and full semantic deltas (reusing CppHeaderIndexWriter/Reader) keyed by release+clang+options+headers.
-constexpr std::uint32_t kIncVersion = 8;
+constexpr std::uint32_t kIncVersion = 9;
 std::atomic<std::uint64_t> gIncTempOrdinal{0};
 
 void appendU8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
@@ -159,6 +159,8 @@ void appendNativeStructKey(std::vector<std::uint8_t>& out, const CppNativeStruct
     for (const auto& m : ns.methods)
     {
         appendStr(out, m.name);
+        appendU32(out, m.sourceFileId);
+        appendU32(out, m.sourceOffset);
         appendStr(out, m.returnBuiltin);
         appendU8(out, m.isConst ? 1U : 0U);
         if (m.result) { appendU8(out, 1); appendNativeParamKey(out, *m.result, depth + 1); }
@@ -277,7 +279,8 @@ bool readNativeStruct(Reader& r, CppNativeStruct& ns, unsigned depth)
         auto& m = ns.methods[i];
         std::uint8_t isConst = 0, hasRes = 0;
         std::uint32_t paramCount = 0;
-        if (!r.str(m.name) || !r.str(m.returnBuiltin) || !r.u8(isConst) || !r.u8(hasRes)) return false;
+        if (!r.str(m.name) || !r.u32(m.sourceFileId) || !r.u32(m.sourceOffset) ||
+            !r.str(m.returnBuiltin) || !r.u8(isConst) || !r.u8(hasRes)) return false;
         m.isConst = isConst != 0;
         if (hasRes)
         {
@@ -361,11 +364,13 @@ void appendNativeLayout(std::vector<std::uint8_t>& out, const CppNativeStructLay
     appendU32(out, static_cast<std::uint32_t>(l.fieldOffsets.size()));
     for (const auto off : l.fieldOffsets) appendU64(out, off);
     appendU32(out, static_cast<std::uint32_t>(l.methodSymbols.size()));
-    for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+    for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
     {
         appendStr(out, mName);
         appendU64(out, static_cast<std::uint64_t>(pCount));
         appendStr(out, mSym);
+        appendU32(out, fileId);
+        appendU32(out, offset);
     }
 }
 
@@ -386,8 +391,9 @@ bool readNativeLayout(Reader& r, CppNativeStructLayout& l)
     {
         std::string mName, mSym;
         std::uint64_t pCount = 0;
-        if (!r.str(mName) || !r.u64(pCount) || !r.str(mSym)) return false;
-        l.methodSymbols.emplace_back(std::move(mName), static_cast<std::size_t>(pCount), std::move(mSym));
+        std::uint32_t fileId = 0, offset = 0;
+        if (!r.str(mName) || !r.u64(pCount) || !r.str(mSym) || !r.u32(fileId) || !r.u32(offset)) return false;
+        l.methodSymbols.emplace_back(std::move(mName), static_cast<std::size_t>(pCount), std::move(mSym), fileId, offset);
     }
     return true;
 }
@@ -704,8 +710,9 @@ bool CppIncrementalTemplateCache::load(const std::filesystem::path& path,
             {
                 std::string mName, mSym;
                 std::uint64_t pCount = 0;
-                if (!r.str(mName) || !r.u64(pCount) || !r.str(mSym)) return false;
-                l.methodSymbols.emplace_back(std::move(mName), static_cast<std::size_t>(pCount), std::move(mSym));
+                std::uint32_t fileId = 0, offset = 0;
+                if (!r.str(mName) || !r.u64(pCount) || !r.str(mSym) || !r.u32(fileId) || !r.u32(offset)) return false;
+                l.methodSymbols.emplace_back(std::move(mName), static_cast<std::size_t>(pCount), std::move(mSym), fileId, offset);
             }
         }
         if (!r.str(val.cMacroWrapper) || !r.u8(hasMemberNs)) return false;
@@ -937,11 +944,13 @@ bool CppIncrementalTemplateCache::saveAtomic(const std::filesystem::path& path, 
             appendU32(out, static_cast<std::uint32_t>(l.fieldOffsets.size()));
             for (const auto off : l.fieldOffsets) appendU64(out, off);
             appendU32(out, static_cast<std::uint32_t>(l.methodSymbols.size()));
-            for (const auto& [mName, pCount, mSym] : l.methodSymbols)
+            for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
             {
                 appendStr(out, mName);
                 appendU64(out, static_cast<std::uint64_t>(pCount));
                 appendStr(out, mSym);
+                appendU32(out, fileId);
+                appendU32(out, offset);
             }
         }
         appendStr(out, val.cMacroWrapper);

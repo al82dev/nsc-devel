@@ -200,6 +200,8 @@ struct CppNativeStructParameter
 };
 struct CppNativeStructMethod
 {
+    std::uint32_t sourceFileId = 0;
+    std::uint32_t sourceOffset = 0;
     // The NativeSharp name; `op_Call` is the call operator. / El nombre NativeSharp; `op_Call` es el operador de llamada.
     std::string name;
     std::string returnBuiltin;
@@ -267,9 +269,9 @@ struct CppNativeStructLayout
     std::uint64_t sizeBytes = 0;
     std::uint64_t alignmentBytes = 0;
     std::vector<std::uint64_t> fieldOffsets;
-    // MM1: (NativeSharp method name, parameter count, mangled C++ symbol) of each declared method. / De cada metodo
-    //     declarado.
-    std::vector<std::tuple<std::string, std::size_t, std::string>> methodSymbols;
+    // Mirrored method name, parameter count, mangled symbol, source file id and token offset.
+    // The source location identifies the exact NativeSharp declaration even for overloaded methods.
+    std::vector<std::tuple<std::string, std::size_t, std::string, std::uint32_t, std::uint32_t>> methodSymbols;
 };
 
 struct CppRecordSpecialization;
