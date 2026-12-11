@@ -750,7 +750,14 @@ void describeCppMethodOverload(const CppMethodDeclaration& method, std::vector<s
     {
         const auto& spelling = method.parameters[index].type.unqualifiedCanonicalSpelling;
         spellings.push_back(spelling);
-        if (renamed.contains(spelling)) suffix += "@" + std::to_string(index) + ":" + spelling;
+        const CppType* underlying = &method.parameters[index].type;
+        while (underlying && (underlying->kind == CppTypeKind::Pointer ||
+                              underlying->kind == CppTypeKind::LValueReference ||
+                              underlying->kind == CppTypeKind::RValueReference ||
+                              underlying->kind == CppTypeKind::Array))
+            underlying = underlying->element.get();
+        if (underlying && renamed.contains(underlying->unqualifiedCanonicalSpelling))
+            suffix += "@" + std::to_string(index) + ":" + spelling;
         // T19-007: `T&&` and `T&` are both ref parameters. / Ambos son parametros ref.
         if (method.parameters[index].type.kind == CppTypeKind::RValueReference)
             suffix += "@" + std::to_string(index) + ":&&";
