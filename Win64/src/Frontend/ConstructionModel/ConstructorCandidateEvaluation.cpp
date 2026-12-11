@@ -190,15 +190,29 @@ void ProjectConstructionModel::evaluateConstructorArgument(
     // EN: T3. A C++ record argument written without `in` binds a constructor's `const T&` as it binds a call's
     //     (X2-05, L-020): a prvalue (a construction or a call result) is materialized for the construction with no
     //     copy, and a place of a record NativeSharp may copy bitwise binds the copy materialized for it, which the
-    //     constructor only reads. A place of any other record still binds with `in` (X2-04). A different
+    //     constructor only reads. A non-trivial C++ place binds by its own address without copying. A different
     //     source type may implicitly construct the referred record as a full-expression temporary.
+    // A non-trivial C++ lvalue binds by address, just like an imported function's const T& (PR1).
+    const bool placeReference = !packElement && constructor.isCppExternal && parameter.cppConstReference &&
+        argumentTypes[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
+        argumentTypes[argumentOrdinal].typeKey == parameter.pointeeTypeKey &&
+        parameter.pointeeTypeKey.starts_with("type:") &&
+        sema::isPlaceCategory(argumentTypes[argumentOrdinal].valueCategory) &&
+        !argumentTypes[argumentOrdinal].volatileStorage && !argumentTypes[argumentOrdinal].cppAtomicStorage &&
+        nameLookup_ != nullptr && [&]() {
+            const auto ordinal = nameLookup_->typeOrdinalForIdentity(
+                std::string_view(parameter.pointeeTypeKey).substr(5));
+            const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+            return imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord &&
+                !nameLookup_->cppTransportValueEligible(*ordinal);
+        }();
     const bool constReferenceRecord = !packElement && parameter.cppConstReference &&
         argumentTypes[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
         argumentTypes[argumentOrdinal].typeKey != parameter.typeKey &&
         parameter.pointeeTypeKey.starts_with("type:") &&
         (argumentTypes[argumentOrdinal].typeKey != parameter.pointeeTypeKey ||
          !sema::isPlaceCategory(argumentTypes[argumentOrdinal].valueCategory) ||
-         transportableCppRecord(nameLookup_, parameter.pointeeTypeKey));
+         transportableCppRecord(nameLookup_, parameter.pointeeTypeKey) || placeReference);
     // L-091: a prvalue C++ record (including a braced initializer) binds a NativeSharp constructor's `in`
     //     parameter without writing `in`, materialized in a full-expression temporary owned by the caller.
     const bool inTemporaryCppRecord = !packElement && parameter.passKind == ParameterPassKind::In &&
@@ -363,6 +377,8 @@ void ProjectConstructionModel::evaluateConstructorArgument(
         transfer.sourceParameterOrdinal = argumentTypes[argumentOrdinal].ownershipSourceParameterOrdinal;
         candidate.ownershipTransfers.push_back(transfer);
     }
+    if (placeReference && conversion.kind == ProjectConversionKind::Identity)
+        candidate.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
     candidate.conversions.push_back(std::move(conversion));
 }
 

@@ -221,8 +221,9 @@ bool ProjectOopHirModel::initializeOrdinaryConstructionFrame(
 
 bool ProjectOopHirModel::nextOrdinaryConstructionChild(
     const OrdinaryConstructionFrameState& construction,
-    const ast::AstNode*& syntax) const
+    const ast::AstNode*& syntax, bool& addressContext) const
 {
+    addressContext = false;
     if (construction.stage == OrdinaryConstructionFrameStage::Storage)
     {
         syntax = construction.node->syntax->first();
@@ -232,6 +233,8 @@ bool ProjectOopHirModel::nextOrdinaryConstructionChild(
         construction.nextArgument < construction.node->syntax->children().size())
     {
         syntax = construction.node->syntax->children()[construction.nextArgument];
+        addressContext = std::ranges::find(construction.binding->selectedPlaceReferenceArgumentOrdinals,
+            construction.nextArgument) != construction.binding->selectedPlaceReferenceArgumentOrdinals.end();
         return true;
     }
     if (construction.stage != OrdinaryConstructionFrameStage::FieldInitializers ||
@@ -331,7 +334,9 @@ bool ProjectOopHirModel::acceptOrdinaryConstructionArgument(
             constructionParameterOwned(construction.binding->selectedConstructorMemberOrdinal, parameterIndex),
             construction.hasOwnedTemporary);
         child = materializeCppConstructionReferenceArgument(
-            std::move(child), argumentSyntax, construction.binding->selectedConstructorMemberOrdinal, parameterIndex);
+            std::move(child), argumentSyntax, construction.binding->selectedConstructorMemberOrdinal, parameterIndex,
+            std::ranges::find(construction.binding->selectedPlaceReferenceArgumentOrdinals, index) !=
+                construction.binding->selectedPlaceReferenceArgumentOrdinals.end());
         construction.node->children.push_back(std::move(child));
         construction.node->argumentParameterOrdinals.push_back(parameterIndex);
     }
@@ -344,7 +349,7 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::materializeCppConstructio
     std::unique_ptr<ProjectOopHirNode> child,
     const ast::AstNode* argumentSyntax,
     std::optional<std::size_t> constructorOrdinal,
-    std::size_t parameterIndex) const
+    std::size_t parameterIndex, bool placeReference) const
 {
     // EN: T19-007. A value for a C++ constructor's `T&&` parameter is materialized in a temporary whose
     //     address the constructor receives, as C++ binds a prvalue.
@@ -355,6 +360,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::materializeCppConstructio
         parameterIndex >= memberModel_->members()[*constructorOrdinal].parameters.size())
         return child;
     const MethodParameterSymbol& parameter = memberModel_->members()[*constructorOrdinal].parameters[parameterIndex];
+    if (placeReference)
+    {
+        auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax, parameter.typeKey);
+        address->children.push_back(std::move(child));
+        return address;
+    }
     // X1-04/STL: also a value for a `const T&` whose T is not a C++ record. / Tambien un valor para un
     //     `const T&` cuyo T no es un record C++.
     const bool constReferenceValue = parameter.cppConstReference && !parameter.pointeeTypeKey.empty() &&
@@ -598,7 +609,8 @@ bool ProjectOopHirModel::nextAllocatorConstructionChild(
         return false;
     }
     syntax = construction.argumentSyntaxes[construction.nextArgument];
-    addressContext = false;
+    addressContext = std::ranges::find(construction.binding->selectedPlaceReferenceArgumentOrdinals,
+        construction.nextArgument) != construction.binding->selectedPlaceReferenceArgumentOrdinals.end();
     return true;
 }
 
@@ -634,7 +646,9 @@ bool ProjectOopHirModel::acceptAllocatorConstructionChild(
     //     materialized, and the constructor placed in the allocator's storage receives its address.
     child = materializeCppConstructionReferenceArgument(
         std::move(child), construction.argumentSyntaxes[index], construction.binding->selectedConstructorMemberOrdinal,
-        construction.binding->selectedArgumentParameterOrdinals[index]);
+        construction.binding->selectedArgumentParameterOrdinals[index],
+        std::ranges::find(construction.binding->selectedPlaceReferenceArgumentOrdinals, index) !=
+            construction.binding->selectedPlaceReferenceArgumentOrdinals.end());
     construction.arguments.push_back(std::move(child));
     construction.argumentParameterOrdinals.push_back(
         construction.binding->selectedArgumentParameterOrdinals[index]);

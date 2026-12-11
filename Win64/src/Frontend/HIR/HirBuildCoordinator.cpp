@@ -1258,7 +1258,9 @@ bool ProjectOopHirModel::appendConstructorInitializerArguments(
          ++index)
     {
         const ast::AstNode* argumentSyntax = binding.initializerSyntax->children()[index];
-        auto argument = lowerExpression(argumentSyntax, memberOrdinal, false, error);
+        const bool placeReference = std::ranges::find(binding.selectedPlaceReferenceArgumentOrdinals, index) !=
+            binding.selectedPlaceReferenceArgumentOrdinals.end();
+        auto argument = lowerExpression(argumentSyntax, memberOrdinal, placeReference, error);
         if (argument == nullptr) return false;
         if (index < binding.selectedConversions.size() &&
             binding.selectedConversions[index].kind != ProjectConversionKind::Identity)
@@ -1314,6 +1316,13 @@ bool ProjectOopHirModel::appendConstructorInitializerArguments(
             parameterIndex < selectedConstructor.parameters.size() &&
                 ownedValueParameter(selectedConstructor.parameters[parameterIndex]),
             hasOwnedTemporary);
+        if (placeReference)
+        {
+            auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
+                                    selectedConstructor.parameters[parameterIndex].typeKey);
+            address->children.push_back(std::move(argument));
+            argument = std::move(address);
+        }
         initializerCall.children.push_back(std::move(argument));
         initializerCall.argumentParameterOrdinals.push_back(parameterIndex);
     }

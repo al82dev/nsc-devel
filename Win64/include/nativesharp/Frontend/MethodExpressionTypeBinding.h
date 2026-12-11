@@ -28,6 +28,8 @@ struct MethodExpressionTypeBinding final
     sema::ValueCategory valueCategory = sema::ValueCategory::Value;
     std::optional<ProjectIntegerConstant> integerConstant;
     bool pointerPointeeReadonly = false;
+    bool volatileStorage = false;
+    bool cppAtomicStorage = false;
     // NSC-LIMIT-010. Constructor overload resolution consumes the same ownership decision as an
     // ordinary call. Keeping it here distinguishes move(owner) from owner without re-analysis.
     sema::OwnershipKind ownership = sema::OwnershipKind::None;

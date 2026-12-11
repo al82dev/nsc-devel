@@ -179,8 +179,7 @@ bool ProjectOopHirModel::nextVariableDeclarationChild(
     const VariableDeclarationFrameState& variable = *frame.variableDeclaration;
     if (variable.mode == VariableDeclarationFrameMode::ImplicitConstruction)
     {
-        addressContext = false;
-        return nextOrdinaryConstructionChild(*frame.ordinaryConstruction, syntax);
+        return nextOrdinaryConstructionChild(*frame.ordinaryConstruction, syntax, addressContext);
     }
     if (variable.mode == VariableDeclarationFrameMode::Initializer)
     {

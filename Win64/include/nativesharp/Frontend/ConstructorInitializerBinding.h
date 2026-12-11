@@ -39,5 +39,6 @@ struct ConstructorInitializerBinding final
     // que un `new`, asi que registran las mismas transferencias.
     std::vector<ConstructorOwnershipTransfer> selectedOwnershipTransfers;
     std::vector<std::size_t> selectedFullExpressionBorrowArgumentOrdinals;
+    std::vector<std::size_t> selectedPlaceReferenceArgumentOrdinals;
 };
 }
