@@ -1452,8 +1452,12 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerScalarDeleteExpressi
     const bool clearsElementSlot = (directElement &&
         (isReferenceType(operandType.typeKey) || nativeString)) || dropsValueElement ||
         clearsOwnedParameter;
+    // A discarded C++ record place need not be copied merely to evaluate delete's no-op.
+    const bool cppValuePlace = !deletable && expression->first() != nullptr &&
+        expression->first()->kind() == ast::AstNodeKind::IdentifierExpression &&
+        isCppNonTrivialRecordTypeKey(operandType.typeKey);
     auto operand = lowerExpression(
-        expression->first(), memberOrdinal, clearsElementSlot, error);
+        expression->first(), memberOrdinal, clearsElementSlot || cppValuePlace, error);
     if (operand == nullptr) return nullptr;
     auto node = makeNode(ProjectOopHirNodeKind::Deallocation, expression, "builtin:void");
     node->dynamicDestruction = isReferenceType(operandType.typeKey) && !nativeString;
