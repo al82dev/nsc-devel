@@ -9,8 +9,9 @@ C++.
 
 Se admiten capturas C++ anidadas en regiones protegidas y dentro de un
 manejador cuando la propagacion no tiene que cruzar a otro manejador de la
-misma funcion. Siguen rechazados los saltos que cruzan esos manejadores, los
-filtros, las regiones de limpieza y la mezcla con capturas NativeSharp. La verificacion de instrucciones impide combinar el
+misma funcion. Se admiten regiones de limpieza con destructores. Siguen
+rechazados los saltos que cruzan esos manejadores, los filtros, `finally`,
+corutinas y la mezcla con capturas NativeSharp. La verificacion de instrucciones impide combinar el
 despacho de C++ con filtros SEH de NativeSharp en la misma funcion.
 
 Se verifico un tipo derivado con herencia multiple capturado por su clase base,
@@ -33,3 +34,14 @@ coincidencia interior como con propagacion a la funcion llamadora: ambas
 excepciones se destruyen una vez y se conserva el valor de la excepcion. La
 combinacion que tendria que cruzar al manejador contenedor de la misma funcion
 se rechazo explicitamente; el caso NativeSharp de referencia paso O3.
+
+## Limpiezas durante excepciones C++
+
+Al propagar una excepcion que no coincide, el destino de desenrollado incluye
+las limpiezas entre el try y el manejador contenedor. Antes podia omitir un
+destructor intermedio. En O0-O3 se verificaron destructores C++ y NativeSharp
+en ambitos internos y externos, coincidencia de captura interior, propagacion
+a una captura exterior o al llamador, y limpieza dentro de un manejador. Los
+contadores verificaron la destruccion antes o despues de la captura segun el
+ambito y que cada objeto se destruyera una vez. Los `finally` y las otras
+combinaciones rechazadas siguen pendientes.
