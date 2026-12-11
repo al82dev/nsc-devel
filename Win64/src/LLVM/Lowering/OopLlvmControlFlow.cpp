@@ -444,8 +444,14 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
                 for (const auto& child : part->children) self(self, child.get());
             };
             if (currentMirFunction_) inspect(inspect, currentMirFunction_->body.get());
-            if (unsupported || !node->mirRegionOrdinal || !funcletStack_.empty())
-                return fail(error, "C++ exception handling inside a handler, with filters, cleanup or NativeSharp exceptions is not implemented");
+            const bool unsupportedFunclet = std::ranges::any_of(funcletStack_, [](const auto& context)
+            {
+                return context.kind != FuncletKind::CppCatch;
+            });
+            const bool crossesCatchFunclet = !exceptionHandlerStack_.empty() &&
+                exceptionHandlerStack_.back().funcletDepthAtEntry != funcletStack_.size();
+            if (unsupported || !node->mirRegionOrdinal || unsupportedFunclet || crossesCatchFunclet)
+                return fail(error, "C++ exception handling across catch funclets, with filters, cleanup or NativeSharp exceptions is not implemented");
 
             LLVMTypeRef personalityType = LLVMFunctionType(LLVMInt32TypeInContext(context_), nullptr, 0, 1);
             LLVMValueRef personality = LLVMGetNamedFunction(module_, "__CxxFrameHandler3");
