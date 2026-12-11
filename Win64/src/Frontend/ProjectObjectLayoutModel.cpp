@@ -520,12 +520,20 @@ std::optional<TypeLayout> ProjectObjectLayoutModel::layoutTypeSyntax(
     }
 
     const auto& modifiers = syntax->modifiers();
-    if (!modifiers.empty() && modifiers.back().kind == ast::TypeModifierSyntaxKind::Pointer)
+    // EN: Dynamic/range array fields store a reference; element layout is checked at allocation.
+    // ES: Los campos de arreglo dinamico o de rango guardan una referencia; el elemento se valida al reservar.
+    const auto storesReference = [](ast::TypeModifierSyntaxKind kind)
+    {
+        return kind == ast::TypeModifierSyntaxKind::Pointer ||
+            kind == ast::TypeModifierSyntaxKind::DynamicArray ||
+            kind == ast::TypeModifierSyntaxKind::RangeArray;
+    };
+    if (!modifiers.empty() && storesReference(modifiers.back().kind))
         return targetLayout_.layoutOf(BuiltinLayoutKind::Pointer);
     TypeLayout current{0, 1};
     std::size_t modifierIndex = 0;
 
-    if (!modifiers.empty() && modifiers.front().kind == ast::TypeModifierSyntaxKind::Pointer)
+    if (!modifiers.empty() && storesReference(modifiers.front().kind))
     {
         current = targetLayout_.layoutOf(BuiltinLayoutKind::Pointer);
         modifierIndex = 1;
