@@ -2125,6 +2125,14 @@ std::optional<bool> IndexedCppSession::compareRecordFromIndex(
     return answer;
 }
 
+std::optional<std::string> IndexedCppSession::cppExceptionTypeDescriptor(std::string_view usr) const
+{
+    std::lock_guard lock(mutex_);
+    if (usr.empty()) return std::nullopt;
+    auto* clang = ensureClangMaterializedLocked("cppExceptionTypeDescriptor");
+    return clang ? clang->cppExceptionTypeDescriptor(usr) : std::nullopt;
+}
+
 // AB0 IA1: from the index while Clang is not materialized; once it is, the live AST answers.
 std::optional<bool> IndexedCppSession::declaresRecordUsr(std::string_view usr) const
 {

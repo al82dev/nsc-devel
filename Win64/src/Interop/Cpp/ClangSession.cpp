@@ -7694,6 +7694,25 @@ public:
         std::lock_guard lock(mutex_);
         return nativeStructLayouts_;
     }
+    std::optional<std::string> cppExceptionTypeDescriptor(std::string_view usr) const override
+    {
+        std::lock_guard lock(mutex_);
+        if (!ast_ || usr.empty() || options_.macroExpansionOnly) return std::nullopt;
+        auto& context = ast_->getASTContext();
+        if (!context.getLangOpts().CPlusPlus || !context.getTargetInfo().getCXXABI().isMicrosoft())
+            return std::nullopt;
+        const auto* tag = findTagByUsrLocked(usr);
+        const auto* record = tag ? llvm::dyn_cast<clang::CXXRecordDecl>(tag) : nullptr;
+        if (!record || !record->getDefinition()) return std::nullopt;
+        auto mangler = createSessionMangleContext(context);
+        if (!mangler) return std::nullopt;
+        std::string symbol;
+        llvm::raw_string_ostream stream(symbol);
+        mangler->mangleCXXRTTI(context.getCanonicalTagType(record), stream);
+        stream.flush();
+        return symbol.empty() ? std::nullopt : std::make_optional(std::move(symbol));
+    }
+
     // AB0 IA1: answered from the live AST, with the same USR index `recordHasMemberTemplates` uses. No parse.
     std::optional<bool> declaresRecordUsr(std::string_view usr) const override
     {
