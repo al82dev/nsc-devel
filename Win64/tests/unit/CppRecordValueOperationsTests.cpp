@@ -2,6 +2,7 @@
 #include "nativesharp/Interop/CppInteropSession.h"
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include <iostream>
+#include <fstream>
 #include <memory>
 #include <variant>
 
@@ -9,7 +10,7 @@ using namespace nativesharp::interop;
 
 int main(int argc, char** argv)
 {
-    if (argc != 3) return 1;
+    if (argc != 3 && argc != 4) return 1;
     CppSessionOptions options;
     options.language = CppLanguageMode::Cpp;
     options.languageStandard = "c++20";
@@ -111,6 +112,11 @@ int main(int argc, char** argv)
         if (module.find(*value) != std::string::npos && module.find(anchor) != std::string::npos)
             descriptorEmitted = true;
     if (!descriptorEmitted) return 22;
+    if (argc == 4)
+    {
+        std::ofstream output(argv[3], std::ios::binary);
+        if (!output || !(output << modules.front())) return 27;
+    }
     if (!session->close().succeeded || session->recordValueOperations("Plain") ||
         session->cppExceptionTypeDescriptor(valueUsr)) return 11;
     auto noRttiOpened = factory.open(std::move(noRttiOptions), {});
