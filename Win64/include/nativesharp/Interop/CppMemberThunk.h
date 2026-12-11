@@ -2,8 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace nativesharp::interop
 {
@@ -19,6 +21,47 @@ namespace nativesharp::interop
 //     con las identidades de Clang del record y del metodo, asi que toda sesion que lo emite emite el mismo
 //     simbolo.
 inline constexpr std::string_view cppMemberThunkPrefix = "__nsc_cpp_call_";
+
+// A type test records both Clang identities in its symbol so only the
+// requested pair is materialized by a C++ translation unit.
+inline std::string cppDynamicTypeTestSymbol(std::string_view sourceUsr, std::string_view targetUsr)
+{
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string symbol(cppMemberThunkPrefix);
+    symbol += "typecheck_";
+    const auto append = [&](std::string_view value) {
+        for (unsigned char c : value) { symbol.push_back(hex[c >> 4]); symbol.push_back(hex[c & 15]); }
+    };
+    append(sourceUsr);
+    symbol.push_back('_');
+    append(targetUsr);
+    return symbol;
+}
+
+inline std::optional<std::pair<std::string, std::string>> cppDynamicTypeTestUsrs(std::string_view symbol)
+{
+    constexpr std::string_view prefix = "__nsc_cpp_call_typecheck_";
+    if (!symbol.starts_with(prefix)) return std::nullopt;
+    symbol.remove_prefix(prefix.size());
+    const auto separator = symbol.find('_');
+    if (separator == std::string_view::npos) return std::nullopt;
+    const auto decode = [](std::string_view text) -> std::optional<std::string> {
+        if (text.empty() || (text.size() & 1U)) return std::nullopt;
+        std::string out;
+        for (std::size_t i = 0; i < text.size(); i += 2) {
+            const auto digit = [](char c) -> int { return c >= '0' && c <= '9' ? c - '0' :
+                c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+            const int hi = digit(text[i]), lo = digit(text[i + 1]);
+            if (hi < 0 || lo < 0) return std::nullopt;
+            out.push_back(static_cast<char>((hi << 4) | lo));
+        }
+        return out;
+    };
+    auto source = decode(symbol.substr(0, separator));
+    auto target = decode(symbol.substr(separator + 1));
+    if (!source || !target) return std::nullopt;
+    return std::pair{std::move(*source), std::move(*target)};
+}
 
 inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_view methodUsr)
 {

@@ -1754,6 +1754,18 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup15(
                     ? ProjectOopMirNodeKind::SafeReferenceCast
                     : ProjectOopMirNodeKind::CheckedReferenceCast;
             result->targetIsInterface = node->targetIsInterface;
+            if (node->kind == ProjectOopHirNodeKind::RuntimeTypeTest && !node->children.empty() &&
+                node->children.front() && node->children.front()->typeKey.starts_with("type:") &&
+                node->children.front()->typeKey.ends_with('*'))
+            {
+                const auto& key = node->children.front()->typeKey;
+                const auto sourceOrdinal = model_.nameLookup_->typeOrdinalForIdentity(
+                    std::string_view(key).substr(5, key.size() - 6));
+                const auto* source = sourceOrdinal ? model_.nameLookup_->cppImportedType(*sourceOrdinal) : nullptr;
+                const auto* target = model_.nameLookup_->cppImportedType(*node->targetTypeOrdinal);
+                if (source && target && source->clangUsr && target->clangUsr)
+                    result->calleeName = interop::cppDynamicTypeTestSymbol(*source->clangUsr, *target->clangUsr);
+            }
             result->immediate = stableTypeId(
                 "type:" + model_.nameLookup_->namedTypes()[*node->targetTypeOrdinal].identity.key());
             break;

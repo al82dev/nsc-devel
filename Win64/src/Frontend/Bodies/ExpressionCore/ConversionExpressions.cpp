@@ -102,6 +102,31 @@ ProjectMethodBodyModel::analyzeExpressionKindTypeTestExpressionOrSafeCastExpress
             }
             const std::string targetTypeKey =
                 memberModel_->canonicalTypeKey(expression->typeSyntax(), *nameLookup_);
+            // C++ pointer type tests use the C++ object's RTTI, never the
+            // NativeSharp class descriptor. Other is/as rules remain unchanged.
+            if (expression->kind() == ast::AstNodeKind::TypeTestExpression && operand.valid &&
+                operand.typeKey.starts_with("type:") && operand.typeKey.ends_with('*') &&
+                operand.typeKey.find('*') == operand.typeKey.size() - 1 &&
+                targetTypeKey.starts_with("type:") && targetTypeKey.ends_with('*') &&
+                targetTypeKey.find('*') == targetTypeKey.size() - 1)
+            {
+                const auto sourceOrdinal = nameLookup_->typeOrdinalForIdentity(
+                    std::string_view(operand.typeKey).substr(5, operand.typeKey.size() - 6));
+                const auto targetOrdinal = nameLookup_->typeOrdinalForIdentity(
+                    std::string_view(targetTypeKey).substr(5, targetTypeKey.size() - 6));
+                const auto* source = sourceOrdinal ? nameLookup_->cppImportedType(*sourceOrdinal) : nullptr;
+                const auto* target = targetOrdinal ? nameLookup_->cppImportedType(*targetOrdinal) : nullptr;
+                if (source && target && source->origin == CppImportedTypeOrigin::CppRecord &&
+                    target->origin == CppImportedTypeOrigin::CppRecord && source->clangUsr && target->clangUsr)
+                {
+                    result.typeKey = "builtin:bool";
+                    result.valid = true;
+                    runtimeTypeBindings_.push_back(MethodRuntimeTypeBinding{
+                        MethodRuntimeTypeOperationKind::TypeTest, expression, methodMemberOrdinal, scopeOrdinal,
+                        operand.typeKey, targetTypeKey, *targetOrdinal, false});
+                    break;
+                }
+            }
             const std::optional<std::size_t> targetType =
                 referenceTypeOrdinalForTypeKey(targetTypeKey);
             const bool sourceIsReference = operand.typeKey == "builtin:null" ||

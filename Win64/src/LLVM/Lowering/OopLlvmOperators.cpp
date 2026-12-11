@@ -16,6 +16,17 @@ LLVMValueRef OopLlvmImplementation::emitRuntimeTypeTest(
         LLVMValueRef object,
         std::string& error)
 {
+        if (!node->calleeName.empty())
+        {
+            LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
+            LLVMTypeRef params[] = {ptr};
+            LLVMTypeRef fnType = LLVMFunctionType(ptr, params, 1, 0);
+            LLVMValueRef fn = LLVMGetNamedFunction(module_, node->calleeName.c_str());
+            if (fn == nullptr) fn = LLVMAddFunction(module_, node->calleeName.c_str(), fnType);
+            LLVMValueRef args[] = {object};
+            LLVMValueRef converted = LLVMBuildCall2(builder_, fnType, fn, args, 1, "cpp.dynamic.cast");
+            return LLVMBuildICmp(builder_, LLVMIntNE, converted, LLVMConstNull(ptr), "cpp.type.test");
+        }
         if (rttiTestFunctionType_ == nullptr || rttiClassTestFunction_ == nullptr ||
             rttiInterfaceTestFunction_ == nullptr)
         {
