@@ -1795,8 +1795,12 @@ CppRecordStructuralComparisonResult compareCppRecordDefinitions(
                                      otherDecl.sourceProvenance->sourcePath);
             if (fastEquivalent) continue;
             // AB0 T193: the index of either side first, the comparison that materializes Clang last.
-            const auto comparison = structurallyEquivalentRecordIndexFirst(
-                *definitions.front().session, *definitions[i].session, qualifiedName);
+            // ODR hashes are language-dependent. Compare mixed-language definitions through
+            // Clang rather than treating the index hashes as a structural verdict.
+            const auto comparison = firstMeta.language != otherMeta.language
+                ? definitions.front().session->structurallyEquivalentRecord(*definitions[i].session, qualifiedName)
+                : structurallyEquivalentRecordIndexFirst(
+                    *definitions.front().session, *definitions[i].session, qualifiedName);
             if (comparison && !*comparison) verdict = CppRecordStructuralVerdict::Different;
             else if (!comparison && verdict != CppRecordStructuralVerdict::Different)
                 verdict = CppRecordStructuralVerdict::Unavailable;
@@ -4506,6 +4510,8 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
         if (group.status != CppRecordGroupStatus::MultipleDefinitionsUnverified ||
             item.verdict != CppRecordStructuralVerdict::Equivalent) continue;
         const CppRecordDeclaration* first = nullptr;
+        const CppRecordDeclaration* firstC = nullptr;
+        const CppRecordDeclaration* firstCxx = nullptr;
         bool consistent = true;
         for (const auto index : group.inventoryIndices)
         {
@@ -4513,10 +4519,12 @@ CppRecordRefinementResult refineCppRecordGroupsForPointerTransport(
             if (!record.complete) continue;
             if (!record.odrHash || !record.sizeBits || !record.alignmentBits)
             { consistent = false; break; }
-            if (!first) first = &record;
-            else if (record.odrHash != first->odrHash || record.sizeBits != first->sizeBits ||
-                     record.alignmentBits != first->alignmentBits)
+            auto& sameLanguage = record.isCxx ? firstCxx : firstC;
+            if ((first && (record.sizeBits != first->sizeBits || record.alignmentBits != first->alignmentBits)) ||
+                (sameLanguage && record.odrHash != sameLanguage->odrHash))
             { consistent = false; break; }
+            if (!first) first = &record;
+            if (!sameLanguage) sameLanguage = &record;
         }
         if (consistent && first) group.status = CppRecordGroupStatus::MultipleDefinitionsPointerCompatible;
     }
@@ -6345,7 +6353,18 @@ bool selectExperimentalCppRecordTypesForCompilation(
                     element->recordIdentity->clangUsr != target.clangUsr)
                 { error = "C field record dependency has a different Clang USR: " + identity->key(); return false; }
                 const auto groupIndex = candidates.groupByImportedType[index];
-                const auto status = observation.groups.groups[groupIndex].status;
+                auto status = observation.groups.groups[groupIndex].status;
+                // Field dependencies can be discovered after the original demand closure.
+                // Refine their definitions before deciding whether pointer transport is safe.
+                if (status == CppRecordGroupStatus::MultipleDefinitionsUnverified)
+                {
+                    auto refined = refineCppRecordGroupsForPointerTransport(
+                        observation.inventory, observation.groups, compilation.cppProjectSessions(),
+                        std::span<const std::size_t>(&groupIndex, 1));
+                    if (const auto* failure = std::get_if<CppRecordStructuralComparisonFailure>(&refined))
+                    { error = failure->message; return false; }
+                    status = std::get<CppRecordGroups>(refined).groups[groupIndex].status;
+                }
                 const bool colliding = collidingGroupSet.contains(groupIndex);
                 if (colliding ||
                     (status != CppRecordGroupStatus::ForwardOnly && status != CppRecordGroupStatus::OneDefinition &&

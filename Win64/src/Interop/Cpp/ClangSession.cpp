@@ -10011,22 +10011,62 @@ public:
                 (rhs == this ? " same-session" : " cross-session"));
         auto compare = [&]() -> std::optional<bool> {
             if (!ast_ || !rhs->ast_ || options_.targetTriple != rhs->options_.targetTriple ||
-                options_.language != rhs->options_.language ||
-                options_.languageStandard != rhs->options_.languageStandard) return std::nullopt;
+                (options_.language == rhs->options_.language &&
+                 options_.languageStandard != rhs->options_.languageStandard)) return std::nullopt;
             auto& left = ast_->getASTContext();
             auto& right = rhs->ast_->getASTContext();
             const auto& leftRecords = findComparableRecordsLocked(name);
             const auto& rightRecords = rhs->findComparableRecordsLocked(name);
+            if (basic::DiagnosticTrace::enabled(basic::DiagnosticTrace::Channel::Compare))
+                basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Compare,
+                    std::string("record candidates ") + std::string(name) + " " +
+                    std::to_string(leftRecords.size()) + "/" + std::to_string(rightRecords.size()));
             if (leftRecords.size() != 1 || rightRecords.size() != 1) return std::nullopt;
             const auto& a = left.getASTRecordLayout(leftRecords[0]);
             const auto& b = right.getASTRecordLayout(rightRecords[0]);
             if (left.getCharWidth() != right.getCharWidth() || a.getSize() != b.getSize() ||
                 a.getAlignment() != b.getAlignment()) return false;
+            // A C declaration can match a C++ record only when the latter has a C-compatible
+            // object layout. Compare offsets as well as size and alignment before checking fields.
+            if (options_.language != rhs->options_.language)
+            {
+                const auto* cppRecord = llvm::dyn_cast<clang::CXXRecordDecl>(
+                    leftRecords[0]->getASTContext().getLangOpts().CPlusPlus ? leftRecords[0] : rightRecords[0]);
+                if (!cppRecord || !cppRecord->isStandardLayout() || !cppRecord->isTrivial() ||
+                    cppRecord->getNumBases() != 0) return false;
+                if (a.getFieldCount() != b.getFieldCount()) return false;
+                for (unsigned i = 0; i < a.getFieldCount(); ++i)
+                    if (a.getFieldOffset(i) != b.getFieldOffset(i)) return false;
+            }
             clang::StructuralEquivalenceContext::NonEquivalentDeclSet unequal;
             clang::StructuralEquivalenceContext context(left.getLangOpts(), left, right, unequal,
                 clang::StructuralEquivalenceKind::Default, false, false);
-            return context.IsEquivalent(const_cast<clang::RecordDecl*>(leftRecords[0]),
-                                        const_cast<clang::RecordDecl*>(rightRecords[0]));
+            bool equivalent = true;
+            if (options_.language != rhs->options_.language)
+            {
+                // Clang gives C records and C++ records different declaration kinds. Compare
+                // their field types rather than asking it to equate those declaration kinds.
+                equivalent = leftRecords[0]->isUnion() == rightRecords[0]->isUnion();
+                auto l = leftRecords[0]->field_begin();
+                auto r = rightRecords[0]->field_begin();
+                for (; equivalent && l != leftRecords[0]->field_end(); ++l, ++r)
+                {
+                    const auto* lf = *l;
+                    const auto* rf = *r;
+                    equivalent = lf->getName() == rf->getName() &&
+                        lf->isBitField() == rf->isBitField() &&
+                        lf->isAnonymousStructOrUnion() == rf->isAnonymousStructOrUnion() &&
+                        (!lf->isBitField() || lf->getBitWidthValue() == rf->getBitWidthValue()) &&
+                        context.IsEquivalent(lf->getType(), rf->getType());
+                }
+            }
+            else
+                equivalent = context.IsEquivalent(const_cast<clang::RecordDecl*>(leftRecords[0]),
+                                                  const_cast<clang::RecordDecl*>(rightRecords[0]));
+            if (basic::DiagnosticTrace::enabled(basic::DiagnosticTrace::Channel::Compare))
+                basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Compare,
+                    std::string("record result ") + std::string(name) + (equivalent ? " equal" : " different"));
+            return equivalent;
         };
         if (rhs == this) { std::lock_guard lock(mutex_); return compare(); }
         std::scoped_lock lock(mutex_, rhs->mutex_);

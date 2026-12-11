@@ -2021,6 +2021,13 @@ std::optional<bool> IndexedCppSession::compareRecordFromIndex(
     const CppInteropSession& other, std::string_view name, std::string_view& reason) const
 {
     reason = kRecordCompareUnreadableDetail;
+    // ODR hashes cannot establish equivalence across language modes or standards.
+    // Leave the decision to the structural comparison of the materialized ASTs.
+    const auto selfOptions = optionsSnapshot();
+    const auto otherOptions = other.optionsSnapshot();
+    if (selfOptions.targetTriple != otherOptions.targetTriple ||
+        selfOptions.language != otherOptions.language ||
+        selfOptions.languageStandard != otherOptions.languageStandard) return std::nullopt;
     std::optional<CppHeaderRecordDetail> selfDetail;
     {
         std::lock_guard lock(mutex_);
