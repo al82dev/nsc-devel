@@ -950,8 +950,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerUnaryExpressionImplC
          expression->tokenKind() == lexer::TokenKind::Star))
     {
         const bool dereference = expression->tokenKind() == lexer::TokenKind::Star;
-        if (addressContext && !(dereference && namespaceFunctionModel_->functions()[*prefix->selectedFunctionOrdinal]
-                                                   .isReferenceReturn))
+        const bool arrow = dereference && expression->auxiliaryText() == "arrow";
+        if (addressContext && !(arrow || (dereference && namespaceFunctionModel_->functions()[*prefix->selectedFunctionOrdinal]
+                                                   .isReferenceReturn)))
         {
             error = "the result of a C++ prefix operator is a value, not addressable storage";
             return nullptr;
@@ -984,9 +985,9 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerUnaryExpressionImplC
         node->referenceResult = target.isReferenceReturn;
         // X2-08: the value of a `T& operator*` is loaded; its address serves an address context.
         // X2-08: el valor de un `T& operator*` se carga; su direccion sirve a un contexto de direccion.
-        if (dereference && target.isReferenceReturn && !addressContext)
+        if (dereference && (arrow || target.isReferenceReturn) && !addressContext)
         {
-            auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, expression, target.declaredTypeKey);
+            auto load = makeNode(ProjectOopHirNodeKind::PointerLoad, expression, arrow ? resultType : target.declaredTypeKey);
             load->children.push_back(std::move(node));
             return load;
         }

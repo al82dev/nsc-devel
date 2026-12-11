@@ -1068,6 +1068,8 @@ CppSemanticFunctionResult projectFunction(
         //     has no unary `*` operator. / Un `operator*` unario C++ se llama con la direccion de su operando.
         else if (function.parameters.size() == 1 && !function.variadic && spelling == "*")
             symbol.name = "__nsc_cpp_deref";
+        else if (function.parameters.size() == 1 && !function.variadic && spelling == "->")
+            symbol.name = "__nsc_cpp_arrow";
         // X2-08: a C++ `operator()` (member adapter: self first) is called as `o(args)`. / Un `operator()` C++ se
         //     llama como `o(args)`.
         else if (!function.parameters.empty() && !function.variadic && spelling == "()")

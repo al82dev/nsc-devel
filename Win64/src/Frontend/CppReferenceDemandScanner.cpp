@@ -371,7 +371,9 @@ void scanSyntaxUnit(
                 break;
             case ast::AstNodeKind::BinaryExpression:
             case ast::AstNodeKind::UnaryExpression:
-                if (const auto op = cppOperatorSpelling(node->tokenKind()); !op.empty())
+                if (node->kind() == ast::AstNodeKind::UnaryExpression && node->auxiliaryText() == "arrow")
+                    projectBucket.demandedOperators.emplace("operator->");
+                else if (const auto op = cppOperatorSpelling(node->tokenKind()); !op.empty())
                     projectBucket.demandedOperators.emplace("operator" + std::string(op));
                 break;
             case ast::AstNodeKind::AssignmentExpression:

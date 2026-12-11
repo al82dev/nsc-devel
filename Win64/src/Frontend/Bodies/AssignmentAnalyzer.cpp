@@ -4386,6 +4386,7 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
 {
     const auto operation = expression->tokenKind();
     const bool dereference = operation == lexer::TokenKind::Star;
+    const bool arrow = dereference && expression->auxiliaryText() == "arrow";
     const bool temporary = cppNonTrivialTemporary(operand); // X2-05: `*lib.make(0)`, `++lib.make(1)`
     bool cppPrvalueDeref = false;
     if (dereference && !operand.addressable && nameLookup_ != nullptr && operand.typeKey.starts_with("type:"))
@@ -4399,7 +4400,7 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
         expression->first() == nullptr ||
         (operation != lexer::TokenKind::PlusPlus && operation != lexer::TokenKind::MinusMinus && !dereference))
         return false;
-    const std::string name = dereference ? "__nsc_cpp_deref"
+    const std::string name = arrow ? "__nsc_cpp_arrow" : dereference ? "__nsc_cpp_deref"
         : operation == lexer::TokenKind::PlusPlus ? "__nsc_cpp_prefix++" : "__nsc_cpp_prefix--";
     std::optional<std::size_t> selected;
     const auto& functions = namespaceFunctionModel_->functions();
@@ -4413,7 +4414,14 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
         // A const receiver only reaches a const operator. / Un receptor const solo alcanza un operador const.
         if (function.parameters[0].passKind == ParameterPassKind::Ref && !operand.assignable &&
             !temporary && !cppPrvalueDeref) continue;
-        if (selected) return false;
+        if (arrow && (function.declaredTypeKey.empty() || function.declaredTypeKey.back() != '*')) continue;
+        if (selected)
+        {
+            if (!arrow) return false;
+            const auto previous = functions[*selected].parameters[0].passKind;
+            if (previous == function.parameters[0].passKind) return false;
+            if (previous == ParameterPassKind::Ref) continue;
+        }
         selected = ordinal;
     }
     if (!selected) return false;
@@ -4439,11 +4447,13 @@ bool ProjectMethodBodyModel::tryCppPrefixIncrement(
         // El resultado es el del operador: un `T&` es almacenamiento asignable, `const T&` de solo lectura.
         const auto& function = functions[*selected];
         ExpressionResult result;
-        result.typeKey = function.declaredTypeKey;
+        result.typeKey = arrow ? function.declaredTypeKey.substr(0, function.declaredTypeKey.size() - 1) : function.declaredTypeKey;
         result.valid = true;
-        result.addressable = function.isReferenceReturn;
-        result.assignable = function.isReferenceReturn &&
-            !isReadonlyReferenceReturn(namespaceCallableAdapters()[*selected]);
+        result.addressable = arrow || function.isReferenceReturn;
+        result.assignable = arrow ? !(function.cppReturnType && function.cppReturnType->element &&
+                                      function.cppReturnType->element->isConst) :
+            function.isReferenceReturn && !isReadonlyReferenceReturn(namespaceCallableAdapters()[*selected]);
+        result.readonlyReceiver = arrow && !result.assignable;
         result.cppCOrigin = true;
         out = result;
         return true;
