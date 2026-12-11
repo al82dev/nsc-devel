@@ -4619,13 +4619,10 @@ public:
         }
         const auto digest = basic::sha256(std::span<const std::uint8_t>(
             reinterpret_cast<const std::uint8_t*>(source_.data()), source_.size()));
-        // AB0 V1 (C2): the interface adapter units, the only units compiled over this .pch, are compiled with
-        //     -fno-rtti, and Clang refuses a .pch whose RTTI setting differs from the unit's ("run-time type
-        //     information was enabled in precompiled file ... but is currently disabled"). The .pch is therefore
-        //     built without RTTI, as the reparsed source_ of the adapter unit always was; the name says so.
+        // EN: Adapter snippets and their PCH must use the same RTTI setting as the C++ session.
+        // ES: Los adaptadores y su PCH deben usar la misma configuracion RTTI que la sesion C++.
         CppSessionOptions pchOptions = options_;
         pchOptions.precompiledHeaderPath.reset();
-        pchOptions.rtti = false;
         // AB0 V1 (C2): the file is named after source_ and the configuration identity of the options it is built
         //     with (target, language, flags, include paths, macros), so a later run of the same session finds it
         //     and a run with other options does not. Header contents are not in the name: Clang checks them when
@@ -4635,7 +4632,7 @@ public:
         nameInput += cppSessionConfigurationIdentity(pchOptions);
         const auto nameDigest = basic::sha256(std::span<const std::uint8_t>(
             reinterpret_cast<const std::uint8_t*>(nameInput.data()), nameInput.size()));
-        const auto path = directory / ("snippet-nortti-" + basic::sha256Hex(nameDigest).substr(0, 16) + ".pch");
+        const auto path = directory / ("snippet-pch-" + basic::sha256Hex(nameDigest).substr(0, 16) + ".pch");
         // AB0 V1 (C2): built by an earlier run of this project (obj\nativesharp\cpp-cache). Building it costs about
         //     as much as parsing source_ once, so a .pch built in every run never paid for itself.
         std::error_code existing;
@@ -7192,21 +7189,9 @@ public:
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) { error = "no working directory"; return nullptr; }
         std::vector<CppSessionDiagnostic> adapterDiagnostics;
         detail::DiagnosticCollector collector(adapterDiagnostics);
-        // Without RTTI the adapter's vtable needs no `type_info` from the C runtime; its slots are the same. / Sin RTTI
-        //     la vtable del adaptador no necesita `type_info` del runtime de C; sus entradas son las mismas.
+        // EN: Respect the session's RTTI setting and keep Clang's PCH validation enabled.
+        // ES: Respetar el RTTI de la sesion y mantener activa la validacion del PCH de Clang.
         auto adapterArguments = detail::buildClangInvocationArguments(options_);
-        adapterArguments.push_back("-fno-rtti");
-        // AB0 V1: a session materialized over its indexed .pch (options_.precompiledHeaderPath) carries that .pch
-        //     into the adapter unit, and the .pch was built with the session's RTTI. Clang refuses it under
-        //     -fno-rtti ("run-time type information was enabled in precompiled file"), so every rebuild of such a
-        //     project failed here, the frozen compiler included. That .pch was loaded and validated by this
-        //     process when the session was materialized; its checks are skipped for the adapter unit only, which
-        //     declares nothing that depends on RTTI (its vtable is emitted without the RTTI component).
-        if (options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty())
-        {
-            adapterArguments.push_back("-Xclang");
-            adapterArguments.push_back("-fno-validate-pch");
-        }
         // AB0 V1 (C2): when a .pch of this session covers source_, the adapter unit is compiled over it
         //     and `code` above already left the text of source_ out. Only one -include-pch may be given,
         //     so this is skipped when the options already carry one.
@@ -7403,21 +7388,9 @@ public:
         if (filesystem->setCurrentWorkingDirectory(utf8(options_.workingDirectory))) { error = "no working directory"; return nullptr; }
         std::vector<CppSessionDiagnostic> adapterDiagnostics;
         detail::DiagnosticCollector collector(adapterDiagnostics);
-        // Without RTTI the adapter's vtable needs no `type_info` from the C runtime; its slots are the same. / Sin RTTI
-        //     la vtable del adaptador no necesita `type_info` del runtime de C; sus entradas son las mismas.
+        // EN: Respect the session's RTTI setting and keep Clang's PCH validation enabled.
+        // ES: Respetar el RTTI de la sesion y mantener activa la validacion del PCH de Clang.
         auto adapterArguments = detail::buildClangInvocationArguments(options_);
-        adapterArguments.push_back("-fno-rtti");
-        // AB0 V1: a session materialized over its indexed .pch (options_.precompiledHeaderPath) carries that .pch
-        //     into the adapter unit, and the .pch was built with the session's RTTI. Clang refuses it under
-        //     -fno-rtti ("run-time type information was enabled in precompiled file"), so every rebuild of such a
-        //     project failed here, the frozen compiler included. That .pch was loaded and validated by this
-        //     process when the session was materialized; its checks are skipped for the adapter unit only, which
-        //     declares nothing that depends on RTTI (its vtable is emitted without the RTTI component).
-        if (options_.precompiledHeaderPath && !options_.precompiledHeaderPath->empty())
-        {
-            adapterArguments.push_back("-Xclang");
-            adapterArguments.push_back("-fno-validate-pch");
-        }
         // AB0 V1 (C2): when a .pch of this session covers source_, the adapter unit is compiled over it
         //     and `code` above already left the text of source_ out. Only one -include-pch may be given,
         //     so this is skipped when the options already carry one.
