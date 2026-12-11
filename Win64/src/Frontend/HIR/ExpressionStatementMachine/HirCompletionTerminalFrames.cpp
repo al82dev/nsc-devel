@@ -226,6 +226,11 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledDestructionFrame(
                 deallocation->dynamicDestruction =
                     isReferenceType(frame.operandType->typeKey) && !nativeString;
                 deallocation->valueTypeNoOpDeletion = !deletable;
+                // An address evaluated solely to avoid copying is not a slot to clear or destroy.
+                if (!deletable && frame.syntax->first() != nullptr &&
+                    frame.syntax->first()->kind() == ast::AstNodeKind::IdentifierExpression &&
+                    isCppNonTrivialRecordTypeKey(frame.operandType->typeKey))
+                    deallocation->booleanValue = false;
                 if (!deallocation->valueTypeNoOpDeletion)
                 {
                     deallocation->objectLifetimeOwnership =

@@ -276,7 +276,9 @@ LoopBlockAdvance ProjectOopHirModel::initializeScheduledDestructionFrame(
             ? directElement || clearsOwnedField
             : (directElement &&
                 (isReferenceType(frame.operandType->typeKey) || nativeString)) || dropsValueElement ||
-                clearsOwnedParameter;
+                clearsOwnedParameter ||
+                (current->first() != nullptr && current->first()->kind() == ast::AstNodeKind::IdentifierExpression &&
+                 isCppNonTrivialRecordTypeKey(frame.operandType->typeKey));
     }
 
     return LoopBlockAdvance::Complete;
