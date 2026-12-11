@@ -1051,11 +1051,13 @@ std::string CppInteropProjectCache::computeSpecializationHash(
         appendU64(bytes, layout.fieldOffsets.size());
         for (const auto off : layout.fieldOffsets) appendU64(bytes, off);
         appendU64(bytes, layout.methodSymbols.size());
-        for (const auto& [mName, paramCount, sym] : layout.methodSymbols)
+        for (const auto& [mName, paramCount, sym, fileId, offset] : layout.methodSymbols)
         {
             appendStr(bytes, mName);
             appendU64(bytes, paramCount);
             appendStr(bytes, sym);
+            appendU64(bytes, fileId);
+            appendU64(bytes, offset);
         }
     }
     return basic::sha256Hex(basic::sha256(bytes));
