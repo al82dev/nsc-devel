@@ -31,7 +31,27 @@ bool ProjectConstructionModel::resolveConstructorInitializerTarget(
     //     the C++ object in the class's hidden fields; without it the object is built by default when first bound.
     // ES: X3-01. `base(args)` de una clase derivada de una clase C++ elige un constructor de esa clase, que construye
     //     el objeto C++ en los campos ocultos; sin el, el objeto se construye por defecto al enlazarlo.
-    if (binding.kind == ConstructorInitializerKind::ExplicitBase)
+    // An explicit NativeSharp base owns base(...); an imported C++ interface
+    // must not shadow it. The implicit Object root is not such a base.
+    const auto nativeBase = inheritanceModel_->baseTypeOrdinal(binding.containingTypeOrdinal);
+    bool hasNativeBase = nativeBase.has_value();
+    if (nativeBase && nameLookup_ && *nativeBase < nameLookup_->namedTypes().size() &&
+        nameLookup_->namedTypes()[*nativeBase].identity.fullyQualifiedName() == "NativeSharp.Core.Object")
+    {
+        hasNativeBase = false;
+        const auto& owner = nameLookup_->namedTypes()[binding.containingTypeOrdinal];
+        for (const auto& part : owner.parts)
+        {
+            if (!part.syntax) continue;
+            for (const auto* baseSyntax : part.syntax->typeSyntaxes())
+                if (baseSyntax && nameLookup_->resolvedTypeOrdinal(baseSyntax) == nativeBase)
+                    hasNativeBase = true;
+            if (part.syntax->typeSyntax() &&
+                nameLookup_->resolvedTypeOrdinal(part.syntax->typeSyntax()) == nativeBase)
+                hasNativeBase = true;
+        }
+    }
+    if (binding.kind == ConstructorInitializerKind::ExplicitBase && !hasNativeBase)
         for (const std::size_t member : memberModel_->membersOfType(binding.containingTypeOrdinal))
             if (member < memberModel_->members().size() &&
                 memberModel_->members()[member].cppInterfaceTypeOrdinal &&
