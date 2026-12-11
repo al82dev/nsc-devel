@@ -4752,10 +4752,47 @@ bool ProjectMethodBodyModel::tryCppAssignment(
     if (!selected)
     {
         if (!sameType) return false;
-        diagnostics.report(diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
-            expression->range(), "C++ type '" + imported->identity.fullyQualifiedName() + "' has no accessible "
-            "assignment from " + std::string(prvalue ? "an rvalue" : "an lvalue") + " (its selected operator= is "
-            "deleted or not public); assigning it as bytes would skip its copy semantics");
+        // EN: L-120. The two outcomes are different and the message says which one happened. C++ selects an
+        //     assignment only among the operator= the type has: when the import rejected one -- deleted, not
+        //     public -- its own reason is a note here and the message says the operator cannot be used; when
+        //     the type has none at all, the message says exactly that, instead of claiming that a selected
+        //     operator is deleted when nothing was selected. Either way the assignment is not performed as
+        //     bytes, which would skip the semantics the type defines.
+        // ES: L-120. Los dos resultados son distintos y el mensaje dice cual ocurrio. C++ selecciona una
+        //     asignacion solo entre los operator= que el tipo tiene: cuando la importacion rechazo uno
+        //     --borrado, no publico-- su motivo va como nota y el mensaje dice que el operador no se puede
+        //     usar; cuando el tipo no tiene ninguno, el mensaje dice justo eso, en vez de afirmar que un
+        //     operador seleccionado esta borrado cuando no se selecciono ninguno. En ningun caso se asigna
+        //     por bytes, que se saltaria la semantica que el tipo define.
+        const ClassMemberSymbol* assignCaller = methodSymbol(methodMemberOrdinal);
+        const std::optional<std::size_t> callerProject =
+            (assignCaller != nullptr && nameLookup_ != nullptr &&
+             assignCaller->declaringTypeOrdinal < nameLookup_->namedTypes().size())
+            ? std::optional<std::size_t>(nameLookup_->namedTypes()[assignCaller->declaringTypeOrdinal].projectOrdinal)
+            : std::nullopt;
+        std::vector<std::string> notes =
+            cppOperatorImportNotes(expression, left, right, false, callerProject);
+        // EN: C++ gives a complete record an implicit copy assignment unless that assignment is deleted or
+        //     suppressed, so for a complete record there is always a candidate: reaching here means the
+        //     assignment C++ selects cannot be used -- deleted, or not accessible from here. For an
+        //     incomplete record nothing is known about its members, so there is no candidate to speak of.
+        //     That is the whole difference between the two messages, and neither claims a selected operator
+        //     is deleted when nothing was selected.
+        // ES: C++ da a un record completo una asignacion por copia implicita salvo que esa asignacion este
+        //     borrada o suprimida, asi que un record completo siempre tiene candidato: llegar aqui significa
+        //     que la asignacion que C++ selecciona no se puede usar --borrada, o no accesible desde aqui.
+        //     De un record incompleto no se sabe nada de sus miembros, asi que no hay candidato del que
+        //     hablar. Esa es toda la diferencia entre los dos mensajes, y ninguno afirma que un operador
+        //     seleccionado este borrado cuando no se selecciono ninguno.
+        const std::string operand = prvalue ? "an rvalue" : "an lvalue";
+        const std::string message = imported->isIncomplete
+            ? "C++ type '" + imported->identity.fullyQualifiedName() + "' is incomplete here, so no "
+              "operator= of it is known and this assignment from " + operand + " has no candidate"
+            : "C++ type '" + imported->identity.fullyQualifiedName() + "' cannot be assigned from " + operand +
+              ": the operator= C++ selects for it is deleted or not accessible";
+        diagnostics.reportStructured(
+            diagnostics::DiagnosticId::InvalidOperand, diagnostics::DiagnosticSeverity::Error,
+            expression->range(), message, {}, std::move(notes));
         out = {};
         return true;
     }
