@@ -150,6 +150,65 @@ ProjectGenericModel::resolveGenericInferenceCandidates(
             return candidates;
         }
     }
+    // Resolve implicit, this and base receivers against the enclosing ordinary class, including
+    // inherited methods. A declaration of the name hides declarations in more distant bases.
+    const bool implicitReceiver = callee->kind() == ast::AstNodeKind::IdentifierExpression;
+    const bool thisReceiver = callee->kind() == ast::AstNodeKind::MemberExpression && callee->first() &&
+        callee->first()->kind() == ast::AstNodeKind::ThisExpression;
+    const bool baseReceiver = callee->kind() == ast::AstNodeKind::MemberExpression && callee->first() &&
+        callee->first()->kind() == ast::AstNodeKind::BaseExpression;
+    if ((implicitReceiver || thisReceiver || baseReceiver) && !ownerName.empty())
+    {
+        std::string sourceName = qualifiedName(namespaceName, ownerName);
+        std::replace(sourceName.begin(), sourceName.end(), '+', '.');
+        const ast::AstNode* owner = nullptr;
+        if (const auto found = declaredTypeIdentitiesBySourceName_.find(sourceName);
+            found != declaredTypeIdentitiesBySourceName_.end())
+            for (const std::size_t index : found->second)
+            {
+                const auto& item = declaredTypeIdentities_[index];
+                if (item.projectOrdinal != unit.projectOrdinal()) continue;
+                if (owner != nullptr) { owner = nullptr; break; }
+                owner = item.syntax;
+            }
+        bool skipCurrent = baseReceiver;
+        std::unordered_set<const ast::AstNode*> visited;
+        while (owner != nullptr && visited.insert(owner).second)
+        {
+            if (!skipCurrent)
+            {
+                std::vector<TemplateState*> candidates;
+                if (const auto bucket = methodsByName_.find(methodName); bucket != methodsByName_.end())
+                    for (TemplateState* candidate : bucket->second)
+                        if (candidate && candidate->parent == owner &&
+                            templateVisible(unit.projectOrdinal(), candidate->record))
+                            candidates.push_back(candidate);
+                if (!candidates.empty()) return candidates;
+                if (std::ranges::any_of(owner->children(), [&](const ast::AstNode* member) {
+                        return member && member->kind() == ast::AstNodeKind::MethodDeclaration &&
+                               member->text() == methodName;
+                    })) break;
+            }
+            skipCurrent = false;
+            const auto context = declaredFieldContexts_.find(owner);
+            if (context == declaredFieldContexts_.end() || context->second.unit == nullptr) break;
+            GenericLookupScope baseScope;
+            baseScope.importedNamespaces.write() = context->second.imports;
+            baseScope.aliases.write() = context->second.aliases;
+            const ast::AstNode* next = nullptr;
+            for (const ast::TypeSyntax* base : owner->typeSyntaxes())
+            {
+                if (!base || !base->typeArguments().empty()) continue;
+                const DeclaredTypeIdentity* resolved = resolveDeclaredTypeIdentity(
+                    base, context->second.unit->projectOrdinal(), context->second.namespaceName, baseScope);
+                if (!resolved || !resolved->syntax ||
+                    resolved->syntax->kind() != ast::AstNodeKind::ClassDeclaration) continue;
+                if (next) { next = nullptr; break; }
+                next = resolved->syntax;
+            }
+            owner = next;
+        }
+    }
     if (callee->kind() == ast::AstNodeKind::MemberExpression && callee->first() != nullptr)
     {
         const auto bucket = methodsByName_.find(methodName);
