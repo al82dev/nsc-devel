@@ -251,7 +251,9 @@ void ProjectConstructionModel::evaluateConstructorArgument(
         argumentTypes[argumentOrdinal].typeKey == "string-literal" &&
         (conversionTarget == "builtin:sbyte*" || conversionTarget == "builtin:byte*" ||
          conversionTarget == "builtin:char*") &&
-        parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
+        (parameter.passKind == ParameterPassKind::Value ||
+         (constructor.isCppExternal && parameter.cppRvalueReference && rvalueArgument)) &&
+        parameter.pointerPointeeReadonly)
         conversion = {ProjectConversionKind::StringLiteralToCharPointer, constructor.isCppExternal ? 4 : 5,
                       argumentTypes[argumentOrdinal].typeKey, conversionTarget, std::nullopt};
     // EN: CS2. As for a C/C++ function (L-003), a runtime string reaches a C++ constructor's `const char*` through a
