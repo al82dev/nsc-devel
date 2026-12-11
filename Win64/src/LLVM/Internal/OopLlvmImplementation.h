@@ -3726,6 +3726,13 @@ private:
     // was pushed inside it does not. See structuredExitLeavesCatchBody().
     std::vector<ActiveCatchBody> activeCatchExceptions_;
     LLVMValueRef sehPersonalityFunction_ = nullptr;
+    LLVMValueRef cppPersonalityOwner_ = nullptr;
+    LLVMValueRef cppPersonalityFunction_ = nullptr;
+    LLVMValueRef currentExceptionPersonality() const noexcept
+    {
+        return currentFunction_ == cppPersonalityOwner_ && cppPersonalityFunction_
+            ? cppPersonalityFunction_ : sehPersonalityFunction_;
+    }
     LLVMValueRef cppUnwindDestructorBoundary_ = nullptr;
     LLVMTypeRef sehPersonalityFunctionType_ = nullptr;
     LLVMValueRef memsetFunction_ = nullptr;

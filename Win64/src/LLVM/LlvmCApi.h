@@ -598,6 +598,8 @@ LLVMBool LLVMIsDeclaration(LLVMValueRef global);
 //     catchswitch, y reescribe esas entradas. Estos simbolos recorren usos y bloques EH y fijan un operando.
 LLVMBool LLVMHasPersonalityFn(LLVMValueRef function);
 LLVMValueRef LLVMIsACatchSwitchInst(LLVMValueRef value);
+LLVMValueRef LLVMIsACatchPadInst(LLVMValueRef value);
+unsigned LLVMGetNumArgOperands(LLVMValueRef instruction);
 LLVMValueRef LLVMIsAFuncletPadInst(LLVMValueRef value);
 LLVMValueRef LLVMIsALandingPadInst(LLVMValueRef value);
 LLVMUseRef LLVMGetFirstUse(LLVMValueRef value);
@@ -714,6 +716,7 @@ LLVMValueRef LLVMGetParam(LLVMValueRef function, unsigned index);
 void LLVMSetValueName2(LLVMValueRef value, const char* name, std::size_t nameLength);
 const char* LLVMGetValueName2(LLVMValueRef value, std::size_t* nameLength);
 void LLVMSetPersonalityFn(LLVMValueRef function, LLVMValueRef personality);
+LLVMValueRef LLVMGetPersonalityFn(LLVMValueRef function);
 
 // Function-attribute API (llvm-c/Core.h) -- used to mark every emitted function `uwtable`, the
 // way every real front end (clang included) does for any Windows x64 target. See

@@ -1755,7 +1755,7 @@ bool OopLlvmImplementation::emitObjectDestructionSteps(
         };
         if (count != 0U || hasBase)
         {
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
             LLVMBasicBlockRef normal = LLVMGetInsertBlock(builder_);
             LLVMBasicBlockRef next = buildCurrentUnwindDestination(error);
             if (!error.empty()) return false;
@@ -1846,7 +1846,7 @@ void OopLlvmImplementation::emitReleasingDestructionEntry(
         LLVMValueRef object = LLVMGetParam(currentFunction_, 0);
         LLVMSetValueName2(object, "object", 6);
         LLVMValueRef arguments[] = {object};
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         LLVMBasicBlockRef normal = appendBlock("destroy-and-free.normal");
         LLVMBasicBlockRef cleanup = appendBlock("destroy-and-free.cleanup");
         LLVMBuildInvoke2(builder_, objectEntry.functionType, objectEntry.function, arguments, 1,

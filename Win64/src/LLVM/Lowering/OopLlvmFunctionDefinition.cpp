@@ -287,7 +287,7 @@ bool OopLlvmImplementation::prepareFunctionCleanupState(
         }
         const bool hasExceptionalControl = function.exceptionFlow.requiresPersonality;
         if (hasExceptionalControl || !ownedCaptureCells_.empty() || !coroutineCapturedLocals_.empty())
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         // X2-05: a constructed C++ result is already in the caller's storage; no value is spilled. / Un resultado
         //     C++ construido ya esta en el almacenamiento del llamador; no se guarda ningun valor.
         if (function.constructor || function.returnTypeKey == "builtin:void" || function.cppConstructedResult ||
@@ -305,6 +305,17 @@ bool OopLlvmImplementation::finishFunctionDefinition(
         const frontend::ProjectOopMirFunction& function,
         std::string& error)
 {
+        if (currentFunction_ == cppPersonalityOwner_)
+        {
+            if (LLVMGetPersonalityFn(currentFunction_) != cppPersonalityFunction_)
+                return fail(error, "C++ exception personality was replaced during function lowering");
+            for (LLVMBasicBlockRef block = LLVMGetFirstBasicBlock(currentFunction_); block;
+                 block = LLVMGetNextBasicBlock(block))
+                for (LLVMValueRef inst = LLVMGetFirstInstruction(block); inst;
+                     inst = LLVMGetNextInstruction(inst))
+                    if (LLVMIsACatchPadInst(inst) && LLVMGetNumArgOperands(inst) != 3)
+                        return fail(error, "mixing C++ exception handling with SEH filters is not implemented");
+        }
         if (terminated()) return true;
         if (!function.constructor && function.returnTypeKey != "builtin:void")
         {

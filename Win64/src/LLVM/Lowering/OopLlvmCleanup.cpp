@@ -208,7 +208,7 @@ LLVMValueRef OopLlvmImplementation::buildInvokeInCurrentFunclet(
         // NSC-NEW-013: todo invoke necesita la personalidad de la función; ver
         // emitExceptionalCleanupChain.
         if (currentFunction_ != nullptr && sehPersonalityFunction_ != nullptr)
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         LLVMValueRef pad = activeFuncletPad();
         if (pad == nullptr)
         {
@@ -242,7 +242,7 @@ LLVMBasicBlockRef OopLlvmImplementation::emitExceptionalCleanupChain(
         //     sobrescribirlo). Sus cleanuppads se construían en una función sin personalidad, que el
         //     verificador LLVM rechaza. La cadena fija ella misma la personalidad SEH.
         if (currentFunction_ != nullptr && sehPersonalityFunction_ != nullptr)
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         LLVMBasicBlockRef sourceBlock = LLVMGetInsertBlock(builder_);
         if (sourceBlock == nullptr)
         {
@@ -634,7 +634,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                 const auto savedFunclets = funcletStack_;
                 LLVMBasicBlockRef fallback = emitExceptionalCleanupChain(*asyncCallCleanup, finalTarget, error);
                 if (!error.empty()) return nullptr;
-                LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                 LLVMBasicBlockRef dispatch = appendBlock("coro.cleanup.bridge.dispatch");
                 LLVMBasicBlockRef padBlock = appendBlock("coro.cleanup.bridge.pad");
                 LLVMBasicBlockRef body = appendBlock("coro.cleanup.bridge.body");
@@ -747,7 +747,7 @@ LLVMBasicBlockRef OopLlvmImplementation::buildCurrentUnwindDestination(
                     error = "experimental coroutine exception bridge is missing EH state";
                     return nullptr;
                 }
-                LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                 LLVMBasicBlockRef dispatch = appendBlock("coro.call.exception.dispatch");
                 LLVMBasicBlockRef padBlock = appendBlock("coro.call.exception.pad");
                 LLVMBasicBlockRef handler = appendBlock("coro.call.exception.handler");
@@ -1185,7 +1185,7 @@ bool OopLlvmImplementation::emitNativeArrayValueElementDrop(
         {
             outerUnwind = buildCurrentUnwindDestination(error);
             if (!error.empty()) return false;
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
             exceptionalCleanup = appendBlock(prefix + ".values.exceptional");
             std::size_t nameLength = 0;
             const char* currentName = LLVMGetValueName2(currentFunction_, &nameLength);
@@ -1391,7 +1391,7 @@ bool OopLlvmImplementation::emitNativeArrayElementDestruction(
         {
             outerUnwind = buildCurrentUnwindDestination(error);
             if (!error.empty()) return false;
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
             exceptionalCleanup = appendBlock(prefix + ".elements.exceptional");
             LLVMValueRef outerFunction = currentFunction_;
             LLVMBasicBlockRef outerBlock = LLVMGetInsertBlock(builder_);
@@ -2759,7 +2759,7 @@ bool OopLlvmImplementation::emitPendingExceptionReplacement(
             !funcletStack_.empty() || ehFilterFunction_ == nullptr || sehPersonalityFunction_ == nullptr ||
             trapFunction_ == nullptr || trapFunctionType_ == nullptr)
             return fail(error, "async exception replacement has no owner or replacement");
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         LLVMTypeRef ptr = LLVMPointerTypeInContext(context_, 0);
         LLVMValueRef old = LLVMBuildLoad2(builder_, ptr, ownerSlot, "coro.pending.owner");
         LLVMValueRef replacement = LLVMBuildLoad2(builder_, ptr, replacementSlot, "coro.replacement.owner");

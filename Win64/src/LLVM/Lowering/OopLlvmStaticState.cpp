@@ -777,7 +777,7 @@ bool OopLlvmImplementation::defineTypeInitializer(
             LLVMBasicBlockRef done = appendBlock("cctor.done");
             LLVMBasicBlockRef failed = appendBlock("cctor.failed");
             LLVMBasicBlockRef failureUnwind = appendBlock("cctor.failure_unwind");
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
             enterBlock(entry);
             ScopedDebugLocation generatedLocation(
                 builder_, debugSubprogramLocation(debugRange, currentDebugSubprogram_));
