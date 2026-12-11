@@ -447,10 +447,8 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             {
                 return context.kind != FuncletKind::CppCatch;
             });
-            const bool crossesCatchFunclet = !exceptionHandlerStack_.empty() &&
-                exceptionHandlerStack_.back().funcletDepthAtEntry != funcletStack_.size();
-            if (unsupported || !node->mirRegionOrdinal || unsupportedFunclet || crossesCatchFunclet)
-                return fail(error, "C++ exception handling across catch funclets, with filters, finally, coroutines or NativeSharp exceptions is not implemented");
+            if (unsupported || !node->mirRegionOrdinal || unsupportedFunclet)
+                return fail(error, "C++ exception handling with filters, finally, coroutines or NativeSharp exceptions is not implemented");
 
             LLVMTypeRef personalityType = LLVMFunctionType(LLVMInt32TypeInContext(context_), nullptr, 0, 1);
             LLVMValueRef personality = LLVMGetNamedFunction(module_, "__CxxFrameHandler3");
@@ -486,7 +484,7 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
                 LLVMValueRef args[] = {descriptor, LLVMConstInt(LLVMInt32TypeInContext(context_), 8, 0), local->second};
                 LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, args, 3, "cpp.eh.pad");
                 if (!pad) return fail(error, "cannot create C++ exception catch pad");
-                funcletStack_.push_back(FuncletContext{pad, FuncletKind::CppCatch, activeCleanupRegions_.size(), nullptr, nullptr});
+                funcletStack_.push_back(FuncletContext{pad, FuncletKind::CppCatch, activeCleanupRegions_.size(), nullptr, enclosingDispatch});
                 if (!emitDebugCatchParameter(handler, local->second, error)) { funcletStack_.pop_back(); return false; }
                 const bool ok = lowerStatement(handler->children.front().get(), error);
                 if (!ok) { funcletStack_.pop_back(); return false; }
