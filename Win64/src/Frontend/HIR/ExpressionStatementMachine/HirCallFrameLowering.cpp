@@ -890,6 +890,17 @@ bool ProjectOopHirModel::acceptNamespaceCallReceiverChild(
         call.targetCallableOrdinal,
         call.receiverParameterOrdinal,
         call.hasOwnedTemporary);
+    // A forwarded inherited C++ receiver must address the original object and
+    // adjust that pointer to the selected public base subobject.
+    if (call.receiverNeedsAddress && !call.binding->selectedConversions.empty() &&
+        call.binding->selectedConversions.front().kind == ProjectConversionKind::CppPointerUpcast)
+    {
+        const auto& conversion = call.binding->selectedConversions.front();
+        auto address = makeNode(ProjectOopHirNodeKind::AddressValue, call.binding->receiverSyntax,
+                                conversion.sourceTypeKey);
+        address->children.push_back(std::move(child));
+        child = wrapImplicitConversion(std::move(address), conversion, call.binding->receiverSyntax);
+    }
     call.node->children.push_back(std::move(child));
     call.node->argumentParameterOrdinals.push_back(call.receiverParameterOrdinal);
     call.node->argumentTypeKeys.push_back(

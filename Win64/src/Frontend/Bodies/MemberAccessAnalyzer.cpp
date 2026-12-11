@@ -574,12 +574,20 @@ void ProjectMethodBodyModel::collectExtensionMemberCandidates(
         const MethodParameterSymbol& receiverParameter = candidate.parameters.front();
         const std::string& receiverTarget = receiverParameter.passKind == ParameterPassKind::Value
             ? receiverParameter.typeKey : receiverParameter.pointeeTypeKey;
-        const ProjectImplicitConversion receiverConversion = classifyImplicit(
+        ProjectImplicitConversion receiverConversion = classifyImplicit(
             receiver.typeKey, receiverTarget, receiver.integerConstant);
+        // A C++ member-template extension declared in a public base receives
+        // the address of the base subobject, just like an inherited method.
+        if (!receiverConversion.exists() && namespaceFunctionModel_ != nullptr &&
+            functionOrdinal < namespaceFunctionModel_->functions().size() &&
+            namespaceFunctionModel_->functions()[functionOrdinal].cppMemberTemplate &&
+            receiverParameter.passKind != ParameterPassKind::Value && receiver.addressable)
+            receiverConversion = classifyImplicit(receiver.typeKey + "*", receiverTarget + "*");
         if (!receiverConversion.exists()) continue;
         const ParameterPassKind pass = receiverParameter.passKind;
         if (pass != ParameterPassKind::Value &&
-            receiverConversion.kind != ProjectConversionKind::Identity) continue;
+            receiverConversion.kind != ProjectConversionKind::Identity &&
+            receiverConversion.kind != ProjectConversionKind::CppPointerUpcast) continue;
         if (pass != ParameterPassKind::Value && !receiver.addressable) continue;
         if (pass == ParameterPassKind::Ref && receiver.readonlyReceiver) continue;
         methods.push_back(namespaceCallableBase_ + functionOrdinal);
