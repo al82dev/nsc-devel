@@ -1143,6 +1143,7 @@ CppSemanticFunctionResult projectFunction(
     symbol.cppTemplateSpecialization = function.templateSpecialization;
     symbol.isVariadic = function.variadic || cUnprototyped;
     symbol.cppDeleted = function.isDeleted; // X1-03
+    symbol.cppInaccessibleAssignment = function.cppInaccessibleAssignment;
     symbol.cppFactoryConstruction = function.cppFactoryResult; // X2-05
     if (function.cppByValueDirectSymbol) // X2-05
     {

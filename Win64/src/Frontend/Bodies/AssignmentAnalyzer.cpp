@@ -4749,6 +4749,17 @@ bool ProjectMethodBodyModel::tryCppAssignment(
             if (selected) rhsConversion = converted;
         }
     }
+    if (selected && (functions[*selected].cppDeleted || functions[*selected].cppInaccessibleAssignment))
+    {
+        diagnostics.report(
+            diagnostics::DiagnosticId::InvalidOperand,
+            diagnostics::DiagnosticSeverity::Error,
+            expression->range(),
+            "C++ assignment selects " + std::string(functions[*selected].cppDeleted ? "a deleted" : "an inaccessible") +
+                " operator= for '" + imported->identity.fullyQualifiedName() + "'");
+        out = {};
+        return true;
+    }
     if (!selected)
     {
         if (!sameType) return false;

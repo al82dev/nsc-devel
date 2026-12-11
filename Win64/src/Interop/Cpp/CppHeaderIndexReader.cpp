@@ -1584,6 +1584,7 @@ bool CppHeaderIndexReader::readFunctionDetail(std::size_t index, CppFunctionDecl
     out.cppFactoryResult = (dFlags & (1U << 10)) != 0;
     out.cppMemberTemplate = (dFlags & (1U << 11)) != 0;
     out.cppByValueDirectDllImport = (dFlags & (1U << 12)) != 0;
+    out.cppInaccessibleAssignment = (dFlags & (1U << 14)) != 0;
 
     if (!br.readOptStr(out.externalSymbol) ||
         !br.readOptSourcePoint(out.location) ||

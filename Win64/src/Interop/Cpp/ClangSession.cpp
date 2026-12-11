@@ -3092,8 +3092,10 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                 !method->isImplicit() && !method->isCopyAssignmentOperator() && !method->isMoveAssignmentOperator() &&
                 method->getNumParams() == 1;
             const bool assignment = method == moveAssignment || method == copyAssignment || customAssignment;
-            if (!method->isOverloadedOperator() || method->isStatic() || method->isDeleted() ||
-                (method->isImplicit() && !assignment) || method->getAccess() != clang::AS_public ||
+            if (!method->isOverloadedOperator() || method->isStatic() ||
+                (method->isDeleted() && method != moveAssignment && method != copyAssignment) ||
+                (method->isImplicit() && !assignment) ||
+                (method->getAccess() != clang::AS_public && method != moveAssignment && method != copyAssignment) ||
                 method->isVariadic() ||
                 method->getDescribedFunctionTemplate() || method->isDependentContext() ||
                 method->getRefQualifier() != clang::RQ_None || method->isVolatile() ||
@@ -3129,6 +3131,10 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
             value.canonicalFunctionType = functionType.getCanonicalType().getAsString();
             value.callingConvention = "cdecl";
             value.languageLinkage = CppLanguageLinkage::Cpp;
+            // Preserve deleted assignments as non-callable candidates: C++ resolves an overload
+            // before checking deletion, so skipping it could incorrectly select a copy instead.
+            value.isDeleted = method->isDeleted();
+            value.cppInaccessibleAssignment = assignment && method->getAccess() != clang::AS_public;
             value.returnTypeSpelling = method->getReturnType().getAsString();
             value.canonicalReturnTypeSpelling = method->getReturnType().getCanonicalType().getAsString();
             value.returnType = describeType(method->getReturnType(), astContext);

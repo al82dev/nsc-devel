@@ -35,7 +35,7 @@ constexpr char kProjMagic[8] = {'N', 'S', 'C', 'M', 'E', 'M', 'P', 'R'};
 constexpr char kLibProjMagic[8] = {'N', 'S', 'C', 'L', 'I', 'B', 'M', 'P'};
 constexpr char kFuncProjMagic[8] = {'N', 'S', 'C', 'F', 'N', 'P', 'R', 'J'};
 constexpr char kGlobProjMagic[8] = {'N', 'S', 'C', 'G', 'L', 'P', 'R', 'J'};
-constexpr std::uint32_t kProjSchema = 6;
+constexpr std::uint32_t kProjSchema = 7;
 constexpr std::uint32_t kLibProjSchema = 2;
 std::atomic<std::uint64_t> gProjTempOrdinal{0};
 
@@ -1285,6 +1285,7 @@ void pushNamespaceFunction(std::vector<std::uint8_t>& out, const NamespaceFuncti
     pushOptBool(out, fn.cppMicrosoftVolatileSemantics);
     pushAbiPlan(out, fn.cppAbiPlan);
     pushBool(out, fn.cppDeleted);
+    pushBool(out, fn.cppInaccessibleAssignment);
     pushStr(out, fn.cppOwnedRelease);
     pushBool(out, fn.cppFactoryConstruction);
     pushStr(out, fn.cppByValueDirectSymbol);
@@ -1344,7 +1345,7 @@ bool readNamespaceFunction(BinaryReader& r, NamespaceFunctionSymbol& fn)
         !r.flag(fn.isStaticExtension) || !r.flag(fn.cppMemberTemplate) ||
         !r.optStr(fn.cppMemberTemplateOwnerUsr) || !r.u32(opTok) || !r.str(fn.cppDllRuntimeIdentity) ||
         !r.optBool(fn.cppMicrosoftVolatileSemantics) || !readAbiPlan(r, fn.cppAbiPlan) ||
-        !r.flag(fn.cppDeleted) || !r.str(fn.cppOwnedRelease) || !r.flag(fn.cppFactoryConstruction) ||
+        !r.flag(fn.cppDeleted) || !r.flag(fn.cppInaccessibleAssignment) || !r.str(fn.cppOwnedRelease) || !r.flag(fn.cppFactoryConstruction) ||
         !r.str(fn.cppByValueDirectSymbol) || !r.flag(fn.cppByValueDirectDllImport) || !r.flag(fn.cppByValueDirect))
         return false;
     fn.effects = sema::EffectSet(static_cast<sema::Effect>(effBits));
