@@ -31,7 +31,7 @@ int main(int argc, char** argv)
         struct DeletedAssign { int x; DeletedAssign& operator=(const DeletedAssign&) = delete; };
         struct PrivateAssign { int x; private: PrivateAssign& operator=(const PrivateAssign&) = default; };
         struct Incomplete;
-        namespace EhProbe { struct Value {}; class Object {}; }
+        namespace EhProbe { struct Value { int v; }; class Object {}; }
     )cpp"};
     CppSessionOptions noRttiOptions = options;
     noRttiOptions.rtti = false;
@@ -109,7 +109,9 @@ int main(int argc, char** argv)
     if (emitted.size() != 1 || emitted.front() != anchor || modules.empty()) return 21;
     bool descriptorEmitted = false;
     for (const auto& module : modules)
-        if (module.find(*value) != std::string::npos && module.find(anchor) != std::string::npos)
+        if (module.find(*value) != std::string::npos &&
+            module.find("@" + anchor + " = weak_odr alias") != std::string::npos &&
+            module.find("define weak_odr dso_local void @" + anchor + "(") == std::string::npos)
             descriptorEmitted = true;
     if (!descriptorEmitted) return 22;
     if (argc == 4)

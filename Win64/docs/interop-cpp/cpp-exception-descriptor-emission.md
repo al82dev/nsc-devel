@@ -1,5 +1,7 @@
 # Emision de descriptores de excepciones C++
 
+**Actualizacion:** la funcion de anclaje descrita en esta tanda fue sustituida por un alias de datos; ver cpp-exception-descriptor-alias.md.
+
 ## Problema
 
 Un manejador C++ tipado necesita el descriptor de tipo generado por Clang. Conocer el nombre del simbolo no lo define para el enlazador.
