@@ -14,6 +14,7 @@
 
 #include <clang/AST/DeclFriend.h>
 #include <llvm/IR/Constants.h>
+#include <llvm/IR/GlobalAlias.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/ASTStructuralEquivalence.h>
 #include <clang/AST/Attr.h>
@@ -6462,8 +6463,8 @@ public:
                     spelling.find("(unnamed") != std::string::npos ||
                     spelling.find("(lambda") != std::string::npos || !written.insert(name).second) continue;
                 snippets.emplace_back(requestIndex, "using " + name + "_type = " + spelling +
-                    ";\nextern \"C\" inline void " + name + "() { try { throw 0; } catch (" +
-                    name + "_type&) {} }\n");
+                    ";\nextern \"C\" void " + name + "_probe();\nextern \"C\" inline void " + name +
+                    "() { try { " + name + "_probe(); } catch (" + name + "_type&) {} }\n");
                 continue;
             }
             if (request.dynamicTarget != nullptr)
@@ -6854,7 +6855,14 @@ public:
             // MM1: the NativeSharp struct mirrors the adapters may name. / Los espejos que pueden nombrar.
             std::string code = source_ + "\n" + nativeStructMirrorSource();
             std::set<std::string> names;
-            for (const auto& [index, snippet] : selected) { code += snippet; names.insert(requests[index].symbol); }
+            std::unordered_map<std::string, const clang::CXXRecordDecl*> descriptorRecords;
+            for (const auto& [index, snippet] : selected)
+            {
+                code += snippet;
+                names.insert(requests[index].symbol);
+                if (requests[index].exceptionDescriptor)
+                    descriptorRecords.emplace(requests[index].symbol, requests[index].record);
+            }
             detail::DiagnosticCollector collector(thunkDiagnostics);
             noteSnippetSiteLocked("thunks"); // AB0 S6 (T105)
             // AB0 V1: over the .pch of the probes when it is ready (runSourceProbeLocked).
@@ -6941,6 +6949,22 @@ public:
             {
                 auto* function = module->getFunction(name);
                 if (!function || function->isDeclaration()) continue;
+                if (const auto descriptor = descriptorRecords.find(name); descriptor != descriptorRecords.end())
+                {
+                    if (!heapMangler) return false;
+                    std::string mangled;
+                    llvm::raw_string_ostream output(mangled);
+                    heapMangler->mangleCXXRTTI(context.getCanonicalTagType(descriptor->second), output);
+                    output.flush();
+                    auto* global = module->getNamedGlobal(mangled);
+                    if (!global || global->isDeclaration() || !function->use_empty()) return false;
+                    function->eraseFromParent();
+                    if (!llvm::GlobalAlias::create(llvm::Type::getInt8Ty(llvmContext), 0,
+                                                   llvm::GlobalValue::WeakODRLinkage, name, global, module.get()))
+                        return false;
+                    defined.push_back(name);
+                    continue;
+                }
                 function->setLinkage(llvm::GlobalValue::WeakODRLinkage);
                 if (!function->hasComdat()) function->setComdat(module->getOrInsertComdat(name));
                 defined.push_back(name);

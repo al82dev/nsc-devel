@@ -344,7 +344,24 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup02(
         case ProjectOopHirNodeKind::Continue: result->kind = ProjectOopMirNodeKind::Continue; break;
         case ProjectOopHirNodeKind::Return: result->kind = ProjectOopMirNodeKind::Return; break;
         case ProjectOopHirNodeKind::TryRegion: result->kind = ProjectOopMirNodeKind::TryRegion; break;
-        case ProjectOopHirNodeKind::CatchRegion: result->kind = ProjectOopMirNodeKind::CatchRegion; break;
+        case ProjectOopHirNodeKind::CatchRegion:
+        {
+            result->kind = ProjectOopMirNodeKind::CatchRegion;
+            if (node->exceptionTypeOrdinal && model_.nameLookup_)
+            {
+                const auto* imported = model_.nameLookup_->cppImportedType(*node->exceptionTypeOrdinal);
+                if (imported && imported->origin == CppImportedTypeOrigin::CppRecord)
+                {
+                    if (!imported->clangUsr || imported->clangUsr->empty())
+                    {
+                        error = "cannot identify the imported C++ type of a catch";
+                        return -1;
+                    }
+                    result->calleeName = interop::cppExceptionDescriptorThunkSymbol(*imported->clangUsr);
+                }
+            }
+            break;
+        }
         case ProjectOopHirNodeKind::FinallyRegion: result->kind = ProjectOopMirNodeKind::FinallyRegion; break;
         case ProjectOopHirNodeKind::UsingRegion: result->kind = ProjectOopMirNodeKind::UsingRegion; break;
         case ProjectOopHirNodeKind::Throw: result->kind = ProjectOopMirNodeKind::Throw; break;

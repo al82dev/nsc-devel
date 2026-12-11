@@ -78,8 +78,8 @@ inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_v
     return symbol;
 }
 
-// Names an emission request by the Clang record identity. The generated function
-// is an emission anchor only and must never be called by a NativeSharp program.
+// Names the ABI type descriptor alias by its Clang record identity.
+// It is a data symbol, not a callable function.
 inline std::string cppExceptionDescriptorThunkSymbol(std::string_view recordUsr)
 {
     return cppMemberThunkSymbol("#exception-descriptor", recordUsr);

@@ -549,18 +549,9 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
     error.clear();
-    const auto* importedNames = compilation.nameLookup();
-    if (compilation.cppProjectSessions().empty() &&
-        (!importedNames || std::none_of(importedNames->cppImportedTypes().begin(),
-                                        importedNames->cppImportedTypes().end(),
-                                        [](const auto& type) {
-            return type.origin == frontend::CppImportedTypeOrigin::CppRecord;
-        }))) return true;
+    if (compilation.cppProjectSessions().empty()) return true;
     std::vector<std::string> remaining;
     std::set<std::string> called;
-    std::set<std::string> caughtCppRecordUsrs;
-    std::set<std::string> requiredExceptionDescriptors;
-    bool caughtCppRecordWithoutUsr = false;
     // AB0 T198: the MIR walk and the list of requested definitions, until now outside every subphase.
     measureDriverPhase("codegen.cpp-inline-symbols", [&] {
     // EN: X2-05. A by-value adapter is generated only when a call reaches it: a call whose by-value records are all
@@ -583,16 +574,6 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
             const auto* node = pending.back();
             pending.pop_back();
             if (node == nullptr) continue;
-            if (node->kind == frontend::ProjectOopMirNodeKind::CatchRegion && node->exceptionTypeOrdinal &&
-                compilation.nameLookup())
-            {
-                const auto* type = compilation.nameLookup()->cppImportedType(*node->exceptionTypeOrdinal);
-                if (type && type->origin == frontend::CppImportedTypeOrigin::CppRecord)
-                {
-                    if (type->clangUsr && !type->clangUsr->empty()) caughtCppRecordUsrs.insert(*type->clangUsr);
-                    else caughtCppRecordWithoutUsr = true;
-                }
-            }
             if (!node->calleeName.empty()) called.insert(node->calleeName);
             for (const auto* name : {&node->secondaryCalleeName, &node->allocatorDeallocateCalleeName,
                                      &node->resultSuccessTestCalleeName, &node->resultSuccessExtractorCalleeName,
@@ -637,17 +618,6 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     if (!alreadyEmittedSymbols.empty())
         std::erase_if(remaining, [&](const std::string& symbol) { return alreadyEmittedSymbols.contains(symbol); });
     });
-    if (caughtCppRecordWithoutUsr)
-    {
-        error = "cannot identify the C++ record required by a typed exception handler";
-        return false;
-    }
-    if (compilation.cppProjectSessions().empty())
-    {
-        if (caughtCppRecordUsrs.empty()) return true;
-        error = "cannot emit a C++ exception descriptor without its C++ source session";
-        return false;
-    }
     // EN: L-020/L-026. The imported model lists every C++ function and member of the referenced headers (thousands
     //     with the standard library behind GLM or Assimp), used or not. Only a definition some generated object
     //     leaves undefined has to be emitted; asking Clang for all of them instantiates declarations no program
@@ -674,39 +644,6 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
         if (!scanned) return false;
         std::erase_if(remaining, [&](const std::string& symbol) { return !referenced.contains(symbol); });
     }
-    // A C++ catch references its ABI descriptor directly, not the emission anchor.
-    // Request the anchor only when the generated objects actually need that descriptor.
-    for (const auto& usr : caughtCppRecordUsrs)
-    {
-        bool needed = !referencedOnly;
-        bool descriptorFound = false;
-        for (const auto& project : compilation.cppProjectSessions())
-        {
-            for (const auto& session : project.sessions)
-            {
-                if (!session) continue;
-                const auto descriptor = session->cppExceptionTypeDescriptor(usr);
-                if (!descriptor) continue;
-                descriptorFound = true;
-                if (referenced.contains(*descriptor)) needed = true;
-                if (needed) break;
-            }
-            if (descriptorFound && needed) break;
-        }
-        if (!descriptorFound)
-        {
-            error = "cannot find the C++ exception type descriptor for record '" + usr + "'";
-            return false;
-        }
-        if (!needed) continue;
-        const auto anchor = interop::cppExceptionDescriptorThunkSymbol(usr);
-        if (alreadyEmittedSymbols.contains(anchor)) continue;
-        called.insert(anchor);
-        requiredExceptionDescriptors.insert(anchor);
-        remaining.push_back(anchor);
-    }
-    std::sort(remaining.begin(), remaining.end());
-    remaining.erase(std::unique(remaining.begin(), remaining.end()), remaining.end());
     // AB0 T199: the definitions this phase is asked for.
     basic::PhaseCounters::add("cpp.inline-objects.symbols-requested", remaining.size());
     const interop::CppDebugInformation cppDebugInformation =
@@ -919,7 +856,7 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                 if (cacheId)
                 {
                     const auto reqDigest = hashStringListRequest(
-                        "cpp-thunk-internal-globals-v3", offered, !referencedOnly, interop::cppMemberThunkPrefix);
+                        "cpp-thunk-internal-globals-v4", offered, !referencedOnly, interop::cppMemberThunkPrefix);
                     specHash = interop::CppInteropProjectCache::computeSpecializationHash(
                         *session, "cpp-thunk", reqDigest);
                     if (auto hit = interop::CppInteropProjectCache::lookupObjects(
@@ -1009,12 +946,6 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
         return true;
     }))
         return false;
-    for (const auto& anchor : requiredExceptionDescriptors)
-    {
-        if (std::find(remaining.begin(), remaining.end(), anchor) == remaining.end()) continue;
-        error = "cannot emit a required C++ exception type descriptor (request '" + anchor + "')";
-        return false;
-    }
     // EN: X3-04. The C++ adapter of each NativeSharp class that implements an abstract C++ interface: Clang compiles
     //     its vtable and overrides, which call the C boundaries of the class's methods.
     // ES: X3-04. El adaptador C++ de cada clase NativeSharp que implementa una interfaz C++ abstracta: Clang compila

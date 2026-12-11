@@ -1,5 +1,7 @@
 # Peticion de descriptores de excepciones C++
 
+**Sustituido:** la peticion especial descrita aqui fue retirada. El nuevo descriptor es un alias de datos solicitado por el mecanismo ordinario de simbolos; ver cpp-exception-descriptor-alias.md.
+
 ## Cambio
 
 El generador identifica los tipos C++ de regiones catch del MIR. Al construir un ejecutable, compara el nombre del descriptor ABI con los simbolos que sus objetos necesitan y solicita el ancla de emision solo para los descriptores requeridos. Al construir una biblioteca conserva las peticiones de sus regiones catch. La peticion es explicita y no inserta una llamada ni datos auxiliares en el programa.
