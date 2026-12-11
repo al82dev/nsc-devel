@@ -1691,6 +1691,7 @@ ExitCode executeConfiguredBuild(
     const std::string& optimization,
     const std::string& debug,
     const std::string& linker,
+    bool implicitLinker,
     const std::string& linkTimeOptimization,
     const std::optional<fs::path>& libraryReferenceRoot,
     const std::optional<std::size_t>& compilerJobs,
@@ -1716,7 +1717,10 @@ ExitCode executeConfiguredBuild(
             ExitCode::InternalError);
 
     std::vector<std::string> owned{action, generated.string(), "-" + optimization, debug};
-    owned.push_back("--nsc-linker-selection=" + linker);
+    // An implicit NSLink default is not an explicit selection: let the backend
+    // choose a CRT-capable linker if generated C++ objects need startup.
+    if (!implicitLinker || linker != "NSLink")
+        owned.push_back("--nsc-linker-selection=" + linker);
     if (linkTimeOptimization != "none") owned.push_back("-flto=" + linkTimeOptimization);
     appendNestedCompilerOptions(options, libraryReferenceRoot, compilerJobs, owned);
     const auto projects = manifest.projectGraph().projects();
@@ -1874,6 +1878,7 @@ ExitCode executeBuild(const BuildOptions& options, bool json, const PreparedDriv
         optimization,
         debug,
         linker,
+        !options.linker.has_value() && !environmentValue("NSC_LINKER") && !sidecar.linkerSpecified,
         linkTimeOptimization,
         libraryReferenceRoot,
         compilerJobs,
