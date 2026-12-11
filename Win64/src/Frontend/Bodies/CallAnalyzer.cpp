@@ -10295,7 +10295,30 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeCall(
     std::size_t selectedIndex = 0;
     if (!selectCallCandidate(
             selectedIndex, expression, callee, arguments, resolvedArguments,
-            coreStringForwarding, call, diagnostics)) return result;
+            coreStringForwarding, call, diagnostics))
+    {
+        // A non-template overload can mask a member template until its first
+        // specialization has been imported. Ask Clang only after these visible
+        // candidates have failed; ordinary NativeSharp calls are unaffected.
+        if (nameLookup_ != nullptr && namespaceFunctionModel_ != nullptr &&
+            namespaceFunctionModel_->cppMemberTemplateSelection(expression->first()) == nullptr &&
+            callee.receiverTypeKey.starts_with("type:"))
+        {
+            std::string_view identity = std::string_view(callee.receiverTypeKey).substr(5);
+            while (identity.ends_with('*')) identity.remove_suffix(1);
+            const auto ordinal = nameLookup_->typeOrdinalForIdentity(identity);
+            const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+            if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord && imported->clangUsr)
+            {
+                pendingCppMemberTemplate_ = PendingCppMemberTemplate{expression->first(),
+                    nameLookup_->namedTypes()[*ordinal].projectOrdinal,
+                    "@member:" + *imported->clangUsr + "::" + expression->first()->text()};
+                recordCppMemberTemplateDeduction(expression, methodMemberOrdinal, scopeOrdinal);
+                pendingCppMemberTemplate_.reset();
+            }
+        }
+        return result;
+    }
     return completeSelectedCall(
         expression, callee, arguments, resolvedArguments, coreStringForwarding,
         nullConditionalCall, selectedIndex, call, methodMemberOrdinal, scopeOrdinal, diagnostics);
