@@ -449,12 +449,18 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
                     for (const auto* fn : it->second) addFunction(*fn);
                 }
             }
-            if (item.captureFunctions && delta.freeFunctions.empty() && item.inst && item.inst->instantiated)
+            if (item.captureFunctions && item.inst && item.inst->instantiated)
             {
                 const std::string_view lookupName = !item.inst->name.empty()
                     ? std::string_view(item.inst->name)
                     : std::string_view(item.requestName);
-                if (!lookupName.empty())
+                const bool captured = std::any_of(delta.freeFunctions.begin(), delta.freeFunctions.end(),
+                    [&](const CppFunctionDeclaration& fn) {
+                        return !item.inst->cMacroWrapper.empty()
+                            ? fn.cMacroWrapper == item.inst->cMacroWrapper
+                            : fn.name == lookupName;
+                    });
+                if (!lookupName.empty() && !captured)
                 {
                     if (const auto it = specialFuncsByName.find(lookupName); it != specialFuncsByName.end())
                     {
