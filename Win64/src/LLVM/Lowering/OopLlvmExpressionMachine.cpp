@@ -1316,13 +1316,31 @@ bool OopLlvmImplementation::clearCalleeDestroyedDropFlags(
 {
     const auto found = functions_.find(call->calleeName);
     const auto* callee = found != functions_.end() ? found->second.mirFunction : nullptr;
-    if (callee == nullptr || callee->cppCalleeDestroyedParameters.empty()) return true;
-    for (std::size_t index = 0; index < call->children.size(); ++index)
+    const frontend::ClassMemberSymbol* member = memberModel_ && call->memberOrdinal &&
+        *call->memberOrdinal < memberModel_->members().size() ? &memberModel_->members()[*call->memberOrdinal] : nullptr;
+    if (callee == nullptr && member == nullptr) return true;
+    const std::size_t offset = call->kind == frontend::ProjectOopMirNodeKind::DirectInstanceCall ||
+        call->kind == frontend::ProjectOopMirNodeKind::VirtualInstanceCall ||
+        call->kind == frontend::ProjectOopMirNodeKind::InterfaceInstanceCall ? 1U : 0U;
+    for (std::size_t index = offset; index < call->children.size(); ++index)
     {
-        const std::size_t parameter = index < call->argumentParameterOrdinals.size()
-            ? call->argumentParameterOrdinals[index] : index;
-        if (std::find(callee->cppCalleeDestroyedParameters.begin(), callee->cppCalleeDestroyedParameters.end(),
-                      parameter) == callee->cppCalleeDestroyedParameters.end()) continue;
+        const std::size_t argumentIndex = index - offset;
+        const std::size_t parameter = argumentIndex < call->argumentParameterOrdinals.size()
+            ? call->argumentParameterOrdinals[argumentIndex] : argumentIndex;
+        bool destroyed = callee && std::find(callee->cppCalleeDestroyedParameters.begin(),
+            callee->cppCalleeDestroyedParameters.end(), parameter) != callee->cppCalleeDestroyedParameters.end();
+        if (!destroyed && member && !member->isCppExternal && parameter < member->parameters.size())
+        {
+            const auto& p = member->parameters[parameter];
+            const auto ordinal = p.typeKey.starts_with("type:")
+                ? nameLookup_.typeOrdinalForIdentity(std::string_view(p.typeKey).substr(5)) : std::nullopt;
+            const auto* imported = ordinal ? nameLookup_.cppImportedType(*ordinal) : nullptr;
+            destroyed = p.ownership == sema::OwnershipKind::Owned &&
+                p.passKind == frontend::ParameterPassKind::Value && imported &&
+                imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
+                !nameLookup_.cppTrivialValueEligible(*ordinal);
+        }
+        if (!destroyed) continue;
         const auto* argument = call->children[index].get();
         const auto flag = argument != nullptr && argument->kind == frontend::ProjectOopMirNodeKind::OwnedTemporaryBorrow &&
                 argument->localOrdinal ? localValueDropFlags_.find(*argument->localOrdinal) : localValueDropFlags_.end();

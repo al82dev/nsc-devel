@@ -1,3 +1,4 @@
+#include "nativesharp/Interop/CppInteropSession.h"
 #include "nativesharp/Frontend/ProjectCompilation.h"
 #include "nativesharp/Frontend/PrecompiledTemplateSources.h"
 #include "Cache/CachePayloadReader.h"
@@ -3206,16 +3207,6 @@ bool ProjectCompilation::compileProjectOopHir(
                         return false;
                     }
                 }
-                // X2-05: a by-value C++ parameter of a NativeSharp function. / Un parametro C++ por valor de una
-                //     funcion NativeSharp.
-                else if (experimentalCppLocalLifetimeAnalysisForTests_ && guardedCppValue &&
-                    node->kind == ProjectOopHirNodeKind::OwnedParameterCleanup)
-                {
-                    loadError = located(node, "a NativeSharp function cannot take C++ type '" +
-                        importedValue->identity.fullyQualifiedName() + "' by value (C++ would construct it in the "
-                        "parameter and destroy it in the callee); take it by 'in' (const T&) or 'ref' (T&)");
-                    return false;
-                }
                 else if (experimentalCppLocalLifetimeAnalysisForTests_ && guardedCppValue &&
                     node->kind != ProjectOopHirNodeKind::ValueConstruction &&
                     node->kind != ProjectOopHirNodeKind::BlockExpression &&
@@ -3294,9 +3285,24 @@ bool ProjectCompilation::compileProjectOopHir(
                     // X2-08: a call whose result is an address (`T& operator+=`, `T& operator++`) does not copy
                     //     the object; using it as a value adds a PointerLoad, which is checked. / Una llamada
                     //     cuyo resultado es una direccion no copia el objeto; usarla como valor agrega PointerLoad.
+                    node->kind != ProjectOopHirNodeKind::OwnedParameterCleanup &&
                     !node->referenceResult &&
                     !(node->kind == ProjectOopHirNodeKind::LocalDeclaration && node->referenceLocal))
                 {
+                    if ((node->kind == ProjectOopHirNodeKind::MoveValue ||
+                         node->kind == ProjectOopHirNodeKind::MoveArrayElement ||
+                         node->kind == ProjectOopHirNodeKind::MoveOwnedField) && importedValue->cppValueOperations &&
+                        importedValue->cppValueOperations->constructFromRvalue)
+                    {
+                        const auto& selection = *importedValue->cppValueOperations->constructFromRvalue;
+                        if (selection.isDeleted == true || (selection.access && *selection.access != interop::CppAccess::Public))
+                        {
+                            loadError = located(node, "C++ move selects " +
+                                std::string(selection.isDeleted == true ? "a deleted" : "an inaccessible") +
+                                " constructor for '" + importedValue->identity.fullyQualifiedName() + "'");
+                            return false;
+                        }
+                    }
                     loadError = located(node, std::string("experimental C++ local cannot copy or transfer a C++ value (") +
                         projectOopHirNodeKindName(node->kind) + " of '" + node->typeKey + "' under " +
                         (parent ? projectOopHirNodeKindName(parent->kind) : "the body") + ")");
