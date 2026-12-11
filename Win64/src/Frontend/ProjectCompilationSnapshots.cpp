@@ -867,6 +867,60 @@ bool ProjectCompilation::buildNamespaceFunctionModel(std::string& error)
                         cppTemplateDemands_.push_back({record.canonicalKey, demand});
             }
         }
+        // EN: L-120. An assignment in an instantiated generic can target a C++ record supplied
+        //     by its consumer. Discover the imported records already bound inside each closed
+        //     specialization, and request the assignment-operator inventory of their owning projects.
+        //     This does not add consumer projects to the template's ordinary lookup environment.
+        // ES: L-120. Una asignacion en un generico instanciado puede usar un record C++ del
+        //     consumidor. Descubre los records importados ya resueltos dentro de cada especializacion
+        //     y solicita el inventario de asignacion de sus proyectos duenos. No agrega los
+        //     proyectos consumidores al entorno ordinario de busqueda de la plantilla.
+        if (nameLookup_ != nullptr && genericModel_ != nullptr)
+        {
+            std::unordered_map<std::string, std::vector<std::size_t>> ownersByTemplate;
+            for (const auto& specialization : genericModel_->specializations())
+            {
+                if (specialization.specializedSyntax == nullptr) continue;
+                std::vector<const ast::AstNode*> pending{specialization.specializedSyntax};
+                std::unordered_set<const ast::AstNode*> visited;
+                while (!pending.empty())
+                {
+                    const auto* node = pending.back();
+                    pending.pop_back();
+                    if (node == nullptr || !visited.insert(node).second) continue;
+                    if (const auto* type = node->typeSyntax())
+                    {
+                        const auto ordinal = nameLookup_->resolvedTypeOrdinal(type);
+                        const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+                        if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord)
+                        {
+                            auto& owners = ownersByTemplate[specialization.templateKey];
+                            if (std::find(owners.begin(), owners.end(), imported->projectOrdinal) == owners.end())
+                                owners.push_back(imported->projectOrdinal);
+                        }
+                    }
+                    pending.push_back(node->first());
+                    pending.push_back(node->second());
+                    pending.push_back(node->third());
+                    for (const auto* child : node->children()) pending.push_back(child);
+                }
+            }
+            std::vector<CppFunctionDemand> instantiatedAssignments;
+            for (const auto& request : cppTemplateDemands_)
+            {
+                if (request.demand.lookupName != "operator=") continue;
+                const auto owners = ownersByTemplate.find(request.templateKey);
+                if (owners == ownersByTemplate.end()) continue;
+                for (const auto owner : owners->second)
+                {
+                    CppFunctionDemand demand = request.demand;
+                    demand.visibleProjects = {owner};
+                    instantiatedAssignments.push_back(std::move(demand));
+                }
+            }
+            effectiveDemands.insert(effectiveDemands.end(), instantiatedAssignments.begin(),
+                                    instantiatedAssignments.end());
+        }
         // EN: T13-005. A direct call whose lookup reaches a C++ function template of a visible project, before
         //     its template arguments are deduced.
         // ES: T13-005. Una llamada directa cuya busqueda alcanza una plantilla de funcion C++ de un proyecto
