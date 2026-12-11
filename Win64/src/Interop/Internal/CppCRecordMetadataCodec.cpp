@@ -1021,7 +1021,7 @@ bool encodeCDependencyFunction(const CDependencyFunctionSnapshot& value,
     //     de objeto (escrito, quiza vacio, siempre que siga el grupo transparente).
     // X1-03: a deleted function adds a last group, after the transparent one. / Una funcion eliminada agrega un
     //     ultimo grupo, tras el transparente.
-    const bool transparentUnions = f.isDeleted || std::any_of(f.parameters.begin(), f.parameters.end(),
+    const bool transparentUnions = f.isDeleted || f.cppInaccessibleAssignment || std::any_of(f.parameters.begin(), f.parameters.end(),
         [](const auto& p) { return p.type.transparentUnionMembers != nullptr; });
     if (transparentUnions ||
         std::any_of(f.parameters.begin(), f.parameters.end(), [](const auto& p) { return p.objectSizeMode.has_value(); }))
@@ -1047,7 +1047,8 @@ bool encodeCDependencyFunction(const CDependencyFunctionSnapshot& value,
                     if (!putDependencyType(member))
                     { if (error.empty()) error = "invalid C dependency transparent union member"; return false; }
         }
-        if (f.isDeleted) writer.u8(1);
+        if (f.isDeleted || f.cppInaccessibleAssignment)
+            writer.u8((f.isDeleted ? 1 : 0) | (f.cppInaccessibleAssignment ? 2 : 0));
     }
     output = writer.takeBytes();
     error.clear();
@@ -1527,8 +1528,9 @@ bool decodeCDependencyFunction(std::span<const std::uint8_t> bytes,
     if (!reader.atEnd())
     {
         std::uint8_t deleted = 0;
-        if (!reader.u8(deleted) || deleted != 1) { error = "invalid C/C++ dependency deleted function"; return false; }
-        f.isDeleted = true;
+        if (!reader.u8(deleted) || deleted < 1 || deleted > 3) { error = "invalid C/C++ dependency assignment flags"; return false; }
+        f.isDeleted = (deleted & 1) != 0;
+        f.cppInaccessibleAssignment = (deleted & 2) != 0;
     }
     std::vector<std::uint8_t> canonical;
     if (!reader.atEnd() || !encodeCDependencyFunction(value, canonical, error) ||

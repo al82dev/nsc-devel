@@ -1140,6 +1140,7 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
         if (fn.cppMemberTemplate) dFlags |= (1U << 11);
         if (fn.cppByValueDirectDllImport) dFlags |= (1U << 12);
         if (fn.abiPlan) dFlags |= (1U << 13);
+        if (fn.cppInaccessibleAssignment) dFlags |= (1U << 14);
         fnDetailBlob.writeU32(dFlags);
 
         fnDetailBlob.writeOptStr(fn.externalSymbol);
