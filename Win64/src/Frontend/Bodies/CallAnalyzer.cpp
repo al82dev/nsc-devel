@@ -1298,6 +1298,15 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     }
     ProjectImplicitConversion conversion =
         classifyImportedFlexibleConversion(arguments[argumentOrdinal], conversionTarget);
+    const bool cppInheritedReceiver = (!conversion.exists() || conversion.kind == ProjectConversionKind::CppPointerUpcast) && hasForwardedReceiver && argumentOrdinal == 0 &&
+        namespaceFunctionModel_ != nullptr && evaluated.memberOrdinal < namespaceFunctionModel_->functions().size() &&
+        namespaceFunctionModel_->functions()[evaluated.memberOrdinal].cppMemberTemplate &&
+        parameter.passKind != ParameterPassKind::Value && arguments[argumentOrdinal].addressable;
+    if (cppInheritedReceiver)
+    {
+        const auto upcast = classifyImplicit(arguments[argumentOrdinal].typeKey + "*", parameter.typeKey);
+        if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
+    }
     // EN: BR1. A place of a derived C++ record binds a C++ `const Base&` parameter of a public non-virtual base
     //     (`btInverseDynamics.CreateMultiBodyTree(id_creator)`), passing the base subobject's address via
     //     `CppPointerUpcast` (as OU1 does for operators).
@@ -1494,7 +1503,8 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
         ++conversion.rank;
     // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
     //     address; another type is converted and materialized (X3c class-to-C++-base conversions bind by value).
-    if ((placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity) ||
+    if ((cppInheritedReceiver && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast) ||
+        (placeReference && conversion.exists() && conversion.kind == ProjectConversionKind::Identity) ||
         (derivedToBasePlace && conversion.exists() && conversion.kind == ProjectConversionKind::CppPointerUpcast &&
          conversion.sourceTypeKey.ends_with('*')))
         evaluated.placeReferenceArgumentOrdinals.push_back(argumentOrdinal);
