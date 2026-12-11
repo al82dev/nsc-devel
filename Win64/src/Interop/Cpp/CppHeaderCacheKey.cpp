@@ -176,7 +176,7 @@ std::string computeCppHeaderCacheKey(const CppSessionOptions& options,
     std::vector<std::uint8_t> bytes;
     bytes.reserve(160 + nscBuildHash.size() + clangVersion.size());
     // AB0 I3 (T149): v2 (see computeCppHeaderConfigHash).
-    appendString(bytes, "NativeSharp.CppHeaderCacheKey.v4");
+    appendString(bytes, "NativeSharp.CppHeaderCacheKey.v5");
     appendUint64(bytes, kCppHeaderIndexVersion);
     appendString(bytes, nscBuildHash);
     appendString(bytes, clangVersion);

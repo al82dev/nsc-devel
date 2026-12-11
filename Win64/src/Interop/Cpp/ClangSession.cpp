@@ -3060,8 +3060,7 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                     method->isConsteval() || llvm::isa<clang::CXXConstructorDecl>(method) ||
                     llvm::isa<clang::CXXDestructorDecl>(method) ||
                     method->isVariadic() || method->isOverloadedOperator() || llvm::isa<clang::CXXConversionDecl>(method) ||
-                    method->getRefQualifier() != clang::RQ_None || method->isVolatile() ||
-                    cppNonTrivialRecordValue(method->getReturnType())) continue;
+                    method->getRefQualifier() != clang::RQ_None || method->isVolatile()) continue;
                 const auto methodUsr = declarationUsr(method);
                 if (!methodUsr) continue;
                 clang::QualType self = astContext.getCanonicalTagType(record);
@@ -3090,7 +3089,9 @@ void collectMemberOperators(const clang::DeclContext& context, clang::ASTContext
                         parameter->getNameAsString(), parameter->getType().getAsString(),
                         parameter->getType().getCanonicalType().getAsString(),
                         describeType(parameter->getType(), astContext), false});
-                value.externalSymbol = cppMemberOperatorSymbol(*recordUsr, *methodUsr);
+                value.cppFactoryResult = cppReturnNeedsInPlaceConstruction(method->getReturnType());
+                value.externalSymbol = cppMemberOperatorSymbol(*recordUsr,
+                    *methodUsr + (value.cppFactoryResult ? "#factory" : ""));
                 value.cppMemberTemplate = true;
                 const auto location = astContext.getSourceManager().getPresumedLoc(method->getLocation());
                 if (location.isValid())
@@ -6291,9 +6292,18 @@ public:
                                 for (const auto* specialization : memberTemplate->specializations())
                                     if (const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(specialization))
                                         if (const auto methodUsr = declarationUsr(method))
-                                            if (auto symbol = cppMemberOperatorSymbol(*recordUsr, *methodUsr);
-                                                wanted.contains(symbol) && found.insert(symbol).second)
+                                        {
+                                            auto symbol = cppMemberOperatorSymbol(*recordUsr, *methodUsr);
+                                            if (wanted.contains(symbol) && found.insert(symbol).second)
                                                 requests.push_back({std::move(symbol), record, method, true});
+                                            auto factory = cppMemberOperatorSymbol(*recordUsr, *methodUsr + "#factory");
+                                            if (wanted.contains(factory) && found.insert(factory).second)
+                                            {
+                                                Request request{std::move(factory), record, method, true};
+                                                request.factoryResult = true;
+                                                requests.push_back(std::move(request));
+                                            }
+                                        }
                     }
                     visit(*record);
                 }
@@ -6672,7 +6682,8 @@ public:
                 (request.freeOperator ? "& self" : "* self");
             const bool classResult = !request.freeOperator && result->isRecordType();
             const bool referenceResult = !request.freeOperator && result->isLValueReferenceType();
-            if (classResult) parameters += ", " + resultAlias + "* out";
+            if (request.factoryResult) parameters = resultAlias + "* out, " + parameters;
+            else if (classResult) parameters += ", " + resultAlias + "* out";
             std::string arguments;
             for (unsigned i = 0; i < method->getNumParams(); ++i)
             {
@@ -6768,9 +6779,10 @@ public:
             // caller's memory. / Un resultado de clase es trivialmente copiable: se copian sus bytes.
             // X2-05: a non-trivial record result is constructed at out (guaranteed elision). / Un resultado record no
             //     trivial se construye en out.
-            if (classResult && cppNonTrivialRecordValue(result))
+            if (request.factoryResult || (classResult && cppNonTrivialRecordValue(result)))
             {
-                body = "::new (static_cast<void*>(out), __nsc_cpp_result_place_t{}) " + resultAlias + "(" + call + ");";
+                if (request.factoryResult) resultType = resultAlias + "*";
+                body = std::string(request.factoryResult ? "return " : "") + "::new (static_cast<void*>(out), __nsc_cpp_result_place_t{}) " + resultAlias + "(" + call + ");";
                 aliases = "#ifndef NSC_CPP_RESULT_PLACE_TAG\n#define NSC_CPP_RESULT_PLACE_TAG\n"
                     "struct __nsc_cpp_result_place_t {};\n"
                     "inline void* operator new(decltype(sizeof 0), void* p, __nsc_cpp_result_place_t) noexcept "
