@@ -421,6 +421,8 @@ private:
         std::span<const compilation::PrecompiledSnapshotDependency> loadedDependencies,
         std::string& reason);
     bool buildMemberModel(std::string& error);
+    bool bindPrecompiledMembers(std::string& error);
+    bool incorporateDeducedCppTypes(std::string& error);
     bool buildNamespaceFunctionModel(std::string& error);
     bool buildInheritanceModel();
     bool buildInterfaceModel();

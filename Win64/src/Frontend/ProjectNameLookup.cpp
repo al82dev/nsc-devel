@@ -171,6 +171,73 @@ bool ProjectNameLookup::setCppImportedTypes(std::vector<CppImportedTypeDeclarati
     return true;
 }
 
+
+// A return type instantiated by a deduced C++ call can appear after name binding.
+// Append its identity without changing existing ordinals; the caller rebuilds
+// all models whose indices were sized or populated from the old type set.
+bool ProjectNameLookup::appendDeducedCppTypes(
+    std::span<const CppImportedTypeDeclaration> types, bool& added)
+{
+    added = false;
+    if (!built_) return false;
+    std::vector<CppImportedTypeDeclaration> combined = cppImportedTypes_;
+    std::unordered_set<std::string> known;
+    for (const auto& type : combined) known.insert(type.identity.key());
+    for (const auto& type : types)
+    {
+        if (known.contains(type.identity.key())) continue;
+        if (type.projectOrdinal >= modules_.size() || !modules_[type.projectOrdinal] ||
+            !type.identity.isValid() || type.identity.moduleName() != modules_[type.projectOrdinal]->moduleName() ||
+            type.sourcePath.empty() || type.reconciledIdentityKey ||
+            indexes_->typeOrdinalForIdentity(type.identity.key())) return false;
+        known.insert(type.identity.key());
+        combined.push_back(type);
+    }
+    if (combined.size() == cppImportedTypes_.size()) return true;
+
+    ProjectNameLookup validated;
+    if (!validated.setCppImportedTypes(std::move(combined))) return false;
+    const std::size_t firstNew = cppImportedTypes_.size();
+    cppImportedTypes_ = std::move(validated.cppImportedTypes_);
+    cppImportedTypesByIdentityKey_ = std::move(validated.cppImportedTypesByIdentityKey_);
+    cppImportedTypesByReconciledKey_ = std::move(validated.cppImportedTypesByReconciledKey_);
+    cppImportedTypesByUsr_ = std::move(validated.cppImportedTypesByUsr_);
+    cppImportedTypesByFqn_ = std::move(validated.cppImportedTypesByFqn_);
+    cppImportedSyntheticSyntax_.resize(cppImportedTypes_.size(), nullptr);
+    for (std::size_t i = firstNew; i < cppImportedTypes_.size(); ++i)
+    {
+        const auto& imported = cppImportedTypes_[i];
+        NamedTypeDeclarationPart part;
+        part.kind = imported.kind;
+        part.accessibility = imported.accessibility;
+        part.hasExplicitAccessibility = true;
+        part.isNested = !imported.identity.containingTypes().empty();
+        part.projectOrdinal = imported.projectOrdinal;
+        part.sourcePath = imported.sourcePath;
+        if (imported.enumBase)
+        {
+            if (!cppImportedSyntax_) cppImportedSyntax_ = std::make_unique<ast::AstArena>();
+            auto* node = cppImportedSyntax_->make<ast::AstNode>(ast::AstNodeKind::EnumDeclaration, SourceRange{});
+            node->setText(imported.identity.name());
+            auto* base = cppImportedSyntax_->make<ast::TypeSyntax>(SourceRange{},
+                imported.enumBase->token, imported.enumBase->name);
+            node->setTypeSyntax(base);
+            part.syntax = node;
+            cppImportedSyntheticSyntax_[i] = node;
+        }
+        PendingTypeDeclaration pending{imported.identity, std::move(part)};
+        std::vector<NamedTypeDeclarationPart> parts{pending.part};
+        const std::size_t ordinal = appendNamedType(pending, imported.accessibility,
+                                                     false, false, false, false, std::move(parts));
+        registerTypeDeclarationIndexes(pending, ordinal);
+        cppImportedTypeIndices_.emplace(ordinal, i);
+    }
+    finalizeContainingTypeOrdinals();
+    indexes_->rebuildTypes(namedTypes_);
+    added = true;
+    return true;
+}
+
 ModuleDeclarationSpace::ModuleDeclarationSpace(
     std::size_t projectOrdinal,
     std::string moduleName)
