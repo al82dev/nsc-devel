@@ -9015,6 +9015,12 @@ public:
                                                      : result.name);
             if (const auto usr = declarationUsr(specialization))
                 lastMutation_.functionUsrs.push_back(*usr);
+            // A deduced function can introduce its return record even when the
+            // record is not named by any other declaration in the header.
+            // Include it in the incremental snapshot consumed on a cache hit.
+            const clang::QualType resultType = specialization->getReturnType().getNonReferenceType();
+            if (const auto* record = resultType->getAsCXXRecordDecl())
+                recordTouchedRecordLocked(record);
         }
         invalidateAstCachesLocked(false);
         return result;
