@@ -996,7 +996,17 @@ ProjectMethodBodyModel::analyzeNamespaceFunctionArguments(
                 argument, std::move(analyzed), reference, argumentSyntaxes, argumentOrdinal,
                 callerCallableOrdinal, scopeOrdinal, forwardedReceiver != nullptr, diagnostics);
         }
-        if (analyzed.readonlyBorrowedObject)
+        const bool deferredCppConstRecord = analyzed.readonlyBorrowedObject &&
+            cppRecordTypeKey(analyzed.typeKey) && namespaceFunctionModel_ != nullptr &&
+            std::ranges::any_of(reference.candidateFunctionOrdinals, [&](std::size_t ordinal) {
+                if (ordinal >= namespaceFunctionModel_->functions().size()) return false;
+                const auto& candidate = namespaceFunctionModel_->functions()[ordinal];
+                return !candidate.cppCanonicalIdentity.empty() &&
+                    std::ranges::any_of(candidate.parameters, [](const auto& parameter) {
+                        return parameter.cppConstReference && parameter.passKind == ParameterPassKind::In;
+                    });
+            });
+        if (analyzed.readonlyBorrowedObject && !deferredCppConstRecord)
         {
             diagnostics.report(diagnostics::DiagnosticId::InvalidOperand,
                 diagnostics::DiagnosticSeverity::Error, argument->range(),
@@ -1224,6 +1234,11 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
             arguments, argumentOrdinal, parameterOrdinal, candidate, evaluated);
     if (variadic.has_value()) return *variadic;
     const MethodParameterSymbol& parameter = candidate.parameters[parameterOrdinal];
+    if (arguments[argumentOrdinal].readonlyBorrowedObject &&
+        !(namespaceFunctionModel_ != nullptr && evaluated.memberOrdinal < namespaceFunctionModel_->functions().size() &&
+          !namespaceFunctionModel_->functions()[evaluated.memberOrdinal].cppCanonicalIdentity.empty() &&
+          parameter.cppConstReference && parameter.passKind == ParameterPassKind::In))
+        evaluated.viable = false;
     // EN: T19-007. A value written without `ref` for a C++ `T&&` parameter converts to the referent type and is
     //     materialized for the call; an lvalue of that very type is rejected, as C++ does not bind it.
     // ES: T19-007. Un valor escrito sin `ref` para un parametro C++ `T&&` se convierte al tipo del referente y se
@@ -6145,7 +6160,16 @@ void ProjectMethodBodyModel::analyzeCallArguments(
                 }
             }
         }
-        if (argumentResult.readonlyBorrowedObject)
+        const bool deferredCppConstRecord = argumentResult.readonlyBorrowedObject &&
+            cppRecordTypeKey(argumentResult.typeKey) && memberModel_ != nullptr &&
+            std::ranges::any_of(callee.methodCandidates, [&](std::size_t ordinal) {
+                if (ordinal >= memberModel_->members().size()) return false;
+                const auto& candidate = memberModel_->members()[ordinal];
+                return candidate.isCppExternal && std::ranges::any_of(candidate.parameters, [](const auto& parameter) {
+                    return parameter.cppConstReference && parameter.passKind == ParameterPassKind::In;
+                });
+            });
+        if (argumentResult.readonlyBorrowedObject && !deferredCppConstRecord)
         {
             diagnostics.report(diagnostics::DiagnosticId::InvalidOperand,
                 diagnostics::DiagnosticSeverity::Error, argument->range(),
@@ -7584,6 +7608,10 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     }
     const bool packElement = argumentOrdinal < candidateBinding.parameterPackElements.size() &&
         candidateBinding.parameterPackElements[argumentOrdinal];
+    if (argument.readonlyBorrowedObject &&
+        !(candidate.isCppExternal && !packElement && candidate.parameters[parameterOrdinal].cppConstReference &&
+          candidate.parameters[parameterOrdinal].passKind == ParameterPassKind::In))
+        candidateBinding.viable = false;
     // L1: as for a namespace function, a temporary for a NativeSharp `in` parameter.
     const bool inTemporary = !packElement &&
         inTemporaryArgumentAllowed(argument, candidate, candidate.parameters[parameterOrdinal]);
