@@ -104,7 +104,9 @@ void ProjectOopMirModel::importNamedStructLayouts(
             !imported->deferredImportError.empty() ||
             (imported->origin != CppImportedTypeOrigin::CStruct &&
              imported->origin != CppImportedTypeOrigin::CUnion &&
-             !nameLookup.cppTrivialValueEligible(ordinal))) continue;
+             imported->origin != CppImportedTypeOrigin::CppRecord)) continue;
+        const bool nonTrivialCppRecord = imported->origin == CppImportedTypeOrigin::CppRecord &&
+            !nameLookup.cppTrivialValueEligible(ordinal);
         std::vector<ObjectFieldLayout> fields;
         for (std::size_t index = 0; index < memberModel.members().size(); ++index)
         {
@@ -117,9 +119,11 @@ void ProjectOopMirModel::importNamedStructLayouts(
         structLayouts_.push_back(ProjectOopMirStructLayout{
             ordinal, "type:" + imported->identity.key(), layout.sizeBytes, layout.alignmentBytes,
             imported->origin == CppImportedTypeOrigin::CUnion, 0, 0, true,
-            imported->hasCFlexibleArrayMember ? ProjectOopMirAbiPassing::Indirect : abiPassingForSize(layout.sizeBytes),
+            imported->hasCFlexibleArrayMember || nonTrivialCppRecord
+                ? ProjectOopMirAbiPassing::Indirect : abiPassingForSize(layout.sizeBytes),
             nameLookup.namedTypes()[ordinal].isPrecompiled,
-            false, {}, std::move(fields)});
+            nonTrivialCppRecord && memberModel.typeRequiresValueDrop("type:" + imported->identity.key()),
+            {}, std::move(fields)});
         structLayouts_.back().cppIndirectReturn = imported->cppIndirectReturn;
     }
 }
