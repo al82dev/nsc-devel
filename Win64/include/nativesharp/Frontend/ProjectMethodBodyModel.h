@@ -811,7 +811,8 @@ private:
         std::string_view place,
         std::size_t scopeOrdinal,
         std::optional<std::size_t> accessThroughReference = std::nullopt,
-        std::optional<std::size_t> reborrowSource = std::nullopt) const noexcept;
+        std::optional<std::size_t> reborrowSource = std::nullopt,
+        std::optional<std::size_t> ignoredReference = std::nullopt) const noexcept;
     bool placeOrAncestorIsPartiallyMoved(std::string_view place) const;
     bool placeOrAncestorIsMaybePartiallyMoved(std::string_view place) const;
     bool placeHasMovedDescendant(std::string_view place) const;
@@ -828,7 +829,8 @@ private:
     bool hasActiveBorrowOfOwnerLocal(
         std::size_t localOrdinal,
         std::size_t scopeOrdinal,
-        std::optional<std::string_view> accessedPlace = std::nullopt) const noexcept;
+        std::optional<std::string_view> accessedPlace = std::nullopt,
+        std::optional<std::size_t> ignoredReference = std::nullopt) const noexcept;
     bool hasActiveBorrowOfOwnedParameter(
         std::size_t parameterOrdinal,
         std::size_t scopeOrdinal,
