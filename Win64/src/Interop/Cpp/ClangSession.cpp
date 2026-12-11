@@ -428,6 +428,24 @@ bool cppNonTrivialRecordValue(clang::QualType type)
         (!record->isTriviallyCopyable() || record->hasNonTrivialDestructor());
 }
 
+// A trivially copyable result may still have a non-trivial selected assignment.
+// Construct it in the destination rather than treating all of its value operations
+// as bytewise; assignment remains subject to ordinary C++ interop resolution.
+bool cppReturnNeedsInPlaceConstruction(clang::QualType type)
+{
+    const auto* record = type.isNull() ? nullptr : type->getAsCXXRecordDecl();
+    if (!record || !record->hasDefinition()) return false;
+    if (cppNonTrivialRecordValue(type) || record->hasNonTrivialCopyAssignment()) return true;
+    // An assignment function template can win overload resolution even if the
+    // record's implicit copy-assignment special member is trivial or deleted.
+    for (const auto* declaration : record->getDefinition()->decls())
+        if (const auto* function = llvm::dyn_cast<clang::FunctionTemplateDecl>(declaration))
+            if (const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(function->getTemplatedDecl()))
+                if (method->isOverloadedOperator() && method->getOverloadedOperator() == clang::OO_Equal)
+                    return true;
+    return false;
+}
+
 // VT1: whether a field or a base of the record, at any depth, has a volatile-qualified type.
 bool cppRecordHasVolatileSubobject(const clang::CXXRecordDecl& record, unsigned depth = 0)
 {
@@ -2701,7 +2719,7 @@ void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTCo
         //     llamada del adaptador hace la copia y el llamado la destruye, como C++.
         if (astContext.getLangOpts().CPlusPlus && value.externalSymbol && value.clangUsr && !value.variadic &&
             value.hasPrototype && value.callingConvention == "cdecl" && !thunkStart &&
-            !cppNonTrivialRecordValue(function->getReturnType()) &&
+            !cppReturnNeedsInPlaceConstruction(function->getReturnType()) &&
             std::any_of(function->param_begin(), function->param_end(), [](const clang::ParmVarDecl* parameter) {
                 return cppNonTrivialRecordValue(parameter->getType());
             }))
@@ -2757,7 +2775,7 @@ void collectSingleFreeFunction(const clang::FunctionDecl* function, clang::ASTCo
         //     garantizada, sin copia ni movimiento) y devuelve self, como un adaptador de constructor.
         if (astContext.getLangOpts().CPlusPlus && value.externalSymbol && value.clangUsr && !value.variadic &&
             value.hasPrototype && value.callingConvention == "cdecl" && !thunkStart &&
-            cppNonTrivialRecordValue(function->getReturnType()))
+            cppReturnNeedsInPlaceConstruction(function->getReturnType()))
         {
             std::vector<clang::QualType> parameterTypes;
             for (std::size_t index = 0; index < function->getNumParams(); ++index)
