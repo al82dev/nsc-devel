@@ -5796,13 +5796,15 @@ public:
             }
             return selected;
         };
-        return CppRecordValueOperations{
+        CppRecordValueOperations operations{
             select(clang::CXXSpecialMemberKind::CopyConstructor, true),
             select(clang::CXXSpecialMemberKind::CopyConstructor, false),
             select(clang::CXXSpecialMemberKind::Destructor, false),
             select(clang::CXXSpecialMemberKind::DefaultConstructor, false),
             select(clang::CXXSpecialMemberKind::CopyAssignment, true),
             select(clang::CXXSpecialMemberKind::CopyAssignment, false), declarationUsr(record)};
+        operations.constructFromRvalue = select(clang::CXXSpecialMemberKind::MoveConstructor, false);
+        return operations;
     }
     // AB0 S5 (T075): the implicit member emitImplicitLifetimeIR emits for (name, requested), defined in the AST,
     // or null. Extracted unchanged from emitImplicitLifetimeIR so the batch form selects exactly the same member.

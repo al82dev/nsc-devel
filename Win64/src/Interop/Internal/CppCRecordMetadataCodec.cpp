@@ -373,10 +373,11 @@ bool putCppValueObservation(ByteWriter& writer, const std::optional<CppRecordVal
     const auto& traits = value->traits;
     writer.u8(traits.triviallyCopyable); writer.u8(traits.standardLayout);
     writer.u8(traits.trivialDefaultConstructor); writer.u8(traits.trivialDestructor);
-    // VT1: bit 0 is the non-literal-or-volatile flag, bit 1 the volatile flag and bit 2 says that bit 1 is present.
+    // VT1: bits 0-2 encode the volatility observation; bit 3 records an rvalue-constructor selection.
     writer.u8(traits.plainOldData);
     writer.u8(static_cast<std::uint8_t>((traits.hasNonLiteralOrVolatileFieldsOrBases ? 1U : 0U) |
-                                        (traits.hasVolatileFieldsOrBases ? 2U : 0U) | 4U));
+                                        (traits.hasVolatileFieldsOrBases ? 2U : 0U) | 4U |
+                                        (value->operations.constructFromRvalue ? 8U : 0U)));
     const auto putSelection = [&](const CppSpecialMemberSelection& member) {
         writer.u8(static_cast<std::uint8_t>(member.status));
         writer.u8(member.access ? static_cast<std::uint8_t>(*member.access) + 1 : 0);
@@ -387,7 +388,9 @@ bool putCppValueObservation(ByteWriter& writer, const std::optional<CppRecordVal
     putSelection(operations.copyFromConst); putSelection(operations.copyFromMutable);
     putSelection(operations.destructor); putSelection(operations.defaultConstructor);
     putSelection(operations.assignFromConst); putSelection(operations.assignFromMutable);
-    return putOptionalText(writer, operations.clangUsr);
+    if (!putOptionalText(writer, operations.clangUsr)) return false;
+    if (operations.constructFromRvalue) putSelection(*operations.constructFromRvalue);
+    return true;
 }
 
 bool getCppValueObservation(ByteReader& reader, std::optional<CppRecordValueObservation>& value)
@@ -402,7 +405,7 @@ bool getCppValueObservation(ByteReader& reader, std::optional<CppRecordValueObse
         !getFlag(reader, traits.plainOldData)) return false;
     // VT1: an observation written before the volatile flag existed keeps the combined flag for both.
     std::uint8_t fieldFlags = 0;
-    if (!reader.u8(fieldFlags) || fieldFlags > 7 || (fieldFlags > 1 && (fieldFlags & 4U) == 0)) return false;
+    if (!reader.u8(fieldFlags) || fieldFlags > 15 || (fieldFlags > 1 && (fieldFlags & 4U) == 0)) return false;
     traits.hasNonLiteralOrVolatileFieldsOrBases = (fieldFlags & 1U) != 0;
     traits.hasVolatileFieldsOrBases = (fieldFlags & 4U) != 0 ? (fieldFlags & 2U) != 0
                                                             : traits.hasNonLiteralOrVolatileFieldsOrBases;
@@ -422,6 +425,12 @@ bool getCppValueObservation(ByteReader& reader, std::optional<CppRecordValueObse
         !getSelection(operations.destructor) || !getSelection(operations.defaultConstructor) ||
         !getSelection(operations.assignFromConst) || !getSelection(operations.assignFromMutable) ||
         !getOptionalText(reader, operations.clangUsr)) return false;
+    if (fieldFlags & 8U)
+    {
+        CppSpecialMemberSelection selection;
+        if (!getSelection(selection)) return false;
+        operations.constructFromRvalue = selection;
+    }
     value = std::move(decoded);
     return true;
 }

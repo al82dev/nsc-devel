@@ -84,6 +84,7 @@ struct CppRecordValueOperations
     CppSpecialMemberSelection assignFromConst;
     CppSpecialMemberSelection assignFromMutable;
     std::optional<std::string> clangUsr{};
+    std::optional<CppSpecialMemberSelection> constructFromRvalue{};
 };
 
 // Shared by live and reconstructed observations. Identity, origin, target and
