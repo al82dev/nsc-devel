@@ -6072,7 +6072,8 @@ public:
                          bool conversionSubscript = false;
                          // X3b: `self->Base::m(args)` non-virtual base call for `base.m(args)`. / Llamada no virtual
                          //     a la base para `base.m(args)`.
-                         bool nonVirtual = false; };
+                         bool nonVirtual = false;
+                         const clang::CXXRecordDecl* dynamicTarget = nullptr; };
         const auto hasByValueRecordParam = [](const clang::FunctionDecl& function) {
             for (unsigned index = 0; index < function.getNumParams(); ++index)
                 if (cppNonTrivialRecordValue(function.getParamDecl(index)->getType())) return true;
@@ -6409,6 +6410,20 @@ public:
             }
         };
         visit(*context.getTranslationUnitDecl());
+        for (const auto& symbol : wanted)
+        {
+            const auto types = cppDynamicTypeTestUsrs(symbol);
+            if (!types) continue;
+            const auto* sourceTag = findTagByUsrLocked(types->first);
+            const auto* targetTag = findTagByUsrLocked(types->second);
+            const auto* sourceRecord = sourceTag ? llvm::dyn_cast<clang::CXXRecordDecl>(sourceTag) : nullptr;
+            const auto* targetRecord = targetTag ? llvm::dyn_cast<clang::CXXRecordDecl>(targetTag) : nullptr;
+            if (!sourceRecord || !targetRecord || !sourceRecord->getDefinition() || !targetRecord->getDefinition())
+                continue;
+            Request request{symbol, sourceRecord->getDefinition(), nullptr};
+            request.dynamicTarget = targetRecord->getDefinition();
+            requests.push_back(std::move(request));
+        }
         // UM1: a library requests the adapter of every member. A member of a class template specialization that its
         //     template declares without defining it anywhere in this translation unit has no definition an implicit
         //     instantiation could provide, so its adapter would leave the library's adapter object with a reference
@@ -6432,6 +6447,18 @@ public:
             const auto& request = requests[requestIndex];
             const auto* method = request.method;
             const auto& name = request.symbol;
+            if (request.dynamicTarget != nullptr)
+            {
+                const auto sourceType = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
+                const auto targetType = clang::QualType(context.getCanonicalTagType(request.dynamicTarget)).getAsString(policy);
+                if (!written.insert(name).second) continue;
+                snippets.emplace_back(requestIndex,
+                    "using " + name + "_source = " + sourceType + ";\n" +
+                    "using " + name + "_target = " + targetType + ";\n" +
+                    "extern \"C\" inline const void* " + name + "(const void* p) { return " +
+                    "dynamic_cast<const " + name + "_target*>(static_cast<const " + name + "_source*>(p)); }\n");
+                continue;
+            }
             // CS1: `&(*self)[i]` subscripts the pointer the record converts to, as `v[i]` does in C++. / Indexa el
             //     puntero al que convierte el record, como `v[i]` en C++.
             if (request.conversionSubscript)
@@ -6955,9 +6982,26 @@ public:
                     diagnostic.severity == CppSessionDiagnosticSeverity::Fatal) mark(diagnostic);
             return bad;
         };
+        // Keep Clang's reason for a rejected dynamic type test. Other sessions may still emit it;
+        // the driver reports this only if the requested symbol remains undefined.
+        const auto rememberDynamicFailure = [&](const std::pair<std::size_t, std::string>& entry) {
+            const auto& request = requests[entry.first];
+            if (!request.dynamicTarget) return;
+            std::vector<std::string> messages;
+            std::function<void(const CppSessionDiagnostic&)> collect = [&](const CppSessionDiagnostic& diagnostic) {
+                messages.push_back(describeCppDiagnostic(diagnostic));
+                for (const auto& note : diagnostic.notes) collect(note);
+            };
+            for (const auto& diagnostic : thunkDiagnostics)
+                if (diagnostic.severity == CppSessionDiagnosticSeverity::Error ||
+                    diagnostic.severity == CppSessionDiagnosticSeverity::Fatal) collect(diagnostic);
+            recordInstantiationFailureLocked(request.symbol, *request.record, std::move(messages),
+                "Clang rejected the C++ dynamic type test");
+        };
         std::function<void(std::vector<std::pair<std::size_t, std::string>>)> halve =
             [&](std::vector<std::pair<std::size_t, std::string>> part) {
-                if (callbackFailed || part.empty() || compile(part) || callbackFailed || part.size() == 1) return;
+                if (callbackFailed || part.empty() || compile(part) || callbackFailed) return;
+                if (part.size() == 1) { rememberDynamicFailure(part.front()); return; }
                 const auto middle = part.begin() + static_cast<std::ptrdiff_t>(part.size() / 2);
                 halve({part.begin(), middle});
                 if (!callbackFailed) halve({middle, part.end()});
@@ -6973,12 +7017,18 @@ public:
             for (int attempt = 0; attempt < 8 && !current.empty() && !callbackFailed; ++attempt)
             {
                 if (compile(current)) { chunkDone = true; break; }
-                if (callbackFailed || current.size() == 1) { chunkDone = true; break; }
+                if (callbackFailed) { chunkDone = true; break; }
+                if (current.size() == 1) { rememberDynamicFailure(current.front()); chunkDone = true; break; }
                 const auto bad = rejected(current);
                 if (bad.empty()) { halve(std::move(current)); chunkDone = true; break; }
                 std::vector<std::pair<std::size_t, std::string>> kept;
                 for (std::size_t index = 0; index < current.size(); ++index)
                     if (!bad.contains(index)) kept.push_back(std::move(current[index]));
+                    else if (requests[current[index].first].dynamicTarget)
+                    {
+                        std::vector<std::pair<std::size_t, std::string>> one{current[index]};
+                        if (!compile(one) && !callbackFailed) rememberDynamicFailure(one.front());
+                    }
                 current = std::move(kept);
             }
             if (!chunkDone && !current.empty() && !callbackFailed) halve(std::move(current));
