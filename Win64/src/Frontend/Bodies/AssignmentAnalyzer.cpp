@@ -889,8 +889,57 @@ bool ProjectMethodBodyModel::rejectUnavailableAssignmentOwner(
                 "'; it must remain at a stable address until lexical destruction");
         return true;
     }
+    std::optional<std::size_t> ignoredReference;
+    if (raiiTargetLocal && *raiiTargetLocal < locals_.size() && expression && expression->first())
+    {
+        const auto& owner = locals_[*raiiTargetLocal];
+        const auto* initializer = owner.syntax ? owner.syntax->first() : nullptr;
+        const auto conflict = conflictingMutableReference("L" + std::to_string(*raiiTargetLocal), scopeOrdinal);
+        if (conflict && *conflict < locals_.size() && cppRecordTypeKey(owner.typeKey) && !owner.isStatic &&
+            initializer && initializer->kind() == ast::AstNodeKind::ObjectCreationExpression &&
+            initializer->children().empty() && locals_[*conflict].referencePlaceKey == "U" &&
+            locals_[*conflict].scopeOrdinal == owner.scopeOrdinal &&
+            locals_[*conflict].methodMemberOrdinal == owner.methodMemberOrdinal &&
+            locals_[*conflict].declarationOrdinal < owner.declarationOrdinal && owner.syntax &&
+            owner.syntax->range().end().offset() < expression->range().begin().offset())
+        {
+            const auto* caller = methodSymbol(owner.methodMemberOrdinal);
+            const auto* body = caller && caller->syntax ? caller->syntax->first() : nullptr;
+            if (body)
+            {
+                bool safe = true, found = false;
+                std::vector<const ast::AstNode*> pending{body};
+                std::unordered_set<const ast::AstNode*> visited;
+                const auto ownerEnd = owner.syntax->range().end().offset();
+                const auto assignmentBegin = expression->range().begin().offset();
+                const auto assignmentEnd = expression->range().end().offset();
+                while (safe && !pending.empty())
+                {
+                    const auto* node = pending.back(); pending.pop_back();
+                    if (!node || !visited.insert(node).second) continue;
+                    if (node == expression) found = true;
+                    const auto kind = node->kind();
+                    const auto begin = node->range().begin().offset();
+                    const auto end = node->range().end().offset();
+                    if ((kind == ast::AstNodeKind::WhileStatement || kind == ast::AstNodeKind::DoWhileStatement ||
+                         kind == ast::AstNodeKind::ForStatement || kind == ast::AstNodeKind::ForeachStatement ||
+                         kind == ast::AstNodeKind::LoopExpression) &&
+                        begin <= assignmentBegin && end >= assignmentEnd) safe = false;
+                    if (kind == ast::AstNodeKind::LambdaExpression ||
+                        kind == ast::AstNodeKind::InlineAssemblyStatement || node->auxiliaryText() == "unsafe-block")
+                        safe = false;
+                    if (kind == ast::AstNodeKind::IdentifierExpression && begin >= ownerEnd &&
+                        begin < assignmentEnd && node != expression->first() &&
+                        (node->text() == owner.name || node->text() == locals_[*conflict].name)) safe = false;
+                    pending.push_back(node->first()); pending.push_back(node->second()); pending.push_back(node->third());
+                    for (const auto* child : node->children()) pending.push_back(child);
+                }
+                if (safe && found) ignoredReference = conflict;
+            }
+        }
+    }
     if (raiiTargetLocal.has_value() &&
-        hasActiveBorrowOfOwnerLocal(*raiiTargetLocal, scopeOrdinal))
+        hasActiveBorrowOfOwnerLocal(*raiiTargetLocal, scopeOrdinal, std::nullopt, ignoredReference))
     {
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidOperand,

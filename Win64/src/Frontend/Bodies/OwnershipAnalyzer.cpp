@@ -1229,12 +1229,14 @@ std::optional<std::size_t> ProjectMethodBodyModel::conflictingMutableReference(
     std::string_view place,
     std::size_t scopeOrdinal,
     std::optional<std::size_t> accessThroughReference,
-    std::optional<std::size_t> reborrowSource) const noexcept
+    std::optional<std::size_t> reborrowSource,
+    std::optional<std::size_t> ignoredReference) const noexcept
 {
     if (place.empty()) return std::nullopt;
     for (std::size_t ordinal = currentCallableLocalBase_; ordinal < locals_.size(); ++ordinal)
     {
         const MethodLocalSymbol& candidate = locals_[ordinal];
+        if (ignoredReference && ordinal == *ignoredReference) continue;
         if (!candidate.isReference || candidate.referencePlaceKey.empty() ||
             !scopeContains(candidate.scopeOrdinal, scopeOrdinal) ||
             !placesOverlap(place, candidate.referencePlaceKey)) continue;
@@ -1386,7 +1388,8 @@ bool ProjectMethodBodyModel::rejectUseOfCallBorrowedOwner(
 bool ProjectMethodBodyModel::hasActiveBorrowOfOwnerLocal(
     std::size_t localOrdinal,
     std::size_t scopeOrdinal,
-    std::optional<std::string_view> accessedPlace) const noexcept
+    std::optional<std::string_view> accessedPlace,
+    std::optional<std::size_t> ignoredReference) const noexcept
 {
     if (!accessedPlace.has_value() && std::ranges::any_of(activeArgumentOwnedFields_,
             [localOrdinal](const auto& field) { return field.first == localOrdinal; }))
@@ -1431,7 +1434,8 @@ bool ProjectMethodBodyModel::hasActiveBorrowOfOwnerLocal(
     {
         const std::string rootPlace = "L" + std::to_string(localOrdinal);
         const std::string_view operationPlace = accessedPlace.value_or(rootPlace);
-        if (conflictingMutableReference(operationPlace, scopeOrdinal).has_value()) return true;
+        if (conflictingMutableReference(operationPlace, scopeOrdinal, std::nullopt, std::nullopt,
+                                        ignoredReference).has_value()) return true;
         const std::string& ownerName = locals_[localOrdinal].name;
         for (std::size_t localIdx = currentCallableLocalBase_; localIdx < locals_.size(); ++localIdx)
         {
