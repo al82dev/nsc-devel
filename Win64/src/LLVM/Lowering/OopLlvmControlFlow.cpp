@@ -424,9 +424,8 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
         if (hasCppCatch)
         {
             // Do not emit incompatible Windows EH personalities within one function.
-            // Additional cleanup and mixed-language handling need their own ABI lowering.
-            bool unsupported = coroutine_.active || hasFinally || !currentMirFunction_ ||
-                !currentMirFunction_->cleanupRegions.empty();
+            // Mixed-language handling and finally still need their own ABI lowering.
+            bool unsupported = coroutine_.active || hasFinally || !currentMirFunction_;
             auto inspect = [&](auto&& self, const frontend::ProjectOopMirNode* part) -> void
             {
                 if (!part) return;
@@ -451,7 +450,7 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             const bool crossesCatchFunclet = !exceptionHandlerStack_.empty() &&
                 exceptionHandlerStack_.back().funcletDepthAtEntry != funcletStack_.size();
             if (unsupported || !node->mirRegionOrdinal || unsupportedFunclet || crossesCatchFunclet)
-                return fail(error, "C++ exception handling across catch funclets, with filters, cleanup or NativeSharp exceptions is not implemented");
+                return fail(error, "C++ exception handling across catch funclets, with filters, finally, coroutines or NativeSharp exceptions is not implemented");
 
             LLVMTypeRef personalityType = LLVMFunctionType(LLVMInt32TypeInContext(context_), nullptr, 0, 1);
             LLVMValueRef personality = LLVMGetNamedFunction(module_, "__CxxFrameHandler3");
@@ -464,8 +463,10 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             LLVMBasicBlockRef dispatch = appendBlock("cpp.eh.dispatch");
             if (!lowerTryProtectedBody(node, false, nullptr, cont, dispatch, true, error)) return false;
             enterBlock(dispatch);
-            LLVMBasicBlockRef enclosingDispatch = exceptionHandlerStack_.empty()
-                ? nullptr : exceptionHandlerStack_.back().dispatchBlock;
+            // An unmatched exception leaves every cleanup scope between this try
+            // and its enclosing handler before reaching that handler.
+            LLVMBasicBlockRef enclosingDispatch = buildCurrentUnwindDestination(error);
+            if (!error.empty()) return false;
             LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, activeFuncletPad(), enclosingDispatch,
                 static_cast<unsigned>(catchNodes.size()), "cpp.eh.switch");
             if (!catches) return fail(error, "cannot create C++ exception switch");
