@@ -361,11 +361,8 @@ std::unique_ptr<ProjectOopHirNode> ProjectOopHirModel::lowerInstanceFieldInitial
     //     field's null value. / `null` para un campo delegado ya lo valido el analisis: el literal es el nulo del campo.
     if (field.syntax->first()->kind() == ast::AstNodeKind::NullLiteralExpression)
         value->typeKey = field.declaredTypeKey;
-    const MethodExpressionTypeBinding* sourceType = expressionType(field.syntax->first());
-    const ProjectImplicitConversion conversion = classifyImplicit(
-        value->typeKey,
-        field.declaredTypeKey,
-        sourceType != nullptr ? sourceType->integerConstant : std::nullopt);
+    const ProjectImplicitConversion conversion = classifyExpressionConversion(
+        field.syntax->first(), value->typeKey, field.declaredTypeKey);
     if (!conversion.exists())
     {
         error = "Stage 37 field initializer lost its validated implicit conversion";
