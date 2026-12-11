@@ -425,14 +425,12 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
         {
             // Do not emit incompatible Windows EH personalities within one function.
             // Additional cleanup and mixed-language handling need their own ABI lowering.
-            std::size_t tryCount = 0;
             bool unsupported = coroutine_.active || hasFinally || !currentMirFunction_ ||
                 !currentMirFunction_->cleanupRegions.empty();
             auto inspect = [&](auto&& self, const frontend::ProjectOopMirNode* part) -> void
             {
                 if (!part) return;
                 using K = frontend::ProjectOopMirNodeKind;
-                if (part->kind == K::TryRegion) ++tryCount;
                 if (part->kind == K::Throw || part->kind == K::Rethrow || part->kind == K::FinallyRegion)
                     unsupported = true;
                 if (part->kind == K::CatchRegion)
@@ -446,8 +444,8 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
                 for (const auto& child : part->children) self(self, child.get());
             };
             if (currentMirFunction_) inspect(inspect, currentMirFunction_->body.get());
-            if (unsupported || tryCount != 1 || !node->mirRegionOrdinal)
-                return fail(error, "C++ exception handling with nested handlers, filters, cleanup or NativeSharp exceptions is not implemented");
+            if (unsupported || !node->mirRegionOrdinal || !funcletStack_.empty())
+                return fail(error, "C++ exception handling inside a handler, with filters, cleanup or NativeSharp exceptions is not implemented");
 
             LLVMTypeRef personalityType = LLVMFunctionType(LLVMInt32TypeInContext(context_), nullptr, 0, 1);
             LLVMValueRef personality = LLVMGetNamedFunction(module_, "__CxxFrameHandler3");
@@ -460,7 +458,9 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             LLVMBasicBlockRef dispatch = appendBlock("cpp.eh.dispatch");
             if (!lowerTryProtectedBody(node, false, nullptr, cont, dispatch, true, error)) return false;
             enterBlock(dispatch);
-            LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, activeFuncletPad(), nullptr,
+            LLVMBasicBlockRef enclosingDispatch = exceptionHandlerStack_.empty()
+                ? nullptr : exceptionHandlerStack_.back().dispatchBlock;
+            LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, activeFuncletPad(), enclosingDispatch,
                 static_cast<unsigned>(catchNodes.size()), "cpp.eh.switch");
             if (!catches) return fail(error, "cannot create C++ exception switch");
             for (std::size_t index = 0; index < catchNodes.size(); ++index)
