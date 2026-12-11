@@ -153,18 +153,14 @@ ProjectGenericModel::resolveGenericInferenceCandidates(
     if (callee->kind() == ast::AstNodeKind::MemberExpression && callee->first() != nullptr)
     {
         const auto bucket = methodsByName_.find(methodName);
-        const bool hasGenericOwner = bucket != methodsByName_.end() &&
-            std::ranges::any_of(bucket->second, [](const TemplateState* candidate) {
-                return candidate != nullptr && candidate->parent != nullptr &&
-                    !candidate->parent->genericParameters().empty();
-            });
+        const bool hasNamedCandidates = bucket != methodsByName_.end();
         const ast::TypeSyntax* actual = nullptr;
-        if (hasGenericOwner && callee->first()->kind() == ast::AstNodeKind::IdentifierExpression)
+        if (hasNamedCandidates && callee->first()->kind() == ast::AstNodeKind::IdentifierExpression)
         {
             actual = scope.findValueType(callee->first()->text());
             if (actual == nullptr) actual = callee->first()->typeSyntax();
         }
-        else if (hasGenericOwner && callee->first()->kind() == ast::AstNodeKind::CallExpression)
+        else if (hasNamedCandidates && callee->first()->kind() == ast::AstNodeKind::CallExpression)
         {
             const auto inferred = inferredCallReturnTypes_.find(callee->first());
             if (inferred != inferredCallReturnTypes_.end()) actual = inferred->second;
