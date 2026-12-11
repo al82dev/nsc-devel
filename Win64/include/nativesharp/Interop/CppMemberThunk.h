@@ -78,6 +78,13 @@ inline std::string cppMemberThunkSymbol(std::string_view ownerUsr, std::string_v
     return symbol;
 }
 
+// Names an emission request by the Clang record identity. The generated function
+// is an emission anchor only and must never be called by a NativeSharp program.
+inline std::string cppExceptionDescriptorThunkSymbol(std::string_view recordUsr)
+{
+    return cppMemberThunkSymbol("#exception-descriptor", recordUsr);
+}
+
 // EN: X3b. Non-virtual base call adapter (`self->Base::m(args)`) for `base.m(args)` inside a NativeSharp class
 //     deriving from a C++ class, bypassing the adapter's virtual override so it does not recurse.
 // ES: X3b. Adaptador de llamada no virtual a la base (`self->Base::m(args)`) para `base.m(args)` desde una clase
