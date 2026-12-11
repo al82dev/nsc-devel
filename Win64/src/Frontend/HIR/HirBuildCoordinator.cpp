@@ -3181,11 +3181,8 @@ bool ProjectOopHirModel::buildFieldInitializer(
     }
     auto value = lowerExpression(field.syntax->first(), memberOrdinal, false, error);
     if (value == nullptr) return false;
-    const MethodExpressionTypeBinding* sourceType = expressionType(field.syntax->first());
-    const ProjectImplicitConversion conversion = classifyImplicit(
-        value->typeKey,
-        field.declaredTypeKey,
-        sourceType != nullptr ? sourceType->integerConstant : std::nullopt);
+    const ProjectImplicitConversion conversion = classifyExpressionConversion(
+        field.syntax->first(), value->typeKey, field.declaredTypeKey);
     if (conversion.exists() && conversion.kind != ProjectConversionKind::Identity)
         value = wrapImplicitConversion(std::move(value), conversion, field.syntax->first());
     fieldInitializers_.push_back(ProjectOopHirFieldInitializer{

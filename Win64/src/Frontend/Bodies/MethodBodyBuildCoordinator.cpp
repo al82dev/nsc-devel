@@ -737,8 +737,8 @@ bool ProjectMethodBodyModel::validateFieldInitializerConversion(
             "provenance, alignment, or address-space contract");
         return false;
     }
-    const ProjectImplicitConversion conversion = classifyImplicit(
-        initializer.typeKey, field.declaredTypeKey, initializer.integerConstant);
+    const ProjectImplicitConversion conversion = classifyImportedFlexibleConversion(
+        initializer, field.declaredTypeKey);
     if (!conversion.exists())
     {
         diagnostics.report(
