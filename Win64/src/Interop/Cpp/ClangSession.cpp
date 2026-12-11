@@ -6073,7 +6073,8 @@ public:
                          // X3b: `self->Base::m(args)` non-virtual base call for `base.m(args)`. / Llamada no virtual
                          //     a la base para `base.m(args)`.
                          bool nonVirtual = false;
-                         const clang::CXXRecordDecl* dynamicTarget = nullptr; };
+                         const clang::CXXRecordDecl* dynamicTarget = nullptr;
+                         bool exceptionDescriptor = false; };
         const auto hasByValueRecordParam = [](const clang::FunctionDecl& function) {
             for (unsigned index = 0; index < function.getNumParams(); ++index)
                 if (cppNonTrivialRecordValue(function.getParamDecl(index)->getType())) return true;
@@ -6109,6 +6110,13 @@ public:
                         continue;
                     if (const auto recordUsr = declarationUsr(record))
                     {
+                        const auto descriptor = cppExceptionDescriptorThunkSymbol(*recordUsr);
+                        if (wanted.contains(descriptor) && found.insert(descriptor).second)
+                        {
+                            Request request{descriptor, record, nullptr};
+                            request.exceptionDescriptor = true;
+                            requests.push_back(std::move(request));
+                        }
                         std::vector<const clang::CXXRecordDecl*> pending{record};
                         std::set<const clang::CXXRecordDecl*> seen;
                         while (!pending.empty())
@@ -6447,6 +6455,17 @@ public:
             const auto& request = requests[requestIndex];
             const auto* method = request.method;
             const auto& name = request.symbol;
+            if (request.exceptionDescriptor)
+            {
+                const auto spelling = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
+                if (spelling.find("(anonymous") != std::string::npos ||
+                    spelling.find("(unnamed") != std::string::npos ||
+                    spelling.find("(lambda") != std::string::npos || !written.insert(name).second) continue;
+                snippets.emplace_back(requestIndex, "using " + name + "_type = " + spelling +
+                    ";\nextern \"C\" inline void " + name + "() { try { throw 0; } catch (" +
+                    name + "_type&) {} }\n");
+                continue;
+            }
             if (request.dynamicTarget != nullptr)
             {
                 const auto sourceType = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
@@ -6982,11 +7001,11 @@ public:
                     diagnostic.severity == CppSessionDiagnosticSeverity::Fatal) mark(diagnostic);
             return bad;
         };
-        // Keep Clang's reason for a rejected dynamic type test. Other sessions may still emit it;
+        // Keep Clang's reason for a rejected type operation. Other sessions may still emit it;
         // the driver reports this only if the requested symbol remains undefined.
-        const auto rememberDynamicFailure = [&](const std::pair<std::size_t, std::string>& entry) {
+        const auto rememberGeneratedTypeFailure = [&](const std::pair<std::size_t, std::string>& entry) {
             const auto& request = requests[entry.first];
-            if (!request.dynamicTarget) return;
+            if (!request.dynamicTarget && !request.exceptionDescriptor) return;
             std::vector<std::string> messages;
             std::function<void(const CppSessionDiagnostic&)> collect = [&](const CppSessionDiagnostic& diagnostic) {
                 messages.push_back(describeCppDiagnostic(diagnostic));
@@ -6996,12 +7015,12 @@ public:
                 if (diagnostic.severity == CppSessionDiagnosticSeverity::Error ||
                     diagnostic.severity == CppSessionDiagnosticSeverity::Fatal) collect(diagnostic);
             recordInstantiationFailureLocked(request.symbol, *request.record, std::move(messages),
-                "Clang rejected the C++ dynamic type test");
+                "Clang rejected the requested C++ type operation");
         };
         std::function<void(std::vector<std::pair<std::size_t, std::string>>)> halve =
             [&](std::vector<std::pair<std::size_t, std::string>> part) {
                 if (callbackFailed || part.empty() || compile(part) || callbackFailed) return;
-                if (part.size() == 1) { rememberDynamicFailure(part.front()); return; }
+                if (part.size() == 1) { rememberGeneratedTypeFailure(part.front()); return; }
                 const auto middle = part.begin() + static_cast<std::ptrdiff_t>(part.size() / 2);
                 halve({part.begin(), middle});
                 if (!callbackFailed) halve({middle, part.end()});
@@ -7018,16 +7037,17 @@ public:
             {
                 if (compile(current)) { chunkDone = true; break; }
                 if (callbackFailed) { chunkDone = true; break; }
-                if (current.size() == 1) { rememberDynamicFailure(current.front()); chunkDone = true; break; }
+                if (current.size() == 1) { rememberGeneratedTypeFailure(current.front()); chunkDone = true; break; }
                 const auto bad = rejected(current);
                 if (bad.empty()) { halve(std::move(current)); chunkDone = true; break; }
                 std::vector<std::pair<std::size_t, std::string>> kept;
                 for (std::size_t index = 0; index < current.size(); ++index)
                     if (!bad.contains(index)) kept.push_back(std::move(current[index]));
-                    else if (requests[current[index].first].dynamicTarget)
+                    else if (requests[current[index].first].dynamicTarget ||
+                             requests[current[index].first].exceptionDescriptor)
                     {
                         std::vector<std::pair<std::size_t, std::string>> one{current[index]};
-                        if (!compile(one) && !callbackFailed) rememberDynamicFailure(one.front());
+                        if (!compile(one) && !callbackFailed) rememberGeneratedTypeFailure(one.front());
                     }
                 current = std::move(kept);
             }

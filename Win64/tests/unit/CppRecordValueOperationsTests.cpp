@@ -1,5 +1,6 @@
 #include "nativesharp/Interop/CppClangSessionFactory.h"
 #include "nativesharp/Interop/CppInteropSession.h"
+#include "nativesharp/Interop/CppMemberThunk.h"
 #include <iostream>
 #include <memory>
 #include <variant>
@@ -31,6 +32,10 @@ int main(int argc, char** argv)
         struct Incomplete;
         namespace EhProbe { struct Value {}; class Object {}; }
     )cpp"};
+    CppSessionOptions noRttiOptions = options;
+    noRttiOptions.rtti = false;
+    CppSessionOptions noExceptionsOptions = options;
+    noExceptionsOptions.exceptions = false;
     CppClangSessionFactory factory;
     auto opened = factory.open(std::move(options), {});
     if (const auto* failure = std::get_if<CppSessionOpenFailure>(&opened))
@@ -97,8 +102,37 @@ int main(int argc, char** argv)
         !object || *object != "??_R0?AVObject@EhProbe@@@8" ||
         session->cppExceptionTypeDescriptor(incompleteUsr) ||
         session->cppExceptionTypeDescriptor("missing-usr")) return 20;
+    const auto anchor = cppExceptionDescriptorThunkSymbol(valueUsr);
+    std::vector<std::string> emitted;
+    const auto modules = session->emitCppMemberThunkIR({anchor}, emitted);
+    if (emitted.size() != 1 || emitted.front() != anchor || modules.empty()) return 21;
+    bool descriptorEmitted = false;
+    for (const auto& module : modules)
+        if (module.find(*value) != std::string::npos && module.find(anchor) != std::string::npos)
+            descriptorEmitted = true;
+    if (!descriptorEmitted) return 22;
     if (!session->close().succeeded || session->recordValueOperations("Plain") ||
         session->cppExceptionTypeDescriptor(valueUsr)) return 11;
+    auto noRttiOpened = factory.open(std::move(noRttiOptions), {});
+    if (!std::holds_alternative<std::unique_ptr<CppInteropSession>>(noRttiOpened)) return 23;
+    auto noRttiSession = std::move(std::get<std::unique_ptr<CppInteropSession>>(noRttiOpened));
+    if (!noRttiSession) return 23;
+    std::vector<std::string> noRttiEmitted;
+    const auto noRttiModules = noRttiSession->emitCppMemberThunkIR({anchor}, noRttiEmitted);
+    if (noRttiEmitted.size() != 1 || noRttiModules.empty() ||
+        noRttiModules.front().find(*value) == std::string::npos || !noRttiSession->close().succeeded) return 24;
+    auto noExceptionsOpened = factory.open(std::move(noExceptionsOptions), {});
+    if (!std::holds_alternative<std::unique_ptr<CppInteropSession>>(noExceptionsOpened)) return 25;
+    auto noExceptionsSession = std::move(std::get<std::unique_ptr<CppInteropSession>>(noExceptionsOpened));
+    if (!noExceptionsSession) return 25;
+    std::vector<std::string> noExceptionsEmitted;
+    const auto noExceptionsModules = noExceptionsSession->emitCppMemberThunkIR({anchor}, noExceptionsEmitted);
+    const auto failures = noExceptionsSession->cppInstantiationFailures();
+    bool foundFailure = false;
+    for (const auto& failure : failures)
+        if (failure.symbol == anchor && !failure.diagnostics.empty()) foundFailure = true;
+    if (!noExceptionsModules.empty() || !noExceptionsEmitted.empty() || !foundFailure ||
+        !noExceptionsSession->close().succeeded) return 26;
     CppSessionOptions cOptions;
     cOptions.language = CppLanguageMode::C;
     cOptions.languageStandard = "c11";
