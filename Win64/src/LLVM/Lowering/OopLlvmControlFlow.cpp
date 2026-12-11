@@ -50,6 +50,9 @@ bool OopLlvmImplementation::collectTryHandlers(
             {
                 if (!child->exceptionTypeOrdinal.has_value())
                     return fail(error, "Stage 45.11 typed catch has no exception type ordinal");
+                const auto* imported = nameLookup_.cppImportedType(*child->exceptionTypeOrdinal);
+                if (imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord)
+                    return fail(error, "C++ exception handler lowering is not implemented");
                 if (!typedCatchFilters_.contains(*child->exceptionTypeOrdinal))
                     return fail(error, "Stage 45.11 typed catch cannot resolve its RTTI filter");
             }
