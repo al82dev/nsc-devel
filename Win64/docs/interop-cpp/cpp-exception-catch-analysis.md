@@ -19,3 +19,13 @@ O3. Una captura NativeSharp con lanzamiento y retorno se compilo y ejecuto en
 los cuatro niveles y devolvio el valor esperado (42). La construccion del
 compilador fue Release O3. No se afirma compatibilidad de excepciones C++ de
 extremo a extremo.
+
+## Alcance de la comprobacion de vida util
+
+Una prueba dirigida rechaza devolver directamente `&e` desde el manejador:
+la referencia apunta a almacenamiento cuya vida termina al salir del ambito.
+Sin embargo, asignar `&e` a un puntero crudo declarado en un ambito exterior
+no produce un diagnostico. El mismo patron se acepta para un record C++ local
+ordinario. Por tanto, la representacion de la referencia no garantiza por si
+misma que ningun puntero crudo escape; se mantienen las reglas existentes de
+punteros crudos. No se ha ejecutado el manejador C++.
