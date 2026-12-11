@@ -6787,50 +6787,79 @@ public:
             if (!unit || unit->getDiagnostics().hasErrorOccurred()) return false;
             auto& thunkContext = unit->getASTContext();
             llvm::LLVMContext llvmContext;
-            auto generator = clang::CreateLLVMCodeGen(unit->getDiagnostics(), "nsc.cpp.thunk",
-                unit->getVirtualFileSystemPtr(), unit->getHeaderSearchOpts(), unit->getPreprocessorOpts(),
-                unit->getCodeGenOpts(), llvmContext);
-            if (!generator) return false;
-            generator->Initialize(thunkContext);
-            // AB0 S4 (T098): the top-level functions and the functions of the top-level linkage specifications of
-            //     the thunk unit, in unit order, from a CppVagueLinkageIndex of that unit (built once here and
-            //     reused by the offer below); the selection is unchanged.
-            CppVagueLinkageIndex thunkIndex;
-            thunkIndex.refresh(thunkContext, 0);
-            for (const auto& entry : thunkIndex.topLevelAndLinkageFunctions())
+            std::set<const clang::VarDecl*> neededVariables;
+            std::unique_ptr<llvm::Module> module;
+            for (;;)
             {
-                if (!entry.insideLinkageSpecification)
+                auto generator = clang::CreateLLVMCodeGen(unit->getDiagnostics(), "nsc.cpp.thunk",
+                    unit->getVirtualFileSystemPtr(), unit->getHeaderSearchOpts(), unit->getPreprocessorOpts(),
+                    unit->getCodeGenOpts(), llvmContext);
+                if (!generator) return false;
+                generator->Initialize(thunkContext);
+                // AB0 S4 (T098): the top-level functions and the functions of the top-level linkage specifications of
+                //     the thunk unit, in unit order, from a CppVagueLinkageIndex of that unit (built once here and
+                //     reused by the offer below); the selection is unchanged.
+                CppVagueLinkageIndex thunkIndex;
+                thunkIndex.refresh(thunkContext, 0);
+                for (const auto& entry : thunkIndex.topLevelAndLinkageFunctions())
                 {
-                    // T19-006: the placement new of the constructor adapters. / El placement new de los adaptadores.
-                    if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
-                        place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
-                        // X2-05: also the result tag of the in-place return adapters. / Tambien la de retorno en sitio.
-                        (place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_place_t") !=
-                             std::string::npos ||
-                         place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_result_place_t") !=
-                             std::string::npos) &&
-                        !generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place))))
+                    if (!entry.insideLinkageSpecification)
+                    {
+                        // T19-006: the placement new of the constructor adapters. / El placement new de los adaptadores.
+                        if (const auto* place = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                            place && place->isOverloadedOperator() && place->hasBody() && place->getNumParams() == 3 &&
+                            // X2-05: also the result tag of the in-place return adapters. / Tambien la de retorno en sitio.
+                            (place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_place_t") !=
+                                 std::string::npos ||
+                             place->getParamDecl(2)->getType().getAsString().find("__nsc_cpp_result_place_t") !=
+                                 std::string::npos) &&
+                            !generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(place))))
+                            return false;
+                        continue;
+                    }
+                    const auto* function = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
+                    if (!function || !function->getIdentifier() || !names.contains(function->getName().str()) ||
+                        !function->hasBody()) continue;
+                    if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function))))
                         return false;
-                    continue;
+                    generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
                 }
-                const auto* function = llvm::dyn_cast<clang::FunctionDecl>(entry.declaration);
-                if (!function || !function->getIdentifier() || !names.contains(function->getName().str()) ||
-                    !function->hasBody()) continue;
-                if (!generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::FunctionDecl*>(function))))
-                    return false;
-                generator->GetAddrOfGlobal(clang::GlobalDecl(function), false);
+                // EN: X2-05. As T15-014 does for the inline definitions, the vague-linkage definitions an adapter may
+                //     reach (a function template specialization such as `wrap<int>`, the members of a class template
+                //     specialization, inline functions) are offered after the adapters: Clang defers them and emits
+                //     only those the adapters reach, which Sema instantiated without this generator attached.
+                // ES: X2-05. Como T15-014 con las definiciones inline, se ofrecen tras los adaptadores las definiciones
+                //     de enlace vago que un adaptador puede alcanzar; Clang las difiere y emite solo las alcanzadas.
+                thunkIndex.refresh(thunkContext, 0);
+                if (!offerVagueLinkageDefinitions(*generator, thunkContext, nullptr, &thunkIndex)) return false;
+                // Offer only the internal definitions reached by this module. Dynamic initializers of
+                // unrelated headers must not run, and every generated module is its own C++ unit.
+                for (const auto* declaration : thunkIndex.memberClosureVisitSequence())
+                    if (const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+                        variable && neededVariables.contains(variable) &&
+                        !generator->HandleTopLevelDecl(clang::DeclGroupRef(const_cast<clang::VarDecl*>(variable))))
+                        return false;
+                std::vector<std::pair<const clang::VarDecl*, std::string>> candidates;
+                for (const auto* declaration : thunkIndex.memberClosureVisitSequence())
+                {
+                    const auto* variable = llvm::dyn_cast<clang::VarDecl>(declaration);
+                    if (!variable || !variable->isThisDeclarationADefinition() || variable->isTemplated() ||
+                        variable->getType()->isDependentType() || variable->isInvalidDecl() ||
+                        variable->hasAttr<clang::DLLImportAttr>() || variable->isLocalVarDeclOrParm() ||
+                        variable->isExternallyVisible() || neededVariables.contains(variable)) continue;
+                    candidates.emplace_back(variable, generator->GetMangledName(clang::GlobalDecl(variable)).str());
+                }
+                generator->HandleTranslationUnit(thunkContext);
+                module = generator->ReleaseModule();
+                if (!module) return false;
+                bool added = false;
+                for (const auto& [variable, mangled] : candidates)
+                    if (auto* global = module->getGlobalVariable(mangled, true);
+                        global && global->isDeclaration() && !global->use_empty())
+                        added |= neededVariables.insert(variable).second;
+                if (!added) break;
+                module.reset();
             }
-            // EN: X2-05. As T15-014 does for the inline definitions, the vague-linkage definitions an adapter may
-            //     reach (a function template specialization such as `wrap<int>`, the members of a class template
-            //     specialization, inline functions) are offered after the adapters: Clang defers them and emits
-            //     only those the adapters reach, which Sema instantiated without this generator attached.
-            // ES: X2-05. Como T15-014 con las definiciones inline, se ofrecen tras los adaptadores las definiciones
-            //     de enlace vago que un adaptador puede alcanzar; Clang las difiere y emite solo las alcanzadas.
-            thunkIndex.refresh(thunkContext, 0);
-            if (!offerVagueLinkageDefinitions(*generator, thunkContext, nullptr, &thunkIndex)) return false;
-            generator->HandleTranslationUnit(thunkContext);
-            auto module = generator->ReleaseModule();
-            if (!module) return false;
             std::vector<std::string> defined;
             for (const auto& name : names)
             {
