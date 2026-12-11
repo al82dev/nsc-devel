@@ -50,5 +50,6 @@ struct ConstructorCandidateBinding final
     // Argumentos que producen un string owned temporal prestado solo durante la construccion.
     // No son transferencias: HIR les crea un owner oculto y lo destruye al terminar la expresion.
     std::vector<std::size_t> fullExpressionBorrowArgumentOrdinals;
+    std::vector<std::size_t> placeReferenceArgumentOrdinals;
 };
 }

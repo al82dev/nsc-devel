@@ -257,11 +257,12 @@ LoopBlockAdvance ProjectOopHirModel::completeScheduledOrdinaryConstructionFrame(
             break;
         }
         const ast::AstNode* childSyntax = nullptr;
-        if (nextOrdinaryConstructionChild(construction, childSyntax))
+        bool childAddressContext = false;
+        if (nextOrdinaryConstructionChild(construction, childSyntax, childAddressContext))
         {
             current = childSyntax;
             currentMemberOrdinal = frame.memberOrdinal;
-            currentAddressContext = false;
+            currentAddressContext = childAddressContext;
             descend = true;
             break;
         }

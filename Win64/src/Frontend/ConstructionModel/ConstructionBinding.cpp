@@ -489,6 +489,7 @@ void ProjectConstructionModel::selectConstructionCandidate(
     binding.selectedOwnershipTransfers = selected.ownershipTransfers;
     binding.selectedFullExpressionBorrowArgumentOrdinals =
         selected.fullExpressionBorrowArgumentOrdinals;
+    binding.selectedPlaceReferenceArgumentOrdinals = selected.placeReferenceArgumentOrdinals;
 }
 
 void ProjectConstructionModel::resolveConstructionCandidates(

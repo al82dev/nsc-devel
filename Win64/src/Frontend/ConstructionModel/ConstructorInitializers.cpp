@@ -227,6 +227,7 @@ void ProjectConstructionModel::selectConstructorInitializerCandidate(
     binding.selectedOwnershipTransfers = selected.ownershipTransfers;
     binding.selectedFullExpressionBorrowArgumentOrdinals =
         selected.fullExpressionBorrowArgumentOrdinals;
+    binding.selectedPlaceReferenceArgumentOrdinals = selected.placeReferenceArgumentOrdinals;
 }
 
 void ProjectConstructionModel::resolveConstructorInitializerCandidates(

@@ -378,9 +378,10 @@ ProjectOopHirModel::selectScheduledOrdinaryConstructionChild(
 if (currentKind == IterativeExpressionKind::OrdinaryConstruction)
 {
     const ast::AstNode* childSyntax = nullptr;
+    bool childAddressContext = false;
     if (!nextOrdinaryConstructionChild(
             *frames.back().ordinaryConstruction,
-            childSyntax))
+            childSyntax, childAddressContext))
     {
         lowered = finishOrdinaryConstructionFrame(frames.back());
         if (lowered == nullptr)
@@ -397,7 +398,7 @@ if (currentKind == IterativeExpressionKind::OrdinaryConstruction)
     else
     {
         current = childSyntax;
-        currentAddressContext = false;
+        currentAddressContext = childAddressContext;
     }
 }
     return LoopBlockAdvance::Complete;

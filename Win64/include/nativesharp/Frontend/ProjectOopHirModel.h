@@ -741,7 +741,7 @@ private:
         std::string& error);
     bool nextOrdinaryConstructionChild(
         const internal::OrdinaryConstructionFrameState& construction,
-        const ast::AstNode*& syntax) const;
+        const ast::AstNode*& syntax, bool& addressContext) const;
     bool acceptOrdinaryConstructionChild(
         internal::OrdinaryConstructionFrameState& construction,
         std::unique_ptr<ProjectOopHirNode> child,
@@ -751,7 +751,7 @@ private:
         std::unique_ptr<ProjectOopHirNode> child,
         const ast::AstNode* argumentSyntax,
         std::optional<std::size_t> constructorOrdinal,
-        std::size_t parameterIndex) const;
+        std::size_t parameterIndex, bool placeReference = false) const;
     bool acceptOrdinaryConstructionArgument(
         internal::OrdinaryConstructionFrameState& construction,
         std::unique_ptr<ProjectOopHirNode> child,
