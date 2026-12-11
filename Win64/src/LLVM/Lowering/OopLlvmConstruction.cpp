@@ -691,6 +691,7 @@ LLVMValueRef OopLlvmImplementation::lowerValueConstruction(
                 ctorArgs.reserve(1 + orderedArguments.size());
                 ctorArgs.push_back(slot);
                 ctorArgs.insert(ctorArgs.end(), orderedArguments.begin(), orderedArguments.end());
+                if (!clearCalleeDestroyedDropFlags(node, error)) return nullptr;
                 releaseTransferredArguments(node);
                 if (buildPotentiallyThrowingCall(
                         target->second.functionType, target->second.function, ctorArgs.data(),
@@ -1212,6 +1213,7 @@ bool OopLlvmImplementation::invokeConstructionInitializer(
             ctorArgs.reserve(1 + orderedArguments.size());
             ctorArgs.push_back(object);
             ctorArgs.insert(ctorArgs.end(), orderedArguments.begin(), orderedArguments.end());
+            if (!clearCalleeDestroyedDropFlags(node, error)) return false;
             releaseTransferredArguments(node);
             bool provenNoUnwind = coroutine_.active && node->targetTypeOrdinal.has_value() &&
                 node->memberOrdinal.has_value() && memberModel_ != nullptr &&
@@ -1530,6 +1532,7 @@ bool OopLlvmImplementation::invokePlacementConstructor(
             constructorArguments.push_back(storage);
             constructorArguments.insert(
                 constructorArguments.end(), orderedArguments.begin(), orderedArguments.end());
+            if (!clearCalleeDestroyedDropFlags(node, error)) return false;
             releaseTransferredArguments(node);
             LLVMBasicBlockRef allocatorFailureCleanup = nullptr;
             // Raw shared placement owns the object lifetime but borrows the storage. For the

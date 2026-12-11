@@ -1,4 +1,5 @@
 #include "HirLoweringSupport.h"
+#include "nativesharp/Interop/CppInteropSession.h"
 
 #include <unordered_set>
 #include <algorithm>
@@ -312,6 +313,19 @@ void ProjectOopHirModel::ownCppTemporaries()
     //     / Las funciones NativeSharp cuyo resultado es un record C++ no trivial lo construyen en el destino.
     for (ProjectOopHirFunction& function : functions_)
     {
+        if (!function.isCppExternal)
+            for (std::size_t i = 0; i < function.parameterTypeKeys.size(); ++i)
+            {
+                const auto& key = function.parameterTypeKeys[i];
+                if (i >= function.parameterPassKinds.size() || i >= function.parameterOwnerships.size() ||
+                    function.parameterPassKinds[i] != ParameterPassKind::Value ||
+                    function.parameterOwnerships[i] != sema::OwnershipKind::Owned || !key.starts_with("type:")) continue;
+                const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(key).substr(5));
+                const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+                if (imported && imported->origin == CppImportedTypeOrigin::CppRecord &&
+                    !nameLookup_->cppTrivialValueEligible(*ordinal))
+                    function.cppCalleeDestroyedParameters.push_back(i);
+            }
         // X2-05: a C++ method marked so constructs its result in the destination too. / Un metodo C++ asi marcado
         //     tambien construye su resultado en el destino.
         if (function.isCppExternal && memberModel_ != nullptr &&
@@ -442,6 +456,16 @@ void ProjectOopHirModel::ownCppTemporaries()
                 nameLookup_->cppImportedType(*value->targetTypeOrdinal)->origin == CppImportedTypeOrigin::CppRecord &&
                 !nameLookup_->cppTrivialValueEligible(*value->targetTypeOrdinal);
         };
+        const auto constructedCall = [&](const ProjectOopHirNode* value) {
+            if (value == nullptr || value->referenceResult) return false;
+            const ProjectOopHirFunction* called = nullptr;
+            if (value->kind == ProjectOopHirNodeKind::StaticCall && value->namespaceFunctionOrdinal)
+                called = functionForNamespaceFunction(*value->namespaceFunctionOrdinal);
+            else if ((value->kind == ProjectOopHirNodeKind::StaticCall ||
+                      value->kind == ProjectOopHirNodeKind::InstanceCall) && value->memberOrdinal)
+                called = functionForMember(*value->memberOrdinal);
+            return called != nullptr && called->cppConstructedResult;
+        };
         // EN: X2-05. A call to a by-value adapter whose by-value record arguments are all materialized C++
         //     constructions calls the original function instead (its hidden direct variant): each prvalue is
         //     constructed in the temporary the callee receives and destroys (Microsoft x64), so the caller
@@ -474,6 +498,83 @@ void ProjectOopHirModel::ownCppTemporaries()
         };
         std::unordered_set<const ProjectOopHirNode*> calleeDestroyed;
         bool rewritten = false;
+        // Build a distinct parameter object before entering an owned NativeSharp parameter. The
+        // selected C++ constructor determines copy/move; the callee then destroys that object.
+        if (memberModel_ != nullptr)
+            for (ProjectOopHirNode* node : order)
+            {
+                if ((node->kind != ProjectOopHirNodeKind::InstanceCall &&
+                     node->kind != ProjectOopHirNodeKind::StaticCall &&
+                     node->kind != ProjectOopHirNodeKind::ObjectConstruction &&
+                     node->kind != ProjectOopHirNodeKind::ValueConstruction) || !node->memberOrdinal ||
+                    *node->memberOrdinal >= memberModel_->members().size()) continue;
+                const auto& callee = memberModel_->members()[*node->memberOrdinal];
+                if (callee.isCppExternal) continue;
+                const std::size_t offset = node->kind == ProjectOopHirNodeKind::InstanceCall ? 1U : 0U;
+                for (std::size_t index = offset; index < node->children.size(); ++index)
+                {
+                    const std::size_t argument = index - offset;
+                    const std::size_t parameter = argument < node->argumentParameterOrdinals.size()
+                        ? node->argumentParameterOrdinals[argument] : argument;
+                    if (parameter >= callee.parameters.size()) continue;
+                    const auto& param = callee.parameters[parameter];
+                    if (param.ownership != sema::OwnershipKind::Owned ||
+                        param.passKind != ParameterPassKind::Value || !param.typeKey.starts_with("type:")) continue;
+                    const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(param.typeKey).substr(5));
+                    const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+                    if (!imported || imported->origin != CppImportedTypeOrigin::CppRecord ||
+                        nameLookup_->cppTrivialValueEligible(*ordinal)) continue;
+                    auto& child = node->children[index];
+                    if (!child) continue;
+                    if (cppConstruction(child.get()) || constructedCall(child.get()))
+                    {
+                        auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, child->syntax, param.typeKey);
+                        temporary->elementTypeKey = param.typeKey;
+                        temporary->children.push_back(std::move(child));
+                        calleeDestroyed.insert(temporary.get());
+                        child = std::move(temporary);
+                        rewritten = true;
+                    }
+                    else if (child->kind == ProjectOopHirNodeKind::MoveValue ||
+                             child->kind == ProjectOopHirNodeKind::MoveArrayElement ||
+                             child->kind == ProjectOopHirNodeKind::MoveOwnedField)
+                    {
+                        if (!imported->cppValueOperations || !imported->cppValueOperations->constructFromRvalue) continue;
+                        const auto& selection = *imported->cppValueOperations->constructFromRvalue;
+                        if (selection.status != interop::CppSpecialMemberSelectionStatus::Selected ||
+                            selection.access != interop::CppAccess::Public || selection.isDeleted != false) continue;
+                        const auto moveCtor = lifetimeConstructor(param.typeKey, true);
+                        const auto copyCtor = lifetimeConstructor(param.typeKey, false);
+                        const auto ctor = moveCtor ? moveCtor : copyCtor;
+                        if (!ctor) continue;
+                        std::unique_ptr<ProjectOopHirNode> address;
+                        if (child->kind == ProjectOopHirNodeKind::MoveValue &&
+                            (child->localOrdinal || child->parameterOrdinal))
+                        {
+                            address = makeNode(child->localOrdinal ? ProjectOopHirNodeKind::LocalAddress :
+                                ProjectOopHirNodeKind::ParameterAddress, child->syntax, param.typeKey);
+                            address->localOrdinal = child->localOrdinal;
+                            address->parameterOrdinal = child->parameterOrdinal;
+                        }
+                        else if (child->children.size() == 1 && child->children[0])
+                            address = std::move(child->children[0]);
+                        if (!address) continue;
+                        auto pointer = makeNode(ProjectOopHirNodeKind::AddressValue, child->syntax, param.typeKey + "*");
+                        pointer->children.push_back(std::move(address));
+                        auto construction = makeNode(ProjectOopHirNodeKind::ValueConstruction, child->syntax, param.typeKey);
+                        construction->targetTypeOrdinal = *ordinal;
+                        construction->memberOrdinal = *ctor;
+                        construction->argumentCount = 1;
+                        construction->children.push_back(std::move(pointer));
+                        auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, child->syntax, param.typeKey);
+                        temporary->elementTypeKey = param.typeKey;
+                        temporary->children.push_back(std::move(construction));
+                        calleeDestroyed.insert(temporary.get());
+                        child = std::move(temporary);
+                        rewritten = true;
+                    }
+                }
+            }
         if (namespaceFunctionModel_ != nullptr)
             for (ProjectOopHirNode* node : order)
             {
@@ -572,16 +673,6 @@ void ProjectOopHirModel::ownCppTemporaries()
             if (parent == parents.end()) continue;
             // X2-05: or the call of a NativeSharp function that constructs its C++ result, a receiver temporary
             //     (`Make(4).v`). / O la llamada de una funcion NativeSharp que construye su resultado C++.
-            const auto constructedCall = [&](const ProjectOopHirNode* value) {
-                if (value == nullptr || value->referenceResult) return false;
-                const ProjectOopHirFunction* called = nullptr;
-                if (value->kind == ProjectOopHirNodeKind::StaticCall && value->namespaceFunctionOrdinal)
-                    called = functionForNamespaceFunction(*value->namespaceFunctionOrdinal);
-                else if ((value->kind == ProjectOopHirNodeKind::StaticCall ||
-                          value->kind == ProjectOopHirNodeKind::InstanceCall) && value->memberOrdinal)
-                    called = functionForMember(*value->memberOrdinal);
-                return called != nullptr && called->cppConstructedResult;
-            };
             // X2-05: the address of an owned temporary that holds such a call's result is that owner's slot: the
             //     result is constructed there. / La direccion de un temporal con dueno que guarda ese resultado es la
             //     ranura del dueno: el resultado se construye alli.

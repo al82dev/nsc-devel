@@ -835,6 +835,7 @@ LLVMValueRef OopLlvmImplementation::lowerCall(
                 arguments.push_back(hidden);
             }
         }
+        if (!clearCalleeDestroyedDropFlags(node, error)) return nullptr;
         releaseTransferredArguments(node);
         LLVMValueRef call = buildPotentiallyThrowingCall(
             found->second.functionType, target,
@@ -2624,6 +2625,7 @@ LLVMValueRef OopLlvmImplementation::lowerVirtualCall(
             parameterTypes.empty() ? nullptr : parameterTypes.data(),
             static_cast<unsigned>(parameterTypes.size()),
             0);
+        if (!clearCalleeDestroyedDropFlags(node, error)) return nullptr;
         releaseTransferredArguments(node);
         LLVMValueRef call = buildPotentiallyThrowingCall(
             virtualFunctionType, target,
@@ -2810,6 +2812,7 @@ LLVMValueRef OopLlvmImplementation::lowerInterfaceCall(
             parameterTypes.empty() ? nullptr : parameterTypes.data(),
             static_cast<unsigned>(parameterTypes.size()),
             0);
+        if (!clearCalleeDestroyedDropFlags(node, error)) return nullptr;
         releaseTransferredArguments(node);
         LLVMValueRef interfaceCall = buildPotentiallyThrowingCall(
             interfaceFunctionType, target,
