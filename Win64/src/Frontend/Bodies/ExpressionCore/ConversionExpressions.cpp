@@ -30,6 +30,7 @@
 #include "nativesharp/Language/ExpressionErgonomics.h"
 #include "nativesharp/Language/GenericSemantics.h"
 #include "nativesharp/Language/MemoryModel.h"
+#include "nativesharp/Language/PointerLevelQualifiers.h"
 #include "nativesharp/Language/SumTypeSemantics.h"
 #include "nativesharp/Language/TraitSemantics.h"
 #include "nativesharp/Lexer/TokenKind.h"
@@ -504,8 +505,15 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
     result.pointerKnownAlignment = targetPointerContract.knownAlignment;
     result.pointerAddressSpace = targetPointerContract.addressSpace;
     result.onePastEndPointer = operand.onePastEndPointer;
+    // A void pointer's immediate pointee is the pointer object for a multi-level target.
+    const bool voidToPointerChain = operand.typeKey == "builtin:void*" &&
+        language::pointerDepthOfTypeKey(result.typeKey) > 1;
+    const bool immediateTargetConst = voidToPointerChain
+        ? language::pointerLevelConst(result.pointerLevelQualifiers, 0) : targetPointeeReadonly;
+    const bool immediateTargetVolatile = voidToPointerChain
+        ? language::pointerLevelVolatile(result.pointerLevelQualifiers, 0) : targetPointeeVolatile;
     if (result.valid && operand.pointerPointeeVolatile &&
-        ((ProjectTypeConversion::isPointer(result.typeKey) && !targetPointeeVolatile) ||
+        ((ProjectTypeConversion::isPointer(result.typeKey) && !immediateTargetVolatile) ||
          isPointerSizedIntegralTypeKey(result.typeKey)))
     {
         diagnostics.report(diagnostics::DiagnosticId::InvalidConversion,
@@ -524,7 +532,7 @@ ProjectMethodBodyModel::analyzeExpressionKindCastExpression(
         return result;
     }
     if (result.valid && namedCast.empty() && operand.pointerPointeeReadonly &&
-        ProjectTypeConversion::isPointer(result.typeKey) && !targetPointeeReadonly)
+        ProjectTypeConversion::isPointer(result.typeKey) && !immediateTargetConst)
     {
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidConversion,
