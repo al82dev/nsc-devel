@@ -1451,6 +1451,14 @@ bool CppHeaderIndexReader::readRecordDetail(std::size_t index, CppHeaderRecordDe
             !br.readSpecialMemberSelection(vo.assignFromMutable) ||
             !br.readOptStr(vo.clangUsr))
             return false;
+        std::uint8_t hasRvalueConstructor = 0;
+        if (!br.readU8(hasRvalueConstructor) || hasRvalueConstructor > 1) return false;
+        if (hasRvalueConstructor)
+        {
+            CppSpecialMemberSelection selection;
+            if (!br.readSpecialMemberSelection(selection)) return false;
+            vo.constructFromRvalue = selection;
+        }
         out.extra.valueOperations = std::move(vo);
     }
 

@@ -1017,6 +1017,8 @@ bool CppHeaderIndexWriter::serialize(const CppHeaderIndexInput& input,
             recordDetailBlob.writeSpecialMemberSelection(vo.assignFromConst);
             recordDetailBlob.writeSpecialMemberSelection(vo.assignFromMutable);
             recordDetailBlob.writeOptStr(vo.clangUsr);
+            recordDetailBlob.writeU8(vo.constructFromRvalue.has_value() ? 1U : 0U);
+            if (vo.constructFromRvalue) recordDetailBlob.writeSpecialMemberSelection(*vo.constructFromRvalue);
         }
         else
         {
