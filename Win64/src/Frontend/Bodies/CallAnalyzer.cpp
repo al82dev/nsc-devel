@@ -1354,7 +1354,8 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     if (!conversion.exists() && !packElement && arguments[argumentOrdinal].typeKey == "string-literal" &&
         (conversionTarget == "builtin:sbyte*" || conversionTarget == "builtin:byte*" ||
          conversionTarget == "builtin:char*") &&
-        parameter.passKind == ParameterPassKind::Value && parameter.pointerPointeeReadonly)
+        (parameter.passKind == ParameterPassKind::Value || (parameter.cppRvalueReference && rvalueArgument)) &&
+        parameter.pointerPointeeReadonly)
         conversion = {ProjectConversionKind::StringLiteralToCharPointer, 5, arguments[argumentOrdinal].typeKey, std::string(conversionTarget),
                       std::nullopt};
     // EN: Freeze P3: an `in` parameter only reads its argument, so a readonly place (another
