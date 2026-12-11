@@ -6358,6 +6358,9 @@ std::optional<std::pair<std::string, std::string>> ProjectCompilation::cppMirror
         if (target.kind == interop::CppTypeKind::Record && target.recordIdentity &&
             target.recordIdentity->clangUsr)
             return std::pair{std::string(), *target.recordIdentity->clangUsr};
+        if (target.kind == interop::CppTypeKind::Enumeration && target.enumIdentity &&
+            target.enumIdentity->clangUsr)
+            return std::pair{std::string(), *target.enumIdentity->clangUsr};
         if ((target.kind == interop::CppTypeKind::Boolean || target.kind == interop::CppTypeKind::SignedInteger ||
              target.kind == interop::CppTypeKind::UnsignedInteger || target.kind == interop::CppTypeKind::Floating) &&
             std::find(std::begin(scalars), std::end(scalars), target.unqualifiedCanonicalSpelling) !=
@@ -6384,6 +6387,16 @@ std::optional<std::pair<std::string, std::string>> ProjectCompilation::cppMirror
                     for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;)
                         dotted.replace(at, 2, ".");
                     if (dotted == dottedName) return std::pair{std::string(), *record.clangUsr};
+                }
+        for (const auto& session : group.sessions)
+            if (const auto enums = session ? session->enumsSnapshotShared() : nullptr)
+                for (const auto& item : *enums)
+                {
+                    if (!item.clangUsr || !item.complete) continue;
+                    std::string dotted = item.qualifiedName;
+                    for (std::size_t at = 0; (at = dotted.find("::", at)) != std::string::npos;)
+                        dotted.replace(at, 2, ".");
+                    if (dotted == dottedName) return std::pair{std::string(), *item.clangUsr};
                 }
     }
     return std::nullopt;
