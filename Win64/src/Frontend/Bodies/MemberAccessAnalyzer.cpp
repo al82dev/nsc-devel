@@ -1703,6 +1703,13 @@ ProjectMethodBodyModel::ExpressionResult ProjectMethodBodyModel::analyzeMember(
     if (analyzeListPatternLengthMember(
             result, receiver, expression, methods, typeReceiver, receiverType,
             methodMemberOrdinal, scopeOrdinal, diagnostics)) return result;
+    // After the visible C++ members had no viable overload, a member-template
+    // deduction can supply the candidate through its existing extension path.
+    // Preserve access checks whenever inaccessible members are present.
+    if (!inaccessibleFound && namespaceFunctionModel_ != nullptr &&
+        namespaceFunctionModel_->cppMemberTemplateSelection(expression) != nullptr &&
+        bindExtensionMember(result, receiver, typeReceiver, expression,
+            methodMemberOrdinal, scopeOrdinal, diagnostics, allowMethodGroup)) return result;
     if (analyzeMethodGroupMember(
             result, receiver, expression, methods, typeReceiver, receiverType,
             methodMemberOrdinal, scopeOrdinal, diagnostics, allowMethodGroup))
