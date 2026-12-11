@@ -750,10 +750,14 @@ bool ProjectMethodBodyModel::analyzeNamedLocalMove(
 {
     if (source.semanticOrdinal >= locals_.size()) return false;
     const MethodLocalSymbol& local = locals_[source.semanticOrdinal];
-    // EN: Freeze DEC-10: `move(e)` takes the caught exception out of its catch.
-    // ES: Congelamiento DEC-10: `move(e)` saca la excepcion atrapada de su catch.
-    const bool sourceRequiresMove = local.isRaii || local.isMoveOnly || local.isCatchVariable ||
-        compilerVariantResultTransfer;
+    // NativeSharp catches own their exception; a C++ catch reference does not.
+    // Moving the latter selects an rvalue overload without transferring the exception object.
+    const auto catchTypeOrdinal = local.isCatchVariable && local.isReference
+        ? inheritanceModel_->typeOrdinalForTypeKey(local.typeKey) : std::nullopt;
+    const auto* catchImported = catchTypeOrdinal ? nameLookup_->cppImportedType(*catchTypeOrdinal) : nullptr;
+    const bool cppCatchReference = catchImported && catchImported->origin == CppImportedTypeOrigin::CppRecord;
+    const bool sourceRequiresMove = !cppCatchReference &&
+        (local.isRaii || local.isMoveOnly || local.isCatchVariable || compilerVariantResultTransfer);
     // `move` may spell an explicit copy for value-shaped inputs, but it must never
     // manufacture ownership for a reference which was not owned by its source.
     if (!sourceRequiresMove && typeKeyIsOwnable(local.typeKey))
