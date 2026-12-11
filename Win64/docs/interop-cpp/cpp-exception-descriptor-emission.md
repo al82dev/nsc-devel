@@ -12,8 +12,8 @@ Si Clang rechaza una operacion de tipo solicitada, la sesion conserva sus diagno
 
 ## Validacion
 
-La prueba dirigida comprobo el IR generado para una estructura, el mismo caso con RTTI desactivado y el rechazo con diagnostico cuando se desactivan las excepciones C++. En una prueba independiente Clang con O0, O1, O2 y O3 conservo el descriptor del mismo patron de captura.
+La prueba dirigida comprobo el IR generado para una estructura, el mismo caso con RTTI desactivado y el rechazo con diagnostico cuando se desactivan las excepciones C++. El IR generado por la sesion se compilo en O0, O1, O2 y O3; en cada nivel un ejecutable separado enlazo, tomo la direccion del descriptor y termino correctamente. Esto comprueba el simbolo y el enlace, no la captura de una excepcion.
 
 ## Pendiente
 
-Esta pieza no habilita la captura C++ en NativeSharp. Aun debe conectarse la peticion al compilador y comprobarse la emision de objeto y enlace reales, ademas de implementar seleccion de handlers, vida util, limpieza, retornos y relanzamientos.
+Esta pieza no habilita la captura C++ en NativeSharp. Aun debe conectarse la peticion al compilador e implementar seleccion de handlers, vida util, limpieza, retornos y relanzamientos.
