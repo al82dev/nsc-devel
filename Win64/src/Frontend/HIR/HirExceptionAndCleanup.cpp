@@ -313,13 +313,12 @@ void ProjectOopHirModel::ownCppTemporaries()
     //     / Las funciones NativeSharp cuyo resultado es un record C++ no trivial lo construyen en el destino.
     for (ProjectOopHirFunction& function : functions_)
     {
-        if (!function.isCppExternal)
+        if (!function.isCppExternal && !function.isImportedC && function.body != nullptr)
             for (std::size_t i = 0; i < function.parameterTypeKeys.size(); ++i)
             {
                 const auto& key = function.parameterTypeKeys[i];
                 if (i >= function.parameterPassKinds.size() || i >= function.parameterOwnerships.size() ||
-                    function.parameterPassKinds[i] != ParameterPassKind::Value ||
-                    function.parameterOwnerships[i] != sema::OwnershipKind::Owned || !key.starts_with("type:")) continue;
+                    function.parameterPassKinds[i] != ParameterPassKind::Value || !key.starts_with("type:")) continue;
                 const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(key).substr(5));
                 const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
                 if (imported && imported->origin == CppImportedTypeOrigin::CppRecord &&
@@ -757,15 +756,53 @@ void ProjectOopHirModel::ownCppTemporaries()
                 return parameter.passKind != ParameterPassKind::Value || parameter.cppConstReference ||
                     parameter.cppRvalueReference || parameter.cppImplicitObject;
             };
+            // A C++ prvalue passed by value to NativeSharp constructs in caller storage. The callee destroys it;
+            // the caller's cleanup remains active until control is transferred to that callee.
+            const auto nativeValueParameter = [&]() {
+                const auto* call = parent->second;
+                if (call->kind != ProjectOopHirNodeKind::ConstructorInitializerCall &&
+                    call->kind != ProjectOopHirNodeKind::StaticCall && call->kind != ProjectOopHirNodeKind::InstanceCall &&
+                    call->kind != ProjectOopHirNodeKind::ObjectConstruction &&
+                    call->kind != ProjectOopHirNodeKind::ValueConstruction)
+                    return false;
+                const std::vector<MethodParameterSymbol>* parameters = nullptr;
+                if (memberModel_ && call->memberOrdinal && *call->memberOrdinal < memberModel_->members().size())
+                {
+                    const auto& target = memberModel_->members()[*call->memberOrdinal];
+                    if (!target.isCppExternal && !target.isExternC && !target.isImportedC) parameters = &target.parameters;
+                }
+                else if (call->kind == ProjectOopHirNodeKind::StaticCall && namespaceFunctionModel_ &&
+                         call->namespaceFunctionOrdinal &&
+                         *call->namespaceFunctionOrdinal < namespaceFunctionModel_->functions().size())
+                {
+                    const auto& target = namespaceFunctionModel_->functions()[*call->namespaceFunctionOrdinal];
+                    if (target.cppCanonicalIdentity.empty() && !target.cppClangUsr && !target.isExternC) parameters = &target.parameters;
+                }
+                if (!parameters) return false;
+                const auto position = std::find_if(call->children.begin(), call->children.end(),
+                    [&](const auto& child) { return child.get() == node; });
+                if (position == call->children.end()) return false;
+                const std::size_t offset = call->kind == ProjectOopHirNodeKind::ConstructorInitializerCall ||
+                    call->kind == ProjectOopHirNodeKind::InstanceCall ? 1 : 0;
+                const std::size_t childIndex = static_cast<std::size_t>(position - call->children.begin());
+                if (childIndex < offset) return false;
+                const std::size_t index = childIndex - offset;
+                const std::size_t ordinal = index < call->argumentParameterOrdinals.size()
+                    ? call->argumentParameterOrdinals[index] : index;
+                if (ordinal >= parameters->size()) return false;
+                const auto& parameter = (*parameters)[ordinal];
+                return parameter.passKind == ParameterPassKind::Value &&
+                    parameter.ownership == sema::OwnershipKind::None && parameter.typeKey == node->typeKey;
+            };
             const bool addressed = cppConstruction(node) &&
-                (parent->second->kind == ProjectOopHirNodeKind::AddressValue ||
+                (parent->second->kind == ProjectOopHirNodeKind::AddressValue || nativeValueParameter() ||
                  (callee != nullptr && !(callee->cppClangUsr && callee->cppClangUsr->ends_with("@nsc-byvalue")) &&
                   byAddressParameter()));
             if (!materialized && !addressed && !discardedConstructed) continue;
             std::unique_ptr<ProjectOopHirNode>* slot = hirChildSlot(*parent->second, node);
             if (slot == nullptr) continue;
             ProjectOopHirNode* holder = parent->second;
-            const bool destroyedByCallee = calleeDestroyed.contains(node);
+            const bool destroyedByCallee = calleeDestroyed.contains(node) || nativeValueParameter();
             std::unique_ptr<ProjectOopHirNode> ownedValue =
                 materialized ? std::move(node->children.front()) : std::move(*slot);
             ProjectOopHirNode* ownedValueNode = ownedValue.get();

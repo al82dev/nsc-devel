@@ -1329,14 +1329,14 @@ bool OopLlvmImplementation::clearCalleeDestroyedDropFlags(
             ? call->argumentParameterOrdinals[argumentIndex] : argumentIndex;
         bool destroyed = callee && std::find(callee->cppCalleeDestroyedParameters.begin(),
             callee->cppCalleeDestroyedParameters.end(), parameter) != callee->cppCalleeDestroyedParameters.end();
-        if (!destroyed && member && !member->isCppExternal && parameter < member->parameters.size())
+        if (!destroyed && member && !member->isCppExternal && !member->isExternC && !member->isImportedC &&
+            parameter < member->parameters.size())
         {
             const auto& p = member->parameters[parameter];
             const auto ordinal = p.typeKey.starts_with("type:")
                 ? nameLookup_.typeOrdinalForIdentity(std::string_view(p.typeKey).substr(5)) : std::nullopt;
             const auto* imported = ordinal ? nameLookup_.cppImportedType(*ordinal) : nullptr;
-            destroyed = p.ownership == sema::OwnershipKind::Owned &&
-                p.passKind == frontend::ParameterPassKind::Value && imported &&
+            destroyed = p.passKind == frontend::ParameterPassKind::Value && imported &&
                 imported->origin == frontend::CppImportedTypeOrigin::CppRecord &&
                 !nameLookup_.cppTrivialValueEligible(*ordinal);
         }
