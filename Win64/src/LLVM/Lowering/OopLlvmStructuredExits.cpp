@@ -73,7 +73,7 @@ bool OopLlvmImplementation::emitStructuredExitFunclets(
         while (funcletStack_.size() > targetFuncletDepth)
         {
             const FuncletContext current = funcletStack_.back();
-            if (current.kind != FuncletKind::Catch)
+            if (current.kind != FuncletKind::Catch && current.kind != FuncletKind::CppCatch)
             {
                 return fail(error,
                     "Stage 45.10 semantic invariant forbids structured exit across an active cleanup funclet");
@@ -90,20 +90,15 @@ bool OopLlvmImplementation::emitStructuredExitFunclets(
                 ++pathIndex;
                 if (terminated()) return true;
             }
-            // NOT REACHED TODAY, and left standing deliberately. Since the B-006/B-007 fix the
-            // only push site for funcletStack_ builds FuncletKind::Cleanup entries, so the guard
-            // above always takes the failure branch and no exit ever unwinds a Catch funclet here.
-            // Verified by sweeping every push_back into funcletStack_, not assumed. It stays
-            // because it is the correct code for a Catch entry should one ever be pushed again --
-            // and if that happens the extra clear is harmless: __nativesharp_exception_clear only
-            // stores null into one TLS slot, so the EH-001 clear emitted above and this one are
-            // idempotent with respect to each other. That is what makes "clear twice" a non-issue
-            // rather than a bug to guard against.
+            // A C++ catch must leave its funclet before control reaches the target;
+            // catchret also releases the exception object. Do not clear NativeSharp's
+            // separate exception slot when this is a C++ catch.
             LLVMBasicBlockRef catchExit = appendBlock("eh.catch.exit");
             LLVMBuildCatchRet(builder_, current.pad, catchExit);
             funcletStack_.pop_back();
             enterBlock(catchExit);
-            buildNoUnwindCall(exceptionClearFunctionType_, exceptionClearFunction_, nullptr, 0, "");
+            if (current.kind != FuncletKind::CppCatch)
+                buildNoUnwindCall(exceptionClearFunctionType_, exceptionClearFunction_, nullptr, 0, "");
         }
         return true;
     }

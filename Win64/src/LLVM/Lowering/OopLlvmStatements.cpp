@@ -294,7 +294,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                         activeCleanupRegions_.push_back(ordinal);
                         delegationFlags.push_back(flag);
                         completedBases.emplace_back(ordinal, std::move(cleanup));
-                        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                        LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                         return;
                     }
                     const bool localEntry = objectDestructionFunctions_.contains(typeOrdinal);
@@ -318,7 +318,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                     activeCleanupRegions_.push_back(ordinal);
                     delegationFlags.push_back(flag);
                     completedBases.emplace_back(ordinal, std::move(cleanup));
-                    LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                    LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                 };
                 bool cppBasesBuilt = false;
                 const auto buildCppBases = [&]() -> bool
@@ -387,7 +387,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                         cleanupChainCache_.erase(ordinal);
                         activeCleanupRegions_.push_back(ordinal);
                         completedBases.emplace_back(ordinal, std::move(cleanup));
-                        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                        LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                     }
                     return true;
                 };
@@ -528,7 +528,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                         activeCleanupRegions_.push_back(ordinal);
                         completedBases.emplace_back(ordinal, std::move(cleanup));
                     }
-                    if (!addresses.empty()) LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                    if (!addresses.empty()) LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                     fieldsPrepared = true;
                 };
                 for (const auto& child : node->children)
@@ -664,7 +664,7 @@ bool OopLlvmImplementation::lowerBlockStatement(
                             }
                             activeCleanupRegions_.insert(position, ordinal);
                             completedBases.emplace_back(ordinal, std::move(cleanup));
-                            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                         }
                     }
                     if (child != nullptr &&

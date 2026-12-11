@@ -85,7 +85,7 @@ std::optional<StaticLocalGuard> OopLlvmImplementation::beginStaticLocalInitializ
         enterBlock(initialize);
         LLVMValueRef ownerStore = LLVMBuildStore(builder_, threadId, storage->owner);
         LLVMSetOrdering(ownerStore, LLVMAtomicOrderingSequentiallyConsistent);
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         staticInitializationFailureUnwindBlock_ = failureUnwind;
         return StaticLocalGuard{storage->state, done, failed, failureUnwind, *node->localOrdinal};
     }

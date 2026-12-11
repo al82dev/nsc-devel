@@ -1329,7 +1329,7 @@ bool OopLlvmImplementation::invokeConstructionInitializer(
             cleanupChainCache_.erase(ordinal);
             activeCleanupRegions_.push_back(ordinal);
             syntheticCleanupNodes_.push_back(std::move(cleanup));
-            LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+            LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
         };
         // X3-01: an implicit construction builds the class's C++ bases by default first. / Una construccion
         //     implicita construye primero por defecto las bases C++ de la clase.
@@ -1939,7 +1939,7 @@ bool OopLlvmImplementation::invokePlacementConstructor(
                     LLVMBuildCleanupRet(builder_, cleanupPad, outerUnwind);
                     funcletStack_.pop_back();
                     enterBlock(sourceBlock);
-                    LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                    LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
                 }
             }
             if (sharedThrowingConstruction && constructorThrows && !safePartialCleanup)
@@ -1954,7 +1954,7 @@ bool OopLlvmImplementation::invokePlacementConstructor(
                 allocatorFailureCleanup = emitAllocatorConstructionFailureCleanup(
                     storage, outerUnwind, error);
                 if (allocatorFailureCleanup == nullptr) return false;
-                LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+                LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
             }
             if (allocatorFailureCleanup != nullptr)
             {

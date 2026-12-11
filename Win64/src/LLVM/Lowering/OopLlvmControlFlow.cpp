@@ -52,7 +52,10 @@ bool OopLlvmImplementation::collectTryHandlers(
                     return fail(error, "Stage 45.11 typed catch has no exception type ordinal");
                 const auto* imported = nameLookup_.cppImportedType(*child->exceptionTypeOrdinal);
                 if (imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord)
-                    return fail(error, "C++ exception handler lowering is not implemented");
+                {
+                    catchNodes.push_back(child);
+                    continue;
+                }
                 if (!typedCatchFilters_.contains(*child->exceptionTypeOrdinal))
                     return fail(error, "Stage 45.11 typed catch cannot resolve its RTTI filter");
             }
@@ -411,6 +414,83 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
         if (!collectTryHandlers(node, catchNodes, finallyNode, error)) return false;
 
         const bool hasFinally = node->cleanupRegionOrdinal.has_value();
+        bool hasCppCatch = false;
+        for (const auto* handler : catchNodes)
+        {
+            if (!handler->exceptionTypeOrdinal) continue;
+            const auto* imported = nameLookup_.cppImportedType(*handler->exceptionTypeOrdinal);
+            hasCppCatch |= imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord;
+        }
+        if (hasCppCatch)
+        {
+            // Do not emit incompatible Windows EH personalities within one function.
+            // Additional cleanup and mixed-language handling need their own ABI lowering.
+            std::size_t tryCount = 0;
+            bool unsupported = coroutine_.active || hasFinally || !currentMirFunction_ ||
+                !currentMirFunction_->cleanupRegions.empty();
+            auto inspect = [&](auto&& self, const frontend::ProjectOopMirNode* part) -> void
+            {
+                if (!part) return;
+                using K = frontend::ProjectOopMirNodeKind;
+                if (part->kind == K::TryRegion) ++tryCount;
+                if (part->kind == K::Throw || part->kind == K::Rethrow || part->kind == K::FinallyRegion)
+                    unsupported = true;
+                if (part->kind == K::CatchRegion)
+                {
+                    const auto* type = part->exceptionTypeOrdinal
+                        ? nameLookup_.cppImportedType(*part->exceptionTypeOrdinal) : nullptr;
+                    if (!type || type->origin != frontend::CppImportedTypeOrigin::CppRecord ||
+                        part->catchHasFilter || !part->localOrdinal || part->calleeName.empty())
+                        unsupported = true;
+                }
+                for (const auto& child : part->children) self(self, child.get());
+            };
+            if (currentMirFunction_) inspect(inspect, currentMirFunction_->body.get());
+            if (unsupported || tryCount != 1 || !node->mirRegionOrdinal)
+                return fail(error, "C++ exception handling with nested handlers, filters, cleanup or NativeSharp exceptions is not implemented");
+
+            LLVMTypeRef personalityType = LLVMFunctionType(LLVMInt32TypeInContext(context_), nullptr, 0, 1);
+            LLVMValueRef personality = LLVMGetNamedFunction(module_, "__CxxFrameHandler3");
+            if (!personality) personality = LLVMAddFunction(module_, "__CxxFrameHandler3", personalityType);
+            if (!personality) return fail(error, "cannot declare the C++ exception personality");
+            cppPersonalityOwner_ = currentFunction_;
+            cppPersonalityFunction_ = personality;
+            LLVMSetPersonalityFn(currentFunction_, personality);
+            LLVMBasicBlockRef cont = appendBlock("cpp.eh.cont");
+            LLVMBasicBlockRef dispatch = appendBlock("cpp.eh.dispatch");
+            if (!lowerTryProtectedBody(node, false, nullptr, cont, dispatch, true, error)) return false;
+            enterBlock(dispatch);
+            LLVMValueRef catches = LLVMBuildCatchSwitch(builder_, activeFuncletPad(), nullptr,
+                static_cast<unsigned>(catchNodes.size()), "cpp.eh.switch");
+            if (!catches) return fail(error, "cannot create C++ exception switch");
+            for (std::size_t index = 0; index < catchNodes.size(); ++index)
+            {
+                const auto* handler = catchNodes[index];
+                const auto local = localStorage_.find(*handler->localOrdinal);
+                if (local == localStorage_.end() || !local->second)
+                    return fail(error, "C++ catch reference has no storage");
+                LLVMValueRef descriptor = LLVMGetNamedGlobal(module_, handler->calleeName.c_str());
+                if (!descriptor) descriptor = LLVMAddGlobal(module_, LLVMInt8TypeInContext(context_),
+                    handler->calleeName.c_str());
+                if (!descriptor) return fail(error, "cannot declare C++ exception type descriptor");
+                LLVMBasicBlockRef block = appendBlock("cpp.eh.catch." + std::to_string(index));
+                LLVMAddHandler(catches, block);
+                enterBlock(block);
+                LLVMValueRef args[] = {descriptor, LLVMConstInt(LLVMInt32TypeInContext(context_), 8, 0), local->second};
+                LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, args, 3, "cpp.eh.pad");
+                if (!pad) return fail(error, "cannot create C++ exception catch pad");
+                funcletStack_.push_back(FuncletContext{pad, FuncletKind::CppCatch, activeCleanupRegions_.size(), nullptr, nullptr});
+                if (!emitDebugCatchParameter(handler, local->second, error)) { funcletStack_.pop_back(); return false; }
+                const bool ok = lowerStatement(handler->children.front().get(), error);
+                if (!ok) { funcletStack_.pop_back(); return false; }
+                if (!terminated()) LLVMBuildCatchRet(builder_, pad, cont);
+                funcletStack_.pop_back();
+            }
+            if (LLVMGetPersonalityFn(currentFunction_) != personality)
+                return fail(error, "C++ exception personality was replaced during lowering");
+            enterBlock(cont);
+            return true;
+        }
         if (hasFinally != (finallyNode != nullptr))
             return fail(error, "Stage 45.11 try/finally MIR cleanup identity is inconsistent");
         if (catchNodes.empty() && finallyNode == nullptr)
@@ -435,7 +515,7 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             return true;
         }
 
-        LLVMSetPersonalityFn(currentFunction_, sehPersonalityFunction_);
+        LLVMSetPersonalityFn(currentFunction_, currentExceptionPersonality());
 
         LLVMBasicBlockRef continueBlock = nullptr;
         LLVMBasicBlockRef normalFinallyBlock = nullptr;
