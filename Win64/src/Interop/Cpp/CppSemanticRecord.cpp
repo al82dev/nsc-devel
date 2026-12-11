@@ -1092,7 +1092,8 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
     //     esos records, se mapea como el mismo tipo en una global C++.
     if (!mapped && lookup)
     {
-        const auto valueType = [&](const CppType& type) -> std::optional<CppScalarTypeMapping> {
+        const auto valueType = [&](const CppType& type, bool allowNonTrivialRecord)
+            -> std::optional<CppScalarTypeMapping> {
             if (type.isVolatile) return std::nullopt;
             CppType unqualified = type;
             unqualified.isConst = false;
@@ -1105,7 +1106,8 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
             const auto* imported = ordinal ? lookup->cppImportedType(*ordinal) : nullptr;
             if (!imported || imported->projectOrdinal != projectOrdinal ||
                 imported->origin != frontend::CppImportedTypeOrigin::CppRecord ||
-                !lookup->cppTrivialValueEligible(*ordinal) || !imported->objectLayout || imported->isIncomplete ||
+                (!allowNonTrivialRecord && !lookup->cppTrivialValueEligible(*ordinal)) ||
+                !imported->objectLayout || imported->isIncomplete || !imported->deferredImportError.empty() ||
                 (unqualified.recordIdentity && unqualified.recordIdentity->clangUsr && imported->clangUsr &&
                  unqualified.recordIdentity->clangUsr != imported->clangUsr) ||
                 !unqualified.sizeBits || *unqualified.sizeBits != imported->objectLayout->sizeBytes * 8 ||
@@ -1126,7 +1128,7 @@ std::optional<CppSemanticStaticField> projectCppSemanticStaticField(
         }
         if (element && element->kind != CppTypeKind::Pointer && element->kind != CppTypeKind::Array &&
             (!dimensions.empty() || element->kind == CppTypeKind::Enumeration || element->kind == CppTypeKind::Record))
-            if (auto value = valueType(*element))
+            if (auto value = valueType(*element, dimensions.empty() && !field.threadLocal))
             {
                 std::string key = value->nativeSharpTypeKey;
                 for (auto dimension = dimensions.rbegin(); dimension != dimensions.rend(); ++dimension)
