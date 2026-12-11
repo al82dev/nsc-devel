@@ -1751,6 +1751,12 @@ bool ProjectCompilation::compileProjectMembers(
         if (!memberModel_->buildModuleInitializationPlan(*projectGraph_, loadError)) return false;
     }
 
+    if (!bindPrecompiledMembers(loadError)) return false;
+    return buildNamespaceFunctions(loadError);
+}
+
+bool ProjectCompilation::bindPrecompiledMembers(std::string& loadError)
+{
     std::vector<PrecompiledMemberIdentity> precompiledMembers;
     std::vector<std::pair<std::string, std::string>> specializationTypeAliases;
     std::unordered_map<std::string_view, const GenericSpecializationRecord*>
@@ -1910,7 +1916,7 @@ bool ProjectCompilation::compileProjectMembers(
         return false;
     }
 
-    return buildNamespaceFunctions(loadError);
+    return true;
 }
 
 // T13-005: also run again with the deduced C++ function template specializations.
@@ -2638,6 +2644,30 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
     return ok;
 }
 
+// Incorporate return records discovered by Clang during template deduction.
+// Existing type ordinals remain stable; dependent models are rebuilt before
+// resolving the newly deduced call and reanalysing its body.
+bool ProjectCompilation::incorporateDeducedCppTypes(std::string& loadError)
+{
+    if (!experimentalCppTypeSelector_ || !nameLookup_) return true;
+    std::vector<CppImportedTypeDeclaration> types;
+    if (!experimentalCppTypeSelector_(*this, types, loadError)) return false;
+    bool added = false;
+    if (!nameLookup_->appendDeducedCppTypes(types, added))
+    {
+        loadError = "cannot incorporate C++ types discovered during template deduction";
+        return false;
+    }
+    if (!added) return true;
+    methodBodyModel_.reset();
+    namespaceFunctionModel_.reset();
+    cppObserverDemands_.reset();
+    if (!buildMemberModel(loadError) || !memberModel_->buildModuleInitializationPlan(*projectGraph_, loadError) ||
+        !bindPrecompiledMembers(loadError) || !buildInheritanceModel() || !buildInterfaceModel() ||
+        !buildGenericConstraintModel()) return false;
+    return true;
+}
+
 // EN: T6. The C++ lifetime members are projected again from the sessions, whose record snapshots now carry the
 //     constructor template specializations deduced in this round (CppRecordDeclaration::deducedConstructors); only
 //     those specializations are taken, and ProjectMemberModel::appendCppLifetimeMethods appends the ones not yet
@@ -2808,6 +2838,7 @@ bool ProjectCompilation::compileProjectMethodBodies(
             }
             for (std::size_t index = 0; index < namespaceBegin; ++index) diagnostics_.append(previous[index]);
             loadError.clear();
+            if (!incorporateDeducedCppTypes(loadError)) return false;
             // T6 / X2-05: deduced constructor templates and deduced factory function templates
             // join their records before the bodies are analyzed again.
             {

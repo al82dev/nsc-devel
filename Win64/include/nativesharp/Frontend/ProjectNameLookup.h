@@ -194,6 +194,7 @@ public:
     explicit ProjectNameLookup(ProjectCompilationIndexes& indexes) noexcept;
     bool setImportedNamespaces(std::vector<std::pair<std::size_t, std::string>> namespaces);
     bool setCppImportedTypes(std::vector<CppImportedTypeDeclaration> types);
+    bool appendDeducedCppTypes(std::span<const CppImportedTypeDeclaration> types, bool& added);
     bool setCppImportedTypeAliases(std::vector<CppImportedTypeAlias> aliases);
     void setGenericModel(const ProjectGenericModel* genericModel) noexcept;
 
