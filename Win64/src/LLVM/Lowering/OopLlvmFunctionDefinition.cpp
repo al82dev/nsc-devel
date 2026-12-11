@@ -392,8 +392,8 @@ bool OopLlvmImplementation::collectLocalStorage(
             ? node->elementTypeKey
             : node->typeKey;
         const std::string storageTypeKey =
-            node->kind == frontend::ProjectOopMirNodeKind::LocalDeclaration &&
-                node->referenceLocal
+            (node->kind == frontend::ProjectOopMirNodeKind::LocalDeclaration ||
+             node->kind == frontend::ProjectOopMirNodeKind::CatchRegion) && node->referenceLocal
             ? typeKey + "*"
             : typeKey;
         const auto cppOrdinal = storageTypeKey.starts_with("type:")

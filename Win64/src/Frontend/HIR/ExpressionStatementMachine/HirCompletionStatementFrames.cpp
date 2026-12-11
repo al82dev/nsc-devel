@@ -1266,6 +1266,8 @@ std::optional<LoopBlockAdvance> ProjectOopHirModel::beginNextTryCatch(
         state.regionNode->localOrdinal = static_cast<std::size_t>(
             local - methodBodyModel_->locals().data());
         state.regionNode->stringValue = local->name;
+        state.regionNode->referenceLocal = local->isReference;
+        state.regionNode->referenceMutable = local->referenceMutable;
     }
     frame.stage = catchBinding->hasFilter ? 1U : 2U;
     current = catchBinding->hasFilter

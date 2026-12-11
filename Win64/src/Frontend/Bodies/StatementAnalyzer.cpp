@@ -2787,6 +2787,18 @@ std::size_t ProjectMethodBodyModel::addCatchLocal(
     local.caughtExceptionScopeOrdinal = scopeOrdinal;
 
     const std::size_t localOrdinal = locals_.size();
+    const auto typeOrdinal = inheritanceModel_->typeOrdinalForTypeKey(local.typeKey);
+    const auto* imported = typeOrdinal ? nameLookup_->cppImportedType(*typeOrdinal) : nullptr;
+    if (imported && imported->origin == CppImportedTypeOrigin::CppRecord)
+    {
+        local.isReference = true;
+        local.referenceMutable = true;
+        local.referenceLifetimeScopeOrdinal = scopeOrdinal;
+        local.referenceEscapeOrigin.kind = MethodEscapeOriginKind::CurrentFrameLocal;
+        local.referenceEscapeOrigin.ordinal = localOrdinal;
+        local.referenceEscapeOrigin.maximumValidScopeOrdinal = scopeOrdinal;
+        local.referencePlaceKey = "L" + std::to_string(localOrdinal);
+    }
     locals_.push_back(std::move(local));
     scopes_[scopeOrdinal].localOrdinals.push_back(localOrdinal);
     scopeNames_[scopeOrdinal].push_back(ScopeName{
@@ -3246,7 +3258,17 @@ void ProjectMethodBodyModel::validateCatchType(
     const std::optional<std::size_t> typeOrdinal =
         inheritanceModel_->typeOrdinalForTypeKey(typeKey);
     binding.exceptionTypeOrdinal = typeOrdinal;
-    if (!state.exceptionRoot.has_value())
+    const auto* imported = typeOrdinal ? nameLookup_->cppImportedType(*typeOrdinal) : nullptr;
+    const bool cppCatch = imported && imported->origin == CppImportedTypeOrigin::CppRecord;
+    if (cppCatch && (imported->isIncomplete || !imported->clangUsr || imported->clangUsr->empty()))
+    {
+        diagnostics.report(
+            diagnostics::DiagnosticId::InvalidType,
+            diagnostics::DiagnosticSeverity::Error,
+            catchClause->range(),
+            "C++ catch type '" + typeKey + "' must be complete and have a Clang identity");
+    }
+    else if (!cppCatch && !state.exceptionRoot.has_value())
     {
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidType,
@@ -3254,7 +3276,7 @@ void ProjectMethodBodyModel::validateCatchType(
             catchClause->range(),
             "NativeSharp.Core.Exception must be declared before typed catch/throw semantics can be used");
     }
-    else if (!typeOrdinal.has_value() || !isExceptionTypeOrdinal(*typeOrdinal))
+    else if (!cppCatch && (!typeOrdinal.has_value() || !isExceptionTypeOrdinal(*typeOrdinal)))
     {
         diagnostics.report(
             diagnostics::DiagnosticId::InvalidType,
@@ -3267,7 +3289,11 @@ void ProjectMethodBodyModel::validateCatchType(
     {
         for (const std::size_t previous : state.previousTypedCatchOrdinals)
         {
-            if (!inheritanceModel_->isDerivedFrom(*typeOrdinal, previous, true)) continue;
+            const auto* previousImported = nameLookup_->cppImportedType(previous);
+            const bool previousCpp = previousImported && previousImported->origin == CppImportedTypeOrigin::CppRecord;
+            if (cppCatch != previousCpp) continue;
+            const bool sameType = *typeOrdinal == previous;
+            if (!sameType && (cppCatch || !inheritanceModel_->isDerivedFrom(*typeOrdinal, previous, true))) continue;
             diagnostics.report(
                 diagnostics::DiagnosticId::InvalidOperand,
                 diagnostics::DiagnosticSeverity::Error,

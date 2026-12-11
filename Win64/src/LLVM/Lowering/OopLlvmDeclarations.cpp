@@ -1552,6 +1552,8 @@ bool OopLlvmImplementation::defineTypedCatchFilters(std::string& error)
 
         for (std::size_t typeOrdinal : typedCatchOrdinals)
         {
+            const auto* imported = nameLookup_.cppImportedType(typeOrdinal);
+            if (imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord) continue;
             const frontend::ProjectOopMirDispatchTable* table = nullptr;
             for (const frontend::ProjectOopMirDispatchTable& candidate : mirModel_.dispatchTables())
             {
