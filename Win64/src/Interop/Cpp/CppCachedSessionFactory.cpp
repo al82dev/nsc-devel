@@ -84,7 +84,7 @@ basic::Sha256Digest incrementalCacheIdentity(const basic::Sha256Digest& configHa
                                              std::string_view clangVer)
 {
     std::vector<std::uint8_t> bytes;
-    const std::string_view tag = "NativeSharp.CppIncrementalIdentity.v6";
+    const std::string_view tag = "NativeSharp.CppIncrementalIdentity.v8";
     bytes.insert(bytes.end(), tag.begin(), tag.end());
     bytes.insert(bytes.end(), compilerBuildId.begin(), compilerBuildId.end());
     bytes.push_back('|');
