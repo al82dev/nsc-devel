@@ -856,7 +856,7 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                 if (cacheId)
                 {
                     const auto reqDigest = hashStringListRequest(
-                        "cpp-thunk", offered, !referencedOnly, interop::cppMemberThunkPrefix);
+                        "cpp-thunk-internal-globals-v2", offered, !referencedOnly, interop::cppMemberThunkPrefix);
                     specHash = interop::CppInteropProjectCache::computeSpecializationHash(
                         *session, "cpp-thunk", reqDigest);
                     if (auto hit = interop::CppInteropProjectCache::lookupObjects(
