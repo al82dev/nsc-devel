@@ -194,6 +194,44 @@ ProjectGenericModel::resolveGenericInferenceCandidates(
                 if (sameOwner && templateVisible(unit.projectOrdinal(), candidate->record))
                     candidates.push_back(candidate);
             }
+            // Search ordinary class bases in declaration scope when the receiver itself has no
+            // candidate. Do not skip a declaration that hides the inherited name.
+            if (candidates.empty() && ordinaryReceiver != nullptr)
+            {
+                const ast::AstNode* owner = ordinaryReceiver->syntax;
+                std::unordered_set<const ast::AstNode*> visited;
+                while (owner != nullptr && visited.insert(owner).second)
+                {
+                    const bool declaresName = std::ranges::any_of(owner->children(), [&](const ast::AstNode* member) {
+                        return member != nullptr && member->kind() == ast::AstNodeKind::MethodDeclaration &&
+                               member->text() == methodName;
+                    });
+                    if (declaresName) break;
+                    const auto context = declaredFieldContexts_.find(owner);
+                    if (context == declaredFieldContexts_.end() || context->second.unit == nullptr) break;
+                    GenericLookupScope baseScope;
+                    baseScope.importedNamespaces.write() = context->second.imports;
+                    baseScope.aliases.write() = context->second.aliases;
+                    const ast::AstNode* baseOwner = nullptr;
+                    for (const ast::TypeSyntax* base : owner->typeSyntaxes())
+                    {
+                        if (base == nullptr || !base->typeArguments().empty()) continue;
+                        const DeclaredTypeIdentity* resolved = resolveDeclaredTypeIdentity(
+                            base, context->second.unit->projectOrdinal(), context->second.namespaceName, baseScope);
+                        if (resolved == nullptr || resolved->syntax == nullptr ||
+                            resolved->syntax->kind() != ast::AstNodeKind::ClassDeclaration) continue;
+                        if (baseOwner != nullptr) { baseOwner = nullptr; break; }
+                        baseOwner = resolved->syntax;
+                    }
+                    owner = baseOwner;
+                    if (owner == nullptr) break;
+                    for (TemplateState* candidate : bucket->second)
+                        if (candidate != nullptr && candidate->parent == owner &&
+                            templateVisible(unit.projectOrdinal(), candidate->record))
+                            candidates.push_back(candidate);
+                    if (!candidates.empty()) break;
+                }
+            }
             // TL-LANG-412: a generic method of an extension of the receiver type has the extension, not
             // the type, as parent. When the receiver type declares no such method and an extension does,
             // continue to the namespace-level lookup below, which finds extension members
@@ -1094,7 +1132,7 @@ bool ProjectGenericModel::inferGenericCall(
     //     specializes: the inferred type arguments alone may fit more than one of them (two pack methods).
     // ES: L-126. Con varios candidatos, processGenericCall especializa el que eligio la resolucion de
     //     sobrecargas: los argumentos de tipo inferidos solos pueden encajar en mas de uno.
-    if (committed && candidates.size() > 1U &&
+    if (committed && !successes.empty() &&
         std::ranges::all_of(successes, [&](const auto& success) {
             return std::get<0>(success) == std::get<0>(successes.front());
         }))
