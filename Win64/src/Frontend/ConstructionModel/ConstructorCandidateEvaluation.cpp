@@ -190,12 +190,14 @@ void ProjectConstructionModel::evaluateConstructorArgument(
     // EN: T3. A C++ record argument written without `in` binds a constructor's `const T&` as it binds a call's
     //     (X2-05, L-020): a prvalue (a construction or a call result) is materialized for the construction with no
     //     copy, and a place of a record NativeSharp may copy bitwise binds the copy materialized for it, which the
-    //     constructor only reads. A place of any other record still binds with `in` (X2-04).
+    //     constructor only reads. A place of any other record still binds with `in` (X2-04). A different
+    //     source type may implicitly construct the referred record as a full-expression temporary.
     const bool constReferenceRecord = !packElement && parameter.cppConstReference &&
         argumentTypes[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
         argumentTypes[argumentOrdinal].typeKey != parameter.typeKey &&
         parameter.pointeeTypeKey.starts_with("type:") &&
-        (!sema::isPlaceCategory(argumentTypes[argumentOrdinal].valueCategory) ||
+        (argumentTypes[argumentOrdinal].typeKey != parameter.pointeeTypeKey ||
+         !sema::isPlaceCategory(argumentTypes[argumentOrdinal].valueCategory) ||
          transportableCppRecord(nameLookup_, parameter.pointeeTypeKey));
     // L-091: a prvalue C++ record (including a braced initializer) binds a NativeSharp constructor's `in`
     //     parameter without writing `in`, materialized in a full-expression temporary owned by the caller.
