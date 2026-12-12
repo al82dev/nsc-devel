@@ -4,6 +4,7 @@
 #include "Internal/ProjectNamespaceFunctionWalkWork.h"
 #include "Internal/IndexShadowCheckSwitch.h"
 #include "Internal/IndexShadowMismatch.h"
+#include "Bodies/Support/IntegralConstantArithmetic.h"
 
 #include "nativesharp/Diagnostics/DiagnosticEngine.h"
 #include "nativesharp/Diagnostics/DiagnosticId.h"
@@ -299,6 +300,35 @@ private:
     const ProjectMemberModel& memberModel_;
 };
 
+std::optional<Stage37ConstantValue> evaluateNamespaceFloatingExpression(const ast::AstNode* node)
+{
+    using method_body_detail::Stage37ConstantKind;
+    if (node == nullptr) return std::nullopt;
+    if (node->kind() == ast::AstNodeKind::FloatingLiteralExpression)
+    {
+        const std::string_view text = node->text();
+        const std::string type = !text.empty() && (text.back() == 'f' || text.back() == 'F')
+            ? "builtin:float" : "builtin:double";
+        return Stage37ConstantValue{Stage37ConstantKind::Floating, type, 0,
+            normalizeFloatingConstant(node->floatingValue(), type), false};
+    }
+    if (node->kind() == ast::AstNodeKind::UnaryExpression &&
+        (node->tokenKind() == lexer::TokenKind::Plus || node->tokenKind() == lexer::TokenKind::Minus))
+    {
+        auto value = evaluateNamespaceFloatingExpression(node->first());
+        if (!value) return std::nullopt;
+        if (node->tokenKind() == lexer::TokenKind::Minus) value->floating = -value->floating;
+        return value;
+    }
+    if (node->kind() != ast::AstNodeKind::BinaryExpression) return std::nullopt;
+    const auto left = evaluateNamespaceFloatingExpression(node->first());
+    const auto right = evaluateNamespaceFloatingExpression(node->second());
+    if (!left || !right) return std::nullopt;
+    const std::string_view type = left->typeKey == "builtin:double" || right->typeKey == "builtin:double"
+        ? "builtin:double" : "builtin:float";
+    return evaluateStage37FloatingArithmetic(*left, *right, node->tokenKind(), type);
+}
+
 bool initializeNamespaceStateConstant(NamespaceStateSymbol& symbol,
     const ProjectConstantMemberResolver* resolver = nullptr)
 {
@@ -355,6 +385,12 @@ bool initializeNamespaceStateConstant(NamespaceStateSymbol& symbol,
                 if (magnitude->kind() == ast::AstNodeKind::IntegerLiteralExpression)
                 {
                     symbol.arrayFloatingValues.push_back(sign * static_cast<double>(magnitude->integerValue()));
+                    continue;
+                }
+                if (const auto value = evaluateNamespaceFloatingExpression(operand); value.has_value())
+                {
+                    if (*element == "builtin:float" && value->typeKey == "builtin:double") return false;
+                    symbol.arrayFloatingValues.push_back(value->floating);
                     continue;
                 }
                 return false;
