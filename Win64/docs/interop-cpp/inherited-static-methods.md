@@ -4,7 +4,9 @@ C++ static methods declared in an accessible public base were excluded from
 the imported method set of a derived record. Static methods now participate in
 the same name hiding and access checks as inherited methods. Their original
 symbol is retained unless a default argument or a nontrivial value parameter
-requires an adapter. Static members do not require a unique base subobject.
+requires an adapter. Static members do not require a unique base subobject. Protected static methods
+re-exposed by a using declaration are not projected yet: their adapter must
+name an accessible owner.
 
 NSC was built in Release O3. Compilation of a consumer using the new route is
 pending; runtime behavior has not been verified.

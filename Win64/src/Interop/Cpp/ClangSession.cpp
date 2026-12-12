@@ -4425,6 +4425,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                     const bool protectedVirtual =
                                         method->getAccess() == clang::AS_protected && method->isVirtual();
                                     if (method->isDependentContext() ||
+                                        (method->isStatic() && method->getAccess() != clang::AS_public) ||
                                         method->getDescribedFunctionTemplate() || method->isDeleted() ||
                                         (method->getAccess() != clang::AS_public && !usingExposed && !protectedVirtual) ||
                                         llvm::isa<clang::CXXConstructorDecl>(method) ||
