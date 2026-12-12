@@ -4577,7 +4577,7 @@ void ProjectMethodBodyModel::validateVariableOwnershipInitializer(
     }
     const bool ownedReturningInitializer = initializer.valid &&
         initializer.ownership == sema::OwnershipKind::Owned && initializer.ownershipTransfer;
-    if (isRaii && variable->first()->kind() != ast::AstNodeKind::ObjectCreationExpression &&
+    if (initializer.valid && isRaii && variable->first()->kind() != ast::AstNodeKind::ObjectCreationExpression &&
         variable->first()->kind() != ast::AstNodeKind::PlacementConstructionExpression &&
         variable->first()->kind() != ast::AstNodeKind::NewExpression &&
         variable->first()->kind() != ast::AstNodeKind::MoveExpression &&
