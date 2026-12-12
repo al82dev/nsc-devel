@@ -1618,7 +1618,8 @@ CppSemanticStaticMethodResult projectCppSemanticStaticMethod(
     if (!identity) return fail("static method owner has no supported identity");
     const auto& method = record.methods[methodIndex];
     if (method.kind != CppMethodKind::Method || method.name.empty() || cppOperatorName(method.name) ||
-        method.qualifiedName != record.qualifiedName + "::" + method.name ||
+        (!method.inherited && method.qualifiedName != record.qualifiedName + "::" + method.name) ||
+        (method.inherited && method.qualifiedName.empty()) ||
         (method.access != CppAccess::Public && method.access != CppAccess::Protected &&
          method.access != CppAccess::Private) ||
         !method.isStatic || method.isVirtual || method.isPureVirtual || method.isDeleted || method.isVolatile ||

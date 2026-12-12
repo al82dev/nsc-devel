@@ -13,3 +13,5 @@ enumerating inherited methods, when a definition is available.
 
 NSC was built in Release O3. Compilation of a consumer using the new route is
 pending; runtime behavior has not been verified.
+
+An inherited static method retains the qualified name of its declaring base. Static member projection accepts that name for members already captured as inherited; non-inherited members still require the owning record name. The callable still requires its original symbol or its generated default-argument adapter. Release O3 build succeeded; consumer compilation pending.
