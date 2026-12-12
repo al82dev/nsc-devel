@@ -1527,7 +1527,8 @@ void Parser::PostfixIterationMachine::continueNewArguments(Work work)
             work.node->setRange(SourceRange(
                 work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
             if (work.first != nullptr) work.node->addChild(work.first);
-            complete(work.resultSlot, work.node);
+            ast::AstNode* creation = work.node;
+            work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation});
             return;
         }
     }
@@ -1537,7 +1538,8 @@ void Parser::PostfixIterationMachine::continueNewArguments(Work work)
         work.node->setRange(SourceRange(
             work.outerRange.begin(), parser_.tokens_[parser_.index_ - 1U].range().end()));
         if (work.first != nullptr) work.node->addChild(work.first);
-        complete(work.resultSlot, work.node);
+        ast::AstNode* creation = work.node;
+        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation});
         return;
     }
     schedulePrimaryArgument(std::move(work), false);
@@ -1720,7 +1722,7 @@ void Parser::PostfixIterationMachine::startNewExpression(Work work)
             ast::AstNodeKind::ObjectCreationExpression, start);
         creation->setAuxiliaryText("target-typed");
         creation->setRange(parser_.join(start, parser_.tokens_[parser_.index_ - 1U].range()));
-        complete(work.resultSlot, creation); return;
+        work_.push_back({WorkKind::Postfix, work.resultSlot, noSlot, creation}); return;
     }
     if (parser_.consumeIf(TokenKind::LeftParen))
     {
