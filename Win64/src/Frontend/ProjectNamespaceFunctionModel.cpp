@@ -414,11 +414,21 @@ bool initializeNamespaceStateConstant(NamespaceStateSymbol& symbol,
 
     // EN: L-022. A floating namespace constant may be a signed literal (`const float YAW = -90.0f;`, camera.h) or an
     //     integer constant (`const double K = -2;`): both are exact, as a class constant already allowed. Folding is
-    //     limited to these forms; arithmetic between floating values stays dynamic.
+    //     Floating arithmetic is folded for constants; mutable state keeps its dynamic initialization path.
     // ES: L-022. Una constante flotante de namespace puede ser un literal con signo (`const float YAW = -90.0f;`,
     //     camera.h) o una constante entera (`const double K = -2;`): ambas son exactas, como ya lo permitia una
-    //     constante de clase. El plegado se limita a estas formas; la aritmetica entre flotantes sigue dinamica.
+    //     constante de clase. La aritmetica flotante se pliega para constantes; el estado mutable sigue dinamico.
     const bool floatingState = symbol.declaredTypeKey == "builtin:float" || symbol.declaredTypeKey == "builtin:double";
+    if (floatingState && symbol.isConst && initializer->kind() == ast::AstNodeKind::BinaryExpression)
+    {
+        if (const auto value = evaluateNamespaceFloatingExpression(initializer); value.has_value() &&
+            !(symbol.declaredTypeKey == "builtin:float" && value->typeKey == "builtin:double"))
+        {
+            symbol.initializerKind = NamespaceStateInitializerKind::Floating;
+            symbol.floatingValue = value->floating;
+            return true;
+        }
+    }
     if (floatingState && initializer->kind() == ast::AstNodeKind::UnaryExpression &&
         (initializer->tokenKind() == lexer::TokenKind::Minus || initializer->tokenKind() == lexer::TokenKind::Plus) &&
         initializer->first() != nullptr &&
