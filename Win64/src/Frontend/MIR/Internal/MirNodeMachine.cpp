@@ -364,7 +364,24 @@ int ProjectOopMirModel::MirNodeMachine::lowerGroup02(
         }
         case ProjectOopHirNodeKind::FinallyRegion: result->kind = ProjectOopMirNodeKind::FinallyRegion; break;
         case ProjectOopHirNodeKind::UsingRegion: result->kind = ProjectOopMirNodeKind::UsingRegion; break;
-        case ProjectOopHirNodeKind::Throw: result->kind = ProjectOopMirNodeKind::Throw; break;
+        case ProjectOopHirNodeKind::Throw:
+        {
+            result->kind = ProjectOopMirNodeKind::Throw;
+            if (node->exceptionTypeOrdinal && model_.nameLookup_)
+            {
+                const auto* imported = model_.nameLookup_->cppImportedType(*node->exceptionTypeOrdinal);
+                if (imported && imported->origin == CppImportedTypeOrigin::CppRecord)
+                {
+                    if (!imported->clangUsr || imported->clangUsr->empty())
+                    {
+                        error = "cannot identify the imported C++ type of a throw value";
+                        return -1;
+                    }
+                    result->calleeName = interop::cppThrowValueThunkSymbol(*imported->clangUsr, node->booleanValue);
+                }
+            }
+            break;
+        }
         case ProjectOopHirNodeKind::Rethrow: result->kind = ProjectOopMirNodeKind::Rethrow; break;
         case ProjectOopHirNodeKind::Assert: result->kind = ProjectOopMirNodeKind::Assert; break;
         case ProjectOopHirNodeKind::Unreachable: result->kind = ProjectOopMirNodeKind::Unreachable; break;

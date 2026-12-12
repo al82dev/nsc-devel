@@ -430,6 +430,7 @@ bool ProjectOopHirModel::initializeThrowValueStatementFrame(
         statement,
         binding->exceptionTypeKey.empty() ? "builtin:void" : binding->exceptionTypeKey);
     state.node->exceptionTypeOrdinal = binding->exceptionTypeOrdinal;
+    state.node->booleanValue = binding->cppThrowReadonly;
     state.node->cleanupContinuationKind = MethodCleanupContinuationKind::Exception;
 
     const std::size_t retainedDepth = activeHirExceptionHandlers_.empty()
@@ -446,7 +447,7 @@ bool ProjectOopHirModel::initializeThrowValueStatementFrame(
         state.node->exceptionTargetRegionOrdinal =
             activeHirExceptionHandlers_.back().hirRegionOrdinal;
     }
-    frame.addressContext = false;
+    frame.addressContext = binding->cppThrowValue;
     return true;
 }
 

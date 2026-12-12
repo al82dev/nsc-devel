@@ -48,6 +48,8 @@ struct MethodExceptionBinding final
     std::size_t scopeOrdinal = 0;
     std::string exceptionTypeKey;
     std::optional<std::size_t> exceptionTypeOrdinal;
+    bool cppThrowValue = false;
+    bool cppThrowReadonly = false;
     bool catchAll = false;
     bool hasFilter = false;
     bool filterAlwaysTrue = false;

@@ -430,7 +430,14 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             {
                 if (!part) return;
                 using K = frontend::ProjectOopMirNodeKind;
-                if (part->kind == K::Throw || part->kind == K::Rethrow || part->kind == K::FinallyRegion)
+                if (part->kind == K::Throw)
+                {
+                    const auto* type = part->exceptionTypeOrdinal
+                        ? nameLookup_.cppImportedType(*part->exceptionTypeOrdinal) : nullptr;
+                    if (!type || type->origin != frontend::CppImportedTypeOrigin::CppRecord ||
+                        part->calleeName.empty()) unsupported = true;
+                }
+                if (part->kind == K::Rethrow || part->kind == K::FinallyRegion)
                     unsupported = true;
                 if (part->kind == K::CatchRegion)
                 {
@@ -652,6 +659,27 @@ bool OopLlvmImplementation::lowerThrow(const frontend::ProjectOopMirNode* node, 
         LLVMValueRef exception = lowerExpression(node->children.front().get(), error);
         if (exception == nullptr) return false;
         if (terminated()) return true;
+        if (!node->calleeName.empty() && node->exceptionTypeOrdinal)
+        {
+            const auto* imported = nameLookup_.cppImportedType(*node->exceptionTypeOrdinal);
+            if (imported && imported->origin == frontend::CppImportedTypeOrigin::CppRecord)
+            {
+                if (coroutine_.active || foreignFinallyFallback_)
+                    return fail(error, "C++ throw values in coroutines or foreign cleanup are not implemented");
+                LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
+                if (LLVMTypeOf(exception) != pointer)
+                    return fail(error, "C++ throw value requires an addressable object");
+                LLVMTypeRef parameters[] = {pointer};
+                LLVMTypeRef functionType = LLVMFunctionType(LLVMVoidTypeInContext(context_), parameters, 1, 0);
+                LLVMValueRef function = LLVMGetNamedFunction(module_, node->calleeName.c_str());
+                if (!function) function = LLVMAddFunction(module_, node->calleeName.c_str(), functionType);
+                LLVMValueRef arguments[] = {exception};
+                if (buildPotentiallyThrowingCall(functionType, function, arguments, 1, "", error, node) == nullptr)
+                    return false;
+                emitThrowReturnedTrap();
+                return true;
+            }
+        }
         return lowerExceptionalTransfer(exception, node, error);
     }
 

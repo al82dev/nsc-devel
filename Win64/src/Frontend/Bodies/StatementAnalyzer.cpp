@@ -3569,7 +3569,25 @@ void ProjectMethodBodyModel::analyzeThrow(
         {
             const std::optional<std::size_t> ordinal = inheritanceModel_->typeOrdinalForTypeKey(value.typeKey);
             binding.exceptionTypeOrdinal = ordinal;
-            if (!exceptionRootTypeOrdinal().has_value())
+            const auto* imported = ordinal && nameLookup_ ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+            const bool cppRecord = imported && imported->origin == CppImportedTypeOrigin::CppRecord;
+            if (cppRecord)
+            {
+                if (imported->isIncomplete || !imported->clangUsr || imported->clangUsr->empty())
+                    diagnostics.report(diagnostics::DiagnosticId::InvalidType,
+                        diagnostics::DiagnosticSeverity::Error, statement->first()->range(),
+                        "C++ throw value requires a complete imported type with a Clang identity");
+                else if (!value.addressable)
+                    diagnostics.report(diagnostics::DiagnosticId::InvalidOperand,
+                        diagnostics::DiagnosticSeverity::Error, statement->first()->range(),
+                        "throwing a C++ temporary is not yet supported; an addressable value is required");
+                else
+                {
+                    binding.cppThrowValue = true;
+                    binding.cppThrowReadonly = value.readonlyReceiver || value.readonlyBorrowedObject;
+                }
+            }
+            else if (!exceptionRootTypeOrdinal().has_value())
             {
                 diagnostics.report(
                     diagnostics::DiagnosticId::InvalidType,
