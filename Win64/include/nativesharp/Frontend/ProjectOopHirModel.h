@@ -629,7 +629,7 @@ private:
     bool initializeNamespaceCallFrame(
         internal::IterativeExpressionFrame& frame,
         std::string& error);
-    static bool nextNamespaceCallChild(
+    bool nextNamespaceCallChild(
         const internal::NamespaceCallFrameState& call,
         const ast::AstNode*& syntax,
         bool& addressContext);

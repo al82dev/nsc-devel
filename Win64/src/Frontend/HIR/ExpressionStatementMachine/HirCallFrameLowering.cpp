@@ -833,7 +833,7 @@ bool ProjectOopHirModel::nextNamespaceCallChild(
     // PR1: a place bound by address to a C++ `const T&` is lowered as its storage.
     if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, syntax))
     {
-        addressContext = true;
+        addressContext = isNaturallyAddressable(syntax);
         return true;
     }
     // EN: L-034. An argument the analysis bound by its address to a C++ `T&` / `const T&` parameter without a written
@@ -961,11 +961,12 @@ bool ProjectOopHirModel::acceptNamespaceCallArgumentChild(
         return false;
     }
     const ast::AstNode* argumentSyntax = call.node->syntax->children()[index];
-    const bool placeReferenceUpcast = selectedIndex < call.binding->selectedConversions.size() &&
+    const bool referenceUpcast = selectedIndex < call.binding->selectedConversions.size() &&
         call.binding->selectedConversions[selectedIndex].kind == ProjectConversionKind::CppPointerUpcast &&
-        lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax) &&
-        isNaturallyAddressable(argumentSyntax);
-    if (!placeReferenceUpcast && selectedIndex < call.binding->selectedConversions.size() &&
+        lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax);
+    const bool placeReferenceUpcast = referenceUpcast && isNaturallyAddressable(argumentSyntax);
+    const bool temporaryReferenceUpcast = referenceUpcast && !isNaturallyAddressable(argumentSyntax);
+    if (!referenceUpcast && selectedIndex < call.binding->selectedConversions.size() &&
         call.binding->selectedConversions[selectedIndex].kind !=
             ProjectConversionKind::Identity)
     {
@@ -1017,7 +1018,16 @@ bool ProjectOopHirModel::acceptNamespaceCallArgumentChild(
         // T19-007: a value for a C++ `T&&` is materialized. / Un valor para un `T&&` C++ se materializa.
         const MethodParameterSymbol& parameter = call.target->parameters[parameterOrdinal];
         // PR1 / BR1: a place bound by address to a C++ `const T&` is passed by its address (upcasted for BR1).
-        if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax))
+        if (temporaryReferenceUpcast)
+        {
+            const auto& conversion = call.binding->selectedConversions[selectedIndex];
+            const std::string valueType = conversion.sourceTypeKey.substr(0, conversion.sourceTypeKey.size() - 1);
+            auto temporary = makeNode(ProjectOopHirNodeKind::TemporaryAddress, argumentSyntax, valueType);
+            temporary->elementTypeKey = valueType;
+            temporary->children.push_back(std::move(child));
+            child = wrapImplicitConversion(std::move(temporary), conversion, argumentSyntax);
+        }
+        else if (lendsInTemporary(call.binding->placeReferenceArgumentSyntaxes, argumentSyntax))
         {
             auto address = makeNode(ProjectOopHirNodeKind::AddressValue, argumentSyntax,
                                     placeReferenceUpcast

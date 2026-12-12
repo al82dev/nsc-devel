@@ -1307,13 +1307,11 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
         const auto upcast = classifyImplicit(arguments[argumentOrdinal].typeKey + "*", parameter.typeKey);
         if (upcast.exists() && upcast.kind == ProjectConversionKind::CppPointerUpcast) conversion = upcast;
     }
-    // EN: BR1. A place of a derived C++ record binds a C++ `const Base&` parameter of a public non-virtual base
-    //     (`btInverseDynamics.CreateMultiBodyTree(id_creator)`), passing the base subobject's address via
-    //     `CppPointerUpcast` (as OU1 does for operators).
-    // ES: BR1. Un lugar de un record C++ derivado enlaza un parametro `const Base&` de una base publica no virtual
-    //     mediante `CppPointerUpcast`, pasando la direccion del subobjeto base.
+    // A C++ derived record binds a const base reference through the public base subobject.
+    // A temporary is materialized before the pointer adjustment.
     const bool derivedToBasePlace = !conversion.exists() && !packElement && parameter.cppConstReference &&
-        !parameter.cppRvalueReference && arguments[argumentOrdinal].addressable &&
+        !parameter.cppRvalueReference &&
+        (arguments[argumentOrdinal].addressable || cppRecordTypeKey(arguments[argumentOrdinal].typeKey)) &&
         arguments[argumentOrdinal].argumentPassKind == ParameterPassKind::Value &&
         !arguments[argumentOrdinal].volatileStorage && !arguments[argumentOrdinal].cppAtomicStorage &&
         parameter.typeKey.size() > 1 && parameter.typeKey.back() == '*';
