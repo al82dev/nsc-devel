@@ -2018,9 +2018,35 @@ std::vector<std::size_t> ProjectNamespaceFunctionModel::resolveStateCandidates(
             lexicalNamespace,
             environment,
             std::string(written.substr(0, lastDot)));
-        return resolvedNamespace.has_value()
-            ? stateCandidatesInNamespace(nameLookup, projectOrdinal, *resolvedNamespace, stateName)
-            : std::vector<std::size_t>{};
+        if (resolvedNamespace.has_value())
+            return stateCandidatesInNamespace(nameLookup, projectOrdinal, *resolvedNamespace, stateName);
+
+        // A namespace imported only through C/C++ state may have no namespace
+        // declaration or function in the NativeSharp namespace tree.
+        const std::string writtenNamespace(written.substr(0, lastDot));
+        const std::size_t firstDot = writtenNamespace.find('.');
+        const auto alias = environment.aliases.find(writtenNamespace.substr(0, firstDot));
+        std::vector<std::size_t> candidates;
+        if (alias != environment.aliases.end())
+        {
+            const std::string expanded = alias->second +
+                (firstDot == std::string::npos ? std::string{} : writtenNamespace.substr(firstDot));
+            candidates = stateCandidatesInNamespace(nameLookup, projectOrdinal, expanded, stateName);
+        }
+        else
+        {
+            candidates = stateCandidatesInNamespace(nameLookup, projectOrdinal, writtenNamespace, stateName);
+            if (candidates.empty())
+                for (const std::string& imported : environment.importedNamespaces)
+                {
+                    const auto found = stateCandidatesInNamespace(nameLookup, projectOrdinal,
+                        imported.empty() ? writtenNamespace : imported + "." + writtenNamespace, stateName);
+                    candidates.insert(candidates.end(), found.begin(), found.end());
+                }
+        }
+        std::sort(candidates.begin(), candidates.end());
+        candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+        return candidates;
     }
 
     std::vector<std::size_t> candidates = stateCandidatesInNamespace(
@@ -2136,6 +2162,13 @@ void ProjectNamespaceFunctionModel::captureCppFunctionDemand(
                     demand.lookupNamespaces.push_back(prefix.empty() ? writtenNamespace : prefix + "." + writtenNamespace);
                     if (segments.empty()) break;
                     segments.pop_back();
+                }
+                for (const auto& imported : environment.importedNamespaces)
+                {
+                    const std::string candidate = imported.empty() ? writtenNamespace :
+                        imported + "." + writtenNamespace;
+                    if (std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), candidate) ==
+                        demand.lookupNamespaces.end()) demand.lookupNamespaces.push_back(candidate);
                 }
             }
         }
