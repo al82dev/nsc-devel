@@ -13,5 +13,3 @@ enumerating inherited methods, when a definition is available.
 
 NSC was built in Release O3. Compilation of a consumer using the new route is
 pending; runtime behavior has not been verified.
-
-A public base specialization can be lazy in Clang. Before collecting inherited members, request completion of a non-dependent base when semantic analysis is available; incomplete bases remain excluded. Release O3 build succeeded; consumer compilation is pending.
