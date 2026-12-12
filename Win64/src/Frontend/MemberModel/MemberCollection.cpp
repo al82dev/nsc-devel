@@ -449,18 +449,15 @@ bool ProjectMemberModel::collectTypeMembers(
                 const auto ordinal = base != nullptr ? nameLookup.resolvedTypeOrdinal(base) : std::nullopt;
                 const auto* imported = ordinal ? nameLookup.cppImportedType(*ordinal) : nullptr;
                 if (imported == nullptr || imported->cppInterfaceMethods.empty()) continue;
-                // X3-01: as many pointers as the adapter measures (the record, aligned to 8, and its self pointer).
-                //     / Tantos punteros como mide el adaptador.
-                // NSC-CPP-BASE-ALIGN16: the adapter `final : Record { void* __nsc_self; }` takes the record's
-                //     alignment, so its size is the record plus the self pointer rounded up to that alignment, and its
-                //     storage (the first hidden field) starts at an offset aligned to it. / El adaptador toma la
-                //     alineacion del record: su tamano es el record mas el puntero propio redondeado a esa alineacion, y
-                //     su almacenamiento (el primer campo oculto) empieza en un offset alineado a ella.
+                // Reserve the base record and both pointers emitted by ClangSession's adapter: the NativeSharp
+                // receiver and the optional ownership transfer. Round the whole storage to the base alignment.
+                // Reservar el record base y ambos punteros que emite el adaptador: receptor y transferencia de
+                // propiedad opcional. Redondear todo el almacenamiento a la alineacion de la base.
                 const std::uint64_t recordBytes = imported->objectLayout ? imported->objectLayout->sizeBytes : 8;
                 const std::uint64_t recordAlignment =
                     imported->objectLayout ? std::max<std::uint64_t>(imported->objectLayout->alignmentBytes, 8) : 8;
                 const std::uint64_t adapterBytes =
-                    ((recordBytes + 7) / 8 * 8 + 8 + recordAlignment - 1) / recordAlignment * recordAlignment;
+                    ((recordBytes + 7) / 8 * 8 + 16 + recordAlignment - 1) / recordAlignment * recordAlignment;
                 std::vector<std::string> names{"__nsc_cpp_interface_vptr"};
                 for (std::uint64_t slot = 1; slot < adapterBytes / 8; ++slot)
                     names.push_back("__nsc_cpp_interface_" + std::to_string(interfaceIndex) + "_" + std::to_string(slot));
