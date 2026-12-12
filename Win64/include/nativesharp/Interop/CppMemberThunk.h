@@ -85,6 +85,12 @@ inline std::string cppExceptionDescriptorThunkSymbol(std::string_view recordUsr)
     return cppMemberThunkSymbol("#exception-descriptor", recordUsr);
 }
 
+// C++ throw-by-value adapter, identified by the static type of the operand.
+inline std::string cppThrowValueThunkSymbol(std::string_view recordUsr, bool isConst)
+{
+    return cppMemberThunkSymbol(isConst ? "#throw-const-value" : "#throw-value", recordUsr);
+}
+
 // EN: X3b. Non-virtual base call adapter (`self->Base::m(args)`) for `base.m(args)` inside a NativeSharp class
 //     deriving from a C++ class, bypassing the adapter's virtual override so it does not recurse.
 // ES: X3b. Adaptador de llamada no virtual a la base (`self->Base::m(args)`) para `base.m(args)` desde una clase

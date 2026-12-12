@@ -6075,7 +6075,9 @@ public:
                          //     a la base para `base.m(args)`.
                          bool nonVirtual = false;
                          const clang::CXXRecordDecl* dynamicTarget = nullptr;
-                         bool exceptionDescriptor = false; };
+                         bool exceptionDescriptor = false;
+                         bool throwValue = false;
+                         bool throwConstValue = false; };
         const auto hasByValueRecordParam = [](const clang::FunctionDecl& function) {
             for (unsigned index = 0; index < function.getNumParams(); ++index)
                 if (cppNonTrivialRecordValue(function.getParamDecl(index)->getType())) return true;
@@ -6117,6 +6119,17 @@ public:
                             Request request{descriptor, record, nullptr};
                             request.exceptionDescriptor = true;
                             requests.push_back(std::move(request));
+                        }
+                        for (const bool isConst : {false, true})
+                        {
+                            const auto throwValue = cppThrowValueThunkSymbol(*recordUsr, isConst);
+                            if (wanted.contains(throwValue) && found.insert(throwValue).second)
+                            {
+                                Request request{throwValue, record, nullptr};
+                                request.throwValue = true;
+                                request.throwConstValue = isConst;
+                                requests.push_back(std::move(request));
+                            }
                         }
                         std::vector<const clang::CXXRecordDecl*> pending{record};
                         std::set<const clang::CXXRecordDecl*> seen;
@@ -6456,6 +6469,17 @@ public:
             const auto& request = requests[requestIndex];
             const auto* method = request.method;
             const auto& name = request.symbol;
+            if (request.throwValue)
+            {
+                const auto spelling = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
+                if (spelling.find("(anonymous") != std::string::npos ||
+                    spelling.find("(unnamed") != std::string::npos ||
+                    spelling.find("(lambda") != std::string::npos || !written.insert(name).second) continue;
+                snippets.emplace_back(requestIndex, "using " + name + "_type = " + spelling +
+                    ";\nextern \"C\" inline void " + name + "(" + (request.throwConstValue ? "const " : "") +
+                    name + "_type* value) { throw *value; }\n");
+                continue;
+            }
             if (request.exceptionDescriptor)
             {
                 const auto spelling = clang::QualType(context.getCanonicalTagType(request.record)).getAsString(policy);
@@ -7029,7 +7053,7 @@ public:
         // the driver reports this only if the requested symbol remains undefined.
         const auto rememberGeneratedTypeFailure = [&](const std::pair<std::size_t, std::string>& entry) {
             const auto& request = requests[entry.first];
-            if (!request.dynamicTarget && !request.exceptionDescriptor) return;
+            if (!request.dynamicTarget && !request.exceptionDescriptor && !request.throwValue) return;
             std::vector<std::string> messages;
             std::function<void(const CppSessionDiagnostic&)> collect = [&](const CppSessionDiagnostic& diagnostic) {
                 messages.push_back(describeCppDiagnostic(diagnostic));
@@ -7068,7 +7092,8 @@ public:
                 for (std::size_t index = 0; index < current.size(); ++index)
                     if (!bad.contains(index)) kept.push_back(std::move(current[index]));
                     else if (requests[current[index].first].dynamicTarget ||
-                             requests[current[index].first].exceptionDescriptor)
+                             requests[current[index].first].exceptionDescriptor ||
+                             requests[current[index].first].throwValue)
                     {
                         std::vector<std::pair<std::size_t, std::string>> one{current[index]};
                         if (!compile(one) && !callbackFailed) rememberGeneratedTypeFailure(one.front());
