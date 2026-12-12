@@ -1591,6 +1591,17 @@ bool ProjectMethodBodyModel::rejectBorrowedAssignmentEscape(
     std::size_t scopeOrdinal,
     diagnostics::DiagnosticEngine& diagnostics) const
 {
+    // A C++ record value assignment copies into an existing object; it does not
+    // store the borrowed source reference in the destination field.
+    if (expression != nullptr && expression->tokenKind() == TokenKind::Equal &&
+        left.valid && left.assignable && right.valid && left.typeKey == right.typeKey &&
+        left.typeKey.starts_with("type:") && !left.typeKey.ends_with('*') && nameLookup_ != nullptr)
+    {
+        const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(left.typeKey).substr(5));
+        const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+        if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord)
+            return false;
+    }
     const NamedTypeDeclaration* targetType = right.readonlyBorrowedObject
         ? namedTypeForTypeKey(left.typeKey) : nullptr;
     const bool assignmentTargetOwnable =
