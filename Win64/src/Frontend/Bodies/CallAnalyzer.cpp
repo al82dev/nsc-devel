@@ -1499,7 +1499,9 @@ ProjectImplicitConversion ProjectMethodBodyModel::evaluateNamespaceFunctionCandi
     // X2: any prvalue (an `int` too) binds a `T&&` better than a `const T&`, as in C++. / Cualquier prvalue.
     if (rvalueArgument && !placeReference && parameter.cppConstReference && conversion.exists() &&
         (cppRecordTypeKey(parameter.pointeeTypeKey) ||
-         (conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable)))
+         (conversion.kind == ProjectConversionKind::Identity && !arguments[argumentOrdinal].addressable) ||
+         (conversion.kind == ProjectConversionKind::Numeric &&
+          isCppArithmeticArgumentType(parameter.pointeeTypeKey))))
         ++conversion.rank;
     // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
     //     address; another type is converted and materialized (X3c class-to-C++-base conversions bind by value).
@@ -7813,7 +7815,9 @@ void ProjectMethodBodyModel::evaluateCallCandidateArgument(
     // X2: any prvalue (an `int` too) binds a `T&&` better than a `const T&`, as in C++. / Cualquier prvalue.
     if (rvalueArgument && !placeReference && parameter.cppConstReference && conversion.exists() &&
         (cppRecordTypeKey(parameter.pointeeTypeKey) ||
-         (conversion.kind == ProjectConversionKind::Identity && !argument.addressable)))
+         (conversion.kind == ProjectConversionKind::Identity && !argument.addressable) ||
+         (conversion.kind == ProjectConversionKind::Numeric &&
+          isCppArithmeticArgumentType(parameter.pointeeTypeKey))))
         ++conversion.rank;
     // PR1 / BR1: only the object itself (or its public non-virtual base subobject via CppPointerUpcast) is bound by
     //     address; another type is converted and materialized (X3c class-to-C++-base conversions bind by value).
