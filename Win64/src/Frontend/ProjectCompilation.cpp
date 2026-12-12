@@ -1563,8 +1563,20 @@ bool ProjectCompilation::compileProjectGenerics(
     genericModel_->setCaptureForeignReferenceCandidates(!cppProjectSessions_.empty());
     {
         std::vector<ProjectGenericModel::ImportedEnumConstant> constants;
+        std::vector<ProjectGenericModel::ImportedTypeOrigin> origins;
         for (const auto& type : experimentalCppImportedTypes_)
         {
+            if (type.accessibility == NamedTypeAccessibility::Public && type.deferredImportError.empty())
+            {
+                std::string ns;
+                for (const auto& segment : type.identity.namespaceSegments())
+                {
+                    if (!ns.empty()) ns += '.';
+                    ns += segment;
+                }
+                origins.push_back({type.projectOrdinal, type.identity.fullyQualifiedName(), ns,
+                    type.identity.key(), type.clangUsr.value_or(type.identity.key())});
+            }
             if (type.origin != CppImportedTypeOrigin::CppEnum || !type.cppEnumScoped.has_value() ||
                 *type.cppEnumScoped || !type.enumBase || type.isIncomplete ||
                 !type.deferredImportError.empty() || type.accessibility != NamedTypeAccessibility::Public)
@@ -1576,6 +1588,7 @@ bool ProjectCompilation::compileProjectGenerics(
                     member.clangUsr.value_or(type.identity.key() + "." + member.name)});
         }
         genericModel_->setImportedEnumConstants(std::move(constants));
+        genericModel_->setImportedTypeOrigins(std::move(origins));
     }
     {
         std::set<std::string> names;

@@ -109,6 +109,18 @@ public:
     {
         importedEnumConstants_ = std::move(values);
     }
+    struct ImportedTypeOrigin final
+    {
+        std::size_t projectOrdinal;
+        std::string qualifiedName;
+        std::string namespaceName;
+        std::string identity;
+        std::string usr;
+    };
+    void setImportedTypeOrigins(std::vector<ImportedTypeOrigin> values)
+    {
+        importedTypeOrigins_ = std::move(values);
+    }
     std::span<const GenericSpecializationRecord> specializations() const noexcept;
     // Returns the immediate source of a cloned construction, or null when it is unknown.
     // The source remains owned by the compilation's syntax arenas.
@@ -1793,6 +1805,7 @@ private:
     std::set<std::string> cppClassTemplateNames_;
     CppScalarTypeProvider cppScalarTypeProvider_; // L-126
     std::vector<ImportedEnumConstant> importedEnumConstants_;
+    std::vector<ImportedTypeOrigin> importedTypeOrigins_;
     std::unordered_set<const ast::AstNode*> materializedGenericLambdas_;
     std::unordered_map<const ast::AstNode*, std::size_t> genericLambdaTemplateOrdinals_;
     std::unordered_map<const ast::AstNode*, std::string> genericLambdaCarrierKeys_;

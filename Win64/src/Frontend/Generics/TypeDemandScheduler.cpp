@@ -574,7 +574,36 @@ void ProjectGenericModel::recordDeclaredTypeIdentity(
 {
     const DeclaredTypeIdentity* declaration =
         resolveDeclaredTypeIdentity(syntax, projectOrdinal, namespaceName, scope);
-    if (declaration == nullptr) return;
+    if (declaration == nullptr)
+    {
+        if (syntax == nullptr || syntax->originProjectOrdinal().has_value()) return;
+        const auto context = makeQualifiedNameSite(namespaceName, {}, scope);
+        for (const auto& rung : qualifiedNameLadder(context.site, syntax->baseName()))
+        {
+            const ImportedTypeOrigin* selected = nullptr;
+            bool ambiguous = false;
+            for (const auto& spelling : rung.spellings)
+                for (const auto& candidate : importedTypeOrigins_)
+                {
+                    if (candidate.qualifiedName != spelling) continue;
+                    const bool same = candidate.projectOrdinal == projectOrdinal;
+                    const bool referenced = !same && projectVisible(projectOrdinal, candidate.projectOrdinal);
+                    const bool visible = rung.tier == QualifiedNameTier::ImportedNamespace ? same || referenced :
+                        rung.tier == QualifiedNameTier::ReferencedModule ? referenced : same;
+                    if (!visible) continue;
+                    if (selected != nullptr && selected->usr != candidate.usr) ambiguous = true;
+                    else selected = &candidate;
+                }
+            if (ambiguous) return;
+            if (selected == nullptr) continue;
+            std::string canonical = "type:" + selected->identity;
+            appendTypeModifiers(canonical, syntax);
+            recordResolvedTypeIdentity(syntax, std::move(canonical));
+            recordResolvedTypeOrigin(syntax, {selected->projectOrdinal, selected->namespaceName});
+            return;
+        }
+        return;
+    }
     std::string canonical = "type:" + declaration->identityKey;
     appendTypeModifiers(canonical, syntax);
     resolvedTypeIdentityBySyntax_[syntax] = std::move(canonical);
