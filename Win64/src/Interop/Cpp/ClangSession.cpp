@@ -4405,6 +4405,10 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             {
                                 const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
                                 if (base.getAccessSpecifier() != clang::AS_public || !baseRecord) continue;
+                                // A public base specialization may still be lazy in Clang's AST. Complete it
+                                // before examining its members, just as a C++ member lookup would.
+                                if (!baseRecord->getDefinition() && sema && !base.getType()->isDependentType())
+                                    sema->isCompleteType(base.getBeginLoc(), base.getType());
                                 baseRecord = baseRecord->getDefinition();
                                 if (!baseRecord || baseRecord->isDependentContext() ||
                                     std::find(next.begin(), next.end(), baseRecord) != next.end()) continue;
