@@ -4744,6 +4744,23 @@ void ProjectMethodBodyModel::validateVariableInitializerConversion(
                 "' from a runtime string: " + reason);
         return;
     }
+    if (!conversion.exists() && initializer.valid && namespaceFunctionModel_ != nullptr &&
+        nameLookup_ != nullptr && typeKey.starts_with("type:") && !typeKey.ends_with('*'))
+    {
+        const auto ordinal = nameLookup_->typeOrdinalForIdentity(typeKey.substr(5));
+        const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+        if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord &&
+            imported->cppHasConstructorTemplates && imported->clangUsr)
+        {
+            CppTemplateDeductionRequest request;
+            request.syntax = variable;
+            request.range = variable->first()->range();
+            request.projectOrdinal = imported->projectOrdinal;
+            request.qualifiedNames = {"@constructor:" + *imported->clangUsr};
+            request.argumentTypeKeys = {initializer.typeKey};
+            recordCppTemplateDeductionInCallable(std::move(request));
+        }
+    }
     if (!conversion.exists() && !reportTupleConversionFailure(
             initializer.typeKey, typeKey, variable->first()->range(), diagnostics))
         diagnostics.report(
