@@ -27,6 +27,7 @@
 #include "nativesharp/AST/AstNode.h"
 #include "nativesharp/AST/TypeSyntax.h"
 #include "nativesharp/Language/CallableSemantics.h"
+#include "nativesharp/Language/GenericSemantics.h"
 #include "nativesharp/Parser/Parser.h"
 #include "nativesharp/Lexer/TokenKind.h"
 #include "nativesharp/Source/SourceFile.h"
@@ -7587,6 +7588,33 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
                                       const std::map<std::string, std::string>& aliases,
                                       interop::CppTemplateArgument& out) -> bool {
         if (arg == nullptr) return false;
+        std::string constantType;
+        std::string constantValue;
+        if (language::parseConstGenericArgumentMarker(arg->baseName(), constantType, constantValue))
+        {
+            if (constantType == "builtin:bool")
+            {
+                if (constantValue != "true" && constantValue != "false") return false;
+                out.kind = interop::CppTemplateArgument::Kind::Boolean;
+                out.boolean = constantValue == "true";
+                return true;
+            }
+            if (!constantType.starts_with("builtin:")) return false;
+            try
+            {
+                std::size_t consumed = 0;
+                const auto bits = std::stoull(constantValue, &consumed, 10);
+                if (consumed != constantValue.size()) return false;
+                out.kind = interop::CppTemplateArgument::Kind::Integral;
+                out.integral = static_cast<std::int64_t>(bits);
+                out.integralUnsigned = bits > static_cast<std::uint64_t>(INT64_MAX) &&
+                    (constantType == "builtin:byte" || constantType == "builtin:ushort" ||
+                     constantType == "builtin:uint" || constantType == "builtin:ulong" ||
+                     constantType == "builtin:nuint" || constantType == "builtin:char");
+                return true;
+            }
+            catch (...) { return false; }
+        }
         if (arg->constExpression() != nullptr)
         {
             const ast::AstNode* expr = arg->constExpression();
@@ -7756,7 +7784,8 @@ bool ProjectCompilation::instantiateCppTemplatesAfterGenerics(std::string& loadE
         {
             key += "|" + std::to_string(static_cast<int>(argument.kind)) + ":" + argument.builtin + ":" +
                 argument.recordUsr.value_or("") + ":" + std::to_string(argument.pointerDepth) + ":" +
-                std::to_string(argument.integral) + ":" + (argument.boolean ? "1" : "0") + ":" +
+                std::to_string(argument.integral) + ":" + (argument.integralUnsigned ? "u" : "s") + ":" +
+                (argument.boolean ? "1" : "0") + ":" +
                 (argument.nativeStruct ? argument.nativeStruct->moduleName + "::" +
                     argument.nativeStruct->name : std::string());
             for (const auto& nested : argument.nestedMembers) key += "::" + nested;
