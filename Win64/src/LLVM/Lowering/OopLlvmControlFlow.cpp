@@ -436,8 +436,10 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
                 {
                     const auto* type = part->exceptionTypeOrdinal
                         ? nameLookup_.cppImportedType(*part->exceptionTypeOrdinal) : nullptr;
-                    if (!type || type->origin != frontend::CppImportedTypeOrigin::CppRecord ||
-                        part->catchHasFilter || !part->localOrdinal || part->calleeName.empty())
+                    const bool catchAll = part->catchAll && !part->exceptionTypeOrdinal && !part->localOrdinal;
+                    if (part->catchHasFilter || (!catchAll &&
+                        (!type || type->origin != frontend::CppImportedTypeOrigin::CppRecord ||
+                         !part->localOrdinal || part->calleeName.empty())))
                         unsupported = true;
                 }
                 for (const auto& child : part->children) self(self, child.get());
@@ -471,21 +473,30 @@ bool OopLlvmImplementation::lowerTryRegion(const frontend::ProjectOopMirNode* no
             for (std::size_t index = 0; index < catchNodes.size(); ++index)
             {
                 const auto* handler = catchNodes[index];
-                const auto local = localStorage_.find(*handler->localOrdinal);
-                if (local == localStorage_.end() || !local->second)
-                    return fail(error, "C++ catch reference has no storage");
-                LLVMValueRef descriptor = LLVMGetNamedGlobal(module_, handler->calleeName.c_str());
-                if (!descriptor) descriptor = LLVMAddGlobal(module_, LLVMInt8TypeInContext(context_),
-                    handler->calleeName.c_str());
-                if (!descriptor) return fail(error, "cannot declare C++ exception type descriptor");
+                const bool catchAll = handler->catchAll && !handler->exceptionTypeOrdinal && !handler->localOrdinal;
+                LLVMTypeRef pointer = LLVMPointerTypeInContext(context_, 0);
+                LLVMValueRef descriptor = LLVMConstNull(pointer);
+                LLVMValueRef storage = LLVMConstNull(pointer);
+                if (!catchAll)
+                {
+                    const auto local = localStorage_.find(*handler->localOrdinal);
+                    if (local == localStorage_.end() || !local->second)
+                        return fail(error, "C++ catch reference has no storage");
+                    storage = local->second;
+                    descriptor = LLVMGetNamedGlobal(module_, handler->calleeName.c_str());
+                    if (!descriptor) descriptor = LLVMAddGlobal(module_, LLVMInt8TypeInContext(context_),
+                        handler->calleeName.c_str());
+                    if (!descriptor) return fail(error, "cannot declare C++ exception type descriptor");
+                }
                 LLVMBasicBlockRef block = appendBlock("cpp.eh.catch." + std::to_string(index));
                 LLVMAddHandler(catches, block);
                 enterBlock(block);
-                LLVMValueRef args[] = {descriptor, LLVMConstInt(LLVMInt32TypeInContext(context_), 8, 0), local->second};
+                LLVMValueRef args[] = {descriptor,
+                    LLVMConstInt(LLVMInt32TypeInContext(context_), catchAll ? 64 : 8, 0), storage};
                 LLVMValueRef pad = LLVMBuildCatchPad(builder_, catches, args, 3, "cpp.eh.pad");
                 if (!pad) return fail(error, "cannot create C++ exception catch pad");
                 funcletStack_.push_back(FuncletContext{pad, FuncletKind::CppCatch, activeCleanupRegions_.size(), nullptr, enclosingDispatch});
-                if (!emitDebugCatchParameter(handler, local->second, error)) { funcletStack_.pop_back(); return false; }
+                if (!catchAll && !emitDebugCatchParameter(handler, storage, error)) { funcletStack_.pop_back(); return false; }
                 const bool ok = lowerStatement(handler->children.front().get(), error);
                 if (!ok) { funcletStack_.pop_back(); return false; }
                 if (!terminated()) LLVMBuildCatchRet(builder_, pad, cont);
