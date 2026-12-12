@@ -237,7 +237,33 @@ bool ProjectMethodBodyModel::analyzeBaseMemberReceiver(
     const bool implicitObjectBase = baseType.has_value() && nameLookup_ != nullptr &&
         *baseType < nameLookup_->namedTypes().size() &&
         nameLookup_->namedTypes()[*baseType].identity.fullyQualifiedName() == "NativeSharp.Core.Object";
-    if (!baseType.has_value() || implicitObjectBase)
+    bool nativeBaseHasMember = false;
+    if (baseType.has_value() && !implicitObjectBase && expression != nullptr && memberModel_ != nullptr)
+    {
+        auto current = baseType;
+        while (current.has_value())
+        {
+            bool found = !memberModel_->findMembers(*current, expression->text()).empty();
+            // Properties may be represented by accessors rather than a member with
+            // the source name. They must keep priority over any imported C++ base.
+            for (const auto& prefix : {"get_", "set_"})
+            {
+                for (const std::size_t ordinal : memberModel_->findMembers(*current, prefix + expression->text()))
+                {
+                    if (ordinal < memberModel_->members().size() &&
+                        memberModel_->members()[ordinal].isPropertyAccessor)
+                        found = true;
+                }
+            }
+            if (found)
+            {
+                nativeBaseHasMember = true;
+                break;
+            }
+            current = inheritanceModel_->baseTypeOrdinal(*current);
+        }
+    }
+    if (!baseType.has_value() || implicitObjectBase || !nativeBaseHasMember)
     {
         // X3b: a NativeSharp class deriving directly from a C++ class (no user NativeSharp base class)
         // resolves `base` to its C++ base (preserving `Object` fallback for Object's own methods).
@@ -257,17 +283,26 @@ bool ProjectMethodBodyModel::analyzeBaseMemberReceiver(
             }
         }
         std::optional<std::size_t> selectedCppBase;
+        bool ambiguousCppBase = false;
         if (!cppBases.empty() && expression != nullptr && memberModel_ != nullptr)
         {
             for (const std::size_t candidateBase : cppBases)
             {
                 if (!memberModel_->findMembers(candidateBase, expression->text()).empty())
                 {
+                    if (selectedCppBase.has_value() && baseType.has_value() && !implicitObjectBase)
+                    {
+                        // More than one C++ base offers this name: preserve the ordinary
+                        // NativeSharp lookup error instead of choosing one arbitrarily.
+                        selectedCppBase.reset();
+                        ambiguousCppBase = true;
+                        break;
+                    }
                     selectedCppBase = candidateBase;
-                    break;
+                    if (!baseType.has_value() || implicitObjectBase) break;
                 }
             }
-            if (!selectedCppBase.has_value())
+            if (!selectedCppBase.has_value() && !ambiguousCppBase)
             {
                 const bool objectHasMember = implicitObjectBase &&
                     !memberModel_->findMembers(*baseType, expression->text()).empty();
@@ -278,6 +313,12 @@ bool ProjectMethodBodyModel::analyzeBaseMemberReceiver(
         {
             selectedCppBase = cppBases.front();
         }
+        // Do not redirect a missing member of a NativeSharp base to an unrelated C++ base.
+        // A fallback is valid only when the requested member actually exists there.
+        if (selectedCppBase.has_value() && baseType.has_value() && !implicitObjectBase &&
+            expression != nullptr && memberModel_ != nullptr &&
+            memberModel_->findMembers(*selectedCppBase, expression->text()).empty())
+            selectedCppBase.reset();
         if (selectedCppBase.has_value())
         {
             // Keep the receiver's value typeKey as the NativeSharp class so HIR ThisValue lowers through
