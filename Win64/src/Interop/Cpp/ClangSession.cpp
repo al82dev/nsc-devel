@@ -4373,13 +4373,8 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                     ownFieldPosition.assign(position.begin(),
                         position.begin() + static_cast<std::ptrdiff_t>(std::min(ownFieldCount, position.size())));
                 }
-                // EN: T12-004. The instance methods of public bases, virtual or not, are methods of the derived
-                //     record called through the Clang adapter, which adjusts this. The same hiding and ambiguity
-                //     rules as for fields apply, by name over every member a base declares.
-                // ES: T12-004. Los metodos de instancia de las bases publicas, virtuales o no, son metodos del
-                //     record derivado llamados mediante el adaptador de Clang, que ajusta this. Rigen las mismas
-                //     reglas de ocultacion y ambiguedad que para los campos, por nombre sobre todo miembro que
-                //     declara una base.
+                // Public inherited methods participate in derived lookup. Instance calls use an adapter to
+                // adjust the receiver; static calls retain the original symbol or a default-argument adapter.
                 if (recordUsr)
                 {
                     std::set<std::string> hidden = ownNames;
@@ -4429,7 +4424,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                         publicUsing.contains(method->getNameAsString());
                                     const bool protectedVirtual =
                                         method->getAccess() == clang::AS_protected && method->isVirtual();
-                                    if (method->isStatic() || method->isDependentContext() ||
+                                    if (method->isDependentContext() ||
                                         method->getDescribedFunctionTemplate() || method->isDeleted() ||
                                         (method->getAccess() != clang::AS_public && !usingExposed && !protectedVirtual) ||
                                         llvm::isa<clang::CXXConstructorDecl>(method) ||
@@ -4445,18 +4440,22 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             // Two subobjects of the declaring base (a non-virtual diamond) make the call
                             // ambiguous in C++. / Dos subobjetos de la base declarante la hacen ambigua.
                             clang::CXXBasePaths paths(true, true, false);
-                            if (!cppRecord->isDerivedFrom(methods.front()->getParent(), paths) ||
-                                paths.isAmbiguous(astContext.getCanonicalType(
-                                    astContext.getCanonicalTagType(methods.front()->getParent())))) continue;
+                            if (!cppRecord->isDerivedFrom(methods.front()->getParent(), paths)) continue;
+                            const bool ambiguousBase = paths.isAmbiguous(astContext.getCanonicalType(
+                                astContext.getCanonicalTagType(methods.front()->getParent())));
                             for (const auto* method : methods)
                             {
+                                if (ambiguousBase && !method->isStatic()) continue;
                                 auto inherited = captureMethod(method);
                                 const auto usr = declarationUsr(method);
                                 if (!usr) continue;
                                 inherited.inherited = true;
                                 if (exposed.contains(method)) inherited.access = CppAccess::Public; // UD1
-                                inherited.dllImport = false;
-                                inherited.dispatchSymbol = cppMemberThunkSymbol(*recordUsr, *usr);
+                                if (!inherited.isStatic)
+                                {
+                                    inherited.dllImport = false;
+                                    inherited.dispatchSymbol = cppMemberThunkSymbol(*recordUsr, *usr);
+                                }
                                 // EN: ID1. An inherited public method with default arguments is called with fewer
                                 //     arguments too (`body->activate()` for btCollisionObject::activate(bool = false)
                                 //     on a btRigidBody*): one member adapter of the derived record per number of
@@ -4465,7 +4464,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 //     llama con menos argumentos: un adaptador de miembro del record derivado por
                                 //     cada numero de argumentos escritos, como los metodos propios (T19-006).
                                 const bool inheritedByValueParam = inherited.kind == CppMethodKind::Method &&
-                                    !inherited.isStatic && !inherited.variadic &&
+                                    !inherited.variadic &&
                                     inherited.refQualifier == CppMethodRefQualifier::None &&
                                     std::any_of(method->param_begin(), method->param_end(),
                                                 [](const clang::ParmVarDecl* p) {
@@ -4495,7 +4494,7 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                         .getCanonicalType().getAsString();
                                 };
                                 const auto inheritedThunkStart = inherited.kind == CppMethodKind::Method &&
-                                        !inherited.isStatic && !inherited.variadic &&
+                                        !inherited.variadic &&
                                         inherited.refQualifier == CppMethodRefQualifier::None
                                     ? defaultArgumentThunkStart(inherited.parameters, true) : std::nullopt;
                                 if (inheritedThunkStart)
@@ -4505,7 +4504,10 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                     {
                                         CppMethodDeclaration thunk = inherited;
                                         thunk.parameters.resize(arity);
-                                        thunk.dispatchSymbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity);
+                                        const auto symbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, arity);
+                                        if (inherited.isStatic) thunk.externalSymbol = symbol;
+                                        else thunk.dispatchSymbol = symbol;
+                                        thunk.dllImport = false;
                                         thunk.isTrivial = false;
                                         thunk.clangUsr = cppDefaultArgumentThunkUsr(*usr, arity);
                                         if (inheritedByValueParam) adaptInheritedByValue(thunk, arity);
@@ -4520,7 +4522,10 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                                 if (inheritedByValueParam)
                                 {
                                     const std::size_t fullArity = inherited.parameters.size();
-                                    inherited.dispatchSymbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, fullArity);
+                                    const auto symbol = cppDefaultArgumentThunkSymbol(*recordUsr, *usr, fullArity);
+                                    if (inherited.isStatic) inherited.externalSymbol = symbol;
+                                    else inherited.dispatchSymbol = symbol;
+                                    inherited.dllImport = false;
                                     inherited.isTrivial = false;
                                     inherited.clangUsr = cppDefaultArgumentThunkUsr(*usr, fullArity);
                                     adaptInheritedByValue(inherited, fullArity);
