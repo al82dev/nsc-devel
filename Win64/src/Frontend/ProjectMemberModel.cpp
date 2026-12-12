@@ -501,13 +501,22 @@ bool ProjectMemberModel::setExperimentalCppStaticMethods(
         // T19-006: the C++ spellings keep overloads with equal NativeSharp types apart. / Las separan.
         signature += method.cppSignatureSuffix;
         const auto [symbol, inserted] = symbols.emplace(std::pair{method.projectOrdinal, method.externalSymbol}, &method);
+        // A decorated C++ symbol identifies the same static member when it is reached through a public base.
+        // As for inherited static fields, retain the ABI and type checks before accepting the shared symbol.
+        const bool sharedSymbol = (symbol->second->sharedExternalSymbolVerified && method.sharedExternalSymbolVerified) ||
+            method.externalSymbol.starts_with('?');
         if (!signatures.insert(std::move(signature)).second || (!inserted &&
-            (!symbol->second->sharedExternalSymbolVerified || !method.sharedExternalSymbolVerified ||
-             symbol->second->name != method.name ||
+            (!sharedSymbol || symbol->second->name != method.name ||
              sharedCppTypeKeyShape(symbol->second->returnTypeKey) != sharedCppTypeKeyShape(method.returnTypeKey) ||
              sharedCppTypeKeyShapes(symbol->second->parameterTypeKeys) != sharedCppTypeKeyShapes(method.parameterTypeKeys) ||
              symbol->second->returnPointeeReadonly != method.returnPointeeReadonly ||
              symbol->second->parameterPointeeReadonly != method.parameterPointeeReadonly ||
+             symbol->second->parameterPassKinds != method.parameterPassKinds ||
+             symbol->second->parameterRvalueReferences != method.parameterRvalueReferences ||
+             symbol->second->parameterPointeeWideCharacter != method.parameterPointeeWideCharacter ||
+             symbol->second->returnsReference != method.returnsReference ||
+             symbol->second->returnsReadonlyReference != method.returnsReadonlyReference ||
+             symbol->second->constructedResult != method.constructedResult ||
              symbol->second->objectSizeModes != method.objectSizeModes || symbol->second->dllImport != method.dllImport)))
         { error = "duplicate C++ static method signature or symbol"; return false; }
     }
