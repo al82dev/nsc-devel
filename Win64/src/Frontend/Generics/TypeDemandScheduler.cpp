@@ -1,4 +1,7 @@
 #include "nativesharp/Frontend/ProjectGenericModel.h"
+#include "nativesharp/Frontend/ProjectIntegerEvaluator.h"
+#include "nativesharp/Frontend/QualifiedNameLadder.h"
+#include "nativesharp/Language/GenericSemantics.h"
 #include "../Internal/CloneDepthGuard.h"
 #include "../Cache/CachePayloadReader.h"
 #include "../Internal/EnumConstResolver.h"
@@ -493,6 +496,53 @@ bool ProjectGenericModel::executeTypeDemandWaves(
     return !diagnostics.hasErrors();
 }
 
+bool ProjectGenericModel::processImportedEnumArgument(
+    ProjectSyntaxUnit& unit, ast::TypeSyntax* syntax, const std::string& namespaceName,
+    const GenericLookupScope& scope)
+{
+    if (syntax == nullptr || !syntax->typeArguments().empty() || !syntax->modifiers().empty() ||
+        syntax->originProjectOrdinal().has_value() || importedEnumConstants_.empty())
+        return false;
+    const std::string& written = syntax->baseName();
+    const std::size_t dot = written.find('.');
+    if (dot == std::string::npos) return false;
+    const std::string root = written.substr(0, dot);
+    if (scope.findValueType(root) != nullptr || scope.typeParameters.read().contains(root) ||
+        scope.constParameters.read().contains(root) || scope.typeAliases.read().contains(root) ||
+        resolveDeclaredTypeIdentity(syntax, unit.projectOrdinal(), namespaceName, scope) != nullptr)
+        return false;
+
+    const auto context = makeQualifiedNameSite(namespaceName, {}, scope);
+    for (const auto& rung : qualifiedNameLadder(context.site, written))
+    {
+        const ImportedEnumConstant* selected = nullptr;
+        bool ambiguous = false;
+        for (const auto& spelling : rung.spellings)
+            for (const auto& candidate : importedEnumConstants_)
+            {
+                if (candidate.qualifiedName != spelling) continue;
+                const bool same = candidate.projectOrdinal == unit.projectOrdinal();
+                const bool referenced = !same && projectVisible(unit.projectOrdinal(), candidate.projectOrdinal);
+                const bool visible = rung.tier == QualifiedNameTier::ImportedNamespace ? same || referenced :
+                    rung.tier == QualifiedNameTier::ReferencedModule ? referenced : same;
+                if (!visible) continue;
+                if (selected != nullptr && (selected->identity != candidate.identity ||
+                    selected->underlyingType != candidate.underlyingType || selected->bits != candidate.bits))
+                    ambiguous = true;
+                else selected = &candidate;
+            }
+        if (ambiguous) return false;
+        if (selected == nullptr) continue;
+        if (!ProjectIntegerEvaluator::isIntegerType(selected->underlyingType)) return false;
+        const auto bits = ProjectIntegerEvaluator::normalize(selected->bits, selected->underlyingType);
+        const std::string value = ProjectIntegerEvaluator::isSignedInteger(selected->underlyingType)
+            ? std::to_string(static_cast<std::int64_t>(bits)) : std::to_string(bits);
+        syntax->setBaseName(language::constGenericArgumentMarker(selected->underlyingType, value));
+        return true;
+    }
+    return false;
+}
+
 std::optional<bool> ProjectGenericModel::processNestedTypeSyntax(
     ProjectSyntaxUnit& unit,
     ast::TypeSyntax* syntax,
@@ -728,6 +778,14 @@ bool ProjectGenericModel::processTypeSyntax(
         appendTypeModifiers(canonical, syntax);
         resolvedTypeIdentityBySyntax_[syntax] = std::move(canonical);
         return true;
+    }
+    for (std::size_t i = 0; i < syntax->typeArguments().size() && !state->record.parameterSyntaxes.empty(); ++i)
+    {
+        const std::size_t parameter = std::min(i, state->record.parameterSyntaxes.size() - 1);
+        const auto kind = state->record.parameterSyntaxes[parameter].kind;
+        if ((i == parameter && kind == ast::GenericParameterSyntaxKind::Constant) ||
+            kind == ast::GenericParameterSyntaxKind::ConstantPack)
+            processImportedEnumArgument(unit, syntax->typeArguments()[i], namespaceName, scope);
     }
     if (!normalizeGenericArguments(
             state->record, syntax->typeArguments(), syntax->range(), diagnostics))

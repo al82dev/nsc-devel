@@ -1562,6 +1562,22 @@ bool ProjectCompilation::compileProjectGenerics(
             ProjectGenericModel::DefaultMaximumInstantiationCount));
     genericModel_->setCaptureForeignReferenceCandidates(!cppProjectSessions_.empty());
     {
+        std::vector<ProjectGenericModel::ImportedEnumConstant> constants;
+        for (const auto& type : experimentalCppImportedTypes_)
+        {
+            if (type.origin != CppImportedTypeOrigin::CppEnum || !type.cppEnumScoped.has_value() ||
+                *type.cppEnumScoped || !type.enumBase || type.isIncomplete ||
+                !type.deferredImportError.empty() || type.accessibility != NamedTypeAccessibility::Public)
+                continue;
+            for (const auto& member : type.scopedEnumMembers)
+                constants.push_back({type.projectOrdinal,
+                    type.identity.fullyQualifiedName() + "." + member.name,
+                    "builtin:" + type.enumBase->name, member.bits,
+                    member.clangUsr.value_or(type.identity.key() + "." + member.name)});
+        }
+        genericModel_->setImportedEnumConstants(std::move(constants));
+    }
+    {
         std::set<std::string> names;
         for (const auto& [project, qualified] : cppFunctionTemplates_)
             for (const auto& name : qualified)

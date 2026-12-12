@@ -97,6 +97,18 @@ public:
     using CppScalarTypeProvider = std::function<std::string(
         const std::string& owner, const std::string& name, std::optional<std::size_t> callArguments)>;
     void setCppScalarTypeProvider(CppScalarTypeProvider provider) { cppScalarTypeProvider_ = std::move(provider); }
+    struct ImportedEnumConstant final
+    {
+        std::size_t projectOrdinal;
+        std::string qualifiedName;
+        std::string underlyingType;
+        std::uint64_t bits;
+        std::string identity;
+    };
+    void setImportedEnumConstants(std::vector<ImportedEnumConstant> values)
+    {
+        importedEnumConstants_ = std::move(values);
+    }
     std::span<const GenericSpecializationRecord> specializations() const noexcept;
     // Returns the immediate source of a cloned construction, or null when it is unknown.
     // The source remains owned by the compilation's syntax arenas.
@@ -894,6 +906,8 @@ private:
         // NSC305-G08. When non-null, receives the canonical specialization key of the materialized
         // type specialization (the SpecializationId that the demand-driven planner will use).
         std::string* outSpecializationKey = nullptr);
+    bool processImportedEnumArgument(ProjectSyntaxUnit& unit, ast::TypeSyntax* syntax,
+        const std::string& namespaceName, const GenericLookupScope& scope);
     std::optional<bool> processNestedTypeSyntax(
         ProjectSyntaxUnit& unit,
         ast::TypeSyntax* syntax,
@@ -1778,6 +1792,7 @@ private:
     std::set<std::string> cppFunctionTemplateNames_;
     std::set<std::string> cppClassTemplateNames_;
     CppScalarTypeProvider cppScalarTypeProvider_; // L-126
+    std::vector<ImportedEnumConstant> importedEnumConstants_;
     std::unordered_set<const ast::AstNode*> materializedGenericLambdas_;
     std::unordered_map<const ast::AstNode*, std::size_t> genericLambdaTemplateOrdinals_;
     std::unordered_map<const ast::AstNode*, std::string> genericLambdaCarrierKeys_;

@@ -2109,6 +2109,24 @@ bool ProjectGenericModel::processGenericCall(
     const std::vector<TemplateState*>& shared = resolution.shared;
     if (shared.size() > 1U)
     {
+        for (std::size_t i = 0; i < call->typeSyntaxes().size(); ++i)
+        {
+            bool allConstant = true;
+            bool anyCandidate = false;
+            for (const TemplateState* candidate : shared)
+            {
+                if (!genericArityAccepts(candidate->record, call->typeSyntaxes().size())) continue;
+                anyCandidate = true;
+                if (candidate->record.parameterSyntaxes.empty()) { allConstant = false; break; }
+                const std::size_t parameter = std::min(i, candidate->record.parameterSyntaxes.size() - 1);
+                const auto kind = candidate->record.parameterSyntaxes[parameter].kind;
+                if (!((i == parameter && kind == ast::GenericParameterSyntaxKind::Constant) ||
+                      kind == ast::GenericParameterSyntaxKind::ConstantPack))
+                { allConstant = false; break; }
+            }
+            if (anyCandidate && allConstant)
+                processImportedEnumArgument(unit, call->typeSyntaxes()[i], namespaceName, scope);
+        }
         return materializeSharedOverloads(
             unit, call, callee, methodName, namespaceName, shared, closedOwner, closedOwnerKey, diagnostics);
     }
@@ -2179,6 +2197,14 @@ bool ProjectGenericModel::processGenericCall(
                 " type argument(s) but received " +
                 std::to_string(call->typeSyntaxes().size()));
         return false;
+    }
+    for (std::size_t i = 0; i < call->typeSyntaxes().size() && !state->record.parameterSyntaxes.empty(); ++i)
+    {
+        const std::size_t parameter = std::min(i, state->record.parameterSyntaxes.size() - 1);
+        const auto kind = state->record.parameterSyntaxes[parameter].kind;
+        if ((i == parameter && kind == ast::GenericParameterSyntaxKind::Constant) ||
+            kind == ast::GenericParameterSyntaxKind::ConstantPack)
+            processImportedEnumArgument(unit, call->typeSyntaxes()[i], namespaceName, scope);
     }
     return materializeUniqueMethod(unit, call, callee, *state, namespaceName,
                                    closedOwner, closedOwnerKey, diagnostics);
