@@ -2218,7 +2218,7 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
         {"ulong", "unsigned long long"}, {"nint", "long long"}, {"nuint", "unsigned long long"},
         {"float", "float"}, {"double", "double"}, {"char", "wchar_t"}};
     bool ok = true;
-    std::set<const ast::AstNode*> seen;
+    std::set<std::pair<const ast::AstNode*, bool>> seen;
     // EN: T19-003. The macro calls go first: in C++ the wrapper of one replaces the translation unit, and the
     //     deductions made after it stay in the new one.
     // ES: T19-003. Las llamadas a macros van primero: en C++ el envoltorio de una reemplaza la unidad, y las
@@ -2315,7 +2315,11 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
     for (std::size_t ordIndex = 0; ordIndex < ordered.size(); ++ordIndex)
     {
         const auto& request = ordered[ordIndex];
-        if (!seen.insert(request.syntax).second) continue;
+        const bool memberOperator = request.syntax != nullptr &&
+            request.syntax->kind() == ast::AstNodeKind::BinaryExpression &&
+            !request.qualifiedNames.empty() && request.qualifiedNames.front().starts_with("@member:") &&
+            request.qualifiedNames.front().find("::operator") != std::string::npos;
+        if (!seen.emplace(request.syntax, memberOperator).second) continue;
         PreparedDeduction item;
         item.orderedIndex = ordIndex;
         auto& arguments = item.arguments;
@@ -2518,7 +2522,8 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
         if (result.instantiated) item.deduced = true;
         if (result.instantiated && !item.constructorTemplate)
         {
-            if (item.operatorTemplate)
+            if (item.operatorTemplate || (item.memberTemplate && request.syntax != nullptr &&
+                request.syntax->kind() == ast::AstNodeKind::BinaryExpression))
             {
                 cppLastRoundDeducedOperators_ = true;
             }
@@ -2652,7 +2657,9 @@ bool ProjectCompilation::deduceCppTemplateCalls(std::span<const CppTemplateDeduc
     for (auto& item : prepared)
     {
         const auto& request = ordered[item.orderedIndex];
-        if (item.deduced || (item.memberTemplate && !item.answered) || item.operatorTemplate ||
+        const bool memberOperator = item.memberTemplate && request.syntax != nullptr &&
+            request.syntax->kind() == ast::AstNodeKind::BinaryExpression;
+        if (item.deduced || (item.memberTemplate && !item.answered) || item.operatorTemplate || memberOperator ||
             item.constructorTemplate ||
             (namespaceFunctionModel_ && namespaceFunctionModel_->referenceBinding(request.syntax)))
         {

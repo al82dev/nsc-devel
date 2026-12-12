@@ -446,6 +446,23 @@ bool ProjectMethodBodyModel::analyzeOverloadedBinary(
                 : (operand->addressable ? "lvalue:" : "") + operand->typeKey);
         }
         if (!request.qualifiedNames.empty()) recordCppTemplateDeductionInCallable(std::move(request));
+        // Binary operators may also be templates declared on the left operand's C++ record.
+        if (left.typeKey.starts_with("type:") && !left.typeKey.ends_with('*'))
+        {
+            const auto ordinal = nameLookup_->typeOrdinalForIdentity(std::string_view(left.typeKey).substr(5));
+            const auto* imported = ordinal ? nameLookup_->cppImportedType(*ordinal) : nullptr;
+            if (imported != nullptr && imported->origin == CppImportedTypeOrigin::CppRecord && imported->clangUsr)
+            {
+                CppTemplateDeductionRequest member;
+                member.syntax = expression;
+                member.range = expression->range();
+                member.projectOrdinal = nameLookup_->namedTypes()[*ordinal].projectOrdinal;
+                member.qualifiedNames = {"@member:" + *imported->clangUsr + "::operator" + spelling};
+                member.argumentTypeKeys = {right.typeKey == "string-literal" ? right.typeKey :
+                    (right.addressable ? "lvalue:" : "") + right.typeKey};
+                recordCppTemplateDeductionInCallable(std::move(member));
+            }
+        }
     };
     if (candidates.empty())
     {
