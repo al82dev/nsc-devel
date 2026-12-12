@@ -4404,8 +4404,9 @@ void collectRecords(const clang::DeclContext& context, clang::ASTContext& astCon
                             for (const clang::CXXBaseSpecifier& base : derived->bases())
                             {
                                 const auto* baseRecord = base.getType()->getAsCXXRecordDecl();
-                                if (base.getAccessSpecifier() != clang::AS_public || !baseRecord ||
-                                    !baseRecord->isCompleteDefinition() || baseRecord->isDependentContext() ||
+                                if (base.getAccessSpecifier() != clang::AS_public || !baseRecord) continue;
+                                baseRecord = baseRecord->getDefinition();
+                                if (!baseRecord || baseRecord->isDependentContext() ||
                                     std::find(next.begin(), next.end(), baseRecord) != next.end()) continue;
                                 next.push_back(baseRecord);
                                 for (const auto* field : baseRecord->fields())

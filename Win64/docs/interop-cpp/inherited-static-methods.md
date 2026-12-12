@@ -8,5 +8,8 @@ requires an adapter. Static members do not require a unique base subobject. Prot
 re-exposed by a using declaration are not projected yet: their adapter must
 name an accessible owner.
 
+Base traversal resolves a C++ base declaration to its definition before
+enumerating inherited methods, when a definition is available.
+
 NSC was built in Release O3. Compilation of a consumer using the new route is
 pending; runtime behavior has not been verified.
