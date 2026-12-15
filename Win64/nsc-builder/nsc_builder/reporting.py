@@ -27,6 +27,7 @@ from typing import Any, Callable, Iterable, Sequence
 from .constants import *
 from .paths import *
 from .models import *
+from .history_assets import archived_text
 
 
 def case_diagnostic_summary(
@@ -125,14 +126,17 @@ def case_evidence_output(
         )
     elif evidence_path.is_dir():
         candidates.extend(sorted(evidence_path.glob("*.log")))
-    if not candidates:
-        return f"La evidencia registrada no está disponible: {evidence_path}\n"
-    sections: list[str] = []
+    documents = [] if candidates else archived_text(evidence_path, run_root)
     for path in candidates:
         try:
             contents = path.read_text(encoding="utf-8", errors="replace")
         except OSError as error:
             contents = f"No se pudo leer el archivo: {error}\n"
+        documents.append((path, contents))
+    if not documents:
+        return f"La evidencia registrada no está disponible: {evidence_path}\n"
+    sections: list[str] = []
+    for path, contents in documents:
         separator = "" if contents.endswith("\n") else "\n"
         sections.append(
             f"ARCHIVO: {path}\n{'-' * 80}\n{contents}{separator}"

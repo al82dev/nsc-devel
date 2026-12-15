@@ -31,6 +31,8 @@ from .utils import *
 from .configuration import *
 from .catalog import *
 from .history import *
+from .history_assets import archived_location
+from .history_cleanup import delete_history_runs, history_runs
 from .reporting import *
 from .process_control import *
 from .build import *
@@ -96,6 +98,21 @@ def launch_gui(smoke_only: bool = False) -> int:
     from .baseline_page import BaselinePageMixin, BaselineWorker
     from .deploy_page import DeployPageMixin
     from .unit_tests_page import UnitTestsPageMixin
+
+    class HistoryCleanupWorker(QThread):
+        """Run filesystem cleanup off the GUI thread."""
+
+        def __init__(self, runs: tuple[str, ...]) -> None:
+            super().__init__()
+            self.runs = runs
+            self.removed: list[str] = []
+            self.errors: list[str] = []
+
+        def run(self) -> None:
+            try:
+                self.removed, self.errors = delete_history_runs(self.runs)
+            except Exception as error:
+                self.errors.append(str(error))
 
     class CommandWorker(QThread):
         """Run explicit compiler or test-infrastructure configure/build stages."""
@@ -165,7 +182,10 @@ def launch_gui(smoke_only: bool = False) -> int:
                         )
                         break
                 cancelled = self.controller.cancelled.is_set()
+                self.output_ready.emit("\nGuardando el historial y comprimiendo las carpetas de evidencia…\n")
                 self.store.finish(outcomes, cancelled)
+                for warning in self.store.archive_warnings:
+                    self.output_ready.emit(f"[ZIP] {warning}\n")
                 self.completed.emit(outcomes, cancelled, str(self.store.root))
             except Exception as error:
                 if self.store is not None:
@@ -234,7 +254,10 @@ def launch_gui(smoke_only: bool = False) -> int:
                 )
                 outcomes, cancelled = self.engine.run(self.variants)
                 preparation = self.engine.preparation_failure
+                self.output_ready.emit("\nGuardando el historial y comprimiendo las carpetas de evidencia…\n")
                 self.store.finish(outcomes, cancelled, preparation)
+                for warning in self.store.archive_warnings:
+                    self.output_ready.emit(f"[ZIP] {warning}\n")
                 self.completed.emit(
                     outcomes, cancelled, str(self.store.root), preparation
                 )
@@ -299,7 +322,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.catalog = _smoke_catalog() if smoke_only else CanonicalCatalog.load()
             self._command_worker_type = CommandWorker
             self._suite_worker_type = SuiteWorker
-            self.worker: CommandWorker | SuiteWorker | BaselineWorker | None = None
+            self.worker: CommandWorker | SuiteWorker | BaselineWorker | HistoryCleanupWorker | None = None
             self.last_failed_variants: tuple[RunVariant, ...] = ()
             self.last_preparation_variants: tuple[RunVariant, ...] = ()
             self.failure_outcomes_by_key: dict[str, CaseOutcome] = {}
@@ -699,6 +722,10 @@ def launch_gui(smoke_only: bool = False) -> int:
             history_layout.addWidget(history_intro)
             history_controls = QHBoxLayout()
             self.history_refresh_button = QPushButton("Actualizar lista")
+            self.history_delete_button = QPushButton("Eliminar todo el historial")
+            self.history_delete_button.setToolTip(
+                "Borra las corridas guardadas, incluidos informes, registros y archivos ZIP."
+            )
             self.history_open_folder_button = QPushButton(
                 "Abrir carpeta de evidencia"
             )
@@ -708,6 +735,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             history_controls.addWidget(self.history_refresh_button)
             history_controls.addWidget(self.history_open_folder_button)
             history_controls.addWidget(self.history_load_button)
+            history_controls.addWidget(self.history_delete_button)
             history_controls.addStretch(1)
             history_layout.addLayout(history_controls)
             history_layout.addWidget(self.history_table, 2)
@@ -726,6 +754,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             )
             history_layout.addWidget(self.history_preview_tabs, 1)
             self.history_refresh_button.clicked.connect(self._refresh_history)
+            self.history_delete_button.clicked.connect(self._delete_all_history)
             self.history_open_folder_button.clicked.connect(self._open_history)
             self.history_load_button.clicked.connect(self._load_history_from_table)
             self.history_table.itemSelectionChanged.connect(
@@ -1606,9 +1635,13 @@ def launch_gui(smoke_only: bool = False) -> int:
 
             actions = QHBoxLayout()
             evidence_path = self._resolved_evidence_path(outcome, run_root)
+            archived = archived_location(evidence_path, run_root) if evidence_path else None
             open_evidence = QPushButton("Abrir evidencia")
+            if archived:
+                open_evidence.setText("Abrir ZIP de evidencia")
+                open_evidence.setToolTip(f"{archived[0]} · {archived[1]}")
             open_evidence.setEnabled(
-                evidence_path is not None and evidence_path.exists()
+                archived is not None or (evidence_path is not None and evidence_path.exists())
             )
             close_detail = QPushButton("Cerrar detalle")
             actions.addWidget(open_evidence)
@@ -1655,6 +1688,9 @@ def launch_gui(smoke_only: bool = False) -> int:
             tab_widget.setCurrentIndex(index)
 
             def reveal_evidence() -> None:
+                if archived:
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(archived[0])))
+                    return
                 if evidence_path is None:
                     return
                 target = (
@@ -2197,7 +2233,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             )
 
         def _cancel_active(self) -> None:
-            if self.worker is not None:
+            if self.worker is not None and not isinstance(self.worker, HistoryCleanupWorker):
                 self.worker.cancel()
                 self.statusBar().showMessage("Cancelación solicitada al árbol activo")
 
@@ -2221,6 +2257,8 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.detect_button.setEnabled(not busy)
             self.receipt_button.setEnabled(not busy)
             self.history_refresh_button.setEnabled(not busy)
+            self.history_delete_button.setEnabled(not busy)
+            self.history_workspace_tabs.setEnabled(not isinstance(self.worker, HistoryCleanupWorker))
             for page in self.history_run_pages.values():
                 rerun_all = page.findChild(QPushButton, "history_rerun_all")
                 rerun_failures = page.findChild(
@@ -2300,6 +2338,54 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.statusBar().showMessage(
                 "Resultados actuales limpiados; lista para una nueva corrida"
             )
+
+        def _delete_all_history(self) -> None:
+            if self.worker is not None:
+                return
+            try:
+                runs = history_runs()
+            except (OSError, ValueError) as error:
+                self._show_error("No se pudo consultar el historial", error)
+                return
+            if not runs:
+                QMessageBox.information(self, "Historial", "No hay corridas para eliminar.")
+                return
+            answer = QMessageBox.question(
+                self,
+                "Eliminar todo el historial",
+                f"Se eliminarán permanentemente {len(runs)} corridas de {HISTORY_ROOT}, "
+                "con sus registros, resultados y archivos ZIP. Se perderán los tiempos "
+                "históricos para calcular límites de ejecución.\n\n"
+                "Se conservarán la configuración y las instalaciones. ¿Continuar?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes or self.worker is not None:
+                return
+            worker = HistoryCleanupWorker(runs)
+            self.worker = worker
+            self._set_busy(True)
+            self.statusBar().showMessage("Eliminando historial…")
+            worker.finished.connect(self._history_deleted)
+            worker.start()
+
+        def _history_deleted(self) -> None:
+            worker = self.worker
+            if not isinstance(worker, HistoryCleanupWorker):
+                return
+            self.worker = None
+            removed = set(worker.removed)
+            for key, page in tuple(self.history_run_pages.items()):
+                if Path(key).name in removed:
+                    self._close_history_run_tab(key, page)
+                    page.deleteLater()
+            self._refresh_history()
+            self._set_busy(False)
+            summary = f"Corridas eliminadas: {len(removed)}. Errores: {len(worker.errors)}."
+            self.statusBar().showMessage(summary)
+            if worker.errors:
+                QMessageBox.warning(self, "Historial", summary + "\n" + "\n".join(worker.errors[:10]))
+            worker.deleteLater()
 
         def _refresh_history(self) -> None:
             selected_path = self._selected_history_path()
@@ -3215,6 +3301,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             "clear_results_button": "Limpiar resultados para nueva corrida",
             "clean_compiler_button": "Limpiar compilador",
             "history_load_button": "Abrir corrida completa en un tab",
+            "history_delete_button": "Eliminar todo el historial",
             "failure_retry_button": "Reejecutar fallos activos",
             "preparation_retry_button": "Reintentar preparación/corrida",
             "failure_disable_button": "Desactivar seleccionados para reejecución",
@@ -3233,6 +3320,8 @@ def launch_gui(smoke_only: bool = False) -> int:
                     f"GUI smoke missing {attribute} with text {expected_text!r}"
                 )
         window._set_busy(True)
+        if window.history_delete_button.isEnabled():
+            raise RuntimeError("GUI smoke allows history cleanup during a run")
         if window.clean_compiler_button.isEnabled():
             raise RuntimeError("GUI smoke allows compiler cleanup while a worker is active")
         window._set_busy(False)

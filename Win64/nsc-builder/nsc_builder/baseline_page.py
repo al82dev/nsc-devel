@@ -196,7 +196,10 @@ class BaselineWorker(QThread):
                     "el árbol fuente o los binarios certificados cambiaron durante la corrida",
                     str(self.store.log_path),
                 )
+            self.output_ready.emit("\nGuardando el historial y comprimiendo las carpetas de evidencia…\n")
             self.store.finish(outcomes, cancelled, preparation)
+            for warning in self.store.archive_warnings:
+                self.output_ready.emit(f"[ZIP] {warning}\n")
             self.completed.emit(outcomes, cancelled, str(self.store.root), detail)
         except Exception as error:
             if self.store is not None:

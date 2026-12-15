@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import ExitStack
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from .paths import *
 from .models import *
 from .utils import *
 from .catalog import *
+from .history_assets import archive_assets
 
 
 def preparation_failure_from_payload(raw: Any) -> PreparationFailure | None:
@@ -179,14 +181,30 @@ class EvidenceStore:
     def __init__(self, run_id: str, metadata: dict[str, Any]) -> None:
         self.run_id = run_id
         self.expected_variant_count = metadata.get("variant_count")
+        self.archive_warnings: list[str] = []
         self.root = HISTORY_ROOT / run_id
         self.root.mkdir(parents=True, exist_ok=False)
+        # Keep this marker until the archive pass ends. Windows also removes it
+        # automatically if the worker process terminates unexpectedly.
+        self._marker = self.root / ".active"
         self.events_path = self.root / "events.jsonl"
         self.log_path = self.root / "full.log"
-        self._event_stream = self.events_path.open("a", encoding="utf-8", newline="\n")
-        self._log_stream = self.log_path.open("a", encoding="utf-8", newline="\n")
-        write_json_atomic(self.root / "metadata.json", metadata)
-        self.event("RUN_STARTED", metadata)
+        with ExitStack() as opening:
+            self._lease = os.open(
+                self._marker,
+                os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_TEMPORARY", 0),
+                0o600,
+            )
+            opening.callback(self._release_lease)
+            self._event_stream = opening.enter_context(
+                self.events_path.open("a", encoding="utf-8", newline="\n")
+            )
+            self._log_stream = opening.enter_context(
+                self.log_path.open("a", encoding="utf-8", newline="\n")
+            )
+            write_json_atomic(self.root / "metadata.json", metadata)
+            self.event("RUN_STARTED", metadata)
+            opening.pop_all()
 
     def event(self, kind: str, payload: dict[str, Any]) -> None:
         """Append and flush one structured event so crashes retain progress."""
@@ -267,7 +285,24 @@ class EvidenceStore:
             lines.append("No se registraron fallos terminales en los casos ejecutados.")
         write_text_atomic(self.root / "summary.md", "\n".join(lines) + "\n")
         self.event("RUN_FINISHED", {"status": status, "counts": dict(counts)})
-        self.close()
+        # All producers, including the baseline gate, have stopped at this point.
+        # A storage failure must not turn a successful build into a failed one.
+        try:
+            self._close_streams()
+            try:
+                warnings = archive_assets(self.root)
+            except Exception as error:
+                warnings = [f"{type(error).__name__}: {error}"]
+            self.archive_warnings = warnings
+            if warnings:
+                try:
+                    with self.log_path.open("a", encoding="utf-8", newline="\n") as log:
+                        for warning in warnings:
+                            log.write(f"[ZIP] {warning}\n")
+                except OSError as error:
+                    warnings.append(f"No se pudo guardar el aviso de compresión: {error}")
+        finally:
+            self.close()
 
     @staticmethod
     def _overall_status(counts: Counter[str]) -> str:
@@ -281,12 +316,26 @@ class EvidenceStore:
             return "FAILED"
         return "PASSED"
 
-    def close(self) -> None:
+    def _close_streams(self) -> None:
         """Close evidence streams exactly once."""
-        if not self._event_stream.closed:
+        try:
             self._event_stream.close()
-        if not self._log_stream.closed:
+        finally:
             self._log_stream.close()
+
+    def _release_lease(self) -> None:
+        if self._lease is not None:
+            os.close(self._lease)
+            self._lease = None
+            if not hasattr(os, "O_TEMPORARY"):
+                self._marker.unlink(missing_ok=True)
+
+    def close(self) -> None:
+        """Release the run without archiving unfinished work on an error path."""
+        try:
+            self._close_streams()
+        finally:
+            self._release_lease()
 
 
 def history_record(root: Path) -> tuple[str, str, str, str, str]:
