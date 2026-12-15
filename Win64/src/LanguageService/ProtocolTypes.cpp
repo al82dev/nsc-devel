@@ -2,8 +2,10 @@
 
 #include "nativesharp/Diagnostics/DiagnosticId.h"
 #include "Internal/DecodedCodePoint.h"
+#include "Internal/SourcePositions.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace nativesharp::language_service
 {
@@ -139,17 +141,61 @@ std::optional<std::size_t> byteOffsetForUtf16Position(
     }
 }
 
+std::optional<TextPosition> SourcePositions::position(const source::SourceFile& file, std::uint32_t offset)
+{
+    const auto text = file.buffer();
+    if (offset > text.size()) return std::nullopt;
+    const auto native = file.positionForOffset(offset);
+    // The protocol already counts CR at the offset between CR and LF.
+    if (offset && offset < text.size() && text[offset - 1] == '\r' && text[offset] == '\n')
+        return TextPosition{native.line, 0};
+
+    Checkpoint current{offset - (native.column - 1), 0};
+    constexpr std::uint32_t stride = 256;
+    std::vector<Checkpoint>* points = nullptr;
+    if (offset - current.offset >= stride)
+    {
+        const auto key = (static_cast<std::uint64_t>(file.id().value()) << 32) | native.line;
+        points = &checkpoints_[key];
+        const auto after = std::upper_bound(points->begin(), points->end(), offset,
+            [](std::uint32_t byte, const Checkpoint& point) { return byte < point.offset; });
+        if (after != points->begin()) current = *std::prev(after);
+        if (after != points->end()) points = nullptr;
+    }
+    auto last = current.offset;
+    while (current.offset < offset)
+    {
+        const auto decoded = decodeUtf8(text, current.offset);
+        if (decoded.bytes > offset - current.offset) return std::nullopt;
+        current.offset += static_cast<std::uint32_t>(decoded.bytes);
+        current.character += utf16Width(decoded.value);
+        if (points && current.offset - last >= stride)
+        {
+            points->push_back(current);
+            last = current.offset;
+        }
+    }
+    return TextPosition{native.line - 1, current.character};
+}
+
 std::optional<LanguageDiagnostic> makeLanguageDiagnostic(
     const diagnostics::Diagnostic& diagnostic,
     const source::SourceManager& sourceManager)
 {
-    const source::SourceFile* file = sourceManager.getFile(diagnostic.location().fileId());
+    SourcePositions positions(sourceManager);
+    return makeLanguageDiagnostic(diagnostic, positions);
+}
+
+std::optional<LanguageDiagnostic> makeLanguageDiagnostic(
+    const diagnostics::Diagnostic& diagnostic, SourcePositions& positions)
+{
+    const source::SourceFile* file = positions.file(diagnostic.location().fileId());
     if (file == nullptr) return std::nullopt;
 
     const SourceRange nativeRange = diagnostic.range().value_or(
         SourceRange(diagnostic.location(), diagnostic.location()));
-    const auto start = utf16PositionForOffset(file->buffer(), nativeRange.begin().offset());
-    const auto end = utf16PositionForOffset(file->buffer(), nativeRange.end().offset());
+    const auto start = positions.position(*file, nativeRange.begin().offset());
+    const auto end = positions.position(*file, nativeRange.end().offset());
     if (!start.has_value() || !end.has_value()) return std::nullopt;
 
     LanguageDiagnosticSeverity severity = LanguageDiagnosticSeverity::Error;

@@ -21,6 +21,7 @@
 #include "Internal/MemberCompletionAnalysis.h"
 #include "Internal/MemberCompletionResolver.h"
 #include "Internal/SemanticIndex.h"
+#include "Internal/SourcePositions.h"
 
 #include <algorithm>
 #include <atomic>
@@ -28,6 +29,8 @@
 #include <chrono>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <tuple>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -65,36 +68,64 @@ std::uint64_t rangeSize(TextRange range) noexcept
 }
 
 std::optional<LanguageLocation> languageLocation(
-    const source::SourceManager& sources,
+    SourcePositions& sources,
     FileId fileId,
     SourceRange range)
 {
-    const source::SourceFile* file = sources.getFile(fileId);
+    const source::SourceFile* file = sources.file(fileId);
     if (file == nullptr || !range.isValid()) return std::nullopt;
-    const auto start = utf16PositionForOffset(file->buffer(), range.begin().offset());
-    const auto end = utf16PositionForOffset(file->buffer(), range.end().offset());
+    const auto start = sources.position(*file, range.begin().offset());
+    const auto end = sources.position(*file, range.end().offset());
     if (!start.has_value() || !end.has_value()) return std::nullopt;
     return LanguageLocation{file->path(), TextRange{*start, *end}};
 }
 
-std::optional<LanguageLocation> identifierLocation(
-    const frontend::ProjectCompilation& compilation,
-    FileId fileId,
-    SourceRange enclosingRange,
-    std::string_view name)
+struct FileIdentifiers
 {
-    if (!enclosingRange.isValid() || name.empty()) return std::nullopt;
+    std::vector<const lexer::Token*> tokens;
+    bool ordered = true;
+};
+
+using IdentifierIndex = std::unordered_map<std::uint32_t, FileIdentifiers>;
+
+IdentifierIndex indexIdentifiers(const frontend::ProjectCompilation& compilation)
+{
+    IdentifierIndex files;
     for (const auto& unit : compilation.units())
     {
-        if (unit == nullptr || unit->fileId() != fileId) continue;
-        for (const lexer::Token& token : unit->tokens())
+        if (!unit) continue;
+        auto& file = files[unit->fileId().value()];
+        for (const auto& token : unit->tokens())
         {
-            const SourceRange tokenRange = token.range();
-            if (token.kind() == lexer::TokenKind::Identifier && token.lexeme() == name &&
-                tokenRange.isValid() && tokenRange.begin().offset() >= enclosingRange.begin().offset() &&
-                tokenRange.end().offset() <= enclosingRange.end().offset())
-                return languageLocation(compilation.sourceManager(), fileId, tokenRange);
+            if (token.kind() != lexer::TokenKind::Identifier || !token.range().isValid()) continue;
+            if (!file.tokens.empty() && file.tokens.back()->range().begin().offset() > token.range().begin().offset())
+                file.ordered = false;
+            file.tokens.push_back(&token);
         }
+    }
+    return files;
+}
+
+std::optional<LanguageLocation> identifierLocation(
+    const IdentifierIndex& identifiers, SourcePositions& sources,
+    FileId fileId, SourceRange enclosingRange, std::string_view name)
+{
+    if (!enclosingRange.isValid() || name.empty()) return std::nullopt;
+    const auto found = identifiers.find(fileId.value());
+    if (found == identifiers.end()) return std::nullopt;
+    const auto& file = found->second;
+    auto it = file.tokens.begin();
+    // Generated tokens may have nonmonotonic offsets. Keep their original precedence.
+    if (file.ordered)
+        it = std::lower_bound(it, file.tokens.end(), enclosingRange.begin().offset(),
+            [](const lexer::Token* token, auto start) { return token->range().begin().offset() < start; });
+    for (; it != file.tokens.end(); ++it)
+    {
+        const auto range = (*it)->range();
+        if (file.ordered && range.begin().offset() > enclosingRange.end().offset()) break;
+        if (range.begin().offset() >= enclosingRange.begin().offset() &&
+            range.end().offset() <= enclosingRange.end().offset() && (*it)->lexeme() == name)
+            return languageLocation(sources, fileId, range);
     }
     return std::nullopt;
 }
@@ -408,7 +439,8 @@ std::shared_ptr<SemanticIndex> buildSemanticIndex(
     const auto* functions = index->compilation->namespaceFunctionModel();
     const auto* bodies = index->compilation->methodBodyModel();
     if (names == nullptr || members == nullptr || functions == nullptr || bodies == nullptr) return index;
-    const source::SourceManager& sources = index->compilation->sourceManager();
+    SourcePositions sources(index->compilation->sourceManager());
+    const auto identifiers = indexIdentifiers(*index->compilation);
 
     const auto addSymbol = [&](LanguageSymbol symbol) {
         index->symbols.push_back(std::move(symbol));
@@ -419,7 +451,7 @@ std::shared_ptr<SemanticIndex> buildSemanticIndex(
         -> std::optional<std::size_t> {
         const auto location = languageLocation(sources, fileId, range);
         if (!location.has_value()) return std::nullopt;
-        const auto selection = identifierLocation(*index->compilation, fileId, range, name);
+        const auto selection = identifierLocation(identifiers, sources, fileId, range, name);
         return addSymbol(LanguageSymbol{
             std::move(name), std::move(qualifiedName), std::move(detail), kind,
             *location, selection.has_value() ? selection->range : location->range,
@@ -524,7 +556,7 @@ std::shared_ptr<SemanticIndex> buildSemanticIndex(
     const auto addReference = [&](FileId fileId, SourceRange range, std::vector<std::size_t> targets,
                                   std::string_view name) {
         if (targets.empty()) return;
-        auto location = identifierLocation(*index->compilation, fileId, range, name);
+        auto location = identifierLocation(identifiers, sources, fileId, range, name);
         const bool exact = location.has_value();
         if (!location.has_value()) location = languageLocation(sources, fileId, range);
         if (location.has_value()) index->references.push_back({*location, std::move(targets), exact});
@@ -1057,10 +1089,12 @@ std::vector<LanguageSemanticToken> AnalysisSnapshot::semanticTokens(
     if (implementation_ == nullptr || implementation_->semanticIndex == nullptr) return result;
     const SemanticIndex& index = *implementation_->semanticIndex;
     const std::string wanted = pathKey(path);
+    using TokenKey = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, LanguageSymbolKind, bool>;
+    std::set<TokenKey> seen;
     const auto append = [&](TextRange range, LanguageSymbolKind kind, bool declaration) {
-        if (std::ranges::none_of(result, [&](const LanguageSemanticToken& token) {
-                return token.range == range && token.kind == kind && token.declaration == declaration;
-            })) result.push_back({range, kind, declaration});
+        if (seen.emplace(range.start.line, range.start.character, range.end.line,
+                         range.end.character, kind, declaration).second)
+            result.push_back({range, kind, declaration});
     };
     for (const LanguageSymbol& symbol : index.symbols)
         if (symbol.renameable && pathKey(symbol.location.path) == wanted)
@@ -1314,9 +1348,10 @@ AnalysisSnapshot LanguageService::analyzeProject(
     result->timings.compilationNanoseconds = completionClockNanoseconds() - compilationStarted;
     result->cancelled = cancellationCheck && cancellationCheck();
     result->analysisNanoseconds = completionClockNanoseconds() - analysisStarted;
+    SourcePositions diagnosticPositions(compilation->sourceManager());
     for (const diagnostics::Diagnostic& diagnostic : compilation->diagnostics().diagnostics())
     {
-        if (auto converted = makeLanguageDiagnostic(diagnostic, compilation->sourceManager()))
+        if (auto converted = makeLanguageDiagnostic(diagnostic, diagnosticPositions))
         {
             result->diagnostics.push_back(std::move(*converted));
         }
