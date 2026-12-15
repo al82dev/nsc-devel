@@ -14,30 +14,6 @@
 
 namespace nativesharp::passes
 {
-namespace
-{
-std::unordered_map<const mir::MirValue*, std::size_t> collectUseCounts(
-    const mir::MirFunction* function)
-{
-    std::unordered_map<const mir::MirValue*, std::size_t> counts;
-    for (const mir::MirBlock* block : function->blocks())
-    {
-        for (const mir::MirInstruction* instruction : block->instructions())
-        {
-            for (const mir::MirValue* operand : instruction->operands())
-            {
-                ++counts[operand];
-            }
-            for (const mir::MirPhiIncoming& incoming : instruction->phiIncoming())
-            {
-                ++counts[incoming.value];
-            }
-        }
-    }
-    return counts;
-}
-}
-
 std::string_view DeadCodeEliminationPass::name() const noexcept
 {
     return "dead-code-elimination";
@@ -65,43 +41,62 @@ PassRunResult DeadCodeEliminationPass::run(
         return result;
     }
 
-    bool removed = true;
-    while (removed)
+    struct UseInfo
     {
-        removed = false;
-        for (mir::MirFunction* function : module->functions())
+        std::size_t count = 0;
+        mir::MirInstruction* definition = nullptr;
+        bool removed = false;
+    };
+    for (mir::MirFunction* function : module->functions())
+    {
+        if (function == nullptr || !function->defined()) continue;
+
+        std::unordered_map<const mir::MirValue*, UseInfo> uses;
+        for (const auto* block : function->blocks())
         {
-            if (function == nullptr || !function->defined())
+            for (auto* instruction : block->instructions())
             {
-                continue;
+                if (instruction->result()) uses[instruction->result()].definition = instruction;
+                for (const auto* operand : instruction->operands()) ++uses[operand].count;
+                for (const auto& incoming : instruction->phiIncoming()) ++uses[incoming.value].count;
             }
+        }
 
-            const auto uses = collectUseCounts(function);
-            for (mir::MirBlock* block : function->blocks())
+        std::vector<mir::MirInstruction*> pending;
+        const auto enqueue = [&](UseInfo& info) {
+            if (info.count == 0 && info.definition &&
+                MirEffectClassifier::removableWhenUnused(info.definition))
             {
-                std::vector<mir::MirInstruction*> retained;
-                retained.reserve(block->instructions().size());
+                info.removed = true;
+                pending.push_back(info.definition);
+            }
+        };
+        for (auto& entry : uses) enqueue(entry.second);
+        if (pending.empty()) continue;
 
-                for (mir::MirInstruction* instruction : block->instructions())
-                {
-                    const auto found = instruction->result() == nullptr
-                        ? uses.end()
-                        : uses.find(instruction->result());
-                    const std::size_t useCount =
-                        found == uses.end() ? 0 : found->second;
+        const auto release = [&](const mir::MirValue* value) {
+            auto& info = uses.at(value);
+            if (--info.count == 0) enqueue(info);
+        };
+        while (!pending.empty())
+        {
+            const auto* instruction = pending.back();
+            pending.pop_back();
+            for (const auto* operand : instruction->operands()) release(operand);
+            for (const auto& incoming : instruction->phiIncoming()) release(incoming.value);
+            result.changed = true;
+            ++result.transformations;
+        }
 
-                    if (instruction->result() != nullptr && useCount == 0 &&
-                        MirEffectClassifier::removableWhenUnused(instruction))
-                    {
-                        removed = true;
-                        result.changed = true;
-                        ++result.transformations;
-                        continue;
-                    }
+        for (auto* block : function->blocks())
+        {
+            std::vector<mir::MirInstruction*> retained;
+            retained.reserve(block->instructions().size());
+            for (auto* instruction : block->instructions())
+                if (!instruction->result() || !uses.at(instruction->result()).removed)
                     retained.push_back(instruction);
-                }
+            if (retained.size() != block->instructions().size())
                 block->replaceInstructions(std::move(retained));
-            }
         }
     }
 
