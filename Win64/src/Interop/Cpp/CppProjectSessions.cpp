@@ -29,6 +29,36 @@ namespace nativesharp::interop
 
 namespace
 {
+// Replay snapshots stay immutable for the lifetime of these views. Preserve
+// the first match used by Clang lookups, including forward declarations.
+template<class Items, class Key>
+auto replayLookup(const Items& items, Key key)
+{
+    std::unordered_map<std::string_view, typename Items::const_iterator> index;
+    index.reserve(items.size());
+    for (auto it = items.begin(); it != items.end(); ++it)
+        index.try_emplace(key(*it), it);
+    return [index = std::move(index), end = items.end()](std::string_view name) {
+        const auto found = index.find(name);
+        return found == index.end() ? end : found->second;
+    };
+}
+
+// A duplicate catalogue identity invalidates that lookup only.
+auto uniqueReplayRecords(const std::vector<CppCRecordSnapshot>& records)
+{
+    std::unordered_map<std::string_view, const CppCRecordSnapshot*> index;
+    index.reserve(records.size());
+    for (const auto& record : records)
+    {
+        const auto [it, inserted] = index.try_emplace(record.identityKey, &record);
+        if (!inserted) it->second = nullptr;
+    }
+    return [index = std::move(index)](std::string_view identity) -> const CppCRecordSnapshot* {
+        const auto found = index.find(identity);
+        return found == index.end() ? nullptr : found->second;
+    };
+}
 std::optional<CppProjectSessionFailure> validateCppLibraryReferences(
     std::span<const compilation::CppLibraryReference> references,
     const CppCancellationToken& cancellation)
@@ -1554,6 +1584,7 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
         std::optional<CppCRecordSnapshot> snapshot;
     };
     std::vector<ReplayRecord> selectedRecords;
+    std::unordered_map<std::string, std::size_t> recordOrdinals;
     std::vector<std::pair<std::string, CppType>> pointedRecords;
     std::string parameterSource;
     std::string error;
@@ -1589,16 +1620,11 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
                                                   frontend::CppImportedTypeOrigin::CStruct)) return {};
             std::vector<std::uint8_t> encoded;
             if (!metadata_detail::encodeCDependencyType(type, encoded, error)) return {};
-            auto found = std::find_if(selectedRecords.begin(), selectedRecords.end(), [&](const auto& value) {
-                return value.identity == identity->key();
-            });
-            if (found == selectedRecords.end())
-            {
+            const auto [position, inserted] = recordOrdinals.try_emplace(identity->key(), selectedRecords.size());
+            const auto index = position->second;
+            if (inserted)
                 selectedRecords.push_back({type, std::move(encoded), identity->key(), std::nullopt});
-                found = selectedRecords.end() - 1;
-            }
-            else if (found->encoded != encoded) return {};
-            const auto index = static_cast<std::size_t>(found - selectedRecords.begin());
+            else if (selectedRecords[index].encoded != encoded) return {};
             if (!isReturn)
                 parameterSource += std::string(unionValue ? "union " : "struct ") +
                     (index == 0 ? "__nsc_abi_record" : "__nsc_abi_record_" + std::to_string(index));
@@ -1674,24 +1700,15 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
                 encoded != aliasType) return {};
             selectedAlias = candidate;
         }
-        for (const auto& record : records)
-        {
-            catalogRecords.push_back(record);
-            for (auto& selected : selectedRecords)
-                if (record.identityKey == selected.identity)
-                {
-                    if (selected.snapshot) return {};
-                    selected.snapshot = record;
-                }
-        }
+        for (auto& record : records)
+            catalogRecords.push_back(std::move(record));
     }
     if (!selectedAlias) return {};
+    const auto uniqueRecord = uniqueReplayRecords(catalogRecords);
     std::string recordSource;
     for (const auto& [identity, type] : pointedRecords)
     {
-        const CppCRecordSnapshot* match = nullptr;
-        for (const auto& candidate : catalogRecords)
-            if (candidate.identityKey == identity) { if (match) return {}; match = &candidate; }
+        const auto* match = uniqueRecord(identity);
         if (!match || !match->complete || match->moduleName != moduleName ||
             match->targetTriple != environment.targetTriple || match->clangUsr != type.recordIdentity->clangUsr ||
             match->name != type.recordIdentity->name || match->sizeBits != type.sizeBits ||
@@ -1702,9 +1719,11 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
     }
     for (std::size_t index = 0; index < selectedRecords.size(); ++index)
     {
-        const auto& selected = selectedRecords[index];
+        auto& selected = selectedRecords[index];
         const auto& type = selected.type;
-        if (!selected.snapshot) return {};
+        const auto* snapshot = uniqueRecord(selected.identity);
+        if (!snapshot) return {};
+        selected.snapshot = *snapshot;
         const auto& record = *selected.snapshot;
         // T09-003: a packed C record is rebuilt with its packed attribute; the replay layout is still compared field by field.
         if ((!record.plainReplaySyntax && !record.packedReplaySyntax) || record.moduleName != moduleName || !record.namespaceSegments.empty() ||
@@ -1716,18 +1735,16 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
     const auto findDependency = [&](const CppType& type) -> std::optional<std::size_t> {
         const auto identity = projectCppRecordTypeIdentity(type, moduleName);
         if (!identity || !type.recordIdentity || !type.recordIdentity->clangUsr) return std::nullopt;
-        for (std::size_t i = 0; i < selectedRecords.size(); ++i)
-            if (selectedRecords[i].identity == identity->key())
-            {
-                if (!selectedRecords[i].snapshot) return std::nullopt;
-                const auto& record = *selectedRecords[i].snapshot;
-                if (record.clangUsr != type.recordIdentity->clangUsr || record.name != type.recordIdentity->name ||
-                    record.sizeBits != type.sizeBits || record.alignmentBits != type.alignmentBits ||
-                    cppReplayUnqualifiedSpelling(type) != std::string(record.kind == CppRecordKind::Struct ? "struct " : "union ") + record.name)
-                    return std::nullopt;
-                return i;
-            }
-        return std::nullopt;
+        const auto found = recordOrdinals.find(identity->key());
+        if (found == recordOrdinals.end()) return std::nullopt;
+        const auto i = found->second;
+        if (!selectedRecords[i].snapshot) return std::nullopt;
+        const auto& record = *selectedRecords[i].snapshot;
+        if (record.clangUsr != type.recordIdentity->clangUsr || record.name != type.recordIdentity->name ||
+            record.sizeBits != type.sizeBits || record.alignmentBits != type.alignmentBits ||
+            cppReplayUnqualifiedSpelling(type) != std::string(record.kind == CppRecordKind::Struct ? "struct " : "union ") + record.name)
+            return std::nullopt;
+        return i;
     };
     for (std::size_t i = 0; i < selectedRecords.size(); ++i)
     {
@@ -1739,10 +1756,7 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
             if (findDependency(type)) return true;
             const auto identity = projectCppRecordTypeIdentity(type, parent.moduleName);
             if (!identity || !type.recordIdentity || !type.recordIdentity->clangUsr) return false;
-            const CppCRecordSnapshot* match = nullptr;
-            for (const auto& candidate : catalogRecords)
-                if (candidate.identityKey == identity->key())
-                { if (match) return false; match = &candidate; }
+            const auto* match = uniqueRecord(identity->key());
             const auto ordinal = lookup.typeOrdinalForIdentity(identity->key());
             const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
             if (!match || (!match->plainReplaySyntax && !match->packedReplaySyntax) || match->moduleName != moduleName ||
@@ -1759,6 +1773,7 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
                 !makeSimpleCRecordAbiReplay(*match) || selectedRecords.size() >= 1024) return false;
             std::vector<std::uint8_t> encoded;
             if (!metadata_detail::encodeCDependencyType(type, encoded, error)) return false;
+            recordOrdinals.try_emplace(identity->key(), selectedRecords.size());
             selectedRecords.push_back({type, std::move(encoded), identity->key(), *match});
             return true;
         };
@@ -1814,11 +1829,11 @@ std::shared_ptr<const abi_plan::Plan> planPrecompiledCppFunctionPointerForAlias(
     const auto records = session.recordsSnapshotShared();
     const auto aliases = session.typeAliasesSnapshotShared();
     if (!records || !aliases) return {};
+    const auto findRecord = replayLookup(*records, [](const auto& item) -> std::string_view { return item.name; });
     for (std::size_t index = 0; index < selectedRecords.size(); ++index)
     {
         const auto tag = index == 0 ? std::string("__nsc_abi_record") : "__nsc_abi_record_" + std::to_string(index);
-        const auto replayRecord = std::find_if(records->begin(), records->end(),
-            [&](const auto& value) { return value.name == tag; });
+        const auto replayRecord = findRecord(tag);
         if (replayRecord == records->end() ||
             !matchesSimpleCRecordAbiReplay(*selectedRecords[index].snapshot, *replayRecord, index, resolverFor(index))) return {};
     }
@@ -1964,7 +1979,9 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
         std::optional<CppCEnumSnapshot> snapshot;
     };
     std::vector<ReplayRecord> selectedRecords;
+    std::unordered_map<std::string, std::size_t> recordOrdinals;
     std::vector<ReplayEnum> selectedEnums;
+    std::unordered_map<std::string, std::size_t> enumOrdinals;
     bool replayCpp = false;
     std::vector<std::optional<std::size_t>> recordForArgument;
     std::vector<std::optional<std::size_t>> enumForArgument;
@@ -1986,11 +2003,9 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
                 !imported->objectLayout || !imported->clangUsr || !imported->enumBase ||
                 !imported->cppEnumScoped.value_or(false) || !imported->identity.containingTypes().empty()) return {};
             replayCpp = true;
-            auto found = std::find_if(selectedEnums.begin(), selectedEnums.end(),
-                [&](const auto& value) { return value.identity == identity; });
-            if (found == selectedEnums.end())
-            { selectedEnums.push_back({std::string(identity), imported, std::nullopt}); enumForArgument.push_back(selectedEnums.size() - 1); }
-            else enumForArgument.push_back(static_cast<std::size_t>(found - selectedEnums.begin()));
+            const auto [position, inserted] = enumOrdinals.try_emplace(std::string(identity), selectedEnums.size());
+            if (inserted) selectedEnums.push_back({std::string(identity), imported, std::nullopt});
+            enumForArgument.push_back(position->second);
             recordForArgument.push_back(std::nullopt);
             continue;
         }
@@ -2009,14 +2024,9 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
               (imported->objectLayout->sizeBytes == 16 && imported->objectLayout->alignmentBytes == 8) ||
               (imported->objectLayout->sizeBytes == 20 && imported->objectLayout->alignmentBytes == 4)))) return {};
         if (imported->origin == frontend::CppImportedTypeOrigin::CppRecord) replayCpp = true;
-        auto found = std::find_if(selectedRecords.begin(), selectedRecords.end(),
-            [&](const auto& value) { return value.identity == identity; });
-        if (found == selectedRecords.end())
-        {
-            selectedRecords.push_back({std::string(identity), imported, std::nullopt});
-            recordForArgument.push_back(selectedRecords.size() - 1);
-        }
-        else recordForArgument.push_back(static_cast<std::size_t>(found - selectedRecords.begin()));
+        const auto [position, inserted] = recordOrdinals.try_emplace(std::string(identity), selectedRecords.size());
+        if (inserted) selectedRecords.push_back({std::string(identity), imported, std::nullopt});
+        recordForArgument.push_back(position->second);
     }
     if (selectedRecords.empty() && selectedEnums.empty()) return {};
     if (replayCpp && std::any_of(selectedRecords.begin(), selectedRecords.end(), [](const auto& item) {
@@ -2032,9 +2042,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
             type.canonicalSpelling != "struct " + type.recordIdentity->name) return {};
         const auto identity = projectCppRecordTypeIdentity(type, moduleName);
         if (!identity) return {};
-        const auto found = std::find_if(selectedRecords.begin(), selectedRecords.end(),
-            [&](const auto& value) { return value.identity == identity->key(); });
-        if (found != selectedRecords.end()) continue;
+        if (!recordOrdinals.try_emplace(identity->key(), selectedRecords.size()).second) continue;
         const auto ordinal = lookup.typeOrdinalForIdentity(identity->key());
         const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
         if (!imported || !imported->fromPrecompiledCatalog || imported->isIncomplete ||
@@ -2059,12 +2067,13 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
                 type.canonicalSpelling != "struct " + type.recordIdentity->name) return {};
             const auto identity = projectCppRecordTypeIdentity(type, moduleName);
             if (!identity) return {};
-            const auto found = std::find_if(selectedRecords.begin(), selectedRecords.end(),
-                [&](const auto& value) { return value.identity == identity->key(); });
-            if (found == selectedRecords.end() || found->imported->clangUsr != type.recordIdentity->clangUsr ||
-                found->imported->objectLayout->sizeBytes != *type.sizeBits / 8 ||
-                found->imported->objectLayout->alignmentBytes != *type.alignmentBits / 8) return {};
-            const auto index = static_cast<std::size_t>(found - selectedRecords.begin());
+            const auto found = recordOrdinals.find(identity->key());
+            if (found == recordOrdinals.end()) return {};
+            const auto index = found->second;
+            const auto* imported = selectedRecords[index].imported;
+            if (imported->clangUsr != type.recordIdentity->clangUsr ||
+                imported->objectLayout->sizeBytes != *type.sizeBits / 8 ||
+                imported->objectLayout->alignmentBytes != *type.alignmentBits / 8) return {};
             fixedSource += index == 0 ? "struct __nsc_abi_record" : "struct __nsc_abi_record_" + std::to_string(index);
             continue;
         }
@@ -2108,20 +2117,22 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
             if (!selectedAlias) selectedAlias = candidate;
         }
         for (const auto& record : records)
-            for (auto& selected : selectedRecords)
-                if (record.identityKey == selected.identity)
-                {
-                    if (selected.snapshot) return {};
-                    selected.snapshot = record;
-                }
+        {
+            const auto found = recordOrdinals.find(record.identityKey);
+            if (found == recordOrdinals.end()) continue;
+            auto& selected = selectedRecords[found->second];
+            if (selected.snapshot) return {};
+            selected.snapshot = record;
+        }
         for (const auto& enumeration : enums)
-            for (auto& selected : selectedEnums)
-                if (enumeration.identityKey == selected.identity)
-                {
-                    if (selected.snapshot && (selected.snapshot->targetTriple != enumeration.targetTriple ||
-                        !equivalentScopedEnums(selected.snapshot->declaration, enumeration.declaration))) return {};
-                    if (!selected.snapshot) selected.snapshot = enumeration;
-                }
+        {
+            const auto found = enumOrdinals.find(enumeration.identityKey);
+            if (found == enumOrdinals.end()) continue;
+            auto& selected = selectedEnums[found->second];
+            if (selected.snapshot && (selected.snapshot->targetTriple != enumeration.targetTriple ||
+                !equivalentScopedEnums(selected.snapshot->declaration, enumeration.declaration))) return {};
+            if (!selected.snapshot) selected.snapshot = enumeration;
+        }
     }
     if (!selectedAlias) return {};
     std::string recordSource;
@@ -2234,12 +2245,15 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
     const auto functions = session.freeFunctionsSnapshotShared();
     const auto aliases = session.typeAliasesSnapshotShared();
     if (!records || !enums || !functions || !aliases) return {};
+    const auto findRecord = replayLookup(*records, [](const auto& item) -> std::string_view { return item.name; });
+    const auto findEnum = replayLookup(*enums, [](const auto& item) -> std::string_view { return item.qualifiedName; });
+    const auto findFunction = replayLookup(*functions, [](const auto& item) -> std::string_view { return item.name; });
     std::vector<CppType> replayEnums;
     for (std::size_t index = 0; index < selectedEnums.size(); ++index)
     {
         const auto& original = selectedEnums[index].snapshot->declaration;
-        const auto observed = std::find_if(enums->begin(), enums->end(), [&](const auto& item) { return item.qualifiedName == original.qualifiedName; });
-        const auto helper = std::find_if(functions->begin(), functions->end(), [&](const auto& item) { return item.name == "__nsc_replay_enum_" + std::to_string(index); });
+        const auto observed = findEnum(original.qualifiedName);
+        const auto helper = findFunction("__nsc_replay_enum_" + std::to_string(index));
         if (observed == enums->end() || !observed->scoped || observed->clangUsr != original.clangUsr ||
             observed->sizeBits != original.sizeBits || observed->alignmentBits != original.alignmentBits ||
             !observed->underlyingType || observed->underlyingType->canonicalSpelling != original.underlyingType->canonicalSpelling ||
@@ -2253,10 +2267,8 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
     for (std::size_t index = 0; index < selectedRecords.size(); ++index)
     {
         const auto tag = index == 0 ? std::string("__nsc_abi_record") : "__nsc_abi_record_" + std::to_string(index);
-        const auto replayRecord = std::find_if(records->begin(), records->end(),
-            [&](const auto& value) { return value.name == tag; });
-        const auto helper = std::find_if(functions->begin(), functions->end(),
-            [&](const auto& value) { return value.name == "__nsc_replay_type_" + std::to_string(index); });
+        const auto replayRecord = findRecord(tag);
+        const auto helper = findFunction("__nsc_replay_type_" + std::to_string(index));
         if (replayRecord == records->end() ||
             !matchesSimpleCRecordAbiReplay(*selectedRecords[index].snapshot, *replayRecord, index, {}, replayCpp) ||
             helper == functions->end() || helper->parameters.size() != 1) return {};
@@ -2265,32 +2277,26 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicFunc
     std::vector<CppType> arguments;
     if (!replayAlias->underlyingType.element || !replayAlias->underlyingType.element->function ||
         replayAlias->underlyingType.element->function->parameterTypes.size() != signature.parameterTypes.size()) return {};
-    const auto doubleHelper = std::find_if(functions->begin(), functions->end(),
-        [](const auto& value) { return value.name == "__nsc_replay_double"; });
+    const auto doubleHelper = findFunction("__nsc_replay_double");
     if (doubleHelper == functions->end() || doubleHelper->parameters.size() != 1 ||
         doubleHelper->parameters[0].type.kind != CppTypeKind::Floating ||
         doubleHelper->parameters[0].type.canonicalSpelling != "double") return {};
-    const auto intHelper = std::find_if(functions->begin(), functions->end(),
-        [](const auto& value) { return value.name == "__nsc_replay_int"; });
+    const auto intHelper = findFunction("__nsc_replay_int");
     if (intHelper == functions->end() || intHelper->parameters.size() != 1 ||
         !isInt(intHelper->parameters[0].type)) return {};
-    const auto uintHelper = std::find_if(functions->begin(), functions->end(),
-        [](const auto& value) { return value.name == "__nsc_replay_uint"; });
+    const auto uintHelper = findFunction("__nsc_replay_uint");
     if (uintHelper == functions->end() || uintHelper->parameters.size() != 1 ||
         uintHelper->parameters[0].type.kind != CppTypeKind::UnsignedInteger ||
         uintHelper->parameters[0].type.canonicalSpelling != "unsigned int") return {};
-    const auto longHelper = std::find_if(functions->begin(), functions->end(),
-        [](const auto& value) { return value.name == "__nsc_replay_long"; });
+    const auto longHelper = findFunction("__nsc_replay_long");
     if (longHelper == functions->end() || longHelper->parameters.size() != 1 ||
         longHelper->parameters[0].type.kind != CppTypeKind::SignedInteger ||
         longHelper->parameters[0].type.canonicalSpelling != "long long") return {};
-    const auto ulongHelper = std::find_if(functions->begin(), functions->end(),
-        [](const auto& value) { return value.name == "__nsc_replay_ulong"; });
+    const auto ulongHelper = findFunction("__nsc_replay_ulong");
     if (ulongHelper == functions->end() || ulongHelper->parameters.size() != 1 ||
         ulongHelper->parameters[0].type.kind != CppTypeKind::UnsignedInteger ||
         ulongHelper->parameters[0].type.canonicalSpelling != "unsigned long long") return {};
-    const auto pointerHelper = std::find_if(functions->begin(), functions->end(),
-        [](const auto& value) { return value.name == "__nsc_replay_int_pointer"; });
+    const auto pointerHelper = findFunction("__nsc_replay_int_pointer");
     if (pointerHelper == functions->end() || pointerHelper->parameters.size() != 1 ||
         pointerHelper->parameters[0].type.kind != CppTypeKind::Pointer ||
         pointerHelper->parameters[0].type.canonicalSpelling != "int *") return {};
@@ -2711,6 +2717,7 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
         return {};
     };
     std::vector<CppCRecordSnapshot> fixedRecords;
+    const auto uniqueRecord = uniqueReplayRecords(records);
     const auto fixedRecordSpelling = [&](const CppType& type, const std::string& key) -> std::optional<std::string> {
             if (!key.starts_with("type:") || key.ends_with('*') || !type.recordIdentity ||
                 !type.recordIdentity->clangUsr || type.recordIdentity->clangUsr->empty()) return {};
@@ -2722,9 +2729,7 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
                 !imported->clangUsr || !imported->deferredImportError.empty() || !imported->cppValueTraits ||
                 !imported->cppValueOperations ||
                 !cppRecordValueOperationsEligible(*imported->cppValueTraits, *imported->cppValueOperations)) return {};
-            const CppCRecordSnapshot* match = nullptr;
-            for (const auto& record : records)
-                if (record.identityKey == identity) { if (match) return {}; match = &record; }
+            const auto* match = uniqueRecord(identity);
             if (!match || !match->cppValueObservation || match->cppValueObservation->traits != *imported->cppValueTraits ||
                 match->cppValueObservation->operations.clangUsr != imported->clangUsr ||
                 !match->plainReplaySyntax || match->packedReplaySyntax || match->moduleName != function.moduleName ||
@@ -2776,7 +2781,9 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
         }
     }
     std::vector<CppCRecordSnapshot> selectedRecords;
+    std::unordered_map<std::string, std::size_t> recordOrdinals;
     std::vector<CppCEnumSnapshot> selectedEnums;
+    std::unordered_map<std::string, std::size_t> enumOrdinals;
     std::vector<std::optional<std::size_t>> recordForArgument;
     std::vector<std::optional<std::size_t>> enumForArgument;
     for (const auto& key : optionalTypeKeys)
@@ -2807,9 +2814,9 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
             { if (!identifier(segment)) return {}; qualified += segment + "::"; }
             qualified += imported->identity.name();
             if (!identifier(imported->identity.name()) || qualified != match->declaration.qualifiedName) return {};
-            auto previous = std::find_if(selectedEnums.begin(), selectedEnums.end(), [&](const auto& item) { return item.identityKey == identity; });
-            if (previous == selectedEnums.end()) { selectedEnums.push_back(*match); enumForArgument.push_back(selectedEnums.size() - 1); }
-            else enumForArgument.push_back(static_cast<std::size_t>(previous - selectedEnums.begin()));
+            const auto [position, inserted] = enumOrdinals.try_emplace(match->identityKey, selectedEnums.size());
+            if (inserted) selectedEnums.push_back(*match);
+            enumForArgument.push_back(position->second);
             recordForArgument.push_back(std::nullopt);
             continue;
         }
@@ -2818,9 +2825,7 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
             !imported->fromPrecompiledCatalog || imported->isIncomplete || !imported->objectLayout ||
             !imported->clangUsr || !imported->deferredImportError.empty() || !imported->cppValueTraits ||
             !imported->cppValueOperations || !cppRecordValueOperationsEligible(*imported->cppValueTraits, *imported->cppValueOperations)) return {};
-        const CppCRecordSnapshot* match = nullptr;
-        for (const auto& record : records)
-            if (record.identityKey == identity) { if (match) return {}; match = &record; }
+        const auto* match = uniqueRecord(identity);
         if (!match || !match->cppValueObservation || match->cppValueObservation->traits != *imported->cppValueTraits ||
             match->cppValueObservation->operations.clangUsr != imported->clangUsr ||
             !match->plainReplaySyntax || match->packedReplaySyntax ||
@@ -2830,9 +2835,9 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
             !match->sizeBits || !match->alignmentBits || *match->sizeBits % 8 || *match->alignmentBits % 8 ||
             *match->sizeBits / 8 != imported->objectLayout->sizeBytes ||
             *match->alignmentBits / 8 != imported->objectLayout->alignmentBytes || !makeSimpleCRecordAbiReplay(*match)) return {};
-        auto previous = std::find_if(selectedRecords.begin(), selectedRecords.end(), [&](const auto& value) { return value.identityKey == identity; });
-        if (previous == selectedRecords.end()) { selectedRecords.push_back(*match); recordForArgument.push_back(selectedRecords.size() - 1); }
-        else recordForArgument.push_back(static_cast<std::size_t>(previous - selectedRecords.begin()));
+        const auto [position, inserted] = recordOrdinals.try_emplace(match->identityKey, selectedRecords.size());
+        if (inserted) selectedRecords.push_back(*match);
+        recordForArgument.push_back(position->second);
     }
     if (selectedRecords.empty() && selectedEnums.empty() && fixedRecords.empty()) return {};
     std::string source;
@@ -2887,13 +2892,16 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
     const auto observedEnums = session.enumsSnapshotShared();
     const auto observedFunctions = session.freeFunctionsSnapshotShared();
     if (!observedRecords || !observedEnums || !observedFunctions) return {};
+    const auto findRecord = replayLookup(*observedRecords, [](const auto& item) -> std::string_view { return item.name; });
+    const auto findEnum = replayLookup(*observedEnums, [](const auto& item) -> std::string_view { return item.qualifiedName; });
+    const auto findFunction = replayLookup(*observedFunctions, [](const auto& item) -> std::string_view { return item.name; });
+    const auto findQualified = replayLookup(*observedRecords, [](const auto& item) -> std::string_view { return item.qualifiedName; });
     for (const auto& fixed : fixedRecords)
     {
         std::string qualified;
         for (const auto& segment : fixed.namespaceSegments) qualified += segment + "::";
         qualified += fixed.name;
-        const auto observed = std::find_if(observedRecords->begin(), observedRecords->end(),
-            [&](const auto& value) { return value.qualifiedName == qualified; });
+        const auto observed = findQualified(qualified);
         if (observed == observedRecords->end() || observed->clangUsr != fixed.clangUsr) return {};
         auto physical = *observed;
         physical.name = "__nsc_abi_record";
@@ -2903,8 +2911,8 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
     for (std::size_t i = 0; i < selectedEnums.size(); ++i)
     {
         const auto& original = selectedEnums[i].declaration;
-        const auto observed = std::find_if(observedEnums->begin(), observedEnums->end(), [&](const auto& value) { return value.qualifiedName == original.qualifiedName; });
-        const auto helper = std::find_if(observedFunctions->begin(), observedFunctions->end(), [&](const auto& value) { return value.name == "__nsc_replay_enum_" + std::to_string(i); });
+        const auto observed = findEnum(original.qualifiedName);
+        const auto helper = findFunction("__nsc_replay_enum_" + std::to_string(i));
         if (observed == observedEnums->end() || !observed->scoped || observed->clangUsr != original.clangUsr ||
             observed->sizeBits != original.sizeBits || observed->alignmentBits != original.alignmentBits ||
             !observed->underlyingType || observed->underlyingType->canonicalSpelling != original.underlyingType->canonicalSpelling ||
@@ -2915,10 +2923,8 @@ static std::shared_ptr<const abi_plan::VariadicCallPlan> replayPrecompiledCppVar
     for (std::size_t i = 0; i < selectedRecords.size(); ++i)
     {
         const auto tag = i == 0 ? std::string("__nsc_abi_record") : "__nsc_abi_record_" + std::to_string(i);
-        const auto record = std::find_if(observedRecords->begin(), observedRecords->end(), [&](const auto& value) { return value.name == tag; });
-        const auto helper = std::find_if(observedFunctions->begin(), observedFunctions->end(), [&](const auto& value) {
-            return value.name == "__nsc_replay_type_" + std::to_string(i);
-        });
+        const auto record = findRecord(tag);
+        const auto helper = findFunction("__nsc_replay_type_" + std::to_string(i));
         if (record == observedRecords->end() || !matchesSimpleCRecordAbiReplay(selectedRecords[i], *record, i, {}, true) ||
             helper == observedFunctions->end() || helper->parameters.size() != 1) return {};
         replayTypes[i] = helper->parameters[0].type;
@@ -3017,6 +3023,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
             return letter(c) || (c >= '0' && c <= '9');
         })) return {};
     std::vector<CppCRecordSnapshot> fixedRecords;
+    const auto uniqueRecord = uniqueReplayRecords(records);
     // EN: T09-003. Catalogue record replayed under its own name: the fixed records of the signature and the
     //     records nested in them, all with the same identity, provenance and layout checks.
     // ES: T09-003. Record del catalogo reconstruido con su propio nombre: los records fijos de la firma y los
@@ -3029,9 +3036,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
                 !imported->objectLayout || !imported->clangUsr || !imported->deferredImportError.empty() ||
                 (imported->origin != frontend::CppImportedTypeOrigin::CStruct &&
                  imported->origin != frontend::CppImportedTypeOrigin::CUnion)) return nullptr;
-            const CppCRecordSnapshot* match = nullptr;
-            for (const auto& record : records)
-                if (record.identityKey == identity) { if (match) return nullptr; match = &record; }
+            const auto* match = uniqueRecord(identity);
             const auto expectedKind = imported->origin == frontend::CppImportedTypeOrigin::CStruct ?
                 CppRecordKind::Struct : CppRecordKind::Union;
             if (!match || (!match->plainReplaySyntax && !match->packedReplaySyntax) ||
@@ -3104,6 +3109,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
     }
     struct ReplayRecord { CppCRecordSnapshot snapshot; std::string key; };
     std::vector<ReplayRecord> selectedRecords;
+    std::unordered_map<std::string, std::size_t> recordOrdinals;
     std::vector<std::optional<std::pair<std::size_t, bool>>> recordForArgument;
     for (const auto& key : optionalTypeKeys)
     {
@@ -3118,13 +3124,13 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
             !imported->clangUsr || !imported->deferredImportError.empty() ||
             (imported->origin != frontend::CppImportedTypeOrigin::CStruct &&
              imported->origin != frontend::CppImportedTypeOrigin::CUnion)) return {};
-        auto previous = std::find_if(selectedRecords.begin(), selectedRecords.end(), [&](const auto& value) { return value.key == baseKey; });
-        if (previous != selectedRecords.end())
-        { recordForArgument.emplace_back(std::make_pair(static_cast<std::size_t>(previous - selectedRecords.begin()), pointer)); continue; }
-        const CppCRecordSnapshot* match = nullptr;
-        for (const auto& record : records)
-            if (record.identityKey == identity)
-            { if (match) return {}; match = &record; }
+        const auto [position, inserted] = recordOrdinals.try_emplace(baseKey, selectedRecords.size());
+        if (!inserted)
+        {
+            recordForArgument.emplace_back(std::make_pair(position->second, pointer));
+            continue;
+        }
+        const auto* match = uniqueRecord(identity);
         const auto expectedKind = imported->origin == frontend::CppImportedTypeOrigin::CStruct ?
             CppRecordKind::Struct : CppRecordKind::Union;
         if (!match || (!match->plainReplaySyntax && !match->packedReplaySyntax) || match->clangUsr != imported->clangUsr ||
@@ -3140,17 +3146,15 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
     const auto findDependency = [&](const CppType& type, std::string_view module) -> std::optional<std::size_t> {
         const auto identity = projectCppRecordTypeIdentity(type, module);
         if (!identity || !type.recordIdentity || !type.recordIdentity->clangUsr) return std::nullopt;
-        for (std::size_t i = 0; i < selectedRecords.size(); ++i)
-            if (selectedRecords[i].key == "type:" + identity->key())
-            {
-                const auto& snapshot = selectedRecords[i].snapshot;
-                if (snapshot.clangUsr != type.recordIdentity->clangUsr || snapshot.sizeBits != type.sizeBits ||
-                    snapshot.alignmentBits != type.alignmentBits || snapshot.name != type.recordIdentity->name ||
-                    cppReplayUnqualifiedSpelling(type) != std::string(snapshot.kind == CppRecordKind::Struct ? "struct " : "union ") + snapshot.name)
-                    return std::nullopt;
-                return i;
-            }
-        return std::nullopt;
+        const auto found = recordOrdinals.find("type:" + identity->key());
+        if (found == recordOrdinals.end()) return std::nullopt;
+        const auto i = found->second;
+        const auto& snapshot = selectedRecords[i].snapshot;
+        if (snapshot.clangUsr != type.recordIdentity->clangUsr || snapshot.sizeBits != type.sizeBits ||
+            snapshot.alignmentBits != type.alignmentBits || snapshot.name != type.recordIdentity->name ||
+            cppReplayUnqualifiedSpelling(type) != std::string(snapshot.kind == CppRecordKind::Struct ? "struct " : "union ") + snapshot.name)
+            return std::nullopt;
+        return i;
     };
     for (std::size_t i = 0; i < selectedRecords.size(); ++i)
     {
@@ -3162,10 +3166,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
             if (findDependency(type, parent.moduleName)) return true;
             const auto identity = projectCppRecordTypeIdentity(type, parent.moduleName);
             if (!identity || !type.recordIdentity || !type.recordIdentity->clangUsr) return false;
-            const CppCRecordSnapshot* match = nullptr;
-            for (const auto& candidate : records)
-                if (candidate.identityKey == identity->key())
-                { if (match) return false; match = &candidate; }
+            const auto* match = uniqueRecord(identity->key());
             const auto ordinal = lookup.typeOrdinalForIdentity(identity->key());
             const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
             if (!match || (!match->plainReplaySyntax && !match->packedReplaySyntax) ||
@@ -3181,6 +3182,7 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
                 imported->objectLayout->alignmentBytes != *match->alignmentBits / 8 ||
                 !makeSimpleCRecordAbiReplay(*match)) return false;
             if (selectedRecords.size() >= 1024) return false;
+            recordOrdinals.try_emplace("type:" + identity->key(), selectedRecords.size());
             selectedRecords.push_back({*match, "type:" + identity->key()});
             return true;
         };
@@ -3275,10 +3277,11 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
     const auto observedRecords = session.recordsSnapshotShared();
     const auto observedFunctions = session.freeFunctionsSnapshotShared();
     if (!observedRecords || !observedFunctions) return {};
+    const auto findRecord = replayLookup(*observedRecords, [](const auto& item) -> std::string_view { return item.name; });
+    const auto findFunction = replayLookup(*observedFunctions, [](const auto& item) -> std::string_view { return item.name; });
     for (const auto* fixed : fixedOrder)
     {
-        const auto observed = std::find_if(observedRecords->begin(), observedRecords->end(),
-            [&](const auto& value) { return value.name == fixed->name; });
+        const auto observed = findRecord(fixed->name);
         if (observed == observedRecords->end() || observed->clangUsr != fixed->clangUsr) return {};
         auto physical = *observed;
         physical.name = "__nsc_abi_record";
@@ -3288,16 +3291,13 @@ std::shared_ptr<const abi_plan::VariadicCallPlan> planPrecompiledCppVariadicCall
     for (std::size_t i = 0; i < selectedRecords.size(); ++i)
     {
         const auto tag = i == 0 ? std::string("__nsc_abi_record") : "__nsc_abi_record_" + std::to_string(i);
-        const auto record = std::find_if(observedRecords->begin(), observedRecords->end(), [&](const auto& value) { return value.name == tag; });
-        const auto helper = std::find_if(observedFunctions->begin(), observedFunctions->end(), [&](const auto& value) {
-            return value.name == "__nsc_replay_type_" + std::to_string(i);
-        });
+        const auto record = findRecord(tag);
+        const auto helper = findFunction("__nsc_replay_type_" + std::to_string(i));
         if (record == observedRecords->end() || !matchesSimpleCRecordAbiReplay(selectedRecords[i].snapshot, *record, i, resolverFor(i)) ||
             helper == observedFunctions->end() || helper->parameters.size() != 1) return {};
         replayTypes[i] = helper->parameters[0].type;
     }
-    const auto replayFunction = std::find_if(observedFunctions->begin(), observedFunctions->end(),
-        [&](const auto& item) { return item.name == name; });
+    const auto replayFunction = findFunction(name);
     if (replayFunction == observedFunctions->end() || replayFunction->clangUsr != function.cppClangUsr ||
         (!erasedRecordPointer && replayFunction->canonicalFunctionType != selected->declaration.canonicalFunctionType)) return {};
     const auto base = session.cVariadicCallAbiPlan(name, replayFunction->canonicalFunctionType, {});
