@@ -73,8 +73,8 @@ class BuilderConfig:
     nsc_executable: str = str(SOURCE_ROOT / "build-clang" / "bin" / "nsc.exe")
     nslink_executable: str = str(SOURCE_ROOT / "build-clang" / "bin" / "nslink.exe")
     compiler_build_root: str = str(SOURCE_ROOT / "build-clang")
-    install_prefix: str = "A:/native-sharp-3.0-baseline"
-    build_root: str = str(SOURCE_ROOT / "build-compiler-suite-v3")
+    install_prefix: str = BASELINE_PREFIX.as_posix()
+    build_root: str = str(SUITE_BUILD_ROOT)
     compiler_llvm_root: str = ""
     llvm_dir: str = ""
     archive_executable: str = ""
@@ -85,12 +85,24 @@ class BuilderConfig:
     @classmethod
     def load(cls) -> "BuilderConfig":
         """Load saved overrides and repair missing tools with known local locations."""
-        if CONFIG_PATH.is_file():
+        path = CONFIG_PATH
+        if path == STORAGE_ROOT / "config.json" and not path.exists():
+            path = SOURCE_ROOT / "_nscbuilder3" / "config.json"
+        if path.is_file():
             value = json.loads(
-                CONFIG_PATH.read_text(encoding="utf-8"),
+                path.read_text(encoding="utf-8"),
                 object_pairs_hook=unique_json_object,
             )
-            base = cls(**parse_builder_config_payload(value))
+            settings = parse_builder_config_payload(value)
+            # Import only settings. Old build trees and evidence stay untouched.
+            legacy = Path("A:/native-sharp-3.0-baseline")
+            if Path(settings.get("install_prefix", "")) == legacy:
+                settings["install_prefix"] = BASELINE_PREFIX.as_posix()
+            if Path(settings.get("comparison_nsc", "")) == legacy / "bin" / "nsc.exe":
+                settings["comparison_nsc"] = ""
+            if Path(settings.get("build_root", "")) == SOURCE_ROOT / "build-compiler-suite-v3":
+                settings["build_root"] = str(SUITE_BUILD_ROOT)
+            base = cls(**settings)
         else:
             base = cls()
         return base.with_discovery()
@@ -103,7 +115,7 @@ class BuilderConfig:
             compiler_build_root = str(SOURCE_ROOT / "build-clang")
         build_root = self.build_root
         if not Path(build_root).resolve().is_relative_to(SOURCE_ROOT):
-            build_root = str(SOURCE_ROOT / "build-compiler-suite-v3")
+            build_root = str(SUITE_BUILD_ROOT)
         nsc = first_existing_file(
             [
                 self.nsc_executable,

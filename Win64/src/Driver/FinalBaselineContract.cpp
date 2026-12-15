@@ -12,7 +12,7 @@ constexpr const char* kContract =
     "NSFINALBASELINE 1\n"
     "release=1.0.0\n"
     "build=clean-release\n"
-    "staging=verified-A:/native-sharp-3.0-baseline\n"
+    "staging=verified-A:/native-sharp-baseline\n"
     "install=promotion-target-C:/native-sharp\n"
         "linker.001=NSLink\n"
     "optimization.001=O0\n"

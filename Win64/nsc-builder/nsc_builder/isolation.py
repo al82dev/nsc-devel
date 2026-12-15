@@ -10,7 +10,7 @@ from .paths import STORAGE_ROOT, require_a_path
 
 
 def require_storage_descendant(path: Path, label: str) -> Path:
-    """Require an A-drive path owned by Builder 3's versioned storage root."""
+    """Require an A-drive path owned by Builder 3's storage root."""
     resolved = require_a_path(path, label)
     storage = require_a_path(STORAGE_ROOT, "Builder 3 storage root")
     if resolved != storage and storage not in resolved.parents:

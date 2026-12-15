@@ -282,7 +282,7 @@ def compiler_sibling_output(config: BuilderConfig, mode: str, name: str) -> Path
 
 def _sibling_build_dir(source_root: Path, mode: str) -> Path:
     """Keep Builder-owned sibling builds isolated by product and configuration."""
-    return source_root / f"build-nscbuilder3-{mode.casefold()}"
+    return source_root / f"build-nscbuilder-{mode.casefold()}"
 
 
 def _validated_sibling_source(path: Path, label: str) -> Path:

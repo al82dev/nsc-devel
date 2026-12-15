@@ -21,7 +21,7 @@ PROJECT_NAMES = (
     "SelfHostSource.nsproj",
     "SelfHostTypes.nsproj",
 )
-TEST_TEMP_ROOT = REPOSITORY_ROOT / "_nscbuilder3" / "test-temp"
+TEST_TEMP_ROOT = REPOSITORY_ROOT / "_nscbuilder" / "test-temp"
 
 
 def temporary_directory() -> tempfile.TemporaryDirectory[str]:

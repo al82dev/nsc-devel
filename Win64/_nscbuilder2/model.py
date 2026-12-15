@@ -30,7 +30,7 @@ class BuilderConfig:
             source_root=root,
             build_dir=root / "build-test-v2",
             nslink=Path("A:/nslink-devel/bin/release/nslink.exe"),
-            suite_prefix=Path("A:/native-sharp-3.0-baseline"),
+            suite_prefix=Path("A:/native-sharp-baseline"),
             jobs=max(1, min(12, os.cpu_count() or 1)),
         )
 

@@ -11,12 +11,11 @@ from typing import Iterable
 
 from .build import compiler_build_commands, compiler_configure_commands
 from .configuration import BuilderConfig
-from .paths import SOURCE_ROOT, WORKSPACE_ROOT
+from .paths import BASELINE_PREFIX, SOURCE_ROOT, WORKSPACE_ROOT
 from .toolchain import discover_compiler_build_tools
 from .utils import sha256_file
 
 
-BASELINE_PREFIX = Path("A:/native-sharp-3.0-baseline")
 BASELINE_PROMOTION_PREFIX = Path("C:/native-sharp")
 BASELINE_NSLINK_SOURCE = Path("A:/nslink-devel/bin/release/nslink.exe")
 BASELINE_OPTIMIZATIONS = ("O0", "O1", "O2", "O3")
@@ -108,7 +107,7 @@ def reset_baseline_staging(path: Path = BASELINE_PREFIX) -> None:
     """Reset only the exact fixed baseline staging directory."""
     target = path.resolve()
     expected = BASELINE_PREFIX.resolve()
-    if target != expected:
+    if target != expected or expected != BASELINE_PREFIX:
         raise ValueError(f"baseline staging must be exactly {expected}; got {target}")
     if target.exists():
         _remove_tree_iteratively(target)

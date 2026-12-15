@@ -110,7 +110,7 @@ class ReleaseOperationPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must come from A"):
             baseline.snapshot_baseline_comparison(
                 Path("C:/native-sharp/bin/nsc.exe"),
-                Path("A:/nsc-devel/Win64/_nscbuilder3/comparison-nsc.exe"),
+                Path("A:/nsc-devel/Win64/_nscbuilder/comparison-nsc.exe"),
             )
         with tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as temporary:
             source = Path(temporary) / "nsc.exe"

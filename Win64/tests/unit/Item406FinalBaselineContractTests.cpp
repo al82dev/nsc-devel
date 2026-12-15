@@ -20,7 +20,7 @@ int main()
     tests.expect(contract.starts_with("NSFINALBASELINE 1\n"),
         "final baseline contract has canonical framing");
     for (const std::string_view requirement : {
-             "release=1.0.0", "build=clean-release", "staging=verified-A:/native-sharp-3.0-baseline",
+             "release=1.0.0", "build=clean-release", "staging=verified-A:/native-sharp-baseline",
              "install=promotion-target-C:/native-sharp", "linker.001=NSLink",
              "optimization.001=O0", "optimization.002=O2",
              "ctest=all-no-skips", "fixtures=all", "bug_triage=all", "gate0=landed",

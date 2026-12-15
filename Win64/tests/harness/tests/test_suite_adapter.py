@@ -34,7 +34,7 @@ class SuiteAdapterTests(unittest.TestCase):
                                 "owner_path": owner.relative_to(repo).as_posix(),
                                 "command": [
                                     "cmake",
-                                    "-DNSC_EXECUTABLE=A:/native-sharp-3.0-baseline/bin/nsc.exe",
+                                    "-DNSC_EXECUTABLE=A:/native-sharp-baseline/bin/nsc.exe",
                                     "-DNSLINK_EXECUTABLE=A:/nslink-devel/bin/release/nslink.exe",
                                     "-DSOURCE_ROOT=A:/nsc-devel/Win64",
                                     "-DOUTPUT_DIR=A:/nsc-devel/Win64/build-test-nslink/selfhost-test",
@@ -136,7 +136,7 @@ class SuiteAdapterTests(unittest.TestCase):
                                     sys.executable,
                                     owner.as_posix(),
                                     "--compiler",
-                                    "A:/native-sharp-3.0-baseline/bin/nsc.exe",
+                                    "A:/native-sharp-baseline/bin/nsc.exe",
                                     "--work-root",
                                     "A:/nsc-devel/Win64/build-test-nslink/old-work",
                                 ],
@@ -163,7 +163,7 @@ class SuiteAdapterTests(unittest.TestCase):
                 request.command[work_index],
                 (evidence / suite.identifier / "work").resolve().as_posix(),
             )
-            self.assertNotIn("native-sharp-3.0-baseline", " ".join(request.command))
+            self.assertNotIn("native-sharp-baseline", " ".join(request.command))
             self.assertNotIn("build-test-nslink", " ".join(request.command))
         finally:
             remove_tree_iterative(temporary)

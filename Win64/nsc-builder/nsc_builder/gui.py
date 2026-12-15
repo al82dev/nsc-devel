@@ -3438,7 +3438,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             "PASS",
             "smoke baseline",
             0.25,
-            str(SOURCE_ROOT / "_nscbuilder3" / "smoke"),
+            str(STORAGE_ROOT / "smoke"),
         )
         smoke_status = window.baseline_status_items[smoke_baseline_key]
         if (
