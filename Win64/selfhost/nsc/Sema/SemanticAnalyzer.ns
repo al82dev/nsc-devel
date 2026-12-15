@@ -1,5 +1,6 @@
 using NativeSharp.Core;
 using NativeSharp.Core.Collections.Generic;
+using NativeSharp.Compiler.Basic;
 using NativeSharp.Compiler.Lexer;
 using NativeSharp.Compiler.Syntax;
 using NativeSharp.Compiler.Symbols;
@@ -11,6 +12,16 @@ namespace NativeSharp.Compiler.Sema
     {
         private SyntaxTree tree;
         private owned SemanticModel model;
+        // EN: Each bucket owns only integer links. Names remain in the model, which Analyze moves out.
+        // ES: Los índices solo guardan enteros. Los nombres se quedan en el modelo que transfiere Analyze.
+        private owned Dictionary<ulong, int> globalHeads;
+        private owned Dictionary<ulong, int> memberHeads;
+        private owned Dictionary<ulong, int> typeHeads;
+        private owned List<int> indexedSymbols;
+        private owned List<int> previousEntries;
+        private owned List<int> resolvedTypes;
+        private owned List<int> resolvedVersions;
+        private int typeVersion;
         private int currentScope;
         private int currentFunction;
         private int currentType;
@@ -24,7 +35,24 @@ namespace NativeSharp.Compiler.Sema
         public SemanticAnalyzer(SyntaxTree syntax)
         {
             tree = syntax; model = new SemanticModel(syntax.Count()); currentScope = 0;
+            globalHeads = new Dictionary<ulong, int>();
+            memberHeads = new Dictionary<ulong, int>();
+            typeHeads = new Dictionary<ulong, int>();
+            indexedSymbols = new List<int>();
+            previousEntries = new List<int>();
+            resolvedTypes = new List<int>();
+            resolvedVersions = new List<int>();
+            typeVersion = 0;
             currentFunction = -1; currentType = -1; inExternC = false; inEnumInitializer = false; isolatedUnit = false;
+        }
+
+        // EN: Prepend in expected constant time. A missing key reads as zero, so links are one-based.
+        // ES: Insertar al frente en tiempo constante esperado. El cero indica fin de la cadena.
+        private void IndexSymbol(Dictionary<ulong, int> heads, ulong key, int symbol)
+        {
+            previousEntries.Add(heads[key]);
+            indexedSymbols.Add(symbol);
+            heads.AddOrUpdate(key, indexedSymbols.Count());
         }
 
         private int Lookup(string name)
@@ -54,13 +82,12 @@ namespace NativeSharp.Compiler.Sema
         //     `FileId File()` ocultaba la clase `File` cuando varias unidades se analizan como un solo arbol.
         private int GlobalLookup(string name)
         {
-            Scope global = model.GetScope(0);
-            int index = global.Count() - 1;
-            while (index >= 0)
+            int entry = globalHeads[StableHash.Text(name)];
+            while (entry > 0)
             {
-                int candidate = global.SymbolAt(index);
+                int candidate = indexedSymbols[entry - 1];
                 if (model.GetSymbol(candidate).Name() == name && VisibleUnqualified(candidate)) { return candidate; }
-                index = index - 1;
+                entry = previousEntries[entry - 1];
             }
             return -1;
         }
@@ -102,11 +129,13 @@ namespace NativeSharp.Compiler.Sema
         {
             raii Symbol symbol = new Symbol(kind, name, type, node); int id = model.AddSymbol(move(symbol));
             model.GetScope(currentScope).Declare(name, id); model.BindNode(node, id); if (global) { model.AddGlobal(id); }
+            if (currentScope == 0) { IndexSymbol(globalHeads, StableHash.Text(name), id); }
             return id;
         }
         private void AttachToParent(int symbol, int parent)
         {
             model.GetSymbol(symbol).SetParent(parent); model.GetSymbol(parent).AddMember(symbol);
+            IndexMember(parent, symbol);
             raii string prefix = String.Concat(model.GetSymbol(parent).QualifiedName(), ".");
             raii string qualified = String.Concat(prefix, model.GetSymbol(symbol).Name()); model.GetSymbol(symbol).SetQualifiedName(qualified);
         }
@@ -121,29 +150,71 @@ namespace NativeSharp.Compiler.Sema
             int end = begin; while (end < auxiliary.Length && auxiliary[end] >= '0' && auxiliary[end] <= '9') { end = end + 1; }
             raii string digits = String.Substring(auxiliary, begin, end - begin); int value = -1; Number.TryParseInt32(digits, out value); return value;
         }
+        // EN: Register the final spelling before layout can query the type. An imported or missing
+        //     binding can become local during declaration, invalidating previously cached results.
+        // ES: Registrar ambas grafías antes del cálculo de layout. Una declaración local puede
+        //     sustituir un resultado externo o ausente que ya se consultó.
+        private void IndexType(int id)
+        {
+            Symbol symbol = model.GetSymbol(id);
+            SymbolKind kind = symbol.Kind();
+            if (kind != SymbolKind.Struct && kind != SymbolKind.Class && kind != SymbolKind.Interface &&
+                kind != SymbolKind.Enum && kind != SymbolKind.Union) { return; }
+            IndexSymbol(typeHeads, StableHash.Text(symbol.Name()), id);
+            if (symbol.QualifiedName() != symbol.Name())
+            {
+                IndexSymbol(typeHeads, StableHash.Text(symbol.QualifiedName()), id);
+            }
+            typeVersion = typeVersion + 1;
+        }
+
+        // EN: Walk newest to oldest, retaining the earliest local and earliest external separately.
+        // ES: Conservar el primer símbolo local y el primer externo aunque el recorrido sea inverso.
+        private int NamedTypeSymbol(string name)
+        {
+            int entry = typeHeads[StableHash.Text(name)];
+            int local = -1;
+            int externalFallback = -1;
+            while (entry > 0)
+            {
+                int index = indexedSymbols[entry - 1];
+                Symbol symbol = model.GetSymbol(index);
+                if (symbol.Name() == name || symbol.QualifiedName() == name)
+                {
+                    if (symbol.Declaration() >= 0) { local = index; }
+                    else { externalFallback = index; }
+                }
+                entry = previousEntries[entry - 1];
+            }
+            return local >= 0 ? local : externalFallback;
+        }
+
+        // EN: Reuse a binding by TypeId without interning extra names or borrowing a temporary string.
+        // ES: Reutilizar la resolución por TypeId sin añadir tipos ni guardar referencias temporales.
         private int TypeSymbol(int typeId)
         {
-            raii string display = String.Copy(model.Types().Get(typeId).Display());
-            if (String.StartsWith(display, "owned "))
-            { raii string stripped = String.Substring(display, 6, display.Length - 6); display = move(stripped); }
-            else if (String.StartsWith(display, "borrowed "))
-            { raii string stripped = String.Substring(display, 9, display.Length - 9); display = move(stripped); }
-            int generic = String.IndexOf(display, "<");
-            if (generic >= 0) { raii string baseName = String.Substring(display, 0, generic); display = move(baseName); }
-            int index = 0; int externalFallback = -1;
-            while (index < model.SymbolCount())
+            while (resolvedTypes.Count() <= typeId)
             {
-                Symbol symbol = model.GetSymbol(index);
-                if ((symbol.Kind() == SymbolKind.Struct || symbol.Kind() == SymbolKind.Class ||
-                    symbol.Kind() == SymbolKind.Interface || symbol.Kind() == SymbolKind.Enum || symbol.Kind() == SymbolKind.Union) &&
-                    (symbol.Name() == display || symbol.QualifiedName() == display))
-                {
-                    if (symbol.Declaration() >= 0) { return index; }
-                    if (externalFallback < 0) { externalFallback = index; }
-                }
-                index = index + 1;
+                resolvedTypes.Add(-1);
+                resolvedVersions.Add(-1);
             }
-            return externalFallback;
+            if (resolvedVersions[typeId] == typeVersion) { return resolvedTypes[typeId]; }
+            string display = model.Types().Get(typeId).Display();
+            int begin = 0;
+            if (String.StartsWith(display, "owned ")) { begin = 6; }
+            else if (String.StartsWith(display, "borrowed ")) { begin = 9; }
+            int end = String.IndexOf(display, "<");
+            int result = -1;
+            if (begin == 0 && end < 0) { result = NamedTypeSymbol(display); }
+            else
+            {
+                if (end < 0) { end = display.Length; }
+                raii string baseName = String.Substring(display, begin, end - begin);
+                result = NamedTypeSymbol(baseName);
+            }
+            resolvedTypes.SetAt(typeId, result);
+            resolvedVersions.SetAt(typeId, typeVersion);
+            return result;
         }
 
         private owned string GenericArgument(string display, int requested)
@@ -265,15 +336,42 @@ namespace NativeSharp.Compiler.Sema
             model.Fact(nodeId).SetType(type, ValueCategory.RValue);
         }
 
+        // EN: Owner and spelling identify the group. The exact comparison handles hash collisions.
+        // ES: La comparación exacta de propietario y nombre distingue colisiones del índice.
+        private static ulong MemberKey(int owner, string name)
+        {
+            return (StableHash.Text(name) ^ (ulong)owner) * 1099511628211UL;
+        }
+
+        // EN: Keep the first row of the group. The model retains every overload in declaration order.
+        // ES: Indexar el primer miembro. El modelo conserva todas las sobrecargas en orden de declaración.
+        private void IndexMember(int owner, int id)
+        {
+            string name = model.GetSymbol(id).Name();
+            ulong key = MemberKey(owner, name);
+            if (DeclaredMember(owner, name, key) < 0) { IndexSymbol(memberHeads, key, id); }
+        }
+
+        // EN: Search this owner only. The caller controls inheritance and constrained lookup.
+        // ES: Buscar solo en este propietario. El llamador controla herencia y restricciones.
+        private int DeclaredMember(int owner, string name, ulong key)
+        {
+            int entry = memberHeads[key];
+            while (entry > 0)
+            {
+                int id = indexedSymbols[entry - 1];
+                Symbol symbol = model.GetSymbol(id);
+                if (symbol.Parent() == owner && symbol.Name() == name) { return id; }
+                entry = previousEntries[entry - 1];
+            }
+            return -1;
+        }
+
         private int LookupMember(int typeId, string name)
         {
             int owner = TypeSymbol(typeId); if (owner < 0) { return ConstrainedMember(typeId, name, 0); }
-            Symbol type = model.GetSymbol(owner); int index = 0;
-            while (index < type.MemberCount())
-            {
-                int member = type.MemberAt(index); if (model.GetSymbol(member).Name() == name) { return member; }
-                index = index + 1;
-            }
+            int member = DeclaredMember(owner, name, MemberKey(owner, name));
+            if (member >= 0) { return member; }
             return BaseMember(owner, name);
         }
 
@@ -290,12 +388,8 @@ namespace NativeSharp.Compiler.Sema
                 string baseName = tree.Node(declaration).SemanticTypeText(); if (baseName.Length == 0) { return -1; }
                 int baseSymbol = TypeSymbol(model.Types().Intern(baseName));
                 if (baseSymbol < 0 || baseSymbol == current) { return -1; }
-                Symbol baseType = model.GetSymbol(baseSymbol); int index = 0;
-                while (index < baseType.MemberCount())
-                {
-                    int member = baseType.MemberAt(index); if (model.GetSymbol(member).Name() == name) { return member; }
-                    index = index + 1;
-                }
+                int member = DeclaredMember(baseSymbol, name, MemberKey(baseSymbol, name));
+                if (member >= 0) { return member; }
                 current = baseSymbol; guard = guard + 1;
             }
             return -1;
@@ -521,6 +615,7 @@ namespace NativeSharp.Compiler.Sema
             int type = model.Types().Intern(node.Text()); int symbol = Declare(kind, node.Text(), type, nodeId, parent < 0);
             model.GetSymbol(symbol).SetGenericText(node.GenericText()); model.GetSymbol(symbol).SetConstraintsText(node.ConstraintsText());
             if (parent >= 0) { AttachToParent(symbol, parent); }
+            IndexType(symbol);
             int savedType = currentType; currentType = symbol; int offset = 0; int maxAlignment = 1; int index = 0;
             int pack = AuxiliaryValue(node.Auxiliary(), "pack="); int explicitAlignment = AuxiliaryValue(node.Auxiliary(), "align=");
             int explicitSize = AuxiliaryValue(node.Auxiliary(), "size=");
@@ -615,6 +710,7 @@ namespace NativeSharp.Compiler.Sema
         {
             SyntaxNode node = tree.Node(nodeId); int type = model.Types().Intern(node.Text()); int symbol = Declare(SymbolKind.Enum, node.Text(), type, nodeId, parent < 0);
             if (parent >= 0) { AttachToParent(symbol, parent); }
+            IndexType(symbol);
             int underlying = node.SemanticTypeText().Length == 0 ? model.Types().Find("int") : model.Types().Intern(node.SemanticTypeText());
             int enumSize = model.Types().Get(underlying).Size(); int enumAlignment = model.Types().Get(underlying).Alignment();
             model.GetSymbol(symbol).SetLayout(0, enumSize, enumAlignment); model.Types().Get(type).SetLayout(enumSize, enumAlignment);
@@ -801,10 +897,6 @@ namespace NativeSharp.Compiler.Sema
                 }
                 if (model.Types().Get(type).Kind() == SemanticTypeKind.Pointer) { type = model.Types().Get(type).ElementType(); }
                 int member = LookupMember(type, node.Text());
-                if (member < 0)
-                {
-                    int enumType = TypeSymbol(type); if (enumType >= 0) { Symbol owner = model.GetSymbol(enumType); int i = 0; while (i < owner.MemberCount()) { int candidate = owner.MemberAt(i); if (model.GetSymbol(candidate).Name() == node.Text()) { member = candidate; break; } i = i + 1; } }
-                }
                 int result = member >= 0 ? model.GetSymbol(member).TypeId() : model.Types().Find("error");
                 ValueCategory category = member >= 0 && model.GetSymbol(member).Kind() == SymbolKind.EnumMember ? ValueCategory.RValue : receiver.Category();
                 fact.SetType(result, category); fact.SetStorage(category == ValueCategory.LValue && receiver.Modifiable(), category == ValueCategory.LValue && receiver.Addressable()); fact.SetSymbol(member);
@@ -1319,11 +1411,14 @@ namespace NativeSharp.Compiler.Sema
             {
                 model.GetSymbol(id).SetParent(parent);
                 model.GetSymbol(parent).AddMember(id);
+                IndexMember(parent, id);
             }
             else
             {
                 model.GetScope(0).Declare(name, id);
+                IndexSymbol(globalHeads, StableHash.Text(name), id);
             }
+            IndexType(id);
             return id;
         }
 
