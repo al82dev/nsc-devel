@@ -364,6 +364,31 @@ def parse_identity_envelope(
     expected_tools: Sequence[tuple[str, str, str]],
 ) -> tuple[str, str]:
     """Validate one canonical focused report produced by ``run_suite.py``."""
+    status, detail, _ = _parse_identity_envelope(
+        content=content,
+        exit_code=exit_code,
+        run_id=run_id,
+        revision=revision,
+        build_mode=build_mode,
+        optimization=optimization,
+        case_id=case_id,
+        expected_tools=expected_tools,
+    )
+    return status, detail
+
+
+def _parse_identity_envelope(
+    *,
+    content: str,
+    exit_code: int,
+    run_id: str,
+    revision: str,
+    build_mode: str,
+    optimization: str,
+    case_id: str,
+    expected_tools: Sequence[tuple[str, str, str]],
+) -> tuple[str, str, float]:
+    """Return the validated operation duration alongside the public outcome."""
     payload = json.loads(content, object_pairs_hook=unique_json_object)
     if not isinstance(payload, dict):
         raise ValueError("identity report must be a JSON object")
@@ -482,7 +507,7 @@ def parse_identity_envelope(
             f"identity controller exit code {exit_code} contradicts status {status}; "
             f"expected {expected_exit}"
         )
-    return normalize_observed_status(status), "; ".join(failures)
+    return normalize_observed_status(status), "; ".join(failures), duration
 
 
 def parse_python_gate_result(value: Any) -> tuple[bool, str]:
@@ -950,10 +975,11 @@ class ExecutionEngine:
             lambda: self.process.cancel_current("timeout", generation),
         )
         timeout_timer.daemon = True
+        identity_timing: dict[str, object] = {}
         heartbeat_thread.start()
         timeout_timer.start()
         try:
-            outcome = self._run_variant(variant)
+            outcome = self._run_variant(variant, identity_timing)
         finally:
             timeout_timer.cancel()
             heartbeat_stop.set()
@@ -988,6 +1014,17 @@ class ExecutionEngine:
             outcome.evidence = self._write_variant_stop_evidence(
                 variant, outcome, budget, "TIMEOUT", outcome.evidence
             )
+        # The optional timing event must not consume the case budget or replace
+        # the controller's outcome, including a failed launch or missing receipt.
+        if identity_timing:
+            try:
+                self.store.event("IDENTITY_TIMING", identity_timing)
+            except (OSError, ValueError) as error:
+                try:
+                    self.output(f"[IDENTITY_TIMING] {variant.key}: {error}\n")
+                except (OSError, ValueError):
+                    # The display may share the same closed stream during shutdown.
+                    pass
         return outcome
 
     def _write_variant_stop_evidence(
@@ -1021,7 +1058,7 @@ class ExecutionEngine:
         )
         return str(path)
 
-    def _run_variant(self, variant: RunVariant) -> CaseOutcome:
+    def _run_variant(self, variant: RunVariant, identity_timing: dict[str, object]) -> CaseOutcome:
         """Dispatch one variant by its manifest-owned executor contract."""
         started = time.monotonic()
         self.process.last_termination_reason = None
@@ -1043,7 +1080,7 @@ class ExecutionEngine:
             elif variant.case.component == "Packaging":
                 status, detail, evidence = self._run_packaging(variant)
             else:
-                status, detail, evidence = self._run_identity(variant)
+                status, detail, evidence = self._run_identity(variant, identity_timing)
         except Exception as error:
             status = "INFRASTRUCTURE_ERROR"
             detail = f"{type(error).__name__}: {error}"
@@ -1127,13 +1164,90 @@ class ExecutionEngine:
             )
         return self._expected_status(variant.case, passed, detail, str(log_path))
 
-    def _run_identity(self, variant: RunVariant) -> tuple[str, str, str]:
+    def _run_identity(
+        self, variant: RunVariant, identity_timing: dict[str, object]
+    ) -> tuple[str, str, str]:
         """Delegate one compiler-identity case to the existing manifest controller."""
-        case_root = self._case_root(variant)
-        run_id = variant.key.replace("|", "-")
+        started = time.perf_counter_ns()
+        hash_ns = 0
+        controller_started = evaluation_started = None
+        operation_seconds = None
+
+        def measure_hash(path: Path) -> str:
+            nonlocal hash_ns
+            before = time.perf_counter_ns()
+            try:
+                return sha256_file(path)
+            finally:
+                hash_ns += time.perf_counter_ns() - before
+
+        try:
+            case_root = self._case_root(variant)
+            run_id = variant.key.replace("|", "-")
+            command, revision, expected_tools = self._identity_command(
+                variant, case_root, run_id, measure_hash
+            )
+            self._set_active_phase(
+                variant,
+                "RUNNING",
+                f"ejecutando controlador de identidad {variant.case.case_id}",
+            )
+            environment = self._nsc_environment(case_root)
+            controller_started = time.perf_counter_ns()
+            code, captured = self.process.run(command, SOURCE_ROOT, environment)
+            evaluation_started = time.perf_counter_ns()
+            log_path = case_root / "controller.log"
+            log_path.write_text(captured, encoding="utf-8", newline="\n")
+            result_path = case_root / run_id / "results.json"
+            if not result_path.is_file():
+                return (
+                    "INFRASTRUCTURE_ERROR",
+                    f"controller exited with {code} without results",
+                    str(log_path),
+                )
+            try:
+                status, detail, operation_seconds = _parse_identity_envelope(
+                    content=result_path.read_text(encoding="utf-8"),
+                    exit_code=code,
+                    run_id=run_id,
+                    revision=revision,
+                    build_mode=variant.build_mode,
+                    optimization=variant.optimization,
+                    case_id=variant.case.case_id,
+                    expected_tools=expected_tools,
+                )
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+                return "INFRASTRUCTURE_ERROR", str(error), str(result_path)
+            return status, detail, str(result_path)
+        finally:
+            finished = time.perf_counter_ns()
+            prepared = finished if controller_started is None else controller_started
+            executed = finished if evaluation_started is None else evaluation_started
+            # The controller hashes its own inputs. Its reported operation is nested
+            # in controller wall time and includes the case's contract checks.
+            identity_timing.update(
+                {
+                    "key": variant.key,
+                    "preparation_ns": prepared - started - hash_ns,
+                    "builder_sha256_ns": hash_ns,
+                    "controller_wall_ns": executed - prepared,
+                    "evaluation_ns": finished - executed,
+                    "total_ns": finished - started,
+                    "controller_operation_seconds": operation_seconds,
+                },
+            )
+
+    def _identity_command(
+        self,
+        variant: RunVariant,
+        case_root: Path,
+        run_id: str,
+        measure_hash: Callable[[Path], str],
+    ) -> tuple[list[str], str, list[tuple[str, str, str]]]:
+        """Build the controller invocation and independent expected receipts."""
         revision = current_revision()
         nsc = Path(self.config.nsc_executable).resolve()
-        expected_tools = [("nsc", str(nsc), sha256_file(nsc))]
+        expected_tools = [("nsc", str(nsc), measure_hash(nsc))]
         command = [
             sys.executable,
             str(RUN_SUITE_PATH),
@@ -1162,42 +1276,15 @@ class ExecutionEngine:
             comparison = Path(self.config.comparison_nsc).resolve()
             command.extend(["--comparison-nsc-executable", str(comparison)])
             expected_tools.append(
-                ("comparison-nsc", str(comparison), sha256_file(comparison))
+                ("comparison-nsc", str(comparison), measure_hash(comparison))
             )
         if self.config.build_id_header:
             header = Path(self.config.build_id_header).resolve()
             command.extend(["--build-id-header", str(header)])
             expected_tools.append(
-                ("build-id-header", str(header), sha256_file(header))
+                ("build-id-header", str(header), measure_hash(header))
             )
-        self._set_active_phase(
-            variant,
-            "RUNNING",
-            f"ejecutando controlador de identidad {variant.case.case_id}",
-        )
-        # This command runs the compiler-identity test controller; it does not build NSC.
-        code, captured = self.process.run(
-            command, SOURCE_ROOT, self._nsc_environment(case_root)
-        )
-        log_path = case_root / "controller.log"
-        log_path.write_text(captured, encoding="utf-8", newline="\n")
-        result_path = case_root / run_id / "results.json"
-        if not result_path.is_file():
-            return "INFRASTRUCTURE_ERROR", f"controller exited with {code} without results", str(log_path)
-        try:
-            status, detail = parse_identity_envelope(
-                content=result_path.read_text(encoding="utf-8"),
-                exit_code=code,
-                run_id=run_id,
-                revision=revision,
-                build_mode=variant.build_mode,
-                optimization=variant.optimization,
-                case_id=variant.case.case_id,
-                expected_tools=expected_tools,
-            )
-        except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
-            return "INFRASTRUCTURE_ERROR", str(error), str(result_path)
-        return status, detail, str(result_path)
+        return command, revision, expected_tools
 
     def _run_selfhost(self, variant: RunVariant) -> tuple[str, str, str]:
         """Compile a real NativeSharp fixture once, then run one selected case."""
