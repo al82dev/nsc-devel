@@ -419,6 +419,7 @@ void CppIncrementalTemplateCache::reset(const basic::Sha256Digest& configHash)
     absentInstantiations_.clear();
     intConstExprs_.clear();
     macroConstants_.clear();
+    deltaIndexes_.clear();
     deltas_.clear();
     recordSpecializations_.clear();
 }
@@ -487,85 +488,91 @@ CppIncrementalTemplateCache::findInstantiationDelta(std::string_view key) const
     return nullptr;
 }
 
+void CppIncrementalTemplateCache::DeltaIndex::addRecord(const CppRecordDeclaration& record)
+{
+    recordNames.insert(record.qualifiedName);
+    if (record.clangUsr && !record.clangUsr->empty())
+        recordUsrs.insert(*record.clangUsr);
+    else
+        namesWithoutUsr.insert(record.qualifiedName);
+}
+
+bool CppIncrementalTemplateCache::DeltaIndex::containsRecord(const CppRecordDeclaration& record) const
+{
+    // Compare USRs only when both declarations have one. Name equivalence
+    // with an unkeyed declaration is not transitive across distinct USRs.
+    if (!record.clangUsr || record.clangUsr->empty())
+        return recordNames.contains(record.qualifiedName);
+    return recordUsrs.contains(*record.clangUsr) || namesWithoutUsr.contains(record.qualifiedName);
+}
+
+CppIncrementalTemplateCache::DeltaIndex::DeltaIndex(const InstantiationDelta& delta)
+{
+    for (const auto& record : delta.records) addRecord(record);
+    for (const auto& fn : delta.freeFunctions)
+        functions.emplace(fn.qualifiedName, fn.canonicalFunctionType, fn.externalSymbol, fn.cMacroWrapper);
+    for (const auto& alias : delta.typeAliases) aliases.insert(alias.qualifiedName);
+    for (std::size_t i = 0; i < delta.nativeStructLayouts.size(); ++i)
+    {
+        const auto& layout = delta.nativeStructLayouts[i];
+        layouts.try_emplace(std::tie(layout.moduleName, layout.namespaceSegments, layout.name), i);
+    }
+    for (const auto& item : delta.recordSpecializations) specializations.insert(item.first);
+}
+
 void CppIncrementalTemplateCache::recordInstantiationDelta(std::string key, InstantiationDelta delta)
 {
-    auto it = deltas_.find(key);
-    if (it == deltas_.end())
+    auto [it, inserted] = deltas_.try_emplace(std::move(key), std::move(delta));
+    if (inserted)
     {
-        deltas_.emplace(std::move(key), std::move(delta));
         dirty_ = true;
         return;
     }
     auto& dst = it->second;
-    bool changed = false;
+    auto& index = deltaIndexes_.try_emplace(it->first, dst).first->second;
     for (std::size_t i = 0; i < delta.records.size(); ++i)
     {
-        const auto& rec = delta.records[i];
-        const bool exists = std::any_of(dst.records.begin(), dst.records.end(), [&](const CppRecordDeclaration& e) {
-            if (rec.clangUsr && !rec.clangUsr->empty() && e.clangUsr && !e.clangUsr->empty())
-                return *rec.clangUsr == *e.clangUsr;
-            return rec.qualifiedName == e.qualifiedName;
-        });
-        if (!exists)
-        {
-            dst.records.push_back(rec);
-            dst.recordExtras.push_back(i < delta.recordExtras.size() ? delta.recordExtras[i] : CppHeaderIndexRecordExtra{});
-            changed = true;
-        }
+        auto& record = delta.records[i];
+        if (index.containsRecord(record)) continue;
+        index.addRecord(record);
+        dst.records.push_back(std::move(record));
+        dst.recordExtras.push_back(i < delta.recordExtras.size() ? std::move(delta.recordExtras[i]) : CppHeaderIndexRecordExtra{});
+        dirty_ = true;
     }
-    for (const auto& fn : delta.freeFunctions)
+    for (auto& fn : delta.freeFunctions)
     {
-        const bool exists = std::any_of(dst.freeFunctions.begin(), dst.freeFunctions.end(), [&](const CppFunctionDeclaration& e) {
-            return e.qualifiedName == fn.qualifiedName &&
-                   e.canonicalFunctionType == fn.canonicalFunctionType &&
-                   e.externalSymbol == fn.externalSymbol &&
-                   e.cMacroWrapper == fn.cMacroWrapper;
-        });
-        if (!exists)
-        {
-            dst.freeFunctions.push_back(fn);
-            changed = true;
-        }
+        if (!index.functions.emplace(fn.qualifiedName, fn.canonicalFunctionType,
+                                     fn.externalSymbol, fn.cMacroWrapper).second) continue;
+        dst.freeFunctions.push_back(std::move(fn));
+        dirty_ = true;
     }
-    for (const auto& alias : delta.typeAliases)
+    for (auto& alias : delta.typeAliases)
     {
-        const bool exists = std::any_of(dst.typeAliases.begin(), dst.typeAliases.end(),
-            [&](const CppTypeAliasDeclaration& e) { return e.qualifiedName == alias.qualifiedName; });
-        if (!exists)
-        {
-            dst.typeAliases.push_back(alias);
-            changed = true;
-        }
+        if (!index.aliases.insert(alias.qualifiedName).second) continue;
+        dst.typeAliases.push_back(std::move(alias));
+        dirty_ = true;
     }
-    for (const auto& l : delta.nativeStructLayouts)
+    for (auto& layout : delta.nativeStructLayouts)
     {
-        auto existing = std::find_if(dst.nativeStructLayouts.begin(), dst.nativeStructLayouts.end(),
-            [&](const CppNativeStructLayout& e) {
-                return e.moduleName == l.moduleName && e.namespaceSegments == l.namespaceSegments && e.name == l.name;
-            });
-        if (existing == dst.nativeStructLayouts.end())
+        const auto [position, added] = index.layouts.try_emplace(
+            std::tie(layout.moduleName, layout.namespaceSegments, layout.name), dst.nativeStructLayouts.size());
+        if (added)
+            dst.nativeStructLayouts.push_back(std::move(layout));
+        else
         {
-            dst.nativeStructLayouts.push_back(l);
-            changed = true;
+            auto& existing = dst.nativeStructLayouts[position->second];
+            if (layout.methodSymbols.size() <= existing.methodSymbols.size() &&
+                layout.fieldOffsets.size() <= existing.fieldOffsets.size()) continue;
+            existing = std::move(layout);
         }
-        else if (l.methodSymbols.size() > existing->methodSymbols.size() ||
-                 l.fieldOffsets.size() > existing->fieldOffsets.size())
-        {
-            *existing = l;
-            changed = true;
-        }
+        dirty_ = true;
     }
-    for (const auto& pair : delta.recordSpecializations)
+    for (auto& item : delta.recordSpecializations)
     {
-        const bool exists = std::any_of(dst.recordSpecializations.begin(), dst.recordSpecializations.end(),
-            [&](const auto& e) { return e.first == pair.first; });
-        if (!exists)
-        {
-            dst.recordSpecializations.push_back(pair);
-            changed = true;
-        }
+        if (!index.specializations.insert(item.first).second) continue;
+        dst.recordSpecializations.push_back(std::move(item));
+        dirty_ = true;
     }
-    if (changed) dirty_ = true;
 }
 
 std::optional<std::optional<CppRecordSpecialization>>

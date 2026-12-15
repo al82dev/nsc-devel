@@ -8,10 +8,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -102,6 +105,23 @@ public:
     void recordObjectMacroConstant(std::string name, std::optional<CppGlobalDeclaration> value);
 
 private:
+    // Built only when a key receives a second delta. Owned keys survive vector
+    // reallocations and cache copies. The serialized representation stays ordered.
+    struct DeltaIndex
+    {
+        explicit DeltaIndex(const InstantiationDelta& delta);
+        void addRecord(const CppRecordDeclaration& record);
+        bool containsRecord(const CppRecordDeclaration& record) const;
+
+        std::unordered_set<std::string> recordUsrs;
+        std::unordered_set<std::string> recordNames;
+        std::unordered_set<std::string> namesWithoutUsr;
+        std::set<std::tuple<std::string, std::string, std::optional<std::string>, std::string>> functions;
+        std::unordered_set<std::string> aliases;
+        std::map<std::tuple<std::string, std::vector<std::string>, std::string>, std::size_t> layouts;
+        std::unordered_set<std::string> specializations;
+    };
+    std::unordered_map<std::string, DeltaIndex> deltaIndexes_;
     basic::Sha256Digest configHash_{};
     bool dirty_ = false;
     InstantiationMap instantiations_;
