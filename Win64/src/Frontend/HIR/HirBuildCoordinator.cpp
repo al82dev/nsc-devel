@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <limits>
 #include <numeric>
 #include <optional>
@@ -1941,6 +1942,7 @@ bool ProjectOopHirModel::appendNamespaceFunctionParameterCleanups(
 
 bool ProjectOopHirModel::buildNamespaceFunction(
     std::size_t functionOrdinal,
+    bool distinctDlls,
     std::string& error)
 {
     const NamespaceFunctionSymbol& symbol =
@@ -2681,13 +2683,6 @@ bool ProjectOopHirModel::buildNamespaceFunction(
                     if (symbol.parameters[index].cppByValueRecord) function.cppCalleeDestroyedParameters.push_back(index);
             function.cAbiName = symbol.mangledName;
             function.mangledName = symbol.mangledName;
-            const auto functions = namespaceFunctionModel_->functions();
-            const bool distinctDlls = !symbol.cppDllRuntimeIdentity.empty() &&
-                std::any_of(functions.begin(), functions.end(), [&](const auto& other) {
-                    return other.mangledName == symbol.mangledName && !other.cppDllRuntimeIdentity.empty() &&
-                        other.cppDllRuntimeIdentity != symbol.cppDllRuntimeIdentity &&
-                        interop::cppTlsSameDllName(other.cppDllRuntimeIdentity, symbol.cppDllRuntimeIdentity);
-                });
             // EN: T08-D05b. A function of a TLS-aliased DLL whose dependencies must be isolated is bound at run time
             //     too, even when only that DLL exports it: the import table would load the alias before any
             //     activation context exists. Without that need, an exclusive function keeps its direct import.
@@ -2829,14 +2824,39 @@ bool ProjectOopHirModel::buildNamespaceFunction(
     return true;
 }
 
+static std::vector<bool> namespaceDllCollisions(std::span<const NamespaceFunctionSymbol> functions)
+{
+    // Match cppTlsSameDllName on the prefix before the last colon. A group
+    // collides only when it contains two distinct, case-sensitive identities.
+    using Key = std::pair<std::string_view, std::string>;
+    std::map<Key, std::size_t> first;
+    std::vector<bool> collisions(functions.size());
+    std::vector<std::pair<std::size_t, std::size_t>> duplicates;
+    for (std::size_t i = 0; i < functions.size(); ++i)
+    {
+        const auto& identity = functions[i].cppDllRuntimeIdentity;
+        if (identity.empty()) continue;
+        const auto end = identity.rfind(':');
+        if (end == std::string::npos) continue;
+        std::string name(identity, 0, end);
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const auto [it, inserted] = first.try_emplace(Key{functions[i].mangledName, std::move(name)}, i);
+        if (inserted) continue;
+        const auto ordinal = it->second;
+        duplicates.emplace_back(i, ordinal);
+        if (functions[ordinal].cppDllRuntimeIdentity != identity) collisions[ordinal] = true;
+    }
+    for (const auto& [index, ordinal] : duplicates) collisions[index] = collisions[ordinal];
+    return collisions;
+}
+
 bool ProjectOopHirModel::buildNamespaceFunctions(std::string& error)
 {
     if (namespaceFunctionModel_ == nullptr) return true;
-    for (std::size_t functionOrdinal = 0;
-         functionOrdinal < namespaceFunctionModel_->functions().size();
-         ++functionOrdinal)
+    const auto collisions = namespaceDllCollisions(namespaceFunctionModel_->functions());
+    for (std::size_t functionOrdinal = 0; functionOrdinal < collisions.size(); ++functionOrdinal)
     {
-        if (!buildNamespaceFunction(functionOrdinal, error)) return false;
+        if (!buildNamespaceFunction(functionOrdinal, collisions[functionOrdinal], error)) return false;
     }
     return true;
 }

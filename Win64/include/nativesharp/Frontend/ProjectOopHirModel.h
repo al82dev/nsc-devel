@@ -282,6 +282,7 @@ private:
     bool buildNamespaceFunctions(std::string& error);
     bool buildNamespaceFunction(
         std::size_t functionOrdinal,
+        bool distinctDlls,
         std::string& error);
     void initializeNamespaceFunction(
         ProjectOopHirFunction& function,
