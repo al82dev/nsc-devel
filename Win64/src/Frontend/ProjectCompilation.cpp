@@ -46,6 +46,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -1456,28 +1457,35 @@ void collectSourceStructs(
         for (ast::AstNode* child : node->children()) collectSourceStructs(child, namespaceName, arena, out);
 }
 
-const SourceStructDeclaration* findBaseStruct(
-    const std::vector<SourceStructDeclaration>& structs,
-    const SourceStructDeclaration& derived,
-    const std::string& baseName)
+struct StructLookup
 {
-    if (baseName.find('.') != std::string::npos)
+    std::unordered_map<std::string_view, const SourceStructDeclaration*> qualified;
+    std::unordered_map<std::string_view, const SourceStructDeclaration*> simple;
+
+    explicit StructLookup(const std::vector<SourceStructDeclaration>& declarations)
     {
-        for (const SourceStructDeclaration& candidate : structs)
-            if (candidate.qualifiedName == baseName) return &candidate;
-        return nullptr;
+        qualified.reserve(declarations.size());
+        simple.reserve(declarations.size());
+        for (const auto& declaration : declarations)
+        {
+            qualified.try_emplace(declaration.qualifiedName, &declaration);
+            const auto [it, inserted] = simple.try_emplace(declaration.node->text(), &declaration);
+            if (!inserted) it->second = nullptr;
+        }
     }
-    const SourceStructDeclaration* unique = nullptr;
-    std::size_t matches = 0;
-    for (const SourceStructDeclaration& candidate : structs)
+
+    const SourceStructDeclaration* find(const SourceStructDeclaration& derived,
+                                        const std::string& name) const
     {
-        if (candidate.node->text() != baseName) continue;
-        if (candidate.namespaceName == derived.namespaceName) return &candidate;
-        unique = &candidate;
-        ++matches;
+        const bool explicitName = name.find('.') != std::string::npos;
+        const auto local = qualified.find(explicitName || derived.namespaceName.empty()
+            ? name : derived.namespaceName + "." + name);
+        if (local != qualified.end()) return local->second;
+        if (explicitName) return nullptr;
+        const auto unique = simple.find(name);
+        return unique == simple.end() ? nullptr : unique->second;
     }
-    return matches == 1 ? unique : nullptr;
-}
+};
 
 bool isInheritedStructMember(const ast::AstNode* member)
 {
@@ -1490,45 +1498,77 @@ bool isInheritedStructMember(const ast::AstNode* member)
         member->kind() == ast::AstNodeKind::IndexerDeclaration;
 }
 
-void expandStructBase(
-    const std::vector<SourceStructDeclaration>& structs,
-    const SourceStructDeclaration& derived,
-    std::vector<const ast::AstNode*>& expanding,
-    std::vector<const ast::AstNode*>& expanded,
-    std::unordered_map<const ast::AstNode*, const ast::AstNode*>& structBaseNodes)
+struct StructExpansion
 {
-    if (std::find(expanded.begin(), expanded.end(), derived.node) != expanded.end()) return;
-    // A cycle (struct A : B, struct B : A) is not expanded; the trait checker reports it.
-    if (std::find(expanding.begin(), expanding.end(), derived.node) != expanding.end()) return;
-    expanding.push_back(derived.node);
+    const SourceStructDeclaration* declaration;
+    std::size_t next = 0;
+    const SourceStructDeclaration* pendingBase = nullptr;
     std::vector<ast::TypeSyntax*> remaining;
     std::vector<ast::AstNode*> inherited;
-    bool hasBaseStruct = false;
-    for (ast::TypeSyntax* baseType : derived.node->typeSyntaxes())
+    bool hasBase = false;
+
+    explicit StructExpansion(const SourceStructDeclaration& source) : declaration(&source) {}
+
+    void inherit()
     {
-        const SourceStructDeclaration* base = baseType != nullptr && baseType->typeArguments().empty() &&
-                baseType->modifiers().empty()
-            ? findBaseStruct(structs, derived, baseType->baseName()) : nullptr;
-        if (base == nullptr || base->node == derived.node)
-        {
-            remaining.push_back(baseType);
-            continue;
-        }
-        hasBaseStruct = true;
-        structBaseNodes.try_emplace(derived.node, base->node);
-        expandStructBase(structs, *base, expanding, expanded, structBaseNodes);
-        for (const ast::AstNode* member : base->node->children())
+        for (const ast::AstNode* member : pendingBase->node->children())
             if (isInheritedStructMember(member))
-                inherited.push_back(parser::cloneSyntaxSubtree(*derived.arena, member));
+                inherited.push_back(parser::cloneSyntaxSubtree(*declaration->arena, member));
+        pendingBase = nullptr;
     }
-    expanding.pop_back();
-    expanded.push_back(derived.node);
-    if (!hasBaseStruct) return;
-    derived.node->clearTypeSyntaxes();
-    derived.node->setTypeSyntax(remaining.empty() ? nullptr : remaining.front());
-    for (ast::TypeSyntax* baseType : remaining) derived.node->addTypeSyntax(baseType);
-    for (std::size_t index = 0; index < inherited.size(); ++index)
-        derived.node->insertChild(index, inherited[index]);
+
+    void finish() const
+    {
+        if (!hasBase) return;
+        auto* node = declaration->node;
+        node->clearTypeSyntaxes();
+        node->setTypeSyntax(remaining.empty() ? nullptr : remaining.front());
+        for (auto* type : remaining) node->addTypeSyntax(type);
+        node->prependChildren(inherited);
+    }
+};
+
+void expandStructBases(const std::vector<SourceStructDeclaration>& structs,
+                       std::unordered_map<const ast::AstNode*, const ast::AstNode*>& structBaseNodes)
+{
+    // Presence covers both active and completed nodes. The stack owns active frames.
+    std::unordered_set<const ast::AstNode*> visited;
+    std::optional<StructLookup> lookup;
+    std::vector<StructExpansion> stack;
+    for (const auto& root : structs)
+    {
+        if (root.node->typeSyntaxes().empty() || !visited.insert(root.node).second) continue;
+        if (!lookup) lookup.emplace(structs);
+        stack.emplace_back(root);
+        while (!stack.empty())
+        {
+            auto& frame = stack.back();
+            const auto& derived = *frame.declaration;
+            if (frame.pendingBase) frame.inherit();
+            const auto& types = derived.node->typeSyntaxes();
+            if (frame.next == types.size())
+            {
+                frame.finish();
+                stack.pop_back();
+                continue;
+            }
+            auto* type = types[frame.next++];
+            const auto* base = type && type->typeArguments().empty() && type->modifiers().empty()
+                ? lookup->find(derived, type->baseName()) : nullptr;
+            if (!base || base->node == derived.node)
+            {
+                frame.remaining.push_back(type);
+                continue;
+            }
+            frame.hasBase = true;
+            structBaseNodes.try_emplace(derived.node, base->node);
+            frame.pendingBase = base;
+            // An active base is a back edge. As in the recursive walk, inherit
+            // its current members without descending into the cycle again.
+            if (!base->node->typeSyntaxes().empty() && visited.insert(base->node).second)
+                stack.emplace_back(*base);
+        }
+    }
 }
 }
 
@@ -1548,10 +1588,7 @@ bool ProjectCompilation::compileProjectGenerics(
         for (const auto& unit : units_)
             if (unit != nullptr && unit->syntaxTree() != nullptr)
                 collectSourceStructs(unit->syntaxTree(), std::string(), unit->arena(), structs);
-        std::vector<const ast::AstNode*> expanding;
-        std::vector<const ast::AstNode*> expanded;
-        for (const SourceStructDeclaration& structDeclaration : structs)
-            expandStructBase(structs, structDeclaration, expanding, expanded, structBaseNodes_);
+        expandStructBases(structs, structBaseNodes_);
     }
 
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "generics");
