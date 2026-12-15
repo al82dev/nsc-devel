@@ -495,7 +495,11 @@ bool resolvePackage(const PackageRequest& request, const std::optional<fs::path>
     source = fs::absolute(source, fileError).lexically_normal();
     if (fileError) { error = "cannot resolve package source"; return false; }
     if (!packageManifest(source).has_value() && !looksLikeConventionPackage(source))
-        source /= fs::path(request.id) / request.version;
+    {
+        source /= request.id;
+        if (!packageManifest(source).has_value() && !looksLikeConventionPackage(source))
+            source /= request.version; // Read legacy feeds without reproducing their layout.
+    }
     if (!fs::is_directory(source))
     {
         error = "package source directory does not exist: '" + source.string() + "'";
@@ -503,7 +507,8 @@ bool resolvePackage(const PackageRequest& request, const std::optional<fs::path>
     }
     package.request = request;
     package.sourceRoot = source;
-    const fs::path destinationBase = fs::path(request.id) / request.version;
+    // The sidecar already rejects duplicate IDs. Keep versions in the lock, not in filenames.
+    const fs::path destinationBase(request.id);
     const std::optional<fs::path> manifest = packageManifest(source);
     if (manifest.has_value())
     {

@@ -359,7 +359,7 @@ int main(int argc, char** argv)
         const ExitCode code = run({"restore", project.string(), "--output-format=json"}, output, error);
         tests.expect(code == ExitCode::Success && fs::is_regular_file(projectRoot / "NativeSharp.lock.json"),
                      "restore writes a deterministic lock file");
-        tests.expect(fs::is_regular_file(projectRoot / "obj/nativesharp/packages/NativeSharp.Test/2.0.0/NativeSharp.Test.lib"),
+        tests.expect(fs::is_regular_file(projectRoot / "obj/nativesharp/packages/NativeSharp.Test/NativeSharp.Test.lib"),
                      "restore materializes package artifacts under obj");
         tests.expect(output.str().find("\"verified\":3") != std::string::npos,
                      "restore reports copied artifacts through JSON");
@@ -390,7 +390,7 @@ int main(int argc, char** argv)
             tests.expect(code != ExitCode::Success && expected &&
                     error.str().find(expected.message()) != std::string::npos,
                 "restore reports the original rename error after cleaning staging");
-            tests.expect(fs::is_regular_file(installed / "NativeSharp.Test/2.0.0/NativeSharp.Test.lib"),
+            tests.expect(fs::is_regular_file(installed / "NativeSharp.Test/NativeSharp.Test.lib"),
                 "failed restore keeps the previously published package");
         }
     }
@@ -408,7 +408,7 @@ int main(int argc, char** argv)
         const ExitCode created =
             run({"new", "console", "-n", "ThinRestore", "-o", thinRoot.string()}, newOutput, newError);
         tests.expect(created == ExitCode::Success, "new creates the ThinLTO restore project");
-        const fs::path staticPackage = root / "packages" / "NativeSharp.Thin" / "1.0.0";
+        const fs::path staticPackage = root / "packages" / "NativeSharp.Thin";
         writeFile(staticPackage / "NativeSharp.Thin.lib", "archive");
         writeFile(staticPackage / "NativeSharp.Thin.nsmeta", "metadata");
         writeFile(staticPackage / "NativeSharp.Thin.nsthinlto", "sidecar");
@@ -417,8 +417,8 @@ int main(int argc, char** argv)
         writeFile(dllPackage / "NativeSharp.ThinDll.nsmeta", "metadata");
         writeFile(dllPackage / "NativeSharp.ThinDll.dll", "runtime");
         writeFile(dllPackage / "NativeSharp.ThinDll.nsthinlto", "sidecar");
-        for (const auto& [id, source] : {std::pair{std::string("NativeSharp.Thin"), staticPackage},
-                                         std::pair{std::string("NativeSharp.ThinDll"), dllPackage}})
+        for (const auto& [id, source] : {std::pair{std::string("NativeSharp.Thin"), staticPackage.parent_path()},
+                                         std::pair{std::string("NativeSharp.ThinDll"), dllPackage.parent_path().parent_path()}})
         {
             std::ostringstream output;
             std::ostringstream error;
@@ -433,17 +433,17 @@ int main(int argc, char** argv)
         std::ifstream lockStream(thinRoot / "NativeSharp.lock.json", std::ios::binary);
         const std::string lock{std::istreambuf_iterator<char>(lockStream), {}};
         tests.expect(code == ExitCode::Success &&
-                         fs::is_regular_file(restored / "NativeSharp.Thin/1.0.0/NativeSharp.Thin.nsthinlto") &&
+                         fs::is_regular_file(restored / "NativeSharp.Thin/NativeSharp.Thin.nsthinlto") &&
                          lock.find("thinlto-sidecar") != std::string::npos,
                      "restore materializes and locks the ThinLTO sidecar of a static library: " + error.str());
-        tests.expect(!fs::is_regular_file(restored / "NativeSharp.ThinDll/1.0.0/NativeSharp.ThinDll.nsthinlto"),
+        tests.expect(!fs::is_regular_file(restored / "NativeSharp.ThinDll/NativeSharp.ThinDll.nsthinlto"),
                      "restore leaves out a ThinLTO sidecar beside a DLL import library");
     }
 
     {
         const fs::path lock = projectRoot / "NativeSharp.lock.json";
         const fs::path cached = projectRoot /
-            "obj/nativesharp/packages/NativeSharp.Test/2.0.0/NativeSharp.Test.lib";
+            "obj/nativesharp/packages/NativeSharp.Test/NativeSharp.Test.lib";
         const auto lockTime = fs::last_write_time(lock);
         const auto cacheTime = fs::last_write_time(cached);
         const auto compile = [](std::span<const std::string_view> arguments,
