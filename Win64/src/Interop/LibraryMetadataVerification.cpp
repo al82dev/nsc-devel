@@ -1476,25 +1476,29 @@ bool verifyBinaryClosureMetadata(
                     !function.declaration.clangUsr || function.declaration.clangUsr->empty() ||
                     function.declaration.externalSymbol != function.linkSymbol)
                 { error = "C dependency function has incomplete or unsupported identity"; return false; }
+            std::unordered_map<std::string_view, const CppCRecordSnapshot*> owners;
+            if (!dependencies.staticMethods.empty() || !dependencies.instanceMethods.empty())
+            {
+                owners.reserve(records.size());
+                for (const auto& record : records)
+                    owners.try_emplace(record.identityKey, &record);
+            }
+            const auto matchesOwner = [&](const auto& method) {
+                const auto found = owners.find(method.ownerIdentityKey);
+                if (found == owners.end()) return false;
+                const auto& owner = *found->second;
+                return owner.moduleName == method.function.moduleName &&
+                    owner.targetTriple == "x86_64-pc-windows-msvc" && owner.clangUsr &&
+                    *owner.clangUsr == method.ownerClangUsr && owner.cppValueObservation && owner.complete;
+            };
             for (const auto& method : dependencies.staticMethods)
             {
-                const auto owner = std::find_if(records.begin(), records.end(), [&](const auto& record) {
-                    return record.identityKey == method.ownerIdentityKey;
-                });
-                if (owner == records.end() || owner->moduleName != method.function.moduleName ||
-                    owner->targetTriple != "x86_64-pc-windows-msvc" || !owner->clangUsr ||
-                    *owner->clangUsr != method.ownerClangUsr || !owner->cppValueObservation || !owner->complete)
+                if (!matchesOwner(method))
                 { error = "C++ static method dependency has no matching owner"; return false; }
             }
             for (const auto& instance : dependencies.instanceMethods)
             {
-                const auto& method = instance.method;
-                const auto owner = std::find_if(records.begin(), records.end(), [&](const auto& record) {
-                    return record.identityKey == method.ownerIdentityKey;
-                });
-                if (owner == records.end() || owner->moduleName != method.function.moduleName ||
-                    owner->targetTriple != "x86_64-pc-windows-msvc" || !owner->clangUsr ||
-                    *owner->clangUsr != method.ownerClangUsr || !owner->cppValueObservation || !owner->complete)
+                if (!matchesOwner(instance.method))
                 { error = "C++ instance method dependency has no matching owner"; return false; }
             }
             for (const auto& global : dependencies.globals)
