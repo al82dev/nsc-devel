@@ -707,6 +707,11 @@ bool AnalysisSnapshot::available() const noexcept
     return implementation_ != nullptr;
 }
 
+AnalysisTimings AnalysisSnapshot::timings() const noexcept
+{
+    return implementation_ ? implementation_->timings : AnalysisTimings{};
+}
+
 std::uint64_t AnalysisSnapshot::generation() const noexcept
 {
     return implementation_ != nullptr ? implementation_->generation : 0;
@@ -1114,7 +1119,7 @@ bool LanguageService::openDocument(
     }
     implementation_->documents.emplace(
         keyedPath->first,
-        Implementation::StoredDocument{keyedPath->second, std::move(text), version});
+        Implementation::StoredDocument{keyedPath->second, std::move(text), ++implementation_->documentRevision, version});
     return true;
 }
 
@@ -1145,6 +1150,7 @@ bool LanguageService::updateDocument(
     }
     found->second.text = std::move(text);
     found->second.version = version;
+    found->second.revision = ++implementation_->documentRevision;
     return true;
 }
 
@@ -1153,7 +1159,9 @@ bool LanguageService::closeDocument(const std::filesystem::path& path) noexcept
     const auto keyedPath = Implementation::documentKey(path);
     if (!keyedPath.has_value()) return false;
     std::scoped_lock lock(implementation_->mutex);
-    return implementation_->documents.erase(keyedPath->first) != 0;
+    if (!implementation_->documents.erase(keyedPath->first)) return false;
+    ++implementation_->documentRevision;
+    return true;
 }
 
 std::optional<DocumentSnapshot> LanguageService::document(
@@ -1239,13 +1247,24 @@ AnalysisSnapshot LanguageService::analyzeProject(
     {
         result->error = "project path is invalid";
         result->analysisNanoseconds = completionClockNanoseconds() - analysisStarted;
+        result->timings.totalNanoseconds = result->analysisNanoseconds;
         return AnalysisSnapshot(std::move(result));
     }
     result->projectPath = keyedProject->second;
 
+    // Record only paths actually requested by this project. An edit in a
+    // different project must not cancel an otherwise current analysis.
+    struct Inputs
+    {
+        std::mutex mutex;
+        std::unordered_set<std::string> paths;
+    };
+    auto inputs = std::make_shared<Inputs>();
+    std::uint64_t revision;
     std::unordered_map<std::string, std::string> overlays;
     {
         std::scoped_lock lock(implementation_->mutex);
+        revision = implementation_->documentRevision;
         overlays.reserve(implementation_->documents.size());
         for (const auto& [key, document] : implementation_->documents)
         {
@@ -1271,15 +1290,20 @@ AnalysisSnapshot LanguageService::analyzeProject(
     compilation->setProjectLoadOptions(loadOptions);
     compilation->setCancellationCheck(cancellationCheck);
     compilation->setSourceBufferProvider(
-        [overlays = std::move(overlays)](const std::filesystem::path& path)
+        [inputs, overlays = std::move(overlays)](const std::filesystem::path& path)
             -> std::optional<std::string> {
             const auto keyedPath = Implementation::documentKey(path);
             if (!keyedPath.has_value()) return std::nullopt;
+            {
+                std::scoped_lock lock(inputs->mutex);
+                inputs->paths.insert(keyedPath->first);
+            }
             const auto found = overlays.find(keyedPath->first);
             return found != overlays.end() ? std::optional<std::string>(found->second) : std::nullopt;
         });
 
     result->currentCompilation = compilation;
+    const auto compilationStarted = completionClockNanoseconds();
     std::optional<::nativesharp::compilation::ProjectGraph> graph =
         graphLoader.load(result->projectPath, result->error);
     result->currentAnalysisSucceeded = graph.has_value() &&
@@ -1287,6 +1311,7 @@ AnalysisSnapshot LanguageService::analyzeProject(
             std::move(*graph), loadOptions, *compilation, result->error) &&
         compilation->compileProjectMethodBodies(
             result->projectPath, result->error);
+    result->timings.compilationNanoseconds = completionClockNanoseconds() - compilationStarted;
     result->cancelled = cancellationCheck && cancellationCheck();
     result->analysisNanoseconds = completionClockNanoseconds() - analysisStarted;
     for (const diagnostics::Diagnostic& diagnostic : compilation->diagnostics().diagnostics())
@@ -1297,11 +1322,48 @@ AnalysisSnapshot LanguageService::analyzeProject(
         }
     }
 
-    std::scoped_lock lock(implementation_->mutex);
-    if (result->currentAnalysisSucceeded && !compilation->diagnostics().hasErrors())
+    std::shared_ptr<SemanticIndex> candidate;
+    if (!result->cancelled && result->currentAnalysisSucceeded && !compilation->diagnostics().hasErrors())
     {
-        result->semanticIndex = buildSemanticIndex(compilation);
-        implementation_->lastGoodSemantic[keyedProject->first] = result->semanticIndex;
+        const auto indexStarted = completionClockNanoseconds();
+        candidate = buildSemanticIndex(compilation);
+        result->timings.indexNanoseconds = completionClockNanoseconds() - indexStarted;
+    }
+    if (cancellationCheck && cancellationCheck()) result->cancelled = true;
+
+    // Release displaced compilations after unlocking. Never call the workspace
+    // cancellation predicate while holding the language-service mutex.
+    AnalysisSnapshot displaced;
+    std::shared_ptr<SemanticIndex> displacedIndex;
+    const auto waitStarted = completionClockNanoseconds();
+    std::scoped_lock lock(implementation_->mutex);
+    const auto publicationStarted = completionClockNanoseconds();
+    result->timings.publicationWaitNanoseconds = publicationStarted - waitStarted;
+    auto& snapshots = implementation_->lastProjectSnapshots;
+    const auto resident = snapshots.find(keyedProject->first);
+    if (resident != snapshots.end() && resident->second.generation() > result->generation)
+        result->cancelled = true;
+    if (revision != implementation_->documentRevision)
+    {
+        std::scoped_lock inputsLock(inputs->mutex);
+        for (const auto& path : inputs->paths)
+        {
+            const auto current = implementation_->documents.find(path);
+            if (current == implementation_->documents.end()
+                    ? result->documentVersions.contains(path)
+                    : current->second.revision > revision)
+            {
+                result->cancelled = true;
+                break;
+            }
+        }
+    }
+    if (result->cancelled) result->currentAnalysisSucceeded = false;
+    if (candidate && !result->cancelled)
+    {
+        result->semanticIndex = std::move(candidate);
+        auto& lastGood = implementation_->lastGoodSemantic[keyedProject->first];
+        displacedIndex = std::exchange(lastGood, result->semanticIndex);
     }
     else
     {
@@ -1315,10 +1377,11 @@ AnalysisSnapshot LanguageService::analyzeProject(
     AnalysisSnapshot snapshot(result);
     if (!result->cancelled)
     {
-        implementation_->lastProjectSnapshots.insert_or_assign(
-            keyedProject->first,
-            snapshot);
+        displaced = std::exchange(snapshots[keyedProject->first], snapshot);
     }
+    const auto finished = completionClockNanoseconds();
+    result->timings.publicationNanoseconds = finished - publicationStarted;
+    result->timings.totalNanoseconds = finished - analysisStarted;
     return snapshot;
 }
 

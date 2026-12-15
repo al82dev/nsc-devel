@@ -23,6 +23,7 @@ public:
     static std::optional<std::pair<std::string, std::filesystem::path>> documentKey(
         const std::filesystem::path& path);
 
+    std::uint64_t documentRevision = 0;
     mutable std::mutex mutex;
     std::unordered_map<std::string, StoredDocument> documents;
     std::unordered_map<std::string, std::shared_ptr<SemanticIndex>> lastGoodSemantic;

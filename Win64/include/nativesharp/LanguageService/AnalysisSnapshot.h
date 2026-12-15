@@ -13,11 +13,21 @@
 
 namespace nativesharp::language_service
 {
+struct AnalysisTimings final
+{
+    std::uint64_t compilationNanoseconds = 0;
+    std::uint64_t indexNanoseconds = 0;
+    std::uint64_t publicationWaitNanoseconds = 0;
+    std::uint64_t publicationNanoseconds = 0;
+    std::uint64_t totalNanoseconds = 0;
+};
+
 class AnalysisSnapshot final
 {
 public:
     AnalysisSnapshot() noexcept = default;
 
+    AnalysisTimings timings() const noexcept;
     bool available() const noexcept;
     std::uint64_t generation() const noexcept;
     const std::filesystem::path& projectPath() const noexcept;

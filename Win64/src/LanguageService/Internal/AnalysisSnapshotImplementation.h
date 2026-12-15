@@ -16,6 +16,7 @@ namespace nativesharp::language_service
 class AnalysisSnapshot::Implementation final
 {
 public:
+    AnalysisTimings timings;
     std::uint64_t generation = 0;
     std::uint64_t analysisNanoseconds = 0;
     std::filesystem::path projectPath;
