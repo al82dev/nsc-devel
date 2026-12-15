@@ -2307,17 +2307,14 @@ CppCRecordCatalogResult captureCppCRecordCatalog(
     return result;
 }
 
-CppCRecordClosureResult collectCppCRecordClosure(
+using CRecordIdentityIndex = std::map<std::string, std::size_t>;
+
+static CppCRecordClosureResult collectIndexedCRecordClosure(
     std::span<const CppSemanticRecordEntry> inventory, std::span<const CppRecordGroup> groups,
-    std::size_t projectOrdinal, std::span<const std::string> seedIdentityKeys,
+    const CRecordIdentityIndex& byIdentity, std::span<const std::string> seedIdentityKeys,
     std::span<const CppProjectSessions> cppValueSessions,
     std::span<const std::size_t> forcedSourceReferences)
 {
-    std::map<std::string, std::size_t> byIdentity;
-    for (std::size_t i = 0; i < groups.size(); ++i)
-        if (groups[i].projectOrdinal == projectOrdinal &&
-            !byIdentity.emplace(groups[i].identity.key(), i).second)
-            return CppCRecordSnapshotFailure{"ambiguous C record identity in project"};
     std::set<std::size_t> selected;
     std::vector<std::size_t> pending;
     const auto addRecord = [&](const std::string& key, const std::optional<std::string>& usr) -> bool {
@@ -2430,6 +2427,21 @@ CppCRecordClosureResult collectCppCRecordClosure(
     });
     result.enumIdentityKeys.assign(enums.begin(), enums.end());
     return result;
+}
+
+CppCRecordClosureResult collectCppCRecordClosure(
+    std::span<const CppSemanticRecordEntry> inventory, std::span<const CppRecordGroup> groups,
+    std::size_t projectOrdinal, std::span<const std::string> seedIdentityKeys,
+    std::span<const CppProjectSessions> cppValueSessions,
+    std::span<const std::size_t> forcedSourceReferences)
+{
+    CRecordIdentityIndex byIdentity;
+    for (std::size_t i = 0; i < groups.size(); ++i)
+        if (groups[i].projectOrdinal == projectOrdinal &&
+            !byIdentity.emplace(groups[i].identity.key(), i).second)
+            return CppCRecordSnapshotFailure{"ambiguous C record identity in project"};
+    return collectIndexedCRecordClosure(inventory, groups, byIdentity, seedIdentityKeys,
+                                        cppValueSessions, forcedSourceReferences);
 }
 
 bool metadata_detail::selectResolvedTemplateInstanceMethods(const frontend::ProjectCompilation& compilation,
@@ -5343,6 +5355,32 @@ CppRecordObservationResult selectExperimentalCppRecordTypes(const CppRecordObser
     return selected;
 }
 
+namespace
+{
+struct VisibleCProject
+{
+    CRecordIdentityIndex records;
+    bool ambiguous = false;
+    std::unordered_set<std::size_t> visible;
+    std::unordered_map<std::string, std::vector<CppSemanticEnumEntry>> observations;
+    std::unordered_map<std::string, CppCEnumCatalogResult> captures;
+
+    // A conflicting declaration affects only requests containing that identity.
+    // Keep forward declarations in their original order within each bucket.
+    const CppCEnumSnapshot* capture(std::size_t ordinal, std::string_view module,
+                                    const std::string& key)
+    {
+        const auto bucket = observations.find(key);
+        if (bucket == observations.end()) return nullptr;
+        auto [it, inserted] = captures.try_emplace(key);
+        if (inserted)
+            it->second = captureCppCEnumCatalog(bucket->second, ordinal, module, std::span(&key, 1));
+        const auto* values = std::get_if<std::vector<CppCEnumSnapshot>>(&it->second);
+        return values && values->size() == 1 ? &values->front() : nullptr;
+    }
+};
+}
+
 static bool collectVisibleCRecordReconciliations(
     const frontend::ProjectCompilation& compilation,
     const std::vector<std::vector<std::size_t>>& visibleProjectsByProject,
@@ -5379,7 +5417,52 @@ static bool collectVisibleCRecordReconciliations(
     auto enumInventory = collectCppSemanticEnums(*graph, compilation.cppProjectSessions());
     if (const auto* failure = std::get_if<CppSemanticInventoryFailure>(&enumInventory))
     { error = failure->message; return false; }
-    const auto& enumEntries = std::get<std::vector<CppSemanticEnumEntry>>(enumInventory);
+    std::vector<VisibleCProject> projects(graph->projects().size());
+    std::unordered_map<std::string, std::size_t> owners;
+    for (std::size_t i = 0; i < projects.size(); ++i)
+    {
+        owners.try_emplace(graph->projects()[i].moduleName(), i);
+        if (i < visibleProjectsByProject.size())
+            projects[i].visible.insert(visibleProjectsByProject[i].begin(), visibleProjectsByProject[i].end());
+    }
+    for (std::size_t i = 0; i < observation.groups.groups.size(); ++i)
+    {
+        const auto& group = observation.groups.groups[i];
+        if (group.projectOrdinal >= projects.size()) continue;
+        auto& project = projects[group.projectOrdinal];
+        if (!project.records.emplace(group.identity.key(), i).second) project.ambiguous = true;
+    }
+
+    struct RecordCandidate { const Catalog* catalog; const CppCRecordSnapshot* record; std::size_t owner; };
+    struct EnumCandidate { const CppCEnumSnapshot* value; std::size_t owner; };
+    std::unordered_map<std::string, std::vector<RecordCandidate>> recordsByName;
+    std::unordered_map<std::string, std::vector<EnumCandidate>> enumsByName;
+    for (const auto& catalog : catalogs)
+    {
+        for (const auto& record : catalog.records)
+        {
+            const auto owner = owners.find(record.moduleName);
+            if (owner != owners.end())
+                recordsByName[record.name].push_back({&catalog, &record, owner->second});
+        }
+        for (const auto& value : catalog.enums)
+        {
+            const auto separator = value.identityKey.find("::");
+            if (separator == std::string::npos) continue;
+            const auto owner = owners.find(value.identityKey.substr(0, separator));
+            if (owner != owners.end())
+                enumsByName[value.declaration.name].push_back({&value, owner->second});
+        }
+    }
+    std::vector<std::pair<std::size_t, std::string>> enumNames;
+    for (auto& entry : std::get<std::vector<CppSemanticEnumEntry>>(enumInventory))
+    {
+        if (entry.projectOrdinal >= projects.size() || entry.declaration.name.empty()) continue;
+        if (!entry.declaration.isCxx) enumNames.emplace_back(entry.projectOrdinal, entry.declaration.name);
+        const auto identity = projectCppEnumDeclarationIdentity(
+            entry.declaration, graph->projects()[entry.projectOrdinal].moduleName());
+        if (identity) projects[entry.projectOrdinal].observations[identity->key()].push_back(std::move(entry));
+    }
     std::vector<CppRecordObservation::Reconciliation> reconciliations;
     std::map<std::pair<std::size_t, std::string>, std::set<std::string>> enumMatches;
     for (const auto& group : observation.groups.groups)
@@ -5388,50 +5471,58 @@ static bool collectVisibleCRecordReconciliations(
             group.inventoryIndices.empty() || group.projectOrdinal >= graph->projects().size()) continue;
         const auto first = group.inventoryIndices.front();
         if (first >= observation.inventory.size() || observation.inventory[first].declaration.isCxx) continue;
+        auto& project = projects[group.projectOrdinal];
+        const auto candidates = recordsByName.find(group.identity.name());
+        if (project.ambiguous || candidates == recordsByName.end()) continue;
+        const auto eligible = [&](const RecordCandidate& item) {
+            return project.visible.contains(item.owner) && item.record->identityKey != group.identity.key();
+        };
+        if (std::none_of(candidates->second.begin(), candidates->second.end(), eligible)) continue;
         const std::vector<std::string> seeds{group.identity.key()};
-        auto captured = collectCppCRecordClosure(observation.inventory, observation.groups.groups,
-                                                 group.projectOrdinal, seeds);
+        auto captured = collectIndexedCRecordClosure(observation.inventory, observation.groups.groups,
+                                                     project.records, seeds, {}, {});
         const auto* closure = std::get_if<CppCRecordClosure>(&captured);
         if (!closure) continue;
-        auto enumCapture = captureCppCEnumCatalog(enumEntries, group.projectOrdinal,
-            graph->projects()[group.projectOrdinal].moduleName(), closure->enumIdentityKeys);
-        const auto* liveEnums = std::get_if<std::vector<CppCEnumSnapshot>>(&enumCapture);
-        if (!liveEnums) continue;
-        const auto& visible = visibleProjectsByProject[group.projectOrdinal];
+        std::vector<CppCEnumSnapshot> liveEnums;
+        liveEnums.reserve(closure->enumIdentityKeys.size());
+        for (const auto& key : closure->enumIdentityKeys)
+        {
+            const auto* value = project.capture(group.projectOrdinal,
+                graph->projects()[group.projectOrdinal].moduleName(), key);
+            if (!value) break;
+            liveEnums.push_back(*value);
+        }
+        if (liveEnums.size() != closure->enumIdentityKeys.size()) continue;
         std::set<std::string> matches;
-        for (const auto& catalog : catalogs)
-            for (const auto& candidate : catalog.records)
+        const auto live = std::find_if(closure->records.begin(), closure->records.end(),
+            [&](const auto& record) { return record.identityKey == group.identity.key(); });
+        for (const auto& item : candidates->second)
+        {
+            if (!eligible(item)) continue;
+            const auto& candidate = *item.record;
+            const auto& catalog = *item.catalog;
+            // EN: T08-D16: the consumer's own forward declaration (`struct Opaque;`) names the record that the
+            //     producer published, complete or not: C makes an incomplete type compatible with the record of
+            //     the same tag in another translation unit.
+            // ES: T08-D16: la declaracion adelantada propia del consumidor (`struct Opaque;`) nombra el record que
+            //     publico el productor, completo o no: C hace compatible un tipo incompleto con el record de la
+            //     misma etiqueta en otra unidad de traduccion.
+            if (live != closure->records.end() && !live->complete && candidate.complete &&
+                live->kind == candidate.kind && live->targetTriple == candidate.targetTriple &&
+                live->namespaceSegments == candidate.namespaceSegments &&
+                live->containingRecords == candidate.containingRecords && live->clangUsr &&
+                !live->clangUsr->empty() && live->clangUsr == candidate.clangUsr)
             {
-                if (candidate.name != group.identity.name() || candidate.identityKey == group.identity.key()) continue;
-                const auto owner = std::find_if(graph->projects().begin(), graph->projects().end(),
-                    [&](const auto& project) { return project.moduleName() == candidate.moduleName; });
-                if (owner == graph->projects().end()) continue;
-                const auto ownerOrdinal = static_cast<std::size_t>(owner - graph->projects().begin());
-                if (std::find(visible.begin(), visible.end(), ownerOrdinal) == visible.end()) continue;
-                // EN: T08-D16: the consumer's own forward declaration (`struct Opaque;`) names the record that the
-                //     producer published, complete or not: C makes an incomplete type compatible with the record of
-                //     the same tag in another translation unit.
-                // ES: T08-D16: la declaracion adelantada propia del consumidor (`struct Opaque;`) nombra el record que
-                //     publico el productor, completo o no: C hace compatible un tipo incompleto con el record de la
-                //     misma etiqueta en otra unidad de traduccion.
-                const auto live = std::find_if(closure->records.begin(), closure->records.end(),
-                    [&](const auto& record) { return record.identityKey == group.identity.key(); });
-                if (live != closure->records.end() && !live->complete && candidate.complete &&
-                    live->kind == candidate.kind && live->targetTriple == candidate.targetTriple &&
-                    live->namespaceSegments == candidate.namespaceSegments &&
-                    live->containingRecords == candidate.containingRecords && live->clangUsr &&
-                    !live->clangUsr->empty() && live->clangUsr == candidate.clangUsr)
-                {
-                    matches.insert(candidate.identityKey);
-                    continue;
-                }
-                metadata_detail::CRecordContractComparison verdict{};
-                if (!metadata_detail::compareCRecordClosureEvidence(closure->records, *liveEnums,
-                        group.identity.key(), catalog.records, catalog.enums, candidate.identityKey,
-                        verdict, error)) return false;
-                if (verdict == metadata_detail::CRecordContractComparison::Matching)
-                    matches.insert(candidate.identityKey);
+                matches.insert(candidate.identityKey);
+                continue;
             }
+            metadata_detail::CRecordContractComparison verdict{};
+            if (!metadata_detail::compareCRecordClosureEvidence(closure->records, liveEnums,
+                    group.identity.key(), catalog.records, catalog.enums, candidate.identityKey,
+                    verdict, error)) return false;
+            if (verdict == metadata_detail::CRecordContractComparison::Matching)
+                matches.insert(candidate.identityKey);
+        }
         matches = canonicalMatches(matches);
         if (matches.size() == 1)
         {
@@ -5447,38 +5538,26 @@ static bool collectVisibleCRecordReconciliations(
         }
     }
     std::set<std::pair<std::size_t, std::string>> observedEnums;
-    for (const auto& entry : enumEntries)
+    for (const auto& [ordinal, name] : enumNames)
     {
-        if (entry.declaration.isCxx || entry.declaration.name.empty() ||
-            entry.projectOrdinal >= graph->projects().size() ||
-            entry.projectOrdinal >= visibleProjectsByProject.size() ||
-            !observedEnums.emplace(entry.projectOrdinal, entry.declaration.name).second) continue;
-        const auto& project = graph->projects()[entry.projectOrdinal];
-        const compilation::TypeIdentity identity(project.moduleName(), {}, {}, entry.declaration.name);
+        if (ordinal >= visibleProjectsByProject.size() || !observedEnums.emplace(ordinal, name).second) continue;
+        const auto candidates = enumsByName.find(name);
+        if (candidates == enumsByName.end()) continue;
+        const auto& project = graph->projects()[ordinal];
+        const compilation::TypeIdentity identity(project.moduleName(), {}, {}, name);
         if (!identity.isValid()) continue;
-        const std::vector<std::string> requested{identity.key()};
-        const auto captured = captureCppCEnumCatalog(enumEntries, entry.projectOrdinal, project.moduleName(), requested);
-        const auto* live = std::get_if<std::vector<CppCEnumSnapshot>>(&captured);
-        if (!live || live->size() != 1 || !live->front().declaration.clangUsr ||
-            live->front().declaration.clangUsr->empty()) continue;
-        const auto& visible = visibleProjectsByProject[entry.projectOrdinal];
-        for (const auto& catalog : catalogs)
-            for (const auto& candidate : catalog.enums)
-            {
-                if (candidate.identityKey == identity.key() || candidate.declaration.name != entry.declaration.name ||
-                    candidate.declaration.clangUsr != live->front().declaration.clangUsr) continue;
-                const auto separator = candidate.identityKey.find("::");
-                if (separator == std::string::npos) continue;
-                const auto owner = std::find_if(graph->projects().begin(), graph->projects().end(), [&](const auto& value) {
-                    return value.moduleName() == candidate.identityKey.substr(0, separator);
-                });
-                if (owner == graph->projects().end() || std::find(visible.begin(), visible.end(),
-                        static_cast<std::size_t>(owner - graph->projects().begin())) == visible.end()) continue;
-                metadata_detail::CRecordContractComparison verdict{};
-                if (!metadata_detail::compareCEnumSourceEvidence(live->front(), candidate, verdict, error, true)) return false;
-                if (verdict == metadata_detail::CRecordContractComparison::Matching)
-                    enumMatches[{entry.projectOrdinal, identity.key()}].insert(candidate.identityKey);
-            }
+        const auto* live = projects[ordinal].capture(ordinal, project.moduleName(), identity.key());
+        if (!live || !live->declaration.clangUsr || live->declaration.clangUsr->empty()) continue;
+        for (const auto& item : candidates->second)
+        {
+            const auto& candidate = *item.value;
+            if (!projects[ordinal].visible.contains(item.owner) || candidate.identityKey == identity.key() ||
+                candidate.declaration.clangUsr != live->declaration.clangUsr) continue;
+            metadata_detail::CRecordContractComparison verdict{};
+            if (!metadata_detail::compareCEnumSourceEvidence(*live, candidate, verdict, error, true)) return false;
+            if (verdict == metadata_detail::CRecordContractComparison::Matching)
+                enumMatches[{ordinal, identity.key()}].insert(candidate.identityKey);
+        }
     }
     for (const auto& [source, candidates] : enumMatches)
     {
