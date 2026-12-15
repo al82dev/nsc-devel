@@ -15,6 +15,7 @@
 #include <functional>
 #include <mutex>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
 #include <algorithm>
 #include <cstdio>
@@ -89,15 +90,24 @@ static std::string selectDirectLinkedProductLinker(
     return {};
 }
 
+// One inventory per generated bundle. After generation the three emission
+// phases can only append fresh paths in its private temporary directory.
+struct BundleUndefinedSymbols
+{
+    std::size_t inspected = 0;
+    std::unordered_set<std::string> names;
+};
+
 #ifdef NSC_ENABLE_CPP_INTEROP
 static bool collectBundleUndefinedSymbols(
     const llvm_backend::ProjectOopObjectBundle &bundle,
-    std::unordered_set<std::string> &undefined,
+    BundleUndefinedSymbols &inventory,
     std::string &error)
 {
     std::vector<std::string> raw;
     std::string inspectionError;
-    for (const auto &object : bundle.objectFiles())
+    const auto files = bundle.objectFiles();
+    for (const auto &object : files.subspan(inventory.inspected))
     {
         if (!llvm_backend::ProjectOopObjectGenerator::collectUndefinedSymbols(object, raw, inspectionError))
         {
@@ -106,9 +116,9 @@ static bool collectBundleUndefinedSymbols(
             return false;
         }
     }
-    undefined.clear();
-    undefined.reserve(raw.size());
-    for (auto &symbol : raw) undefined.insert(std::move(symbol));
+    if (inventory.inspected == 0) inventory.names.reserve(raw.size());
+    for (auto &symbol : raw) inventory.names.insert(std::move(symbol));
+    inventory.inspected = files.size();
     return true;
 }
 
@@ -247,7 +257,7 @@ static bool appendCachedObjectsToBundle(
 static bool appendCImplementationObjects(frontend::ProjectCompilation &compilation,
                                          llvm_backend::ProjectOopObjectBundle &bundle,
                                          llvm_backend::LlvmOptimizationLevel level, std::string &error,
-                                         bool referencedOnly = false)
+                                         BundleUndefinedSymbols &symbols, bool referencedOnly)
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
     std::vector<const interop::CppInteropSession *> sessions;
@@ -266,8 +276,8 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
     if (sessions.empty()) { error.clear(); return true; }
     if (referencedOnly)
     {
-        std::unordered_set<std::string> undefined;
-        if (!collectBundleUndefinedSymbols(bundle, undefined, error)) return false;
+        const auto &undefined = symbols.names;
+        if (!collectBundleUndefinedSymbols(bundle, symbols, error)) return false;
         std::erase_if(sessions, [&](const interop::CppInteropSession *session)
         {
             const auto functions = session->freeFunctionsSnapshotShared();
@@ -329,7 +339,7 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
             return true;
         }, error);
 #else
-    (void)compilation; (void)bundle; (void)level; (void)referencedOnly;
+    (void)compilation; (void)bundle; (void)level; (void)symbols; (void)referencedOnly;
     error.clear(); return true;
 #endif
 }
@@ -337,14 +347,14 @@ static bool appendCImplementationObjects(frontend::ProjectCompilation &compilati
 static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation,
                                        llvm_backend::ProjectOopObjectBundle &bundle,
                                        llvm_backend::LlvmOptimizationLevel level, std::string &error,
-                                       bool referencedOnly = false)
+                                       BundleUndefinedSymbols &symbols, bool referencedOnly)
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
     if (compilation.cppProjectSessions().empty()) { error.clear(); return true; }
     if (!compilation.projectGraph() || !compilation.namespaceFunctionModel())
     { error = "C inline emission requires completed project models"; return false; }
-    std::unordered_set<std::string> undefined;
-    if (referencedOnly && !collectBundleUndefinedSymbols(bundle, undefined, error)) return false;
+    const auto &undefined = symbols.names;
+    if (referencedOnly && !collectBundleUndefinedSymbols(bundle, symbols, error)) return false;
     auto inventory = interop::collectCppSemanticFunctions(*compilation.projectGraph(), compilation.cppProjectSessions());
     if (const auto* failure = std::get_if<interop::CppSemanticInventoryFailure>(&inventory))
     { error = "C inline inventory failed: " + failure->message; return false; }
@@ -354,6 +364,38 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
         std::vector<interop::CppCInlineIRExport> globals;
     };
     std::vector<Group> groups;
+    std::unordered_map<const interop::CppInteropSession*, std::size_t> groupIndexes;
+    using Names = std::unordered_map<std::size_t, std::unordered_set<std::string_view>>;
+    std::optional<Names> functionsByProject, globalsByProject, demandsByProject;
+    const auto demanded = [&](std::size_t ordinal, std::string_view name) {
+        if (!demandsByProject)
+        {
+            demandsByProject.emplace();
+            for (const auto& request : compilation.cppTemplateDemands())
+            {
+                const auto& demand = request.demand;
+                if (std::find(demand.lookupNamespaces.begin(), demand.lookupNamespaces.end(), "") ==
+                    demand.lookupNamespaces.end()) continue;
+                for (const auto project : demand.visibleProjects)
+                    (*demandsByProject)[project].insert(demand.lookupName);
+            }
+        }
+        const auto it = demandsByProject->find(ordinal);
+        return it != demandsByProject->end() && it->second.contains(name);
+    };
+    using SessionKey = std::pair<std::filesystem::path, std::size_t>;
+    std::map<SessionKey, const interop::CppInteropSession*> sessions;
+    const auto groupFor = [&](const auto& entry) -> Group* {
+        if (sessions.empty())
+            for (const auto& project : compilation.cppProjectSessions())
+                for (std::size_t i = 0; i < project.sessions.size(); ++i)
+                    sessions.try_emplace(SessionKey{project.projectFile, i}, project.sessions[i].get());
+        const auto session = sessions.find({entry.projectFile, entry.referenceIndex});
+        if (session == sessions.end() || !session->second) return nullptr;
+        const auto [it, added] = groupIndexes.try_emplace(session->second, groups.size());
+        if (added) groups.push_back({session->second, {}, {}});
+        return &groups[it->second];
+    };
     // T19-039: the symbols of the C complex functions that MIR calls. / Los simbolos de las funciones C complejas
     //     que llama MIR.
     std::optional<std::set<std::string>> calledComplexSymbols;
@@ -390,25 +432,17 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
             }
             if (!calledComplexSymbols->contains(*entry.declaration.externalSymbol)) continue;
         }
-        bool selected = false;
-        for (const auto& function : compilation.namespaceFunctionModel()->functions())
-            if (function.projectOrdinal == entry.projectOrdinal && function.mangledName == *entry.declaration.externalSymbol)
-            { selected = true; break; }
-        if (!selected)
-            for (const auto& request : compilation.cppTemplateDemands())
-                if (request.demand.lookupName == entry.declaration.name &&
-                    std::find(request.demand.visibleProjects.begin(), request.demand.visibleProjects.end(), entry.projectOrdinal) != request.demand.visibleProjects.end() &&
-                    std::find(request.demand.lookupNamespaces.begin(), request.demand.lookupNamespaces.end(), "") != request.demand.lookupNamespaces.end())
-                { selected = true; break; }
-        if (!selected) continue;
-        const interop::CppInteropSession* session = nullptr;
-        for (const auto& project : compilation.cppProjectSessions())
-            if (project.projectFile == entry.projectFile && entry.referenceIndex < project.sessions.size())
-            { session = project.sessions[entry.referenceIndex].get(); break; }
-        if (!session) { error = "C inline function has no matching Clang session"; return false; }
-        auto found = std::find_if(groups.begin(), groups.end(),
-            [&](const Group& group) { return group.session == session; });
-        if (found == groups.end()) { groups.push_back({session, {}, {}}); found = std::prev(groups.end()); }
+        if (!functionsByProject)
+        {
+            functionsByProject.emplace();
+            for (const auto& item : compilation.namespaceFunctionModel()->functions())
+                (*functionsByProject)[item.projectOrdinal].insert(item.mangledName);
+        }
+        const auto match = functionsByProject->find(entry.projectOrdinal);
+        if ((match == functionsByProject->end() || !match->second.contains(*entry.declaration.externalSymbol)) &&
+            !demanded(entry.projectOrdinal, entry.declaration.name)) continue;
+        auto* found = groupFor(entry);
+        if (!found) { error = "C inline function has no matching Clang session"; return false; }
         // T19-003: a macro wrapper is found by its own C name. / Un envoltorio de macro se busca por su nombre C.
         found->exports.push_back({entry.declaration.cMacroWrapper.empty() ? entry.declaration.name
                                                                           : entry.declaration.cMacroWrapper,
@@ -423,31 +457,23 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
         const auto symbol = interop::cppCInlineLinkSymbol(entry.projectFile, entry.referenceIndex,
                                                         "global:" + entry.declaration.name);
         if (referencedOnly && !undefined.contains(symbol)) continue;
-        const auto states = compilation.namespaceFunctionModel()->states();
-        bool selected = std::any_of(states.begin(), states.end(), [&](const auto& state) {
-            return state.projectOrdinal == entry.projectOrdinal && state.isCppExternal && state.storageName == symbol;
-        });
-        if (!selected)
-            for (const auto& request : compilation.cppTemplateDemands())
-                if (request.demand.lookupName == entry.declaration.name &&
-                    std::find(request.demand.visibleProjects.begin(), request.demand.visibleProjects.end(), entry.projectOrdinal) != request.demand.visibleProjects.end() &&
-                    std::find(request.demand.lookupNamespaces.begin(), request.demand.lookupNamespaces.end(), "") != request.demand.lookupNamespaces.end())
-                { selected = true; break; }
-        if (!selected) continue;
+        if (!globalsByProject)
+        {
+            globalsByProject.emplace();
+            for (const auto& item : compilation.namespaceFunctionModel()->states())
+                if (item.isCppExternal) (*globalsByProject)[item.projectOrdinal].insert(item.storageName);
+        }
+        const auto match = globalsByProject->find(entry.projectOrdinal);
+        if ((match == globalsByProject->end() || !match->second.contains(symbol)) &&
+            !demanded(entry.projectOrdinal, entry.declaration.name)) continue;
         // EN: Item 5.4. A constant macro (`#define ANSWER 42`) is a value with no storage: a precompiled template that
         //     names it asks for nothing to emit. Only value storage and accessors have a C definition.
         // ES: Item 5.4. Una macro constante es un valor sin almacenamiento: una plantilla precompilada que la nombra no
         //     pide nada que emitir. Solo el almacenamiento de valores y las accesoras tienen definicion C.
         if (entry.declaration.macro && entry.declaration.cMacroStorage.empty() &&
             entry.declaration.cMacroAccessor.empty()) continue;
-        const interop::CppInteropSession* session = nullptr;
-        for (const auto& project : compilation.cppProjectSessions())
-            if (project.projectFile == entry.projectFile && entry.referenceIndex < project.sessions.size())
-            { session = project.sessions[entry.referenceIndex].get(); break; }
-        if (!session) { error = "C internal global has no matching Clang session"; return false; }
-        auto found = std::find_if(groups.begin(), groups.end(),
-            [&](const Group& group) { return group.session == session; });
-        if (found == groups.end()) { groups.push_back({session, {}, {}}); found = std::prev(groups.end()); }
+        auto* found = groupFor(entry);
+        if (!found) { error = "C internal global has no matching Clang session"; return false; }
         // EN: T19-041. A macro that is not a constant exports its accessor function under the global's symbol.
         // ES: T19-041. Una macro no constante exporta su funcion accesora con el simbolo de la global.
         if (!entry.declaration.cMacroAccessor.empty())
@@ -500,7 +526,7 @@ static bool appendCStaticInlineObjects(frontend::ProjectCompilation &compilation
             return true;
         }, error);
 #else
-    (void)compilation; (void)bundle; (void)level; (void)referencedOnly;
+    (void)compilation; (void)bundle; (void)level; (void)symbols; (void)referencedOnly;
     error.clear(); return true;
 #endif
 }
@@ -545,7 +571,7 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
                                    llvm_backend::DebugInformationKind debugInformation,
                                    const std::unordered_set<std::string> &alreadyEmittedSymbols,
                                    std::string &error,
-                                   bool referencedOnly)
+                                   BundleUndefinedSymbols &symbols, bool referencedOnly)
 {
 #ifdef NSC_ENABLE_CPP_INTEROP
     error.clear();
@@ -634,12 +660,12 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     // ES: T10-012. Solo un ejecutable filtra. Una biblioteca (estatica o DLL) conserva la lista completa: un
     //     consumidor instancia sus plantillas precompiladas, cuyas llamadas a estas funciones inline no estan en ningun
     //     objeto de la biblioteca, y un consumidor sin el encabezado solo puede tomar las definiciones de ella.
-    std::unordered_set<std::string> referenced;
+    const auto &referenced = symbols.names;
     if (referencedOnly)
     {
-        // AB0 T198: reading the undefined symbols of every object already in the bundle, without a subphase.
+        // AB0 T198: inspect only objects appended since the last scan.
         const bool scanned = measureDriverPhase("codegen.cpp-inline-undefined-scan", [&] {
-            return collectBundleUndefinedSymbols(bundle, referenced, error);
+            return collectBundleUndefinedSymbols(bundle, symbols, error);
         });
         if (!scanned) return false;
         std::erase_if(remaining, [&](const std::string& symbol) { return !referenced.contains(symbol); });
@@ -1148,7 +1174,7 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation &compilation,
     return true;
 #else
     (void)compilation; (void)mir; (void)bundle; (void)level; (void)debugInformation;
-    (void)alreadyEmittedSymbols; (void)referencedOnly;
+    (void)alreadyEmittedSymbols; (void)symbols; (void)referencedOnly;
     error.clear(); return true;
 #endif
 }
@@ -1414,20 +1440,21 @@ std::unique_ptr<llvm_backend::ProjectOopObjectBundle> generateProjectObjects(
                                                     emittedImplicitLifetimeSymbols, error);
         }))
         return nullptr;
+    BundleUndefinedSymbols undefinedSymbols;
     if (!measureDriverPhase("c-static-inline-objects", [&] {
             return appendCStaticInlineObjects(compilation, *objectBundle, optimizationLevel, error,
-                                              referencedCppInlineOnly);
+                                              undefinedSymbols, referencedCppInlineOnly);
         }))
         return nullptr;
     if (!measureDriverPhase("c-implementation-objects", [&] {
             return appendCImplementationObjects(compilation, *objectBundle, optimizationLevel, error,
-                                                referencedCppInlineOnly);
+                                                undefinedSymbols, referencedCppInlineOnly);
         }))
         return nullptr;
     if (!measureDriverPhase("cpp-inline-objects", [&] {
             return appendCppInlineObjects(compilation, *compilation.oopMirModel(), *objectBundle,
                                           optimizationLevel, debugInformation,
-                                          emittedImplicitLifetimeSymbols, error, referencedCppInlineOnly);
+                                          emittedImplicitLifetimeSymbols, error, undefinedSymbols, referencedCppInlineOnly);
         }))
         return nullptr;
 #ifdef NSC_ENABLE_CPP_INTEROP
