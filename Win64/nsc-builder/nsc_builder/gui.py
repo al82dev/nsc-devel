@@ -97,6 +97,7 @@ def launch_gui(smoke_only: bool = False) -> int:
 
     from .baseline_page import BaselinePageMixin, BaselineWorker
     from .deploy_page import DeployPageMixin
+    from .sibling_tools_page import SiblingToolsPageMixin
     from .unit_tests_page import UnitTestsPageMixin
 
     class HistoryCleanupWorker(QThread):
@@ -280,6 +281,7 @@ def launch_gui(smoke_only: bool = False) -> int:
         UnitTestsPageMixin,
         BaselinePageMixin,
         DeployPageMixin,
+        SiblingToolsPageMixin,
         QMainWindow,
     ):
         """Present compiler-suite construction and execution as separate workflows."""
@@ -385,6 +387,12 @@ def launch_gui(smoke_only: bool = False) -> int:
             )
             self.deploy_tab_index = self.tabs.addTab(
                 self._build_deploy_tab(), "Deploy"
+            )
+            self.nsdbg_tab_index = self.tabs.addTab(
+                self._build_sibling_tool_tab("nsdbg"), "NSDbg"
+            )
+            self.nslink_tab_index = self.tabs.addTab(
+                self._build_sibling_tool_tab("nslink"), "NSLink"
             )
             outer.addWidget(self.tabs, 1)
             self.setCentralWidget(central)
@@ -796,6 +804,8 @@ def launch_gui(smoke_only: bool = False) -> int:
             for key, edit in self.path_edits.items():
                 edit.setText(str(getattr(config, key)))
             self.jobs_spin.setValue(config.jobs)
+            if not smoke_only:
+                self._refresh_sibling_previews()
 
         def _redetect_config(self) -> None:
             try:
@@ -2235,9 +2245,11 @@ def launch_gui(smoke_only: bool = False) -> int:
         def _cancel_active(self) -> None:
             if self.worker is not None and not isinstance(self.worker, HistoryCleanupWorker):
                 self.worker.cancel()
+                self._sibling_cancel_requested()
                 self.statusBar().showMessage("Cancelación solicitada al árbol activo")
 
         def _set_busy(self, busy: bool) -> None:
+            self._set_sibling_busy(busy)
             self.compiler_configure_button.setEnabled(not busy)
             self.compiler_build_button.setEnabled(not busy)
             self.clean_compiler_button.setEnabled(not busy)
@@ -3322,6 +3334,9 @@ def launch_gui(smoke_only: bool = False) -> int:
         window._set_busy(True)
         if window.history_delete_button.isEnabled():
             raise RuntimeError("GUI smoke allows history cleanup during a run")
+        for page in window._sibling_pages.values():
+            if page.build.isEnabled() or page.deploy.isEnabled() or page.cancel.isEnabled():
+                raise RuntimeError("GUI smoke allows a competing tool operation")
         if window.clean_compiler_button.isEnabled():
             raise RuntimeError("GUI smoke allows compiler cleanup while a worker is active")
         window._set_busy(False)
@@ -3338,10 +3353,24 @@ def launch_gui(smoke_only: bool = False) -> int:
             "Historial",
             "Baseline",
             "Deploy",
+            "NSDbg",
+            "NSLink",
         ]:
             raise RuntimeError(
-                "GUI smoke missing the seven independent top-level workspaces"
+                "GUI smoke missing the nine independent top-level workspaces"
             )
+        for tool, index in (("nsdbg", window.nsdbg_tab_index), ("nslink", window.nslink_tab_index)):
+            page = window._sibling_pages[tool]
+            if not window.tabs.widget(index).isAncestorOf(page.build) or not page.deploy.isEnabled():
+                raise RuntimeError(f"GUI smoke missing independent {tool} controls")
+            page.mode.blockSignals(True)
+            page.mode.setCurrentText("Ambos")
+            window._set_sibling_busy(False)
+            if page.deploy.isEnabled() or not page.build.isEnabled():
+                raise RuntimeError(f"GUI smoke allows ambiguous {tool} installation")
+            page.mode.setCurrentText("Release")
+            page.mode.blockSignals(False)
+            window._set_sibling_busy(False)
         unit_ids = [case.case_id for case in window.catalog.cases if case.layer == "unit"]
         if len(unit_ids) != len(set(unit_ids)) or not unit_ids:
             raise RuntimeError("GUI smoke found an empty or duplicated unit-test projection")

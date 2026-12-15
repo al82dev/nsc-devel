@@ -357,7 +357,6 @@ def compiler_post_build_sibling_commands(
         compiler_build = compiler_build_dir(config, mode)
         output = compiler_build / "bin"
         nsasm_build = _sibling_build_dir(nsasm_source, mode)
-        nsdbg_build = _sibling_build_dir(nsdbg_source, mode)
         commands.extend(
             [
                 (
@@ -391,64 +390,88 @@ def compiler_post_build_sibling_commands(
                     ],
                     nsasm_source,
                 ),
-                # NSDBG links the zlib and zstd archives that the compiler tree defines (nsc_zlib, nsc_zstd). The
-                # NSC step builds only nsc.exe, which does not need them, so a fresh compiler tree has none until
-                # they are built here.
-                (
-                    f"Construir dependencias NSDBG {mode}",
-                    [
-                        tools["cmake"],
-                        "--build",
-                        compiler_build.as_posix(),
-                        "--target",
-                        "nsc_zlib",
-                        "nsc_zstd",
-                        "--parallel",
-                        str(config.jobs),
-                    ],
-                    SOURCE_ROOT,
-                ),
-                (
-                    f"Configurar NSDBG {mode}",
-                    [
-                        tools["cmake"],
-                        "-S",
-                        nsdbg_source.as_posix(),
-                        "-B",
-                        nsdbg_build.as_posix(),
-                        "-G",
-                        "Ninja",
-                        f"-DCMAKE_MAKE_PROGRAM={Path(tools['ninja']).as_posix()}",
-                        f"-DCMAKE_BUILD_TYPE={mode}",
-                        f"-DCMAKE_INSTALL_PREFIX={compiler_build.as_posix()}",
-                        f"-DNATIVESHARP_LLVM_ROOT={llvm_root.as_posix()}",
-                        "-DNSDBG_BUILD_TESTS=OFF",
-                        f"-DNSDBG_NATIVE_SHARP_ROOT={compiler_build.as_posix()}",
-                        f"-DNSDBG_PRODUCT_OUTPUT_DIR={output.as_posix()}",
-                        f"-DNSDBG_ZLIB_LIBRARY={(compiler_build / 'lib' / 'nsc-zlib.lib').as_posix()}",
-                        f"-DNSDBG_ZSTD_LIBRARY={(compiler_build / 'lib' / 'nsc-zstd.lib').as_posix()}",
-                        f"-DNSDBG_NSASM_EXECUTABLE={compiler_sibling_output(config, mode, 'nsasm').as_posix()}",
-                        f"-DNSDBG_NSLINK_EXECUTABLE={compiler_sibling_output(config, mode, 'nslink').as_posix()}",
-                        f"-DNSDBG_NSC_EXECUTABLE={compiler_output(config, mode).as_posix()}",
-                    ],
-                    nsdbg_source,
-                ),
-                (
-                    f"Construir NSDBG {mode}",
-                    [
-                        tools["cmake"],
-                        "--build",
-                        nsdbg_build.as_posix(),
-                        "--target",
-                        "nsdbg",
-                        "--parallel",
-                        str(config.jobs),
-                    ],
-                    nsdbg_source,
-                ),
             ]
         )
+        commands.extend(_nsdbg_commands(config, mode, tools, nsdbg_source, full_build=True))
     return commands
+
+
+def _nsdbg_commands(
+    config: BuilderConfig,
+    mode: str,
+    tools: dict[str, str],
+    nsdbg_source: Path,
+    *,
+    full_build: bool,
+) -> list[tuple[str, list[str], Path]]:
+    """Build the two compression archives and debugger without depending on an assembler build."""
+    compiler_build = compiler_build_dir(config, mode)
+    output = compiler_build / "bin"
+    llvm_root = Path(tools["llvm_root"]).resolve()
+    nsdbg_build = _sibling_build_dir(nsdbg_source, mode)
+    # Only the full toolchain supplies paths for optional cross-tool fixtures.
+    fixture_paths = []
+    if full_build:
+        fixture_paths = [
+            f"-DNSDBG_NSASM_EXECUTABLE={compiler_sibling_output(config, mode, 'nsasm').as_posix()}",
+            f"-DNSDBG_NSLINK_EXECUTABLE={compiler_sibling_output(config, mode, 'nslink').as_posix()}",
+            f"-DNSDBG_NSC_EXECUTABLE={compiler_output(config, mode).as_posix()}",
+        ]
+    return [
+        # NSDBG links the zlib and zstd archives that the compiler tree defines (nsc_zlib, nsc_zstd). The
+        # NSC step builds only nsc.exe, which does not need them, so a fresh compiler tree has none until
+        # they are built here.
+        (
+            f"Construir dependencias NSDBG {mode}",
+            [
+                tools["cmake"],
+                "--build",
+                compiler_build.as_posix(),
+                "--target",
+                "nsc_zlib",
+                "nsc_zstd",
+                "--parallel",
+                str(config.jobs),
+            ],
+            SOURCE_ROOT,
+        ),
+        (
+            f"Configurar NSDBG {mode}",
+            [
+                tools["cmake"],
+                "-S",
+                nsdbg_source.as_posix(),
+                "-B",
+                nsdbg_build.as_posix(),
+                "-G",
+                "Ninja",
+                f"-DCMAKE_MAKE_PROGRAM={Path(tools['ninja']).as_posix()}",
+                f"-DCMAKE_BUILD_TYPE={mode}",
+                f"-DCMAKE_INSTALL_PREFIX={compiler_build.as_posix()}",
+                f"-DNATIVESHARP_LLVM_ROOT={llvm_root.as_posix()}",
+                "-DNSDBG_BUILD_TESTS=OFF",
+                f"-DNSDBG_NATIVE_SHARP_ROOT={compiler_build.as_posix()}",
+                f"-DNSDBG_PRODUCT_OUTPUT_DIR={output.as_posix()}",
+                f"-DNSDBG_ZLIB_LIBRARY={(compiler_build / 'lib' / 'nsc-zlib.lib').as_posix()}",
+                f"-DNSDBG_ZSTD_LIBRARY={(compiler_build / 'lib' / 'nsc-zstd.lib').as_posix()}",
+                *fixture_paths,
+            ],
+            nsdbg_source,
+        ),
+        (
+            f"Construir NSDBG {mode}",
+            [
+                tools["cmake"],
+                "--build",
+                nsdbg_build.as_posix(),
+                "--target",
+                "nsdbg",
+                "--parallel",
+                str(config.jobs),
+            ],
+            nsdbg_source,
+        ),
+    ]
 
 
 def compiler_runtime_library(config: BuilderConfig) -> Path:
