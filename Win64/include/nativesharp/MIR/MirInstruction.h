@@ -38,6 +38,12 @@ public:
     void setOperand(std::size_t index, MirValue* value);
     void clearOperands() noexcept;
     void replaceValueUse(const MirValue* from, MirValue* to) noexcept;
+    template<class Rewrite>
+    void rewriteValueUses(Rewrite rewrite)
+    {
+        for (auto& operand : operands_) operand = rewrite(operand);
+        for (auto& incoming : phiIncoming_) incoming.value = rewrite(incoming.value);
+    }
     const std::vector<MirValue*>& operands() const noexcept;
 
     void addPhiIncoming(MirBlock* block, MirValue* value);

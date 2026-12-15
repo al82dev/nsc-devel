@@ -6,41 +6,13 @@
 #include "nativesharp/MIR/MirModule.h"
 #include "nativesharp/MIR/MirOpcode.h"
 #include "nativesharp/MIR/MirValue.h"
-#include "nativesharp/Passes/MirRewriter.h"
 #include "nativesharp/Passes/PassContext.h"
 
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace nativesharp::passes
 {
-namespace
-{
-mir::MirValue* resolveReplacement(
-    mir::MirValue* value,
-    const std::unordered_map<const mir::MirValue*, mir::MirValue*>& replacements)
-{
-    std::unordered_set<const mir::MirValue*> visited;
-    mir::MirValue* current = value;
-
-    while (current != nullptr)
-    {
-        const auto found = replacements.find(current);
-        if (found == replacements.end() || found->second == current)
-        {
-            break;
-        }
-        if (!visited.insert(current).second)
-        {
-            break;
-        }
-        current = found->second;
-    }
-    return current;
-}
-}
-
 std::string_view CopyPropagationPass::name() const noexcept
 {
     return "copy-propagation";
@@ -98,14 +70,29 @@ PassRunResult CopyPropagationPass::run(
         return result;
     }
 
-    for (const auto& pair : replacements)
+    // Compress each path to its final value. A null edge marks a path in
+    // progress or an unresolved chain. Keep cyclic copies and their users intact.
+    std::vector<mir::MirValue**> path;
+    for (auto& pair : replacements)
     {
-        mir::MirValue* replacement = resolveReplacement(pair.second, replacements);
-        if (replacement != nullptr && replacement != pair.first)
+        path.clear();
+        auto* current = pair.second;
+        path.push_back(&pair.second);
+        pair.second = nullptr;
+        while (current)
         {
-            MirRewriter::replaceAllUses(module, pair.first, replacement);
+            const auto found = replacements.find(current);
+            if (found == replacements.end()) break;
+            path.push_back(&found->second);
+            current = found->second;
+            found->second = nullptr;
         }
+        for (auto* edge : path) *edge = current;
     }
+    const auto rewrite = [&](mir::MirValue* value) {
+        const auto found = replacements.find(value);
+        return found == replacements.end() || !found->second ? value : found->second;
+    };
 
     for (mir::MirFunction* function : module->functions())
     {
@@ -122,12 +109,13 @@ PassRunResult CopyPropagationPass::run(
                 if (instruction != nullptr &&
                     instruction->opcode() == mir::MirOpcode::Copy &&
                     instruction->result() != nullptr &&
-                    replacements.contains(instruction->result()))
+                    rewrite(instruction->result()) != instruction->result())
                 {
                     result.changed = true;
                     ++result.transformations;
                     continue;
                 }
+                if (instruction) instruction->rewriteValueUses(rewrite);
                 retained.push_back(instruction);
             }
             block->replaceInstructions(std::move(retained));
