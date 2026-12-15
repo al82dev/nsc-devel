@@ -590,7 +590,8 @@ bool buildRuntimeObjectForStaticArchive(
 {
     const std::string runtimeKey = cacheEnabled
         ? cache->inputObjectKey(
-            "NativeSharp.WindowsRuntimeSupport.v1", "windows-x64-msvc-runtime",
+            // The support object embeds the console reader independently of the program IR.
+            "NativeSharp.WindowsRuntimeSupport.v1\nconsole-input block-preview", "windows-x64-msvc-runtime",
             codeGenerationPolicy, optimizationLevel, llvm_backend::DebugInformationKind::None)
         : std::string();
     bool runtimeHit = false;

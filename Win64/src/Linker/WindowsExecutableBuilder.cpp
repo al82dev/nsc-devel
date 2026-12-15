@@ -310,7 +310,8 @@ bool executableRuntimeIdentity(
     identity += mainArguments ? "entry-arguments yes\n" : "entry-arguments no\n";
     if (!executableUsesIndependentRuntime(runtimeLibrary))
     {
-        identity += "mode build\n";
+        // Invalidate embedded byte-at-a-time readers. Independent runtimes use their file identity.
+        identity += "mode build\nconsole-input block-preview\n";
         return true;
     }
     identity += "mode buildEntry\n";

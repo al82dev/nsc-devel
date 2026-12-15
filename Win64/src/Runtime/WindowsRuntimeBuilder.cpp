@@ -709,6 +709,196 @@ bool buildConsoleWrite(
     return true;
 }
 
+// A blocking ReadLine must not hold up a replacement standard input. Only concurrent
+// ReadLine calls on the same handle wait for one another. Each owner links a two-pointer
+// node from its stack while the call is active. Nothing survives handle closure/reuse.
+// Raw Win32 reads can be interleaved between calls, but require caller synchronization
+// if issued concurrently (including reads through a duplicate of the same file handle).
+LLVMValueRef buildConsoleInputGuard(RuntimeModuleState& state)
+{
+    const auto ptr = state.pointerType;
+    const auto i64 = state.i64Type;
+    const auto i32 = state.i32Type;
+    const auto context = state.context;
+    const auto lock = LLVMAddGlobal(state.module, i64, "nsc_console_lock");
+    const auto changed = LLVMAddGlobal(state.module, i64, "nsc_console_changed");
+    const auto head = LLVMAddGlobal(state.module, ptr, "nsc_console_readers");
+    for (const auto global : {lock, changed, head})
+    {
+        LLVMSetLinkage(global, LLVMInternalLinkage);
+        LLVMSetAlignment(global, 8U);
+    }
+    LLVMSetInitializer(lock, LLVMConstNull(i64));
+    LLVMSetInitializer(changed, LLVMConstNull(i64));
+    LLVMSetInitializer(head, LLVMConstNull(ptr));
+    const auto type = functionType(state.voidType, {ptr, ptr, LLVMInt1TypeInContext(context)});
+    const auto function = LLVMAddFunction(state.module, "nsc_console_guard", type);
+    LLVMSetLinkage(function, LLVMInternalLinkage);
+    const auto input = LLVMGetParam(function, 0);
+    const auto node = LLVMGetParam(function, 1);
+    const auto entering = LLVMGetParam(function, 2);
+    const auto block = [&](const char* name) { return LLVMAppendBasicBlockInContext(context, function, name); };
+    const auto entry = block("entry");
+    const auto scan = block("scan");
+    const auto compare = block("compare");
+    const auto matched = block("matched");
+    const auto wait = block("wait");
+    const auto missing = block("missing");
+    const auto insert = block("insert");
+    const auto remove = block("remove");
+    const auto done = block("done");
+    const auto b = LLVMCreateBuilderInContext(context);
+    LLVMPositionBuilderAtEnd(b, entry);
+    LLVMValueRef guard[] = {lock};
+    LLVMBuildCall2(b, state.acquireSRWLockExclusiveType, state.acquireSRWLockExclusive, guard, 1, "");
+    LLVMBuildBr(b, scan);
+
+    LLVMPositionBuilderAtEnd(b, scan);
+    const auto link = LLVMBuildPhi(b, ptr, "link");
+    const auto current = LLVMBuildLoad2(b, ptr, link, "current");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntEQ, current, LLVMConstNull(ptr), "end"), missing, compare);
+    LLVMPositionBuilderAtEnd(b, compare);
+    const auto key = LLVMBuildLoad2(b, ptr, current, "key");
+    const auto nextLink = entryByteOffset(context, b, current, LLVMConstInt(i64, 8, 0), "next_link");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntEQ, key, input, "same_input"), matched, scan);
+    LLVMPositionBuilderAtEnd(b, matched);
+    LLVMBuildCondBr(b, entering, wait, remove);
+    LLVMPositionBuilderAtEnd(b, wait);
+    LLVMValueRef sleep[] = {changed, lock, LLVMConstInt(i32, 0xffffffffULL, 0), LLVMConstNull(i32)};
+    LLVMBuildCall2(b, state.sleepConditionVariableSRWType, state.sleepConditionVariableSRW, sleep, 4, "");
+    LLVMBuildBr(b, scan);
+    LLVMValueRef links[] = {head, nextLink, head};
+    LLVMBasicBlockRef from[] = {entry, compare, wait};
+    LLVMAddIncoming(link, links, from, 3);
+
+    LLVMPositionBuilderAtEnd(b, missing);
+    LLVMBuildCondBr(b, entering, insert, done);
+    LLVMPositionBuilderAtEnd(b, insert);
+    LLVMBuildStore(b, input, node);
+    LLVMBuildStore(b, LLVMConstNull(ptr), entryByteOffset(context, b, node, LLVMConstInt(i64, 8, 0), "next"));
+    LLVMBuildStore(b, node, link);
+    LLVMBuildBr(b, done);
+    LLVMPositionBuilderAtEnd(b, remove);
+    LLVMBuildStore(b, LLVMBuildLoad2(b, ptr, nextLink, "successor"), link);
+    LLVMValueRef wake[] = {changed};
+    LLVMBuildCall2(b, state.wakeAllConditionVariableType, state.wakeAllConditionVariable, wake, 1, "");
+    LLVMBuildBr(b, done);
+    LLVMPositionBuilderAtEnd(b, done);
+    LLVMBuildCall2(b, state.releaseSRWLockExclusiveType, state.releaseSRWLockExclusive, guard, 1, "");
+    LLVMBuildRetVoid(b);
+    LLVMDisposeBuilder(b);
+    return function;
+}
+
+// Find how many bytes can be consumed without hiding a following line from
+// StandardInput.TryRead, an inherited handle or another raw Win32 reader. The scratch
+// area is the unused tail of this line's buffer. Only the subsequent ReadFile on the
+// borrowed input commits bytes. A failed/empty preview falls back to the original
+// one-byte operation, which handles blocking, EOF and errors exactly as before.
+LLVMValueRef buildConsoleReadLimit(RuntimeModuleState& state)
+{
+    const auto context = state.context;
+    const auto ptr = state.pointerType;
+    const auto i8 = LLVMInt8TypeInContext(context);
+    const auto i32 = state.i32Type;
+    const auto i64 = state.i64Type;
+    const auto zero = LLVMConstNull(i32);
+    const auto one = LLVMConstInt(i32, 1, 0);
+    const auto null = LLVMConstNull(ptr);
+    const auto peekType = functionType(i32, {ptr, ptr, i32, ptr, ptr, ptr});
+    const auto peek = findOrDeclare(state.module, "PeekNamedPipe", peekType);
+    const auto reopenType = functionType(ptr, {ptr, i32, i32, i32});
+    const auto reopen = findOrDeclare(state.module, "ReOpenFile", reopenType);
+    const auto seekType = functionType(i32, {ptr, i64, ptr, i32});
+    const auto seek = findOrDeclare(state.module, "SetFilePointerEx", seekType);
+    const auto type = functionType(i32, {ptr, i32, ptr, ptr, i64, i64});
+    const auto function = LLVMAddFunction(state.module, "nsc_console_read_limit", type);
+    LLVMSetLinkage(function, LLVMInternalLinkage);
+    const auto input = LLVMGetParam(function, 0);
+    const auto kind = LLVMGetParam(function, 1);
+    const auto previewSlot = LLVMGetParam(function, 2);
+    const auto buffer = LLVMGetParam(function, 3);
+    const auto room = LLVMGetParam(function, 4);
+    const auto count = LLVMGetParam(function, 5);
+    const auto block = [&](const char* name) { return LLVMAppendBasicBlockInContext(context, function, name); };
+    const auto entry = block("entry");
+    const auto pipe = block("pipe");
+    const auto disk = block("disk");
+    const auto open = block("open");
+    const auto opened = block("opened");
+    const auto position = block("position");
+    const auto align = block("align");
+    const auto preview = block("preview");
+    const auto available = block("available");
+    const auto scan = block("scan");
+    const auto found = block("found");
+    const auto single = block("single");
+    const auto b = LLVMCreateBuilderInContext(context);
+    LLVMPositionBuilderAtEnd(b, entry);
+    const auto seen = LLVMBuildAlloca(b, i32, "seen");
+    const auto cursor = LLVMBuildAlloca(b, i64, "cursor");
+    const auto limit = LLVMConstInt(i64, 4096, 0);
+    const auto size = LLVMBuildTrunc(b, LLVMBuildSelect(b,
+        LLVMBuildICmp(b, LLVMIntULT, room, limit, "short_buffer"), room, limit, "chunk"), i32, "size");
+    const auto dispatch = LLVMBuildSwitch(b, kind, single, 2);
+    LLVMAddCase(dispatch, LLVMConstInt(i32, 3, 0), pipe);
+    LLVMAddCase(dispatch, one, disk);
+
+    LLVMPositionBuilderAtEnd(b, pipe);
+    LLVMValueRef peekArgs[] = {input, buffer, size, seen, null, null};
+    const auto peeked = LLVMBuildCall2(b, peekType, peek, peekArgs, 6, "peeked");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, peeked, zero, "valid_peek"), available, single);
+
+    // Avoid a second open on short lines. ReOpenFile gives a distinct file position
+    // (DuplicateHandle would share it). A writer or incompatible sharing mode disables
+    // lookahead. Never seek backwards on stdin, even if an I/O error occurs.
+    LLVMPositionBuilderAtEnd(b, disk);
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntEQ, count, LLVMConstInt(i64, 16, 0), "open_once"), open, opened);
+    LLVMPositionBuilderAtEnd(b, open);
+    LLVMValueRef openArgs[] = {input, LLVMConstInt(i32, 0x80000000ULL, 0), LLVMConstInt(i32, 5, 0), zero};
+    const auto handle = LLVMBuildCall2(b, reopenType, reopen, openArgs, 4, "independent");
+    const auto invalid = LLVMBuildIntToPtr(b, LLVMConstInt(i64, ~std::uint64_t{0}, 0), ptr, "invalid");
+    LLVMBuildStore(b, LLVMBuildSelect(b, LLVMBuildICmp(b, LLVMIntEQ, handle, invalid, "failed"),
+        null, handle, "preview_handle"), previewSlot);
+    LLVMBuildBr(b, opened);
+    LLVMPositionBuilderAtEnd(b, opened);
+    const auto file = LLVMBuildLoad2(b, ptr, previewSlot, "file");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, file, null, "can_preview"), position, single);
+    LLVMPositionBuilderAtEnd(b, position);
+    LLVMValueRef query[] = {input, LLVMConstNull(i64), cursor, one};
+    const auto queried = LLVMBuildCall2(b, seekType, seek, query, 4, "queried");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, queried, zero, "has_position"), align, single);
+    LLVMPositionBuilderAtEnd(b, align);
+    LLVMValueRef move[] = {file, LLVMBuildLoad2(b, i64, cursor, "offset"), null, zero};
+    const auto aligned = LLVMBuildCall2(b, seekType, seek, move, 4, "aligned");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, aligned, zero, "positioned"), preview, single);
+    LLVMPositionBuilderAtEnd(b, preview);
+    LLVMValueRef readArgs[] = {file, buffer, size, seen, null};
+    const auto ok = LLVMBuildCall2(b, state.readFileType, state.readFile, readArgs, 5, "ok");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, ok, zero, "read_preview"), available, single);
+
+    LLVMPositionBuilderAtEnd(b, available);
+    const auto bytes = LLVMBuildLoad2(b, i32, seen, "bytes");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, bytes, zero, "nonempty"), scan, single);
+    LLVMPositionBuilderAtEnd(b, scan);
+    const auto index = LLVMBuildPhi(b, i32, "index");
+    const auto address = entryByteOffset(context, b, buffer, index, "address");
+    const auto value = LLVMBuildLoad2(b, i8, address, "byte");
+    const auto lf = LLVMBuildICmp(b, LLVMIntEQ, value, LLVMConstInt(i8, 10, 0), "lf");
+    const auto next = LLVMBuildAdd(b, index, one, "next");
+    const auto end = LLVMBuildICmp(b, LLVMIntEQ, next, bytes, "end");
+    LLVMBuildCondBr(b, LLVMBuildOr(b, lf, end, "stop"), found, scan);
+    LLVMValueRef indices[] = {zero, next};
+    LLVMBasicBlockRef predecessors[] = {available, scan};
+    LLVMAddIncoming(index, indices, predecessors, 2);
+    LLVMPositionBuilderAtEnd(b, found);
+    LLVMBuildRet(b, next);
+    LLVMPositionBuilderAtEnd(b, single);
+    LLVMBuildRet(b, one);
+    LLVMDisposeBuilder(b);
+    return function;
+}
+
 void buildConsoleReadLineAllocation(
     LLVMBuilderRef builder,
     LLVMValueRef function,
@@ -716,8 +906,6 @@ void buildConsoleReadLineAllocation(
     LLVMTypeRef getProcessHeapType,
     LLVMValueRef heapAlloc,
     LLVMTypeRef heapAllocType,
-    LLVMValueRef getStdHandle,
-    LLVMTypeRef getStdHandleType,
     LLVMTypeRef pointerType,
     LLVMTypeRef i32Type,
     LLVMTypeRef i64Type,
@@ -729,8 +917,7 @@ void buildConsoleReadLineAllocation(
     LLVMValueRef& capacitySlot,
     LLVMValueRef& countSlot,
     LLVMValueRef& bytesReadSlot,
-    LLVMValueRef& heap,
-    LLVMValueRef& input)
+    LLVMValueRef& heap)
 {
     status = LLVMGetParam(function, 0);
     bufferSlot = LLVMBuildAlloca(builder, pointerType, "buffer_slot");
@@ -754,24 +941,19 @@ void buildConsoleReadLineAllocation(
     LLVMBuildStore(builder, buffer, bufferSlot);
     LLVMBuildStore(builder, initialCapacity, capacitySlot);
     LLVMBuildStore(builder, LLVMConstInt(i64Type, 0, 0), countSlot);
-    LLVMValueRef inputCode = LLVMConstInt(i32Type, 0xfffffff6ULL, 0);
-    LLVMValueRef inputArguments[] = {inputCode};
-    input = LLVMBuildCall2(
-        builder, getStdHandleType, getStdHandle, inputArguments, 1, "stdin_handle");
     LLVMBuildBr(builder, loop);
 }
 
 void buildConsoleReadLineRead(
     LLVMBuilderRef builder,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef getLastError,
-    LLVMTypeRef getLastErrorType,
+    RuntimeModuleState& state,
+    LLVMValueRef readLimit,
     LLVMTypeRef pointerType,
     LLVMTypeRef i8Type,
     LLVMTypeRef i32Type,
     LLVMTypeRef i64Type,
     LLVMValueRef bufferSlot,
+    LLVMValueRef capacitySlot,
     LLVMValueRef countSlot,
     LLVMValueRef bytesReadSlot,
     LLVMValueRef input,
@@ -780,7 +962,6 @@ void buildConsoleReadLineRead(
     LLVMBasicBlockRef readOk,
     LLVMBasicBlockRef readFailed,
     LLVMBasicBlockRef haveByte,
-    LLVMBasicBlockRef append,
     LLVMBasicBlockRef eof,
     LLVMBasicBlockRef eofEmpty,
     LLVMBasicBlockRef finalize,
@@ -795,18 +976,25 @@ void buildConsoleReadLineRead(
     LLVMValueRef byteAddress = LLVMBuildGEP2(
         builder, i8Type, activeBuffer, byteIndices, 1, "byte_address");
     LLVMBuildStore(builder, LLVMConstInt(i32Type, 0, 0), bytesReadSlot);
+    const auto function = LLVMGetBasicBlockParent(read);
+    const auto capacity = LLVMBuildLoad2(builder, i64Type, capacitySlot, "available_capacity");
+    const auto room = LLVMBuildSub(builder, capacity, activeCount, "room");
+    LLVMValueRef limitArgs[] = {input, LLVMGetParam(function, 2), LLVMGetParam(function, 3),
+        byteAddress, room, activeCount};
+    const auto requested = LLVMBuildCall2(
+        builder, LLVMGlobalGetValueType(readLimit), readLimit, limitArgs, 6, "requested");
     LLVMValueRef readArguments[] = {
-        input, byteAddress, LLVMConstInt(i32Type, 1, 0), bytesReadSlot,
+        input, byteAddress, requested, bytesReadSlot,
         LLVMConstNull(pointerType)};
     LLVMValueRef readResult = LLVMBuildCall2(
-        builder, readFileType, readFile, readArguments, 5, "read_result");
+        builder, state.readFileType, state.readFile, readArguments, 5, "read_result");
     LLVMValueRef readSucceeded = LLVMBuildICmp(
         builder, LLVMIntNE, readResult, LLVMConstInt(i32Type, 0, 0), "read_succeeded");
     LLVMBuildCondBr(builder, readSucceeded, readOk, readFailed);
 
     LLVMPositionBuilderAtEnd(builder, readFailed);
     LLVMValueRef lastError = LLVMBuildCall2(
-        builder, getLastErrorType, getLastError, nullptr, 0, "last_error");
+        builder, state.getLastErrorType, state.getLastError, nullptr, 0, "last_error");
     LLVMValueRef brokenPipe = LLVMBuildICmp(
         builder, LLVMIntEQ, lastError, LLVMConstInt(i32Type, 109, 0), "broken_pipe");
     LLVMBuildCondBr(builder, brokenPipe, eof, fail);
@@ -818,16 +1006,16 @@ void buildConsoleReadLineRead(
     LLVMBuildCondBr(builder, isEof, eof, haveByte);
 
     LLVMPositionBuilderAtEnd(builder, haveByte);
-    LLVMValueRef byte = LLVMBuildLoad2(builder, i8Type, byteAddress, "byte");
-    LLVMValueRef isNewline = LLVMBuildICmp(
-        builder, LLVMIntEQ, byte, LLVMConstInt(i8Type, 10, 0), "is_newline");
-    LLVMBuildCondBr(builder, isNewline, finalize, append);
-
-    LLVMPositionBuilderAtEnd(builder, append);
-    LLVMValueRef nextCount = LLVMBuildAdd(
-        builder, activeCount, LLVMConstInt(i64Type, 1, 0), "next_count");
-    LLVMBuildStore(builder, nextCount, countSlot);
-    LLVMBuildBr(builder, loop);
+    // A short transfer advances by its actual byte count. A subsequent preview starts
+    // from the new cursor. The only possible LF is the last byte of a complete request.
+    const auto actual = LLVMBuildZExt(builder, bytesRead, i64Type, "actual");
+    const auto last = LLVMBuildSub(builder, actual, LLVMConstInt(i64Type, 1, 0), "last");
+    const auto address = entryByteOffset(state.context, builder, byteAddress, last, "last_address");
+    const auto byte = LLVMBuildLoad2(builder, i8Type, address, "byte");
+    const auto isNewline = LLVMBuildICmp(builder, LLVMIntEQ, byte, LLVMConstInt(i8Type, 10, 0), "is_newline");
+    const auto consumed = LLVMBuildSelect(builder, isNewline, last, actual, "consumed");
+    LLVMBuildStore(builder, LLVMBuildAdd(builder, activeCount, consumed, "next_count"), countSlot);
+    LLVMBuildCondBr(builder, isNewline, finalize, loop);
 
     LLVMPositionBuilderAtEnd(builder, eof);
     LLVMValueRef eofCount = LLVMBuildLoad2(builder, i64Type, countSlot, "eof_count");
@@ -840,10 +1028,8 @@ void buildConsoleReadLineLoop(
     LLVMBuilderRef builder,
     LLVMValueRef heapReAlloc,
     LLVMTypeRef heapReAllocType,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef getLastError,
-    LLVMTypeRef getLastErrorType,
+    RuntimeModuleState& state,
+    LLVMValueRef readLimit,
     LLVMTypeRef pointerType,
     LLVMTypeRef i8Type,
     LLVMTypeRef i32Type,
@@ -861,7 +1047,6 @@ void buildConsoleReadLineLoop(
     LLVMBasicBlockRef readOk,
     LLVMBasicBlockRef readFailed,
     LLVMBasicBlockRef haveByte,
-    LLVMBasicBlockRef append,
     LLVMBasicBlockRef eof,
     LLVMBasicBlockRef eofEmpty,
     LLVMBasicBlockRef finalize,
@@ -874,6 +1059,11 @@ void buildConsoleReadLineLoop(
     LLVMBuildCondBr(builder, full, grow, read);
 
     LLVMPositionBuilderAtEnd(builder, grow);
+    const auto resize = LLVMAppendBasicBlockInContext(state.context, LLVMGetBasicBlockParent(grow), "resize");
+    const auto tooLarge = LLVMBuildICmp(builder, LLVMIntUGE, capacity,
+        LLVMConstInt(i64Type, std::uint64_t{1} << 62, 0), "too_large");
+    LLVMBuildCondBr(builder, tooLarge, fail, resize);
+    LLVMPositionBuilderAtEnd(builder, resize);
     LLVMValueRef oldBuffer = LLVMBuildLoad2(builder, pointerType, bufferSlot, "old_buffer");
     LLVMValueRef newCapacity = LLVMBuildMul(
         builder, capacity, LLVMConstInt(i64Type, 2, 0), "new_capacity");
@@ -893,10 +1083,10 @@ void buildConsoleReadLineLoop(
     LLVMBuildBr(builder, read);
 
     buildConsoleReadLineRead(
-        builder, readFile, readFileType, getLastError, getLastErrorType,
-        pointerType, i8Type, i32Type, i64Type, bufferSlot, countSlot,
+        builder, state, readLimit,
+        pointerType, i8Type, i32Type, i64Type, bufferSlot, capacitySlot, countSlot,
         bytesReadSlot, input, loop, read, readOk, readFailed, haveByte,
-        append, eof, eofEmpty, finalize, fail);
+        eof, eofEmpty, finalize, fail);
 }
 
 void buildConsoleReadLineFinalization(
@@ -976,31 +1166,17 @@ void buildConsoleReadLineFinalization(
     LLVMBuildRet(builder, LLVMConstNull(pointerType));
 }
 
-bool buildConsoleReadLine(
-    LLVMContextRef context,
-    LLVMModuleRef module,
-    LLVMValueRef getProcessHeap,
-    LLVMTypeRef getProcessHeapType,
-    LLVMValueRef heapAlloc,
-    LLVMTypeRef heapAllocType,
-    LLVMValueRef heapReAlloc,
-    LLVMTypeRef heapReAllocType,
-    LLVMValueRef heapFree,
-    LLVMTypeRef heapFreeType,
-    LLVMValueRef getStdHandle,
-    LLVMTypeRef getStdHandleType,
-    LLVMValueRef readFile,
-    LLVMTypeRef readFileType,
-    LLVMValueRef getLastError,
-    LLVMTypeRef getLastErrorType)
+LLVMValueRef buildConsoleLineWorker(RuntimeModuleState& state, LLVMValueRef readLimit)
 {
+    const auto context = state.context;
     LLVMTypeRef pointerType = LLVMPointerTypeInContext(context, 0);
     LLVMTypeRef i8Type = LLVMInt8TypeInContext(context);
     LLVMTypeRef i32Type = LLVMInt32TypeInContext(context);
     LLVMTypeRef i64Type = LLVMInt64TypeInContext(context);
-    LLVMTypeRef type = functionType(pointerType, {pointerType});
-    LLVMValueRef function = LLVMAddFunction(module, "__nativesharp_console_readline", type);
-    if (function == nullptr) return false;
+    LLVMTypeRef type = functionType(pointerType, {pointerType, pointerType, i32Type, pointerType});
+    LLVMValueRef function = LLVMAddFunction(state.module, "nsc_console_line_worker", type);
+    if (function == nullptr) return nullptr;
+    LLVMSetLinkage(function, LLVMInternalLinkage);
 
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef allocated = LLVMAppendBasicBlockInContext(context, function, "allocated");
@@ -1011,7 +1187,6 @@ bool buildConsoleReadLine(
     LLVMBasicBlockRef readOk = LLVMAppendBasicBlockInContext(context, function, "read_ok");
     LLVMBasicBlockRef readFailed = LLVMAppendBasicBlockInContext(context, function, "read_failed");
     LLVMBasicBlockRef haveByte = LLVMAppendBasicBlockInContext(context, function, "have_byte");
-    LLVMBasicBlockRef append = LLVMAppendBasicBlockInContext(context, function, "append");
     LLVMBasicBlockRef eof = LLVMAppendBasicBlockInContext(context, function, "eof");
     LLVMBasicBlockRef eofEmpty = LLVMAppendBasicBlockInContext(context, function, "eof_empty");
     LLVMBasicBlockRef finalize = LLVMAppendBasicBlockInContext(context, function, "finalize");
@@ -1027,24 +1202,95 @@ bool buildConsoleReadLine(
     LLVMValueRef countSlot = nullptr;
     LLVMValueRef bytesReadSlot = nullptr;
     LLVMValueRef heap = nullptr;
-    LLVMValueRef input = nullptr;
+    const auto input = LLVMGetParam(function, 1);
     buildConsoleReadLineAllocation(
-        builder, function, getProcessHeap, getProcessHeapType, heapAlloc, heapAllocType,
-        getStdHandle, getStdHandleType, pointerType, i32Type, i64Type,
-        allocated, loop, fail, status, bufferSlot, capacitySlot, countSlot,
-        bytesReadSlot, heap, input);
+        builder, function, state.getProcessHeap, state.getProcessHeapType, state.heapAlloc, state.heapAllocType,
+        pointerType, i32Type, i64Type, allocated, loop, fail, status, bufferSlot, capacitySlot, countSlot,
+        bytesReadSlot, heap);
     buildConsoleReadLineLoop(
-        builder, heapReAlloc, heapReAllocType, readFile, readFileType,
-        getLastError, getLastErrorType, pointerType, i8Type, i32Type, i64Type,
+        builder, state.heapReAlloc, state.heapReAllocType, state, readLimit,
+        pointerType, i8Type, i32Type, i64Type,
         bufferSlot, capacitySlot, countSlot, bytesReadSlot, heap, input,
-        loop, grow, grown, read, readOk, readFailed, haveByte, append,
+        loop, grow, grown, read, readOk, readFailed, haveByte,
         eof, eofEmpty, finalize, fail);
     buildConsoleReadLineFinalization(
-        context, builder, function, heapFree, heapFreeType,
+        context, builder, function, state.heapFree, state.heapFreeType,
         pointerType, i8Type, i32Type, i64Type, status, bufferSlot, countSlot, heap,
         eofEmpty, finalize, finalizeNonEmpty, finish, fail);
 
     LLVMDisposeBuilder(builder);
+    return function;
+}
+
+bool buildConsoleReadLine(RuntimeModuleState& state)
+{
+    const auto context = state.context;
+    const auto ptr = state.pointerType;
+    const auto i32 = state.i32Type;
+    const auto zero = LLVMConstNull(i32);
+    const auto null = LLVMConstNull(ptr);
+    const auto boolean = LLVMInt1TypeInContext(context);
+    const auto getType = functionType(i32, {ptr});
+    const auto getFileType = findOrDeclare(state.module, "GetFileType", getType);
+    const auto infoType = functionType(i32, {ptr, ptr, ptr, ptr, ptr});
+    const auto getInfo = findOrDeclare(state.module, "GetNamedPipeInfo", infoType);
+    const auto guard = buildConsoleInputGuard(state);
+    const auto readLimit = buildConsoleReadLimit(state);
+    const auto worker = buildConsoleLineWorker(state, readLimit);
+    const auto function = LLVMAddFunction(state.module, "__nativesharp_console_readline", functionType(ptr, {ptr}));
+    if (!worker || !function) return false;
+
+    const auto block = [&](const char* name) { return LLVMAppendBasicBlockInContext(context, function, name); };
+    const auto entry = block("entry");
+    const auto pipe = block("pipe");
+    const auto run = block("run");
+    const auto close = block("close");
+    const auto done = block("done");
+    const auto b = LLVMCreateBuilderInContext(context);
+    LLVMPositionBuilderAtEnd(b, entry);
+    const auto previewSlot = LLVMBuildAlloca(b, ptr, "preview_slot");
+    LLVMBuildStore(b, null, previewSlot);
+    const auto flags = LLVMBuildAlloca(b, i32, "pipe_flags");
+    LLVMBuildStore(b, zero, flags);
+    const auto node = LLVMBuildAlloca(b, LLVMArrayType2(ptr, 2), "reader");
+    LLVMValueRef code[] = {LLVMConstInt(i32, 0xfffffff6ULL, 0)};
+    const auto input = LLVMBuildCall2(b, state.getStdHandleType, state.getStdHandle, code, 1, "stdin_handle");
+    LLVMValueRef enter[] = {input, node, LLVMConstInt(boolean, 1, 0)};
+    LLVMBuildCall2(b, LLVMGlobalGetValueType(guard), guard, enter, 3, "");
+    LLVMValueRef arg[] = {input};
+    const auto kind = LLVMBuildCall2(b, getType, getFileType, arg, 1, "kind");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntEQ, kind, LLVMConstInt(i32, 3, 0), "is_pipe"), pipe, run);
+
+    // A message pipe can report ERROR_MORE_DATA on a one-byte read. Keep the original
+    // operation for that contract, as well as consoles, sockets and unknown devices.
+    LLVMPositionBuilderAtEnd(b, pipe);
+    LLVMValueRef infoArgs[] = {input, flags, null, null, null};
+    const auto info = LLVMBuildCall2(b, infoType, getInfo, infoArgs, 5, "pipe_info");
+    const auto bits = LLVMBuildLoad2(b, i32, flags, "flags");
+    const auto message = LLVMBuildAnd(b, bits, LLVMConstInt(i32, 4, 0), "message");
+    const auto bytePipe = LLVMBuildAnd(b, LLVMBuildICmp(b, LLVMIntNE, info, zero, "known"),
+        LLVMBuildICmp(b, LLVMIntEQ, message, zero, "byte_stream"), "byte_pipe");
+    const auto pipeKind = LLVMBuildSelect(b, bytePipe, kind, zero, "pipe_kind");
+    LLVMBuildBr(b, run);
+
+    LLVMPositionBuilderAtEnd(b, run);
+    const auto mode = LLVMBuildPhi(b, i32, "mode");
+    LLVMValueRef modes[] = {kind, pipeKind};
+    LLVMBasicBlockRef origins[] = {entry, pipe};
+    LLVMAddIncoming(mode, modes, origins, 2);
+    LLVMValueRef args[] = {LLVMGetParam(function, 0), input, mode, previewSlot};
+    const auto result = LLVMBuildCall2(b, LLVMGlobalGetValueType(worker), worker, args, 4, "line");
+    const auto preview = LLVMBuildLoad2(b, ptr, previewSlot, "preview");
+    LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, preview, null, "has_preview"), close, done);
+    LLVMPositionBuilderAtEnd(b, close);
+    LLVMValueRef closeArgs[] = {preview};
+    LLVMBuildCall2(b, state.closeHandleType, state.closeHandle, closeArgs, 1, "");
+    LLVMBuildBr(b, done);
+    LLVMPositionBuilderAtEnd(b, done);
+    LLVMValueRef leave[] = {input, node, LLVMConstNull(boolean)};
+    LLVMBuildCall2(b, LLVMGlobalGetValueType(guard), guard, leave, 3, "");
+    LLVMBuildRet(b, result);
+    LLVMDisposeBuilder(b);
     return true;
 }
 
@@ -8129,15 +8375,7 @@ bool buildRuntimeConsoleAndEnvironmentFamily(RuntimeModuleState& state, bool inc
     return buildConsoleWrite(
             state.context, state.module, state.getStdHandle,
             state.getStdHandleType, state.writeFile, state.writeFileType) &&
-        buildConsoleReadLine(
-            state.context, state.module,
-            state.getProcessHeap, state.getProcessHeapType,
-            state.heapAlloc, state.heapAllocType,
-            state.heapReAlloc, state.heapReAllocType,
-            state.heapFree, state.heapFreeType,
-            state.getStdHandle, state.getStdHandleType,
-            state.readFile, state.readFileType,
-            state.getLastError, state.getLastErrorType) &&
+        buildConsoleReadLine(state) &&
         (!includePuts || buildPuts(
             state.context, state.module, state.getStdHandle,
             state.getStdHandleType, state.writeFile, state.writeFileType)) &&

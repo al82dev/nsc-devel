@@ -218,6 +218,12 @@ auto kernel32FoundationSymbols()
         "CreateFileW",
         "GetFileSizeEx",
         "ReadFile",
+        // Redirected Console.ReadLine previews blocks without consuming the next line.
+        "GetFileType",
+        "GetNamedPipeInfo",
+        "PeekNamedPipe",
+        "ReOpenFile",
+        "SetFilePointerEx",
         "CloseHandle",
         "SetFilePointer",
         // Stage 53.4 "Filesystem/Paths (cierre)" -- Directory.Delete/Path.GetFullPath (see
