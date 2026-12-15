@@ -130,9 +130,12 @@ std::optional<LanguageLocation> identifierLocation(
     return std::nullopt;
 }
 
-bool sameLocation(const LanguageLocation& left, const LanguageLocation& right)
+using LocationKey = std::tuple<std::string, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>;
+
+LocationKey locationKey(const LanguageLocation& location)
 {
-    return pathKey(left.path) == pathKey(right.path) && left.range == right.range;
+    const auto& range = location.range;
+    return {pathKey(location.path), range.start.line, range.start.character, range.end.line, range.end.character};
 }
 
 bool validRenameIdentifier(std::string_view name)
@@ -674,6 +677,28 @@ std::shared_ptr<SemanticIndex> buildSemanticIndex(
         }
     };
     indexNamespaceFunctionCalls();
+
+    // Keep ordinals in discovery order. Overload queries merge their lists
+    // by ordinal so a reference with multiple targets is visited only once.
+    index->referencesBySymbol.resize(index->symbols.size());
+    for (std::size_t i = 0; i < index->symbols.size(); ++i)
+    {
+        const auto& symbol = index->symbols[i];
+        index->files[pathKey(symbol.location.path)].symbols.push_back(i);
+        if (symbol.kind == LanguageSymbolKind::Method || symbol.kind == LanguageSymbolKind::Function)
+            index->overloads[symbol.qualifiedName].push_back(i);
+    }
+    for (std::size_t i = 0; i < index->references.size(); ++i)
+    {
+        const auto& reference = index->references[i];
+        index->files[pathKey(reference.location.path)].references.push_back(i);
+        for (const auto target : reference.targetSymbolIndices)
+        {
+            if (target >= index->symbols.size()) continue;
+            auto& ordinals = index->referencesBySymbol[target];
+            if (ordinals.empty() || ordinals.back() != i) ordinals.push_back(i);
+        }
+    }
     return index;
 }
 
@@ -684,9 +709,12 @@ const IndexedReference* bestReferenceAt(
 {
     const std::string wanted = pathKey(path);
     const IndexedReference* best = nullptr;
-    for (const IndexedReference& reference : index.references)
+    const auto file = index.files.find(wanted);
+    if (file == index.files.end()) return nullptr;
+    for (const auto ordinal : file->second.references)
     {
-        if (pathKey(reference.location.path) != wanted || !contains(reference.location.range, position)) continue;
+        const auto& reference = index.references[ordinal];
+        if (!contains(reference.location.range, position)) continue;
         if (best == nullptr || rangeSize(reference.location.range) < rangeSize(best->location.range) ||
             (rangeSize(reference.location.range) == rangeSize(best->location.range) &&
              reference.targetSymbolIndices.size() < best->targetSymbolIndices.size()))
@@ -705,25 +733,37 @@ std::vector<std::size_t> targetIndicesAt(
         result = reference->targetSymbolIndices;
     else
     {
-        const std::string wanted = pathKey(path);
-        for (std::size_t ordinal = 0; ordinal < index.symbols.size(); ++ordinal)
-        {
-            const LanguageSymbol& symbol = index.symbols[ordinal];
-            if (pathKey(symbol.location.path) == wanted && contains(symbol.selectionRange, position))
-                result.push_back(ordinal);
-        }
+        const auto file = index.files.find(pathKey(path));
+        if (file == index.files.end()) return result;
+        for (const auto ordinal : file->second.symbols)
+            if (contains(index.symbols[ordinal].selectionRange, position)) result.push_back(ordinal);
     }
     if (result.empty()) return result;
     const LanguageSymbol& selected = index.symbols[result.front()];
     if (selected.kind == LanguageSymbolKind::Method || selected.kind == LanguageSymbolKind::Function)
     {
-        for (std::size_t ordinal = 0; ordinal < index.symbols.size(); ++ordinal)
-        {
-            const LanguageSymbol& candidate = index.symbols[ordinal];
-            if (candidate.kind == selected.kind && candidate.qualifiedName == selected.qualifiedName &&
-                std::ranges::find(result, ordinal) == result.end())
+        std::unordered_set<std::size_t> included(result.begin(), result.end());
+        for (const auto ordinal : index.overloads.at(selected.qualifiedName))
+            if (index.symbols[ordinal].kind == selected.kind && included.insert(ordinal).second)
                 result.push_back(ordinal);
-        }
+    }
+    return result;
+}
+
+std::vector<std::size_t> referenceOrdinals(
+    const SemanticIndex& index, const std::vector<std::size_t>& targets)
+{
+    std::vector<std::size_t> result;
+    for (const auto target : targets)
+    {
+        if (target >= index.referencesBySymbol.size()) continue;
+        const auto& ordinals = index.referencesBySymbol[target];
+        result.insert(result.end(), ordinals.begin(), ordinals.end());
+    }
+    if (targets.size() > 1)
+    {
+        std::ranges::sort(result);
+        result.erase(std::unique(result.begin(), result.end()), result.end());
     }
     return result;
 }
@@ -1001,20 +1041,16 @@ std::vector<LanguageLocation> AnalysisSnapshot::references(
     const SemanticIndex& index = *implementation_->semanticIndex;
     const std::vector<std::size_t> targets = targetIndicesAt(index, path, position);
     if (targets.empty()) return result;
-    const auto wantedTarget = [&](std::size_t target) {
-        return std::ranges::find(targets, target) != targets.end();
-    };
+    std::set<LocationKey> seen;
     const auto append = [&](const LanguageLocation& location) {
-        if (std::ranges::none_of(result, [&](const LanguageLocation& existing) {
-                return sameLocation(existing, location);
-            })) result.push_back(location);
+        if (seen.insert(locationKey(location)).second) result.push_back(location);
     };
     if (includeDeclaration)
         for (const std::size_t target : targets)
             if (target < index.symbols.size())
                 append({index.symbols[target].location.path, index.symbols[target].selectionRange});
-    for (const IndexedReference& reference : index.references)
-        if (std::ranges::any_of(reference.targetSymbolIndices, wantedTarget)) append(reference.location);
+    for (const auto ordinal : referenceOrdinals(index, targets))
+        append(index.references[ordinal].location);
     return result;
 }
 
@@ -1056,19 +1092,15 @@ RenameResult AnalysisSnapshot::rename(
         result.error = "the selected symbol cannot be renamed safely";
         return result;
     }
-    const auto wantedTarget = [&](std::size_t target) {
-        return std::ranges::find(targets, target) != targets.end();
-    };
+    std::set<LocationKey> seen;
     const auto append = [&](const LanguageLocation& location) {
-        if (std::ranges::none_of(result.edits, [&](const LanguageTextEdit& existing) {
-                return sameLocation(existing.location, location);
-            })) result.edits.push_back({location, std::string(newName)});
+        if (seen.insert(locationKey(location)).second) result.edits.push_back({location, std::string(newName)});
     };
     for (const std::size_t target : targets)
         append({index.symbols[target].location.path, index.symbols[target].selectionRange});
-    for (const IndexedReference& reference : index.references)
+    for (const auto ordinal : referenceOrdinals(index, targets))
     {
-        if (!std::ranges::any_of(reference.targetSymbolIndices, wantedTarget)) continue;
+        const auto& reference = index.references[ordinal];
         if (!reference.exactIdentifierRange)
         {
             result.edits.clear();
@@ -1096,13 +1128,17 @@ std::vector<LanguageSemanticToken> AnalysisSnapshot::semanticTokens(
                          range.end.character, kind, declaration).second)
             result.push_back({range, kind, declaration});
     };
-    for (const LanguageSymbol& symbol : index.symbols)
-        if (symbol.renameable && pathKey(symbol.location.path) == wanted)
-            append(symbol.selectionRange, symbol.kind, true);
-    for (const IndexedReference& reference : index.references)
+    const auto file = index.files.find(wanted);
+    if (file == index.files.end()) return result;
+    for (const auto ordinal : file->second.symbols)
     {
-        if (!reference.exactIdentifierRange || pathKey(reference.location.path) != wanted ||
-            reference.targetSymbolIndices.empty()) continue;
+        const auto& symbol = index.symbols[ordinal];
+        if (symbol.renameable) append(symbol.selectionRange, symbol.kind, true);
+    }
+    for (const auto ordinal : file->second.references)
+    {
+        const auto& reference = index.references[ordinal];
+        if (!reference.exactIdentifierRange || reference.targetSymbolIndices.empty()) continue;
         const std::size_t target = reference.targetSymbolIndices.front();
         if (target < index.symbols.size()) append(reference.location.range, index.symbols[target].kind, false);
     }
