@@ -1546,13 +1546,22 @@ std::optional<std::filesystem::path> standardPackageArtifactImpl(
     const std::filesystem::path root = *options.standardPackageRoot / package;
     std::error_code ec;
     if (!std::filesystem::is_directory(root, ec)) return std::nullopt;
+    const auto directoryFor = [&](const std::filesystem::path& base) {
+        return base / "windows-x64" / options.standardPackageOptimization;
+    };
+    const auto complete = [&](const std::filesystem::path& directory) {
+        std::error_code fileError;
+        return std::filesystem::is_regular_file(directory / (stem + ".lib"), fileError) &&
+               std::filesystem::is_regular_file(directory / (stem + ".nsmeta"), fileError);
+    };
+    const auto current = directoryFor(root);
+    if (complete(current)) return current / artifact;
+    // Only search legacy installations when the requested pair is unavailable.
     std::optional<std::filesystem::path> result;
     for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
     {
-        const auto directory = it->path() / "windows-x64" / options.standardPackageOptimization;
-        std::error_code fileError;
-        if (!std::filesystem::is_regular_file(directory / (stem + ".lib"), fileError) ||
-            !std::filesystem::is_regular_file(directory / (stem + ".nsmeta"), fileError)) continue;
+        const auto directory = directoryFor(it->path());
+        if (!complete(directory)) continue;
         if (result.has_value())
         {
             error = "multiple installed packages provide '" + artifact.string() + "'";

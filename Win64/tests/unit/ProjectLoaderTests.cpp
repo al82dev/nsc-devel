@@ -355,6 +355,36 @@ void testBinaryAggregateWithoutSources(TestContext& tests, const std::filesystem
         "executable without source remains rejected");
 }
 
+void testStandardPackageLayout(TestContext& tests, const std::filesystem::path& root)
+{
+    const auto app = root / "PackageApp";
+    writeFile(app / "Main.ns", "int Main() { return 0; }\n");
+    writeFile(app / "App.nsproj",
+        "<Project><ItemGroup><LibraryReference Include=\"NativeSharpCore.lib\" "
+        "Metadata=\"NativeSharpCore.nsmeta\"/></ItemGroup></Project>");
+    ProjectLoadOptions options;
+    options.standardPackageRoot = root / "packages";
+    options.standardPackageOptimization = "O2";
+    const auto package = *options.standardPackageRoot / "NativeSharp.Core";
+    const auto current = package / "windows-x64" / "O2";
+    const auto legacy = package / "3.0.0-dev" / "windows-x64" / "O2";
+    const auto check = [&](const std::filesystem::path& expected) {
+        std::string error;
+        ProjectLoader loader;
+        const auto project = loader.load(app / "App.nsproj", options, error);
+        tests.expect(project && project->libraryReferences().size() == 1 &&
+            project->libraryReferences()[0].libraryPath == expected / "NativeSharpCore.lib" &&
+            project->libraryReferences()[0].metadataPath == expected / "NativeSharpCore.nsmeta",
+            "resolve one complete Core pair from " + expected.string() + ": " + error);
+    };
+    writeFile(legacy / "NativeSharpCore.lib", "archive");
+    writeFile(legacy / "NativeSharpCore.nsmeta", "metadata");
+    writeFile(current / "NativeSharpCore.lib", "archive");
+    check(legacy);
+    writeFile(current / "NativeSharpCore.nsmeta", "metadata");
+    check(current);
+}
+
 void testLibraryReferenceRoot(TestContext& tests, const std::filesystem::path& root)
 {
     const std::filesystem::path app = root / "ReferenceRootApp";
@@ -549,6 +579,7 @@ int main()
     testIgnoredLanguageLabels(tests, root);
     testItemsAndReferences(tests, root);
     testBinaryAggregateWithoutSources(tests, root);
+    testStandardPackageLayout(tests, root);
     testLibraryReferenceRoot(tests, root);
     testBuildSettings(tests, root);
     testCppConsumerVolatileConfiguration(tests, root);

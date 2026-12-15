@@ -51,10 +51,14 @@ std::optional<std::filesystem::path> findCoreLibrary(
         "packages" / "NativeSharp.Core";
     std::error_code ec;
     if (!std::filesystem::is_directory(packageRoot, ec)) return std::nullopt;
+    const auto relative = std::filesystem::path("windows-x64") /
+        std::string(llvm_backend::llvmOptimizationLevelName(level));
+    if (valid(packageRoot / relative)) return packageRoot / relative;
+    // Only search legacy installations when the requested pair is unavailable.
     std::optional<std::filesystem::path> result;
     for (std::filesystem::directory_iterator it(packageRoot, ec), end; !ec && it != end; it.increment(ec))
     {
-        const auto candidate = it->path() / "windows-x64" / std::string(llvm_backend::llvmOptimizationLevelName(level));
+        const auto candidate = it->path() / relative;
         if (!valid(candidate)) continue;
         if (result.has_value())
         {
