@@ -1,6 +1,7 @@
 #include "nativesharp/Frontend/ProjectMethodBodyModel.h"
 
 #include "MethodBodyInternals.h"
+#include "ProjectBodyReplay.h"
 
 #include "nativesharp/Basic/ScopedSubPhaseTimer.h"
 
@@ -527,7 +528,6 @@ void ProjectMethodBodyModel::mergeCallableWave(
     std::vector<std::size_t>& callableWorklist,
     diagnostics::DiagnosticEngine& diagnostics)
 {
-    callableAnalysisStatistics_.callablesAnalyzed += waveResults.size();
     callableAnalysisStatistics_.shardsCreated += waveResults.size();
     const auto mergeStarted = options.phaseTimingSink
         ? std::chrono::steady_clock::now()
@@ -563,6 +563,7 @@ void ProjectMethodBodyModel::mergeCallableWave(
 }
 
 bool ProjectMethodBodyModel::analyzeCallableWaves(
+    ProjectBodyReplay* replay,
     const ProjectNameLookup& nameLookup,
     const ProjectMemberModel& memberModel,
     const ProjectNamespaceFunctionModel& namespaceFunctionModel,
@@ -602,11 +603,13 @@ bool ProjectMethodBodyModel::analyzeCallableWaves(
             eligibleCallables,
             waveOrdinal,
             [&](std::size_t callableOrdinal, std::size_t scheduledWave) {
-                return analyzeCallableIsolated(ProjectCallableAnalysisContext(
+                const ProjectCallableAnalysisContext context(
                     callableOrdinal, scheduledWave,
                     nameLookup, memberModel, namespaceFunctionModel,
                     inheritanceModel, interfaceModel, genericModel,
-                    genericConstraintModel));
+                    genericConstraintModel);
+                if (replay && replay->hit(callableOrdinal)) return replay->restore(*this, context);
+                return analyzeCallableIsolated(context);
             },
             options.cancellationCheck,
             waveResults,
@@ -616,6 +619,12 @@ bool ProjectMethodBodyModel::analyzeCallableWaves(
         {
             if (options.executionError != nullptr) *options.executionError = std::move(waveError);
             return false;
+        }
+        for (const auto& result : waveResults)
+        {
+            if (replay && replay->hit(result.callableOrdinal())) ++callableAnalysisStatistics_.callablesReused;
+            else ++callableAnalysisStatistics_.callablesAnalyzed;
+            if (replay) replay->capture(result);
         }
         mergeCallableWave(
             std::move(waveResults), waveOrdinal, eligibleCallables, nameLookup, memberModel, options,
@@ -914,6 +923,23 @@ bool ProjectMethodBodyModel::build(
     std::optional<std::size_t> publicSurfaceProjectOrdinal,
     const ProjectMethodBodyBuildOptions& options)
 {
+    return buildWithReuse(nullptr, nameLookup, memberModel, namespaceFunctionModel, inheritanceModel,
+        interfaceModel, genericModel, diagnostics, genericConstraintModel, publicSurfaceProjectOrdinal, options);
+}
+
+bool ProjectMethodBodyModel::buildWithReuse(
+    ProjectBodyReuse* reuse,
+    const ProjectNameLookup& nameLookup,
+    const ProjectMemberModel& memberModel,
+    const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+    const ProjectInheritanceModel& inheritanceModel,
+    const ProjectInterfaceModel& interfaceModel,
+    const ProjectGenericModel* genericModel,
+    diagnostics::DiagnosticEngine& diagnostics,
+    const ProjectGenericConstraintModel* genericConstraintModel,
+    std::optional<std::size_t> publicSurfaceProjectOrdinal,
+    const ProjectMethodBodyBuildOptions& options)
+{
     genericConstraintModel_ = genericConstraintModel;
     genericModel_ = genericModel;
     if (built_) return !diagnostics.hasErrors();
@@ -982,11 +1008,14 @@ bool ProjectMethodBodyModel::build(
             nameLookup, memberModel, demandedGenericMethods);
         callableAnalysisStatistics_.callablesQueued = callableWorklist.size();
     }
+    ProjectBodyReplay replay;
+    if (reuse && !diagnostics.hasErrors()) replay.prepare(*reuse, *this);
     writeMethodBodyTrace(
         "WORKLIST-READY", "callables=" + std::to_string(callableWorklist.size()));
     {
         const basic::ScopedSubPhaseTimer wavesTimer(activePhaseTimingSink_, "method-bodies.waves-total");
         if (!analyzeCallableWaves(
+                reuse ? &replay : nullptr,
                 nameLookup, memberModel, namespaceFunctionModel, inheritanceModel, interfaceModel,
                 genericModel, genericConstraintModel, options,
                 demandedGenericMethods, callableWorklist, diagnostics))
@@ -1009,6 +1038,7 @@ bool ProjectMethodBodyModel::build(
             demandedGenericMethods, fieldInitializerDemands);
         if (!fieldInitializerDemands.empty() &&
             !analyzeCallableWaves(
+                reuse ? &replay : nullptr,
                 nameLookup, memberModel, namespaceFunctionModel, inheritanceModel, interfaceModel,
                 genericModel, genericConstraintModel, options,
                 demandedGenericMethods, fieldInitializerDemands, diagnostics))

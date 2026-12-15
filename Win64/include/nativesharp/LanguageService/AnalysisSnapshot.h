@@ -21,6 +21,9 @@ struct AnalysisTimings final
     std::uint64_t publicationNanoseconds = 0;
     std::uint64_t totalNanoseconds = 0;
     bool reusedSourceGraph = false;
+    std::size_t analyzedBodies = 0;
+    std::size_t reusedBodies = 0;
+    std::size_t invalidatedProjects = 0;
 };
 
 class AnalysisSnapshot final

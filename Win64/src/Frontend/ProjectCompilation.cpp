@@ -2768,6 +2768,14 @@ bool ProjectCompilation::compileProjectMethodBodies(
     const std::filesystem::path& projectFile,
     std::string& loadError)
 {
+    return compileEditorMethodBodies(projectFile, loadError, nullptr);
+}
+
+bool ProjectCompilation::compileEditorMethodBodies(
+    const std::filesystem::path& projectFile,
+    std::string& loadError,
+    ProjectBodyReuse* reuse)
+{
     // LA CADENA SE ENCADENA POR `compileProjectInterfaces`, NO POR LA FASE DE CONSTRAINTS, y la
     // distincion no es de estilo: la fase de constraints devuelve `false` tambien cuando el
     // programa es valido en todo salvo en un `where`, y eso NO es motivo para parar --se sigue
@@ -2825,7 +2833,8 @@ bool ProjectCompilation::compileProjectMethodBodies(
             *nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_, *methodBodyModel_,
             *namespaceFunctionModel_);
         methodBodyOptions.constructorDemandResolver = &constructorDemandResolver;
-        if (!methodBodyModel_->build(
+        if (!methodBodyModel_->buildWithReuse(
+            reuse,
             *nameLookup_, *memberModel_, *namespaceFunctionModel_, *inheritanceModel_, *interfaceModel_,
             genericModel_.get(), diagnostics_,
             genericConstraintModel_.get(), publicSurfaceProjectOrdinal,

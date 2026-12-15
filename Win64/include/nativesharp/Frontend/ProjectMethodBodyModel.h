@@ -118,6 +118,8 @@ class ProjectGenericConstraintModel;
 class ProjectGenericModel;
 class ProjectReferenceEscapeEvaluator;
 class ProjectCallableResultMerger;
+class ProjectBodyReplay;
+struct ProjectBodyReuse;
 class ProjectCallableWaveReducer;
 
 
@@ -400,6 +402,7 @@ class ProjectMethodBodyModel final
     friend struct ProjectOopHirModelTestAccess;
     friend class ProjectReferenceEscapeEvaluator;
     friend class ProjectCallableResultMerger;
+    friend class ProjectBodyReplay;
     friend class ProjectCallableWaveReducer;
 
 public:
@@ -431,6 +434,18 @@ public:
         const ProjectGenericConstraintModel* genericConstraintModel = nullptr,
         std::optional<std::size_t> publicSurfaceProjectOrdinal = std::nullopt,
         const ProjectMethodBodyBuildOptions& options = {});
+    bool buildWithReuse(
+        ProjectBodyReuse* reuse,
+        const ProjectNameLookup& nameLookup,
+        const ProjectMemberModel& memberModel,
+        const ProjectNamespaceFunctionModel& namespaceFunctionModel,
+        const ProjectInheritanceModel& inheritanceModel,
+        const ProjectInterfaceModel& interfaceModel,
+        const ProjectGenericModel* genericModel,
+        diagnostics::DiagnosticEngine& diagnostics,
+        const ProjectGenericConstraintModel* genericConstraintModel,
+        std::optional<std::size_t> publicSurfaceProjectOrdinal,
+        const ProjectMethodBodyBuildOptions& options);
 
     std::span<const MethodScope> scopes() const noexcept;
     std::span<const MethodLocalSymbol> locals() const noexcept;
@@ -5842,6 +5857,7 @@ private:
         const ProjectMemberModel& memberModel,
         const std::unordered_set<std::size_t>& demandedGenericMethods) const;
     bool analyzeCallableWaves(
+        ProjectBodyReplay* replay,
         const ProjectNameLookup& nameLookup,
         const ProjectMemberModel& memberModel,
         const ProjectNamespaceFunctionModel& namespaceFunctionModel,

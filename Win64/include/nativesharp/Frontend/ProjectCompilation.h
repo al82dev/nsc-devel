@@ -58,6 +58,7 @@ namespace nativesharp::interop { struct LibraryMetadata; }
 namespace nativesharp::frontend
 {
 class CppProviderMemo;
+struct ProjectBodyReuse;
 class ProjectCompilation final
 {
 public:
@@ -298,6 +299,8 @@ public:
     // segunda tenga que encadenarse por el valor de retorno de la primera.
     bool buildGenericConstraintModel();
     bool compileProjectMethodBodies(const std::filesystem::path& projectFile, std::string& loadError);
+    bool compileEditorMethodBodies(const std::filesystem::path& projectFile, std::string& loadError,
+                                   ProjectBodyReuse* reuse);
     bool compileProjectVirtualDispatch(const std::filesystem::path& projectFile, std::string& loadError);
     bool compileProjectDestruction(const std::filesystem::path& projectFile, std::string& loadError);
     bool compileProjectConstructions(const std::filesystem::path& projectFile, std::string& loadError);

@@ -1331,6 +1331,7 @@ AnalysisSnapshot LanguageService::analyzeProject(
     };
     auto inputs = std::make_shared<Inputs>();
     std::shared_ptr<const SourceGraphSnapshot> previousGraph;
+    std::shared_ptr<const frontend::ProjectBodyCache> previousBodies;
     std::uint64_t revision;
     std::unordered_map<std::string, std::shared_ptr<const std::string>> overlays;
     {
@@ -1338,7 +1339,10 @@ AnalysisSnapshot LanguageService::analyzeProject(
         revision = implementation_->documentRevision;
         const auto previous = implementation_->lastProjectSnapshots.find(keyedProject->first);
         if (previous != implementation_->lastProjectSnapshots.end())
+        {
             previousGraph = previous->second.implementation_->sourceGraph;
+            previousBodies = previous->second.implementation_->bodyCache;
+        }
         overlays.reserve(implementation_->documents.size());
         for (const auto& [key, document] : implementation_->documents)
         {
@@ -1400,11 +1404,21 @@ AnalysisSnapshot LanguageService::analyzeProject(
             }))
             result->sourceGraph = std::make_shared<SourceGraphSnapshot>(SourceGraphSnapshot{projectLoader, *graph});
     }
+    frontend::ProjectBodyReuse reuse{*compilation, result->timings.reusedSourceGraph ? previousBodies : nullptr, {}};
     result->currentAnalysisSucceeded = graph.has_value() &&
         ::nativesharp::compilation::preparePrecompiledProject(
             std::move(*graph), loadOptions, *compilation, result->error) &&
-        compilation->compileProjectMethodBodies(
-            result->projectPath, result->error);
+        compilation->compileEditorMethodBodies(
+            result->projectPath, result->error, result->sourceGraph ? &reuse : nullptr);
+    if (const auto* model = compilation->methodBodyModel())
+    {
+        const auto& stats = model->callableAnalysisStatistics();
+        result->timings.analyzedBodies = stats.callablesAnalyzed;
+        result->timings.reusedBodies = stats.callablesReused;
+        result->timings.invalidatedProjects = reuse.invalidatedProjects;
+    }
+    if (result->currentAnalysisSucceeded && !compilation->diagnostics().hasErrors())
+        result->bodyCache = std::move(reuse.current);
     result->timings.compilationNanoseconds = completionClockNanoseconds() - compilationStarted;
     result->cancelled = cancellationCheck && cancellationCheck();
     result->analysisNanoseconds = completionClockNanoseconds() - analysisStarted;
