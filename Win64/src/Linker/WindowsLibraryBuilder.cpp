@@ -23,6 +23,7 @@
 #include <span>
 #include <string_view>
 #include <system_error>
+#include <unordered_set>
 #include <vector>
 
 namespace nativesharp::linker
@@ -394,7 +395,7 @@ bool publishUnicodeDllLoader(
     return false;
 }
 
-bool verifyDynamicLibraryWithNestedExports(
+bool verifyLinkedDynamicLibrary(
     const std::filesystem::path& outputPath,
     const std::filesystem::path& importLibraryPath,
     std::span<const std::string> exportSymbols,
@@ -410,18 +411,11 @@ bool verifyDynamicLibraryWithNestedExports(
         error = "linked DLL verification failed: " + verifier.error();
         return false;
     }
+    const auto& actual = verifier.info().exportedSymbols;
+    const std::unordered_set<std::string_view> names(actual.begin(), actual.end());
     for (const std::string& exportSymbol : exportSymbols)
     {
-        bool found = false;
-        for (const std::string& actual : verifier.info().exportedSymbols)
-        {
-            if (actual == exportSymbol)
-            {
-                found = true;
-                break;
-            }
-        }
-        if (found) continue;
+        if (names.contains(exportSymbol)) continue;
         std::error_code cleanupError;
         std::filesystem::remove(outputPath, cleanupError);
         std::filesystem::remove(importLibraryPath, cleanupError);
@@ -504,7 +498,7 @@ bool WindowsLibraryBuilder::buildDynamic(
     if (!publishUnicodeDllLoader(
             *linker, *targetMachine, temporaryDirectory->path(), outputPath, exportSymbols,
             importLibraryPath, pdbPath, error)) return false;
-    return verifyDynamicLibraryWithNestedExports(
+    return verifyLinkedDynamicLibrary(
         outputPath, importLibraryPath, exportSymbols, dynamicLibraryInfo_, error);
 }
 
@@ -774,47 +768,6 @@ bool emitDynamicRuntimeObject(
     return verifyObject(runtimeObject, "runtime", error);
 }
 
-bool verifyDynamicLibraryWithFindExports(
-    const std::filesystem::path& outputPath,
-    const std::filesystem::path& importLibraryPath,
-    std::span<const std::string> exportSymbols,
-    PeExecutableInfo& dynamicLibraryInfo,
-    std::string& error)
-{
-    PeExecutableVerifier verifier;
-    if (!verifier.verifyDynamicLibrary(outputPath))
-    {
-        std::error_code cleanupError;
-        std::filesystem::remove(outputPath, cleanupError);
-        std::filesystem::remove(importLibraryPath, cleanupError);
-        error = "linked DLL verification failed: " + verifier.error();
-        return false;
-    }
-    for (const std::string& exportSymbol : exportSymbols)
-    {
-        if (std::find(verifier.info().exportedSymbols.begin(),
-                verifier.info().exportedSymbols.end(), exportSymbol) ==
-            verifier.info().exportedSymbols.end())
-        {
-            std::error_code cleanupError;
-            std::filesystem::remove(outputPath, cleanupError);
-            std::filesystem::remove(importLibraryPath, cleanupError);
-            error = "linked DLL is missing requested export '" + exportSymbol + "'";
-            return false;
-        }
-    }
-    CoffArchiveVerifier importVerifier;
-    if (!importVerifier.verify(importLibraryPath))
-    {
-        std::error_code cleanupError;
-        std::filesystem::remove(outputPath, cleanupError);
-        std::filesystem::remove(importLibraryPath, cleanupError);
-        error = "DLL import-library verification failed: " + importVerifier.error();
-        return false;
-    }
-    dynamicLibraryInfo = verifier.info();
-    return true;
-}
 }
 
 bool WindowsLibraryBuilder::buildDynamicObjects(
@@ -871,7 +824,7 @@ bool WindowsLibraryBuilder::buildDynamicObjects(
     if (!publishUnicodeDllLoader(
             *linker, *targetMachine, temporaryDirectory->path(), outputPath, exportSymbols,
             importLibraryPath, pdbPath, error)) return false;
-    return verifyDynamicLibraryWithFindExports(
+    return verifyLinkedDynamicLibrary(
         outputPath, importLibraryPath, exportSymbols, dynamicLibraryInfo_, error);
 }
 
