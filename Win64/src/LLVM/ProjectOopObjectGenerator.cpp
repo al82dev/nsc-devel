@@ -43,7 +43,8 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
-#include <sstream>
+#include <ostream>
+#include <streambuf>
 #include <system_error>
 #include <utility>
 
@@ -162,57 +163,133 @@ std::string combineLineTableCacheIdentity(
 /// ES: Quita de los volcados de modelo lo que cambia un cuerpo por si solo y la metadata de
 ///     depuracion nunca lee: los bindings de nombres de tipo (uno por nombre de tipo escrito en
 ///     cualquier lugar, cuerpos incluidos) y los efectos inferidos de cada miembro (parte 2, punto 51).
-std::string withoutBodyDerivedModelData(std::string lookupText, std::string memberText)
+class DebugModelBuffer final : public std::streambuf
 {
-    const std::size_t bindings = lookupText.find("\nbindings:\n");
-    if (bindings != std::string::npos) lookupText.erase(bindings + 1);
-    const std::size_t count = lookupText.find("type-bindings: ");
-    if (count != std::string::npos)
+public:
+    enum class Model { Lookup, Members };
+
+    DebugModelBuffer(basic::Sha256Accumulator& hash, Model model) : hash_(hash), model_(model)
     {
-        const std::size_t end = lookupText.find('\n', count);
-        lookupText.erase(count, end == std::string::npos ? std::string::npos : end - count + 1);
+        setp(buffer_, buffer_ + sizeof(buffer_));
     }
-    std::string filtered;
-    filtered.reserve(memberText.size());
-    std::size_t position = 0;
-    while (position < memberText.size())
+
+    void finish()
     {
-        const std::size_t effects = memberText.find(" effects=", position);
-        if (effects == std::string::npos)
+        drain();
+        if (!line_.empty()) consume(line_);
+    }
+
+private:
+    int_type overflow(int_type ch) override
+    {
+        drain();
+        if (!traits_type::eq_int_type(ch, traits_type::eof())) sputc(traits_type::to_char_type(ch));
+        return traits_type::not_eof(ch);
+    }
+
+    void drain()
+    {
+        std::string_view text(pbase(), static_cast<std::size_t>(pptr() - pbase()));
+        while (!text.empty() && !discard_)
         {
-            filtered.append(memberText, position, std::string::npos);
-            break;
+            const auto end = text.find('\n');
+            if (end == std::string_view::npos)
+            {
+                line_.append(text);
+                break;
+            }
+            const auto part = text.substr(0, end + 1);
+            if (line_.empty()) consume(part);
+            else
+            {
+                line_.append(part);
+                consume(line_);
+                line_.clear();
+            }
+            text.remove_prefix(part.size());
         }
-        filtered.append(memberText, position, effects - position);
-        std::size_t end = effects + 9;
-        while (end < memberText.size() && memberText[end] >= '0' && memberText[end] <= '9') ++end;
-        position = end;
+        setp(buffer_, buffer_ + sizeof(buffer_));
     }
-    return lookupText + filtered;
-}
+
+    void append(std::string_view bytes)
+    {
+        if (!bytes.empty())
+            hash_.update({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
+    }
+
+    void consume(std::string_view line)
+    {
+        if (model_ == Model::Lookup)
+        {
+            if (!firstLine_ && line == "bindings:\n")
+            {
+                discard_ = true;
+                return;
+            }
+            firstLine_ = false;
+            if (!removedCount_)
+            {
+                const auto count = line.find("type-bindings: ");
+                if (count != std::string_view::npos)
+                {
+                    removedCount_ = true;
+                    line = line.substr(0, count);
+                }
+            }
+            append(line);
+            return;
+        }
+        constexpr std::string_view marker = " effects=";
+        for (;;)
+        {
+            const auto effects = line.find(marker);
+            if (effects == std::string_view::npos) break;
+            append(line.substr(0, effects));
+            line.remove_prefix(effects + marker.size());
+            while (!line.empty() && line.front() >= '0' && line.front() <= '9') line.remove_prefix(1);
+        }
+        append(line);
+    }
+
+    basic::Sha256Accumulator& hash_;
+    Model model_;
+    char buffer_[8192];
+    std::string line_;
+    bool firstLine_ = true;
+    bool removedCount_ = false;
+    bool discard_ = false;
+};
 
 /// Digest of the model data that full debug metadata reads besides the MIR and the source
 /// files: the dumps of the name lookup (type identities, ranges, imported types) and of the
 /// member model (members, signatures, parameters, ranges). It covers more than the metadata
 /// uses on purpose: a cache key may hold more than needed, never less.
 /// Since optimization part 2 item 51 it leaves out the body-derived data of
-/// withoutBodyDerivedModelData; otherwise editing one body changed the key of every unit. The files
+/// DebugModelBuffer; otherwise editing one body changed the key of every unit. The files
 /// each unit reads are bound to its object key through SourceDependencyIndex.
 /// Desde el punto 51 de la parte 2 deja fuera los datos derivados de cuerpos de
-/// withoutBodyDerivedModelData; si no, editar un cuerpo cambiaba la llave de todas las unidades. Los
+/// DebugModelBuffer; si no, editar un cuerpo cambiaba la llave de todas las unidades. Los
 /// archivos que lee cada unidad se ligan a su llave de objeto por SourceDependencyIndex.
 std::string fullDebugModelIdentity(
     const frontend::ProjectNameLookup& nameLookup,
     const frontend::ProjectMemberModel& memberModel)
 {
-    std::ostringstream lookupOutput;
-    frontend::ProjectNameLookupDumper{}.dump(nameLookup, lookupOutput);
-    std::ostringstream memberOutput;
-    frontend::ProjectMemberModelDumper{}.dump(memberModel, nameLookup, memberOutput);
-    const std::string text = withoutBodyDerivedModelData(lookupOutput.str(), memberOutput.str());
-    const auto bytes = std::span(
-        reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
-    return basic::sha256Hex(basic::sha256(bytes));
+    basic::Sha256Accumulator hash;
+    {
+        DebugModelBuffer buffer(hash, DebugModelBuffer::Model::Lookup);
+        std::ostream output(&buffer);
+        output.exceptions(std::ios::badbit | std::ios::failbit);
+        frontend::ProjectNameLookupDumper{}.dump(nameLookup, output);
+        buffer.finish();
+    }
+    {
+        DebugModelBuffer buffer(hash, DebugModelBuffer::Model::Members);
+        std::ostream output(&buffer);
+        output.exceptions(std::ios::badbit | std::ios::failbit);
+        frontend::ProjectMemberModelDumper{}.dump(memberModel, nameLookup, output);
+        buffer.finish();
+    }
+    return basic::sha256Hex(hash.digest());
 }
 
 /// Pre-LLVM cache identity of one code unit with full debug information: the MIR identity of

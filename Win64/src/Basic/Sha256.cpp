@@ -124,6 +124,29 @@ Sha256Digest finishSha256(
 }
 } // namespace
 
+Sha256Accumulator::Sha256Accumulator() : state_(initialSha256State()) {}
+
+void Sha256Accumulator::update(std::span<const std::uint8_t> input) {
+  const auto used = static_cast<std::size_t>(size_ % tail_.size());
+  size_ += input.size();
+  if (used != 0) {
+    const auto count = std::min(input.size(), tail_.size() - used);
+    std::copy_n(input.begin(), count, tail_.data() + used);
+    if (used + count < tail_.size()) return;
+    compressSha256Bytes(tail_, state_);
+    input = input.subspan(count);
+  }
+  const auto full = input.size() - input.size() % tail_.size();
+  compressSha256Bytes(input.first(full), state_);
+  const auto remaining = input.subspan(full);
+  std::copy(remaining.begin(), remaining.end(), tail_.begin());
+}
+
+Sha256Digest Sha256Accumulator::digest() const {
+  auto state = state_;
+  return finishSha256(std::span(tail_).first(size_ % tail_.size()), size_, state);
+}
+
 Sha256Digest sha256(std::span<const std::uint8_t> input) {
   std::array<std::uint32_t, 8> state = initialSha256State();
   const std::size_t fullByteCount = input.size() - input.size() % 64U;
