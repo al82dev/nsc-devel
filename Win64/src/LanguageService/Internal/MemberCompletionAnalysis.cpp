@@ -29,7 +29,7 @@ std::string overlayPathKey(const std::filesystem::path& path)
 
 std::shared_ptr<frontend::ProjectCompilation> analyzeMemberCompletionOverlay(
     const std::filesystem::path& projectPath,
-    std::unordered_map<std::string, std::string> overlays,
+    std::unordered_map<std::string, std::shared_ptr<const std::string>> overlays,
     std::size_t jobs,
     std::function<bool()> cancellationCheck,
     std::string& error)
@@ -53,7 +53,7 @@ std::shared_ptr<frontend::ProjectCompilation> analyzeMemberCompletionOverlay(
         [overlays = std::move(overlays)](const std::filesystem::path& path)
             -> std::optional<std::string> {
             const auto found = overlays.find(overlayPathKey(path));
-            return found != overlays.end() ? std::optional<std::string>(found->second)
+            return found != overlays.end() ? std::optional<std::string>(*found->second)
                                            : std::nullopt;
         });
     if (!compilation::preparePrecompiledProject(

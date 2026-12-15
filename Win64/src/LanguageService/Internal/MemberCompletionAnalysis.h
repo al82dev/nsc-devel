@@ -16,7 +16,7 @@ namespace nativesharp::language_service
 {
 std::shared_ptr<frontend::ProjectCompilation> analyzeMemberCompletionOverlay(
     const std::filesystem::path& projectPath,
-    std::unordered_map<std::string, std::string> overlays,
+    std::unordered_map<std::string, std::shared_ptr<const std::string>> overlays,
     std::size_t jobs,
     std::function<bool()> cancellationCheck,
     std::string& error);

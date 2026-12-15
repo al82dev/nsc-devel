@@ -1189,7 +1189,7 @@ bool LanguageService::openDocument(
     }
     implementation_->documents.emplace(
         keyedPath->first,
-        Implementation::StoredDocument{keyedPath->second, std::move(text), ++implementation_->documentRevision, version});
+        Implementation::StoredDocument{keyedPath->second, std::make_shared<const std::string>(std::move(text)), ++implementation_->documentRevision, version});
     return true;
 }
 
@@ -1218,7 +1218,7 @@ bool LanguageService::updateDocument(
         error = "document version is not newer than the current version";
         return false;
     }
-    found->second.text = std::move(text);
+    found->second.text = std::make_shared<const std::string>(std::move(text));
     found->second.version = version;
     found->second.revision = ++implementation_->documentRevision;
     return true;
@@ -1242,7 +1242,7 @@ std::optional<DocumentSnapshot> LanguageService::document(
     std::scoped_lock lock(implementation_->mutex);
     const auto found = implementation_->documents.find(keyedPath->first);
     if (found == implementation_->documents.end()) return std::nullopt;
-    return DocumentSnapshot{found->second.path, found->second.text, found->second.version};
+    return DocumentSnapshot{found->second.path, *found->second.text, found->second.version};
 }
 
 std::optional<LanguageTextEdit> LanguageService::formatDocument(
@@ -1330,11 +1330,15 @@ AnalysisSnapshot LanguageService::analyzeProject(
         std::unordered_set<std::string> paths;
     };
     auto inputs = std::make_shared<Inputs>();
+    std::shared_ptr<const SourceGraphSnapshot> previousGraph;
     std::uint64_t revision;
-    std::unordered_map<std::string, std::string> overlays;
+    std::unordered_map<std::string, std::shared_ptr<const std::string>> overlays;
     {
         std::scoped_lock lock(implementation_->mutex);
         revision = implementation_->documentRevision;
+        const auto previous = implementation_->lastProjectSnapshots.find(keyedProject->first);
+        if (previous != implementation_->lastProjectSnapshots.end())
+            previousGraph = previous->second.implementation_->sourceGraph;
         overlays.reserve(implementation_->documents.size());
         for (const auto& [key, document] : implementation_->documents)
         {
@@ -1348,6 +1352,7 @@ AnalysisSnapshot LanguageService::analyzeProject(
     const ::nativesharp::compilation::ProjectLoadOptions loadOptions;
     result->projectLoadOptions = loadOptions;
     ::nativesharp::compilation::ProjectLoader projectLoader;
+    projectLoader.trackSourceDescriptors();
     ::nativesharp::compilation::ProjectGraphLoader graphLoader(
         effectiveJobs,
         [&projectLoader, loadOptions](
@@ -1369,13 +1374,32 @@ AnalysisSnapshot LanguageService::analyzeProject(
                 inputs->paths.insert(keyedPath->first);
             }
             const auto found = overlays.find(keyedPath->first);
-            return found != overlays.end() ? std::optional<std::string>(found->second) : std::nullopt;
+            return found != overlays.end() ? std::optional<std::string>(*found->second) : std::nullopt;
         });
 
     result->currentCompilation = compilation;
     const auto compilationStarted = completionClockNanoseconds();
-    std::optional<::nativesharp::compilation::ProjectGraph> graph =
-        graphLoader.load(result->projectPath, result->error);
+    std::optional<::nativesharp::compilation::ProjectGraph> graph;
+    std::error_code canonicalError;
+    if (previousGraph &&
+        std::filesystem::canonical(result->projectPath, canonicalError) == previousGraph->graph.rootProjectFile() &&
+        !canonicalError && std::ranges::all_of(previousGraph->graph.projects(), [&](const auto& node) {
+            return previousGraph->loader.sourceProjectUnchanged(node);
+        }))
+    {
+        graph = previousGraph->graph;
+        result->sourceGraph = previousGraph;
+        result->timings.reusedSourceGraph = true;
+    }
+    else
+    {
+        graph = graphLoader.load(result->projectPath, result->error);
+        if (graph && std::ranges::all_of(graph->projects(), [](const auto& node) {
+                return node.libraryReferences().empty() && node.cppLibraryReferences().empty() &&
+                       node.sdkReferences().empty();
+            }))
+            result->sourceGraph = std::make_shared<SourceGraphSnapshot>(SourceGraphSnapshot{projectLoader, *graph});
+    }
     result->currentAnalysisSucceeded = graph.has_value() &&
         ::nativesharp::compilation::preparePrecompiledProject(
             std::move(*graph), loadOptions, *compilation, result->error) &&
@@ -1475,7 +1499,7 @@ MemberCompletionResult LanguageService::memberCompletions(
         return finishMemberCompletionTiming(std::move(result), 0, resolutionStarted);
     }
     AnalysisSnapshot residentSnapshot;
-    std::string activeText;
+    std::shared_ptr<const std::string> activeText;
     {
         std::scoped_lock lock(implementation_->mutex);
         const auto active = implementation_->documents.find(document->first);
@@ -1498,7 +1522,7 @@ MemberCompletionResult LanguageService::memberCompletions(
         result = MemberCompletionResolver(
             *residentSnapshot.implementation_->currentCompilation,
             request,
-            activeText).resolve();
+            *activeText).resolve();
         return finishMemberCompletionTiming(std::move(result), 0, resolutionStarted);
     }
 
@@ -1512,7 +1536,7 @@ MemberCompletionResult LanguageService::memberCompletions(
             ? currentSnapshot.implementation_->currentCompilation.get()
             : nullptr);
     result = {};
-    std::unordered_map<std::string, std::string> overlays;
+    std::unordered_map<std::string, std::shared_ptr<const std::string>> overlays;
     {
         std::scoped_lock lock(implementation_->mutex);
         const auto active = implementation_->documents.find(document->first);
@@ -1534,13 +1558,15 @@ MemberCompletionResult LanguageService::memberCompletions(
         return current != implementation_->documents.end() &&
             current->second.version == request.documentVersion;
     };
+    auto completionText = std::make_shared<std::string>();
     if (!makeMemberCompletionOverlay(
-            activeText, request, reservedNames, overlays[document->first]))
+            *activeText, request, reservedNames, *completionText))
     {
         result.status = MemberCompletionStatus::InvalidPosition;
         return finishMemberCompletionTiming(
             std::move(result), currentAnalysisNanoseconds, resolutionStarted);
     }
+    overlays[document->first] = std::move(completionText);
     std::string error;
     const std::uint64_t analysisStarted = completionClockNanoseconds();
     std::shared_ptr<frontend::ProjectCompilation> compilation =

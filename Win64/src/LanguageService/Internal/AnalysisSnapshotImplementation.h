@@ -1,6 +1,8 @@
 #pragma once
 
 #include "SemanticIndex.h"
+#include "nativesharp/Compilation/ProjectGraph.h"
+#include "nativesharp/Compilation/ProjectLoader.h"
 #include "nativesharp/Compilation/ProjectLoadOptions.h"
 #include "nativesharp/LanguageService/AnalysisSnapshot.h"
 
@@ -13,9 +15,16 @@
 
 namespace nativesharp::language_service
 {
+struct SourceGraphSnapshot
+{
+    compilation::ProjectLoader loader;
+    compilation::ProjectGraph graph;
+};
+
 class AnalysisSnapshot::Implementation final
 {
 public:
+    std::shared_ptr<const SourceGraphSnapshot> sourceGraph;
     AnalysisTimings timings;
     std::uint64_t generation = 0;
     std::uint64_t analysisNanoseconds = 0;

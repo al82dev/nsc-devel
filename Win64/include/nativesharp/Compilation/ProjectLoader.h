@@ -22,6 +22,9 @@ class ProjectLoader final
 {
 public:
     ProjectLoader();
+    // Opt in before loading a graph. Only file-backed, source-only nodes are reusable.
+    void trackSourceDescriptors();
+    bool sourceProjectUnchanged(const Project& project) const;
 
     std::optional<ProjectBuildSettings> loadBuildSettings(
         const std::filesystem::path& projectFile,

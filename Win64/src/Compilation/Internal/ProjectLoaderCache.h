@@ -15,6 +15,8 @@ class ProjectLoaderCache final
 public:
     mutable std::mutex mutex;
     std::unordered_map<std::string, ProjectDescriptor> descriptors;
+    bool trackSources = false;
+    std::unordered_map<std::string, std::string> descriptorBytes;
     ProjectLoaderStatistics statistics;
 };
 }

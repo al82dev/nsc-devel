@@ -1195,6 +1195,9 @@ bool loadDescriptorFile(
     {
         const std::lock_guard<std::mutex> lock(cache.mutex);
         const auto [found, inserted] = cache.descriptors.emplace(descriptorKey, descriptor);
+        if (inserted && cache.trackSources && descriptor.libraryReferences.empty() &&
+            descriptor.cppLibraryReferences.empty() && descriptor.sdkReferences.empty())
+            cache.descriptorBytes.emplace(descriptorKey, std::move(source));
         ++cache.statistics.descriptorFileReads;
         if (!inserted)
         {
@@ -1905,6 +1908,43 @@ std::optional<std::filesystem::path> standardPackageArtifact(
 ProjectLoader::ProjectLoader()
     : cache_(std::make_shared<ProjectLoaderCache>())
 {
+}
+
+void ProjectLoader::trackSourceDescriptors()
+{
+    const std::lock_guard lock(cache_->mutex);
+    cache_->trackSources = true;
+}
+
+bool ProjectLoader::sourceProjectUnchanged(const Project& project) const
+{
+    const auto& file = project.projectFile();
+    if (ImplicitProjectRegistry::find(file)) return false;
+    std::error_code ec;
+    if (std::filesystem::canonical(file, ec) != file || ec) return false;
+    const auto key = pathKey(file);
+    std::string expected;
+    {
+        const std::lock_guard lock(cache_->mutex);
+        const auto it = cache_->descriptorBytes.find(key);
+        if (it == cache_->descriptorBytes.end()) return false;
+        expected = it->second;
+    }
+    std::ifstream input(file, std::ios::binary);
+    std::string bytes(expected.size(), '\0');
+    if (!input.read(bytes.data(), static_cast<std::streamsize>(bytes.size())) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad() || bytes != expected) return false;
+
+    // Re-evaluate globs and canonical paths using the cached parsed descriptor.
+    // A changed glob, a retargeted reference or overlapping source sets force a full load.
+    std::string error;
+    const auto current = load(file, error);
+    if (!current || !std::ranges::equal(current->projectReferences(), project.projectReferences())) return false;
+    return std::ranges::equal(current->sourceSet().sources(), project.sourceSet().sources(),
+        [](const ProjectSource& a, const ProjectSource& b) {
+            return a.absolutePath == b.absolutePath && a.projectRelativePath == b.projectRelativePath &&
+                   a.ordinal == b.ordinal;
+        });
 }
 
 std::optional<ProjectBuildSettings> ProjectLoader::loadBuildSettings(

@@ -20,6 +20,7 @@ struct AnalysisTimings final
     std::uint64_t publicationWaitNanoseconds = 0;
     std::uint64_t publicationNanoseconds = 0;
     std::uint64_t totalNanoseconds = 0;
+    bool reusedSourceGraph = false;
 };
 
 class AnalysisSnapshot final
