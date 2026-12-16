@@ -64,3 +64,9 @@ Las nueve comparaciones en T18/generic verifican también HIR, MIR, ubicaciones 
 ## T18 y T19 · Preparación de los cambios de interop
 
 El formato obligatorio en CppCachedSessionFactory, IndexedCppSession y DriverArtifactGeneration se separa de los cambios de comportamiento para revisar la caché con un diff pequeño. Con las mismas opciones de clang-cl, las huellas del desensamblado con reubicaciones coinciden por unidad antes y después. Véanse T18fmt1, T18fmt2 y T19fmt. clang-tidy queda limpio en fábrica y driver. En IndexedCppSession reproduce dos lecturas de recordUsrs durante el traslado del mismo registro, también en el tag de inicio en las líneas 1888 y 1980. Se revisan al limitar la captura de dependencias.
+
+## T18 · Sesiones e invalidación de C++
+
+CppCachedSessionFactory identifica en --time el resultado de la consulta por biblioteca y la causa de leer cabeceras. Si se pide capturar el preprocesamiento y la sesión carece de huella, devuelve la sesión real sin publicar una identidad local. IndexedCppSession mide los intentos de PCH y distingue su uso efectivo de una lectura de cabeceras. Conserva el contador histórico de materialización. Las decisiones sobre recordUsrs preceden al traslado de la mutación. clang-tidy queda limpio en las dos unidades.
+
+Se mantiene la comprobación de dependencias transitivas, opciones ordenadas y tipos importados de CppMemberProjectionCache. El caso de tres bibliotecas en T19/shared O0–O3 recupera tres proyecciones ante edición local, dos al cambiar la independiente y solo una cuando cambia el tamaño compartido por las otras dos. T18b/M05h-confirmed coincide con T00 en 36 resultados. En T19/cppAll se comprueban orden de cabeceras, macro contextual y __TIME__ sin huella. El índice puede tener PCH disponible sin abrirlo. T19/emitAll documenta aperturas reales y recuperaciones.

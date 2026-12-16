@@ -253,6 +253,11 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     // other; the hit path below checks that the entry carries the fingerprint and dependencies it needs.
     if (options.macroExpansionOnly)
     {
+        if (basic::PhaseTraceLog::enabled())
+        {
+            basic::PhaseTraceLog::record("cpp-session full-parse library=" +
+                                         CppInteropProjectCache::deriveLibraryName(options) + " reason=macro-only");
+        }
         // AB0 S0 (T014): every underlying open is a full Clang parse of the session's headers.
         basic::PhaseCounters::add("cpp.session.full-parse");
         return underlying_->open(std::move(options), std::move(cancellation));
@@ -280,18 +285,21 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
 
     // AB0 T184: "trace cpp-session-index-miss <reason> key=<key> dir=<dir> [detail]", so a full parse in a warm
     // build says why the index entry was not served.
+    std::string_view lastMiss = "no-cache-directory";
     const auto traceSessionMiss =
-        [&key](std::string_view reason, const std::filesystem::path& dir, std::string_view detail)
+        [&key, &options, &lastMiss](std::string_view reason, const std::filesystem::path& dir, std::string_view detail)
     {
         if (!basic::PhaseTraceLog::enabled())
         {
             return;
         }
+        lastMiss = reason;
         const auto dirText = dir.generic_u8string();
         std::string line = "cpp-session-index-miss ";
         line += reason;
         line += " key=" + key + " dir=";
         line.append(reinterpret_cast<const char*>(dirText.data()), dirText.size());
+        line += " library=" + CppInteropProjectCache::deriveLibraryName(options);
         if (!detail.empty())
         {
             line += ' ';
@@ -400,6 +408,12 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
 
         // AB0 S0 (T015): the session is served from the header index instead of a full Clang parse.
         basic::PhaseCounters::add("cpp.session.index-hit");
+        if (basic::PhaseTraceLog::enabled())
+        {
+            basic::PhaseTraceLog::record(
+                "cpp-session index-hit library=" + CppInteropProjectCache::deriveLibraryName(options) + " key=" + key +
+                (pchPath ? " pch=available" : " pch=absent"));
+        }
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
                                       "index-hit " + key + " pch=" + (pchPath ? "yes" : "no"));
         auto session =
@@ -431,6 +445,12 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     }
 
     // Cache miss: open live ClangSession via underlying factory.
+    if (basic::PhaseTraceLog::enabled())
+    {
+        basic::PhaseTraceLog::record(
+            "cpp-session full-parse library=" + CppInteropProjectCache::deriveLibraryName(options) + " key=" + key +
+            " reason=" + std::string(lastMiss));
+    }
     // AB0 S0 (T014): every underlying open is a full Clang parse of the session's headers.
     basic::PhaseCounters::add("cpp.session.full-parse");
     basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session, "full-parse " + key);
@@ -478,6 +498,17 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         return opened;
     }
 
+    // An unstable expansion cannot establish a reusable session identity, even for
+    // downstream projection/object caches that do not read the driver sidecar.
+    if (options.capturePreprocessingFingerprint && !(*sessionPtr)->preprocessingFingerprint())
+    {
+        if (basic::PhaseTraceLog::enabled())
+        {
+            basic::PhaseTraceLog::record("cpp-session uncached library=" +
+                                         CppInteropProjectCache::deriveLibraryName(options) + " reason=no-fingerprint");
+        }
+        return opened;
+    }
     // Publish atomically into Level 2 local cache (best-effort; never fail compilation on cache write error).
     if (config_.localCacheDir && !config_.localCacheDir->empty() && (*sessionPtr)->state() == CppSessionState::Ready)
     {

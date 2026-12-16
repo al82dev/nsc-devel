@@ -906,6 +906,7 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
         const char* consumerName =
             options_.language == CppLanguageMode::C ? "__nsc_pch_consumer.c" : "__nsc_pch_consumer.cpp";
         pchOpts.input = CppBufferInput{baseDir / consumerName, ""};
+        basic::PhaseCounters::add("cpp.session.pch-attempt");
         auto opened = fallbackFactory_->open(std::move(pchOpts), CppCancellationToken{});
         if (auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened); sessionPtr && *sessionPtr)
         {
@@ -934,6 +935,7 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
 
     // AB0 S0 (T017): the indexed session had to bring up a live Clang session (from the .pch or directly).
     basic::PhaseCounters::add("cpp.session.pch-materialize");
+    basic::PhaseCounters::add(usedPch ? "cpp.session.opened-pch" : "cpp.session.reparsed-headers");
     // AB0 S9 (T046): one counter per operation, printed with the others ("cpp.materialize.by-operation.<name>").
     basic::PhaseCounters::add("cpp.materialize.by-operation." + std::string(operation));
     // AB0 S9 (T045): which session (its index key) and which operation forced it. Reached only on a real
@@ -942,7 +944,9 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
     const std::string sessionName(reinterpret_cast<const char*>(sessionStem.data()), sessionStem.size());
     if (basic::PhaseTraceLog::enabled())
     {
-        basic::PhaseTraceLog::record("cpp-materialize " + sessionName + " " + std::string(operation));
+        basic::PhaseTraceLog::record("cpp-materialize " + sessionName + " " + std::string(operation) +
+                                     " library=" + CppInteropProjectCache::deriveLibraryName(options_) +
+                                     (usedPch ? " from=pch" : " from=headers"));
     }
     // AB0 V1 (B2): the same fact, written as it happens. The PhaseTraceLog line above is only printed at
     //     the end of the --time report, so a run that dies during a materialization loses it, and a
@@ -2054,8 +2058,8 @@ IndexedCppSession::instantiateTemplate(std::string_view name, bool isFunction,
     {
         auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
-        recordPendingLiveCaptureLocked(key, !isFunction || !mutation.recordUsrs.empty(), true, *clang, &*result, name,
-                                       std::move(mutation));
+        const bool touchesRecords = !isFunction || !mutation.recordUsrs.empty();
+        recordPendingLiveCaptureLocked(key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return result;
@@ -2462,8 +2466,8 @@ IndexedCppSession::deduceFunctionMacroCall(std::string_view name, std::span<cons
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            recordPendingLiveCaptureLocked(key, !mutation.recordUsrs.empty(), true, *clang, &*result, name,
-                                           std::move(mutation));
+            const bool touchesRecords = !mutation.recordUsrs.empty();
+            recordPendingLiveCaptureLocked(key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
@@ -2571,8 +2575,9 @@ IndexedCppSession::deduceFunctionMacroCallsBatch(std::span<const CppMacroCallReq
                     }
                     itemMutation.recordUsrs = batchMutation.recordUsrs;
                 }
-                recordPendingLiveCaptureLocked(keys[i], !itemMutation.recordUsrs.empty(), true, *clang, &*fresh[j],
-                                               requests[i].name, std::move(itemMutation));
+                const bool touchesRecords = !itemMutation.recordUsrs.empty();
+                recordPendingLiveCaptureLocked(keys[i], touchesRecords, true, *clang, &*fresh[j], requests[i].name,
+                                               std::move(itemMutation));
                 appliedDeltaKeys_.push_back(keys[i]);
             }
         }
