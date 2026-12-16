@@ -3438,6 +3438,22 @@ bool ProjectMethodBodyModel::prepareAssignmentValue(
             (assigned->kind == MethodNameBindingKind::ImplicitField ||
              assigned->kind == MethodNameBindingKind::ExplicitThisField))
             borrowedStorageFields_.insert(assigned->name);
+    // A null initializer has no storage. A later heap transfer still needs
+    // destroy-and-free at scope exit. Never promote frame or placement storage.
+    if (assignmentTargetLocal && *assignmentTargetLocal < locals_.size() &&
+        isReferenceTypeKey(left.typeKey))
+    {
+        MethodLocalSymbol& local = locals_[*assignmentTargetLocal];
+        if (local.isRaii && !local.isScope && local.syntax && local.syntax->first() &&
+            local.syntax->first()->kind() == ast::AstNodeKind::NullLiteralExpression)
+        {
+            if (right.storageOwnership == sema::OwnershipKind::Borrowed)
+                local.storageOwnership = sema::OwnershipKind::Borrowed;
+            else if (local.storageOwnership == sema::OwnershipKind::None &&
+                     right.storageOwnership == sema::OwnershipKind::Owned)
+                local.storageOwnership = sema::OwnershipKind::Owned;
+        }
+    }
     if (delegateTarget && assignmentTargetLocal.has_value() &&
         *assignmentTargetLocal < locals_.size() && expression->second() != nullptr)
     {
