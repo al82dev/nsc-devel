@@ -31,6 +31,9 @@ from .models import *
 from .utils import *
 from .catalog import *
 from .history_assets import archive_assets
+from .configuration import BuilderConfig
+from .storage import finish_maintenance, load_policy, storage_gate
+from .storage_runs import prune_run
 
 
 def preparation_failure_from_payload(raw: Any) -> PreparationFailure | None:
@@ -178,7 +181,13 @@ def load_variant_timeout_budgets(
 class EvidenceStore:
     """Write crash-surviving run evidence and final human/machine reports."""
 
-    def __init__(self, run_id: str, metadata: dict[str, Any]) -> None:
+    def __init__(self, run_id: str, metadata: dict[str, Any], config: BuilderConfig | None = None) -> None:
+        self.config = config
+        self.kind = metadata.get("kind", "")
+        with storage_gate(starting=True):
+            self._open(run_id, metadata)
+
+    def _open(self, run_id: str, metadata: dict[str, Any]) -> None:
         self.run_id = run_id
         self.expected_variant_count = metadata.get("variant_count")
         self.archive_warnings: list[str] = []
@@ -289,16 +298,23 @@ class EvidenceStore:
         # A storage failure must not turn a successful build into a failed one.
         try:
             self._close_streams()
+            warnings = []
             try:
-                warnings = archive_assets(self.root)
+                policy = load_policy()
+                passed = status == "PASSED"
+                if passed or not policy.preserve_failures:
+                    warnings.extend(prune_run(self.root, policy.cleanup_temp, policy.cleanup_objects))
+                if policy.archive:
+                    warnings.extend(archive_assets(self.root))
+                warnings.extend(finish_maintenance(self.root, policy, self.config, self.kind, passed))
             except Exception as error:
-                warnings = [f"{type(error).__name__}: {error}"]
+                warnings.append(f"{type(error).__name__}: {error}")
             self.archive_warnings = warnings
             if warnings:
                 try:
                     with self.log_path.open("a", encoding="utf-8", newline="\n") as log:
                         for warning in warnings:
-                            log.write(f"[ZIP] {warning}\n")
+                            log.write(f"[Almacenamiento] {warning}\n")
                 except OSError as error:
                     warnings.append(f"No se pudo guardar el aviso de compresión: {error}")
         finally:
