@@ -33,6 +33,7 @@ from .catalog import *
 from .history import *
 from .history_assets import archived_location
 from .history_cleanup import delete_history_runs, history_runs
+from .storage import storage_gate
 from .reporting import *
 from .process_control import *
 from .build import *
@@ -84,6 +85,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             QProgressBar,
             QPlainTextEdit,
             QPushButton,
+            QScrollArea,
             QSpinBox,
             QTabWidget,
             QTableWidget,
@@ -98,6 +100,7 @@ def launch_gui(smoke_only: bool = False) -> int:
     from .baseline_page import BaselinePageMixin, BaselineWorker
     from .deploy_page import DeployPageMixin
     from .sibling_tools_page import SiblingToolsPageMixin
+    from .storage_page import StoragePageMixin, StorageWorker
     from .unit_tests_page import UnitTestsPageMixin
 
     class HistoryCleanupWorker(QThread):
@@ -111,7 +114,8 @@ def launch_gui(smoke_only: bool = False) -> int:
 
         def run(self) -> None:
             try:
-                self.removed, self.errors = delete_history_runs(self.runs)
+                with storage_gate():
+                    self.removed, self.errors = delete_history_runs(self.runs)
             except Exception as error:
                 self.errors.append(str(error))
 
@@ -128,8 +132,10 @@ def launch_gui(smoke_only: bool = False) -> int:
             run_id: str,
             commands: Sequence[tuple[str, list[str], Path]],
             metadata: dict[str, Any],
+            config: BuilderConfig | None = None,
         ) -> None:
             super().__init__()
+            self.config = config
             self.run_id = run_id
             self.commands = tuple(commands)
             self.metadata = metadata
@@ -139,7 +145,7 @@ def launch_gui(smoke_only: bool = False) -> int:
         def run(self) -> None:
             outcomes: list[CaseOutcome] = []
             try:
-                self.store = EvidenceStore(self.run_id, self.metadata)
+                self.store = EvidenceStore(self.run_id, self.metadata, self.config)
                 for index, (label, command, cwd) in enumerate(self.commands, start=1):
                     if self.controller.cancelled.is_set():
                         outcomes.extend(
@@ -183,10 +189,10 @@ def launch_gui(smoke_only: bool = False) -> int:
                         )
                         break
                 cancelled = self.controller.cancelled.is_set()
-                self.output_ready.emit("\nGuardando el historial y comprimiendo las carpetas de evidencia…\n")
+                self.output_ready.emit("\nGuardando el historial y aplicando la política de almacenamiento…\n")
                 self.store.finish(outcomes, cancelled)
                 for warning in self.store.archive_warnings:
-                    self.output_ready.emit(f"[ZIP] {warning}\n")
+                    self.output_ready.emit(f"[Almacenamiento] {warning}\n")
                 self.completed.emit(outcomes, cancelled, str(self.store.root))
             except Exception as error:
                 if self.store is not None:
@@ -243,7 +249,7 @@ def launch_gui(smoke_only: bool = False) -> int:
                     "fallback_seconds": 45 * 60,
                     "loaded_once": True,
                 }
-                self.store = EvidenceStore(self.run_id, metadata)
+                self.store = EvidenceStore(self.run_id, metadata, self.config)
                 self.engine = ExecutionEngine(
                     self.config,
                     self.store,
@@ -255,10 +261,10 @@ def launch_gui(smoke_only: bool = False) -> int:
                 )
                 outcomes, cancelled = self.engine.run(self.variants)
                 preparation = self.engine.preparation_failure
-                self.output_ready.emit("\nGuardando el historial y comprimiendo las carpetas de evidencia…\n")
+                self.output_ready.emit("\nGuardando el historial y aplicando la política de almacenamiento…\n")
                 self.store.finish(outcomes, cancelled, preparation)
                 for warning in self.store.archive_warnings:
-                    self.output_ready.emit(f"[ZIP] {warning}\n")
+                    self.output_ready.emit(f"[Almacenamiento] {warning}\n")
                 self.completed.emit(
                     outcomes, cancelled, str(self.store.root), preparation
                 )
@@ -282,6 +288,7 @@ def launch_gui(smoke_only: bool = False) -> int:
         BaselinePageMixin,
         DeployPageMixin,
         SiblingToolsPageMixin,
+        StoragePageMixin,
         QMainWindow,
     ):
         """Present compiler-suite construction and execution as separate workflows."""
@@ -324,7 +331,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.catalog = _smoke_catalog() if smoke_only else CanonicalCatalog.load()
             self._command_worker_type = CommandWorker
             self._suite_worker_type = SuiteWorker
-            self.worker: CommandWorker | SuiteWorker | BaselineWorker | HistoryCleanupWorker | None = None
+            self.worker: CommandWorker | SuiteWorker | BaselineWorker | HistoryCleanupWorker | StorageWorker | None = None
             self.last_failed_variants: tuple[RunVariant, ...] = ()
             self.last_preparation_variants: tuple[RunVariant, ...] = ()
             self.failure_outcomes_by_key: dict[str, CaseOutcome] = {}
@@ -354,7 +361,8 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.exact_action_timer.setSingleShot(True)
             self.exact_action_timer.timeout.connect(self._run_pending_exact_action)
             self.setWindowTitle(APP_NAME)
-            self.resize(1600, 960)
+            available = self.screen().availableGeometry()
+            self.resize(min(1600, available.width()), min(960, available.height()))
             self._build_ui()
             config = BuilderConfig() if smoke_only else BuilderConfig.load()
             self._load_config(config)
@@ -371,8 +379,13 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.summary_label.setWordWrap(True)
             outer.addWidget(self.summary_label)
             self.tabs = QTabWidget()
-            self.tabs.addTab(self._build_infrastructure_tab(), "Construcción")
-            self.tabs.addTab(self._build_execution_tab(), "Pruebas externas")
+            # Wide control rows must not push the storage tab past the screen edge.
+            for page, title in ((self._build_infrastructure_tab(), "Construcción"),
+                                (self._build_execution_tab(), "Pruebas externas")):
+                scroll = QScrollArea()
+                scroll.setWidgetResizable(True)
+                scroll.setWidget(page)
+                self.tabs.addTab(scroll, title)
             self.unit_tab_index = self.tabs.addTab(
                 self._build_unit_tests_tab(), "Pruebas unitarias"
             )
@@ -393,6 +406,9 @@ def launch_gui(smoke_only: bool = False) -> int:
             )
             self.nslink_tab_index = self.tabs.addTab(
                 self._build_sibling_tool_tab("nslink"), "NSLink"
+            )
+            self.storage_tab_index = self.tabs.addTab(
+                self._build_storage_tab(), "Almacenamiento y limpieza"
             )
             outer.addWidget(self.tabs, 1)
             self.setCentralWidget(central)
@@ -944,7 +960,8 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.infrastructure_progress.setFormat("Limpieza en curso")
             self.infrastructure_progress_detail.setText("\n".join(path_lines))
             try:
-                result = clean_test_build_trees(config)
+                with storage_gate():
+                    result = clean_test_build_trees(config)
             except Exception as error:
                 self._show_error("Falló la limpieza del árbol de pruebas", error)
                 return
@@ -1072,7 +1089,8 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.infrastructure_progress.setFormat("Limpieza en curso")
             self.infrastructure_progress_detail.setText("\n".join(path_lines))
             try:
-                result = clean_compiler_build_trees(config)
+                with storage_gate():
+                    result = clean_compiler_build_trees(config)
             except Exception as error:
                 self._show_error("Falló la limpieza del compilador", error)
                 return
@@ -1217,7 +1235,7 @@ def launch_gui(smoke_only: bool = False) -> int:
                 self.active_operation = operation
                 self.active_modes = modes
                 self._set_busy(True)
-                worker = CommandWorker(run_id, commands, metadata)
+                worker = CommandWorker(run_id, commands, metadata, config)
                 self.worker = worker
                 worker.output_ready.connect(self._append_infrastructure_output)
                 worker.stage_ready.connect(self._set_infrastructure_stage)
@@ -2243,12 +2261,13 @@ def launch_gui(smoke_only: bool = False) -> int:
             )
 
         def _cancel_active(self) -> None:
-            if self.worker is not None and not isinstance(self.worker, HistoryCleanupWorker):
+            if self.worker is not None and not isinstance(self.worker, (HistoryCleanupWorker, StorageWorker)):
                 self.worker.cancel()
                 self._sibling_cancel_requested()
                 self.statusBar().showMessage("Cancelación solicitada al árbol activo")
 
         def _set_busy(self, busy: bool) -> None:
+            self._set_storage_busy(busy)
             self._set_sibling_busy(busy)
             self.compiler_configure_button.setEnabled(not busy)
             self.compiler_build_button.setEnabled(not busy)
@@ -2270,7 +2289,7 @@ def launch_gui(smoke_only: bool = False) -> int:
             self.receipt_button.setEnabled(not busy)
             self.history_refresh_button.setEnabled(not busy)
             self.history_delete_button.setEnabled(not busy)
-            self.history_workspace_tabs.setEnabled(not isinstance(self.worker, HistoryCleanupWorker))
+            self.history_workspace_tabs.setEnabled(not isinstance(self.worker, (HistoryCleanupWorker, StorageWorker)))
             for page in self.history_run_pages.values():
                 rerun_all = page.findChild(QPushButton, "history_rerun_all")
                 rerun_failures = page.findChild(
@@ -2400,6 +2419,11 @@ def launch_gui(smoke_only: bool = False) -> int:
             worker.deleteLater()
 
         def _refresh_history(self) -> None:
+            # Retention may have removed a run open in a tab during the last job.
+            for key, page in tuple(self.history_run_pages.items()):
+                if not Path(key).exists():
+                    self._close_history_run_tab(key, page)
+                    page.deleteLater()
             selected_path = self._selected_history_path()
             if not HISTORY_ROOT.is_dir():
                 self.history_table.setRowCount(0)
@@ -3355,10 +3379,13 @@ def launch_gui(smoke_only: bool = False) -> int:
             "Deploy",
             "NSDbg",
             "NSLink",
+            "Almacenamiento y limpieza",
         ]:
             raise RuntimeError(
-                "GUI smoke missing the nine independent top-level workspaces"
+                "GUI smoke missing the ten independent top-level workspaces"
             )
+        if not window.storage_scan_button.isEnabled() or window.storage_clean_button.isEnabled():
+            raise RuntimeError("Storage cleanup requires a reviewed inventory")
         for tool, index in (("nsdbg", window.nsdbg_tab_index), ("nslink", window.nslink_tab_index)):
             page = window._sibling_pages[tool]
             if not window.tabs.widget(index).isAncestorOf(page.build) or not page.deploy.isEnabled():

@@ -89,7 +89,7 @@ class BaselineWorker(QThread):
             SOURCE_ROOT / "CMakeLists.txt",
         )
         try:
-            self.store = EvidenceStore(self.run_id, self.metadata)
+            self.store = EvidenceStore(self.run_id, self.metadata, self.plan.compiler_config)
             before = tree_fingerprint(source_roots)
             self.store.event("BASELINE_SOURCE_FINGERPRINT", {"sha256": before})
             self.stage_ready.emit("Preservar NSC de comparación")
@@ -196,10 +196,10 @@ class BaselineWorker(QThread):
                     "el árbol fuente o los binarios certificados cambiaron durante la corrida",
                     str(self.store.log_path),
                 )
-            self.output_ready.emit("\nGuardando el historial y comprimiendo las carpetas de evidencia…\n")
+            self.output_ready.emit("\nGuardando el historial y aplicando la política de almacenamiento…\n")
             self.store.finish(outcomes, cancelled, preparation)
             for warning in self.store.archive_warnings:
-                self.output_ready.emit(f"[ZIP] {warning}\n")
+                self.output_ready.emit(f"[Almacenamiento] {warning}\n")
             self.completed.emit(outcomes, cancelled, str(self.store.root), detail)
         except Exception as error:
             if self.store is not None:

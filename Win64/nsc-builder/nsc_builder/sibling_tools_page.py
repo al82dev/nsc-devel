@@ -209,7 +209,7 @@ class SiblingToolsPageMixin:
         for number, (label, command, cwd) in enumerate(commands, 1):
             lines.extend([f"{number}. {label}", str(cwd), subprocess.list2cmdline(command), ""])
         page.preview.setPlainText("\n".join(lines))
-        return source, destination, outputs, commands
+        return source, destination, outputs, commands, config
 
     def _preview_sibling(self, tool: str, deploy: bool = False) -> None:
         if self.worker is not None:
@@ -227,7 +227,7 @@ class SiblingToolsPageMixin:
         mode = page.mode.currentText()
         operation = "Instalación" if deploy else "Compilación"
         try:
-            source, destination, outputs, commands = self._sibling_plan(tool, deploy)
+            source, destination, outputs, commands, config = self._sibling_plan(tool, deploy)
             if deploy:
                 support = ("el SDK de NSLink" if tool == "nslink"
                            else "el esquema, la documentación y el manifiesto de NSDbg")
@@ -259,7 +259,7 @@ class SiblingToolsPageMixin:
             }
             if deploy:
                 metadata["destination"] = str(destination)
-            worker = self._command_worker_type(run_id, commands, metadata)
+            worker = self._command_worker_type(run_id, commands, metadata, config)
             worker.output_ready.connect(self._append_sibling_output)
             worker.stage_ready.connect(self._set_sibling_stage)
             worker.progress_ready.connect(self._sibling_progress)
