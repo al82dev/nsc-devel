@@ -4,11 +4,22 @@
 #include "nativesharp/LLVM/LlvmVersion.h"
 
 #include "LlvmCApi.h"
+#include "../Basic/PhaseTraceLog.h"
+#include <chrono>
+#include <limits>
 
 #if !defined(NSC_THINLTO_UNAVAILABLE)
 #include "llvm/IR/Module.h"
 #include "llvm/Support/SHA256.h"
 #include "llvm/Support/raw_ostream.h"
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
+#endif
 #endif
 
 namespace nativesharp::llvm_backend
@@ -16,6 +27,66 @@ namespace nativesharp::llvm_backend
 #if !defined(NSC_THINLTO_UNAVAILABLE)
 namespace
 {
+using Clock = std::chrono::steady_clock;
+#if defined(_WIN32) && defined(BCRYPT_SHA256_ALG_HANDLE)
+class SystemSha256Stream final : public llvm::raw_ostream
+{
+public:
+    SystemSha256Stream()
+    {
+        valid_ = BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &handle_, nullptr, 0, nullptr, 0, 0) >= 0;
+    }
+
+    ~SystemSha256Stream() override
+    {
+        flush();
+        if (handle_)
+        {
+            BCryptDestroyHash(handle_);
+        }
+    }
+
+    bool valid() const noexcept
+    {
+        return valid_;
+    }
+
+    bool finish(std::string& hex, std::uint64_t& bytes)
+    {
+        flush();
+        basic::Sha256Digest digest{};
+        if (!valid_ || BCryptFinishHash(handle_, digest.data(), static_cast<ULONG>(digest.size()), 0) < 0)
+        {
+            return false;
+        }
+        hex = basic::sha256Hex(digest);
+        bytes = size_;
+        return true;
+    }
+
+private:
+    void write_impl(const char* ptr, std::size_t size) override
+    {
+        size_ += size;
+        if (valid_ && size)
+        {
+            valid_ = size <= std::numeric_limits<ULONG>::max() &&
+                     BCryptHashData(handle_, reinterpret_cast<PUCHAR>(const_cast<char*>(ptr)), static_cast<ULONG>(size),
+                                    0) >= 0;
+        }
+    }
+
+    std::uint64_t current_pos() const override
+    {
+        return size_;
+    }
+
+    BCRYPT_HASH_HANDLE handle_ = nullptr;
+    std::uint64_t size_ = 0;
+    bool valid_ = false;
+};
+#endif
+
 class Sha256RawOstream final : public llvm::raw_ostream
 {
 public:
@@ -221,10 +292,37 @@ bool LlvmModule::streamTextSha256(std::string& hexDigest, std::uint64_t& byteCou
     }
 #if !defined(NSC_THINLTO_UNAVAILABLE)
     const auto* llvmModule = reinterpret_cast<const llvm::Module*>(module_);
+    const bool trace = basic::PhaseTraceLog::enabled();
+    const auto start = trace ? Clock::now() : Clock::time_point{};
+    const auto report = [&](const char* backend)
+    {
+        if (trace)
+        {
+            const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
+            basic::PhaseTraceLog::record("llvm-ir-identity module=" + llvmModule->getModuleIdentifier() +
+                                         " backend=" + backend + " bytes=" + std::to_string(byteCount) +
+                                         " us=" + std::to_string(micros));
+        }
+    };
+#if defined(_WIN32) && defined(BCRYPT_SHA256_ALG_HANDLE)
+    // Keep the byte stream and cache keys unchanged. On any provider failure
+    // replay the complete printer into LLVM's SHA-256 implementation.
+    SystemSha256Stream system;
+    if (system.valid())
+    {
+        llvmModule->print(system, nullptr);
+        if (system.finish(hexDigest, byteCount))
+        {
+            report("cng");
+            return true;
+        }
+    }
+#endif
     Sha256RawOstream stream;
     llvmModule->print(stream, nullptr);
     hexDigest = stream.finalizeHex();
     byteCount = stream.byteCount();
+    report("llvm");
     return true;
 #else
     const std::string printed = text();

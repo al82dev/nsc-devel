@@ -86,3 +86,11 @@ En T19/emitAll se ejecutaron 16 pares limpios e incrementales O0–O3 con EXE y 
 ## T20 y T21 · Preparación de LLVM
 
 El cambio de estilo obligatorio en LlvmModule y ProjectOopObjectGenerator queda aislado de las mediciones de identidad y particionado. Con las mismas opciones de clang-cl coinciden las huellas del desensamblado con reubicaciones antes y después en T20fmt y T21fmt. clang-tidy limpio en las dos unidades.
+
+## T20 · SHA-256 del IR
+
+LlvmModule registra con --time el tiempo conjunto de impresión y hash, el identificador del módulo y los bytes procesados. La generación del IR, la consulta y la optimización conservan sus tiempos. La alternativa elegida mantiene el texto canónico y cambia la implementación de SHA-256 a CNG del sistema Windows mediante bcrypt.lib. Evita tener que probar que un segundo formato binario representa exactamente los metadatos y el orden del primero. Se conserva el proveedor LLVM en los demás casos y ante fallo del proveedor del sistema.
+
+Antes de consultar objetos con el candidato, T20fmt/ir comparó el proveedor original y CNG en 16 módulos y 4096 claves que varían CPU, características, triple, layout, política, optimización, depuración e inlining. Las claves coinciden, el digest del conjunto empieza en eb8a8d27. Medianas de 21 repeticiones tras dos de calentamiento. Para 2048 funciones, de 1,71–1,74 ms a 1,44–1,47 ms. Para una función el resultado es inconcluso. El coste aislado del hash no se deduce del total.
+
+T20 registra 144 cálculos reales en 60 casos con EXE y PDB coincidentes. T20/split divide los objetos entre dos raíces nuevas y recupera por IR 9 unidades a O0 y una por nivel O1–O3. Los productos y ejecuciones coinciden. ThinLTO efectivo O1–O3 omite el cálculo. A O0 el driver avisa que usa particionado normal. clang-tidy limpio. No se extrapola el ahorro al ciclo de compilación.
