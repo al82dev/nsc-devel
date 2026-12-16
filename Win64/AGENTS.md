@@ -28,3 +28,11 @@ Leer primero `A:\LINEAMIENTOS-DE-TRABAJO-Y-PORTEO.md` y `docs/CONTRATO-VIGENTE.m
 - Esta revisión documental no autoriza modificar fuentes, pruebas, bibliotecas, herramientas ni instalación.
 - Los originales históricos retirados de consulta activa están en
   `A:\native-sharp-documentation-history\2026-11-06`; consultarlos sólo para investigación histórica.
+
+## Formato C++ obligatorio (`.clang-format`)
+
+- El repositorio cuenta con `.clang-format` en la raíz (`BreakBeforeBraces: Allman`, `InsertBraces: true`,
+  `ColumnLimit: 120`, `AllowShort*OnASingleLine: Never/None`, `SeparateDefinitionBlocks: Always`).
+- Todo archivo `.cpp`, `.h` o `.hpp` nuevo o modificado debe formatearse con
+  `clang-format -i <archivo>` usando esa configuración antes de hacer commit.
+- No reformatear archivos no relacionados sin autorización expresa.
