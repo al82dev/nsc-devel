@@ -16,8 +16,7 @@ namespace
 // AB0 S9 (T047): "trace cpp-index-miss <operation> <key> <reason> name=<name>". The reason is one of
 // "no-consultada" (the operation never looks at the cache), "ausente" (looked up, not there) or "incompleta"
 // (there, but without what was asked); the plan names them that way and the final-phase audit greps for them.
-void traceIndexMiss(std::string_view operation, std::string_view key, std::string_view reason,
-                    std::string_view name)
+void traceIndexMiss(std::string_view operation, std::string_view key, std::string_view reason, std::string_view name)
 {
     if (!basic::PhaseTraceLog::enabled())
     {
@@ -58,9 +57,13 @@ std::optional<CppTemplateInstantiation> servableDeduction(const CppIncrementalTe
     basic::PhaseCounters::add("cpp.incremental.negative-hit");
     return cached;
 }
+
 std::string recordIdentityKey(const CppRecordDeclaration& r)
 {
-    if (r.clangUsr && !r.clangUsr->empty()) return *r.clangUsr;
+    if (r.clangUsr && !r.clangUsr->empty())
+    {
+        return *r.clangUsr;
+    }
     return r.qualifiedName;
 }
 
@@ -72,18 +75,28 @@ std::string functionIdentityKey(const CppFunctionDeclaration& fn)
     k.push_back('|');
     k += fn.canonicalFunctionType;
     k.push_back('|');
-    if (fn.externalSymbol) k += *fn.externalSymbol;
+    if (fn.externalSymbol)
+    {
+        k += *fn.externalSymbol;
+    }
     k.push_back('|');
     k += fn.cMacroWrapper;
     k.push_back('|');
-    if (fn.clangUsr) k += *fn.clangUsr;
+    if (fn.clangUsr)
+    {
+        k += *fn.clangUsr;
+    }
     return k;
 }
 
 std::string nativeLayoutNameKey(const CppNativeStructLayout& l)
 {
     std::string k = l.moduleName;
-    for (const auto& seg : l.namespaceSegments) { k += "::"; k += seg; }
+    for (const auto& seg : l.namespaceSegments)
+    {
+        k += "::";
+        k += seg;
+    }
     k += "::" + l.name;
     return k;
 }
@@ -92,33 +105,33 @@ std::string nativeLayoutIdentityKey(const CppNativeStructLayout& l)
 {
     std::string k = nativeLayoutNameKey(l);
     k += "|" + std::to_string(l.sizeBytes) + "|" + std::to_string(l.alignmentBytes);
-    for (const auto off : l.fieldOffsets) k += "," + std::to_string(off);
+    for (const auto off : l.fieldOffsets)
+    {
+        k += "," + std::to_string(off);
+    }
     k += "|M";
     for (const auto& [mName, pCount, mSym, fileId, offset] : l.methodSymbols)
     {
-        k += ";" + mName + ":" + std::to_string(pCount) + "=" + mSym + ":" + std::to_string(fileId) + ":" + std::to_string(offset);
+        k += ";" + mName + ":" + std::to_string(pCount) + "=" + mSym + ":" + std::to_string(fileId) + ":" +
+             std::to_string(offset);
     }
     return k;
 }
 } // namespace
 
-IndexedCppSession::IndexedCppSession(CppSessionOptions options,
-                                     CppHeaderIndexReader reader,
-                                     std::filesystem::path indexPath,
-                                     std::optional<std::filesystem::path> pchPath,
+IndexedCppSession::IndexedCppSession(CppSessionOptions options, CppHeaderIndexReader reader,
+                                     std::filesystem::path indexPath, std::optional<std::filesystem::path> pchPath,
                                      std::optional<std::filesystem::path> incrementalCachePath,
                                      basic::Sha256Digest configHash,
                                      std::shared_ptr<CppInteropSessionFactory> fallbackFactory)
-    : options_(std::move(options)),
-      reader_(std::move(reader)),
-      indexPath_(std::move(indexPath)),
-      pchPath_(std::move(pchPath)),
-      incrementalCachePath_(std::move(incrementalCachePath)),
-      configHash_(configHash),
+    : options_(std::move(options)), reader_(std::move(reader)), indexPath_(std::move(indexPath)),
+      pchPath_(std::move(pchPath)), incrementalCachePath_(std::move(incrementalCachePath)), configHash_(configHash),
       fallbackFactory_(std::move(fallbackFactory))
 {
     if (!fallbackFactory_)
+    {
         fallbackFactory_ = std::make_shared<CppClangSessionFactory>();
+    }
     incrementalCache_.reset(configHash_);
     if (incrementalCachePath_ && !incrementalCachePath_->empty())
     {
@@ -127,15 +140,12 @@ IndexedCppSession::IndexedCppSession(CppSessionOptions options,
     }
 }
 
-IndexedCppSession::IndexedCppSession(CppSessionOptions options,
-                                     std::unique_ptr<CppInteropSession> liveSession,
+IndexedCppSession::IndexedCppSession(CppSessionOptions options, std::unique_ptr<CppInteropSession> liveSession,
                                      std::filesystem::path indexPath,
                                      std::optional<std::filesystem::path> incrementalCachePath,
                                      basic::Sha256Digest configHash)
-    : options_(std::move(options)),
-      indexPath_(std::move(indexPath)),
-      incrementalCachePath_(std::move(incrementalCachePath)),
-      configHash_(configHash),
+    : options_(std::move(options)), indexPath_(std::move(indexPath)),
+      incrementalCachePath_(std::move(incrementalCachePath)), configHash_(configHash),
       clangSession_(std::move(liveSession))
 {
     incrementalCache_.reset(configHash_);
@@ -160,10 +170,16 @@ bool IndexedCppSession::isClangMaterialized() const noexcept
 std::string IndexedCppSession::activeSpecializationDigest() const
 {
     std::lock_guard lock(mutex_);
-    if (appliedDeltaKeys_.empty()) return {};
+    if (appliedDeltaKeys_.empty())
+    {
+        return {};
+    }
     std::vector<std::string_view> sorted;
     sorted.reserve(appliedDeltaKeys_.size());
-    for (const auto& k : appliedDeltaKeys_) sorted.push_back(k);
+    for (const auto& k : appliedDeltaKeys_)
+    {
+        sorted.push_back(k);
+    }
     std::sort(sorted.begin(), sorted.end());
     sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
     std::vector<std::uint8_t> bytes;
@@ -176,22 +192,26 @@ std::string IndexedCppSession::activeSpecializationDigest() const
     return basic::sha256Hex(basic::sha256(bytes));
 }
 
-std::vector<CppNativeStructLayout> IndexedCppSession::captureNewNativeLayoutsLocked(
-    const CppInteropSession& clang,
-    const CppTemplateInstantiation* inst) const
+std::vector<CppNativeStructLayout>
+IndexedCppSession::captureNewNativeLayoutsLocked(const CppInteropSession& clang,
+                                                 const CppTemplateInstantiation* inst) const
 {
     if (!liveLayoutsBaselineInitialized_)
     {
         liveLayoutsBaselineInitialized_ = true;
         for (const auto& l : clang.nativeStructLayoutsSnapshot())
+        {
             seenLiveNativeLayouts_.insert(nativeLayoutIdentityKey(l));
+        }
     }
     std::vector<CppNativeStructLayout> result;
     for (const auto& l : clang.nativeStructLayoutsSnapshot())
     {
         const std::string key = nativeLayoutIdentityKey(l);
         if (seenLiveNativeLayouts_.insert(key).second)
+        {
             result.push_back(l);
+        }
     }
     if (inst)
     {
@@ -199,7 +219,10 @@ std::vector<CppNativeStructLayout> IndexedCppSession::captureNewNativeLayoutsLoc
         {
             const std::string key = nativeLayoutIdentityKey(l);
             const bool already = std::any_of(result.begin(), result.end(),
-                [&](const auto& existing) { return nativeLayoutIdentityKey(existing) == key; });
+                                             [&](const auto& existing)
+                                             {
+                                                 return nativeLayoutIdentityKey(existing) == key;
+                                             });
             if (!already)
             {
                 seenLiveNativeLayouts_.insert(key);
@@ -210,20 +233,19 @@ std::vector<CppNativeStructLayout> IndexedCppSession::captureNewNativeLayoutsLoc
     return result;
 }
 
-void IndexedCppSession::recordPendingLiveCaptureLocked(
-    std::string key,
-    bool captureRecords,
-    bool captureFunctions,
-    const CppInteropSession& clang,
-    const CppTemplateInstantiation* inst,
-    std::string_view requestName,
-    MutationRecord mutation) const
+void IndexedCppSession::recordPendingLiveCaptureLocked(std::string key, bool captureRecords, bool captureFunctions,
+                                                       const CppInteropSession& clang,
+                                                       const CppTemplateInstantiation* inst,
+                                                       std::string_view requestName, MutationRecord mutation) const
 {
     PendingLiveCapture entry;
     entry.key = std::move(key);
     entry.captureRecords = captureRecords;
     entry.captureFunctions = captureFunctions;
-    if (inst) entry.inst = *inst;
+    if (inst)
+    {
+        entry.inst = *inst;
+    }
     entry.requestName = std::string(requestName);
     entry.mutation = std::move(mutation);
     entry.newLayouts = captureNewNativeLayoutsLocked(clang, inst);
@@ -232,7 +254,10 @@ void IndexedCppSession::recordPendingLiveCaptureLocked(
 
 void IndexedCppSession::materializePendingLiveCapturesLocked() const
 {
-    if (pendingLiveCaptures_.empty() || !clangSession_) return;
+    if (pendingLiveCaptures_.empty() || !clangSession_)
+    {
+        return;
+    }
     auto pending = std::move(pendingLiveCaptures_);
     pendingLiveCaptures_.clear();
 
@@ -240,9 +265,14 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
     bool needFunctions = false;
     for (const auto& item : pending)
     {
-        if (item.captureRecords || !item.mutation.recordUsrs.empty()) needRecords = true;
+        if (item.captureRecords || !item.mutation.recordUsrs.empty())
+        {
+            needRecords = true;
+        }
         if (item.captureFunctions || !item.mutation.functionUsrs.empty() || !item.mutation.macroWrappers.empty())
+        {
             needFunctions = true;
+        }
     }
 
     const auto records = needRecords ? clangSession_->recordsSnapshotShared() : nullptr;
@@ -258,11 +288,14 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
         for (const auto& r : *records)
         {
             if (r.clangUsr && !r.clangUsr->empty())
+            {
                 recordByUsr.emplace(*r.clangUsr, &r);
+            }
         }
     }
-    std::unordered_map<std::string_view, std::vector<const CppTypeAliasDeclaration*>,
-                       basic::TransparentStringHash, std::equal_to<>> aliasesByOwnerPrefix;
+    std::unordered_map<std::string_view, std::vector<const CppTypeAliasDeclaration*>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        aliasesByOwnerPrefix;
     if (typeAliases)
     {
         aliasesByOwnerPrefix.reserve(typeAliases->size() + 16);
@@ -271,20 +304,27 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
             const std::string_view qn = alias.qualifiedName;
             const auto sep = qn.rfind("::");
             if (sep != std::string_view::npos && sep > 0)
+            {
                 aliasesByOwnerPrefix[qn.substr(0, sep)].push_back(&alias);
+            }
         }
     }
 
-    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
-                       basic::TransparentStringHash, std::equal_to<>> funcsByUsr;
-    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
-                       basic::TransparentStringHash, std::equal_to<>> funcsByBaseUsr;
-    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
-                       basic::TransparentStringHash, std::equal_to<>> funcsByMacroWrapper;
-    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
-                       basic::TransparentStringHash, std::equal_to<>> specialFuncsByName;
-    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>,
-                       basic::TransparentStringHash, std::equal_to<>> memberFuncsByRecordUsr;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        funcsByUsr;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        funcsByBaseUsr;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        funcsByMacroWrapper;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        specialFuncsByName;
+    std::unordered_map<std::string_view, std::vector<const CppFunctionDeclaration*>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        memberFuncsByRecordUsr;
     if (functions)
     {
         funcsByUsr.reserve(functions->size() * 2 + 16);
@@ -296,22 +336,30 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
                 const std::string_view usr = *fn.clangUsr;
                 funcsByUsr[usr].push_back(&fn);
                 if (const auto hashPos = usr.find('#'); hashPos != std::string_view::npos)
+                {
                     funcsByBaseUsr[usr.substr(0, hashPos)].push_back(&fn);
+                }
             }
             if (!fn.cMacroWrapper.empty())
+            {
                 funcsByMacroWrapper[fn.cMacroWrapper].push_back(&fn);
+            }
             if (fn.templateSpecialization || fn.cppMemberTemplate || !fn.cMacroWrapper.empty())
             {
-                if (!fn.name.empty()) specialFuncsByName[fn.name].push_back(&fn);
+                if (!fn.name.empty())
+                {
+                    specialFuncsByName[fn.name].push_back(&fn);
+                }
                 if (!fn.qualifiedName.empty() && fn.qualifiedName != fn.name)
+                {
                     specialFuncsByName[fn.qualifiedName].push_back(&fn);
+                }
             }
             if (fn.cppMemberTemplateOwnerUsr && !fn.cppMemberTemplateOwnerUsr->empty())
             {
                 memberFuncsByRecordUsr[*fn.cppMemberTemplateOwnerUsr].push_back(&fn);
             }
-            else if (!fn.parameters.empty() && fn.parameters[0].name == "self" &&
-                     fn.parameters[0].type.element &&
+            else if (!fn.parameters.empty() && fn.parameters[0].name == "self" && fn.parameters[0].type.element &&
                      fn.parameters[0].type.element->recordIdentity &&
                      fn.parameters[0].type.element->recordIdentity->clangUsr &&
                      !fn.parameters[0].type.element->recordIdentity->clangUsr->empty())
@@ -324,12 +372,17 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
     // Deduplicate per-record extra and specialization queries across all pending captures.
     std::unordered_map<std::string, CppHeaderIndexRecordExtra, basic::TransparentStringHash, std::equal_to<>>
         extraByRecordKey;
-    std::unordered_map<std::string, std::optional<CppRecordSpecialization>,
-                       basic::TransparentStringHash, std::equal_to<>> specByUsr;
+    std::unordered_map<std::string, std::optional<CppRecordSpecialization>, basic::TransparentStringHash,
+                       std::equal_to<>>
+        specByUsr;
 
-    const auto getExtra = [&](const CppRecordDeclaration& r) -> const CppHeaderIndexRecordExtra& {
+    const auto getExtra = [&](const CppRecordDeclaration& r) -> const CppHeaderIndexRecordExtra&
+    {
         const std::string rKey = recordIdentityKey(r);
-        if (const auto it = extraByRecordKey.find(rKey); it != extraByRecordKey.end()) return it->second;
+        if (const auto it = extraByRecordKey.find(rKey); it != extraByRecordKey.end())
+        {
+            return it->second;
+        }
         CppHeaderIndexRecordExtra extra;
         extra.valueOperations = clangSession_->recordValueOperations(r.qualifiedName);
         extra.implicitLifetimeDeclarations = clangSession_->implicitLifetimeDeclarations(r.qualifiedName);
@@ -337,14 +390,23 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
         extra.cppPlainReplaySyntax = clangSession_->cppRecordHasPlainReplaySyntax(r.qualifiedName);
         extra.cPackedReplaySyntax = clangSession_->cRecordHasPackedReplaySyntax(r.qualifiedName);
         if (r.clangUsr && !r.clangUsr->empty())
+        {
             extra.hasMemberTemplates = clangSession_->recordHasMemberTemplates(*r.clangUsr);
+        }
         return extraByRecordKey.emplace(rKey, std::move(extra)).first->second;
     };
 
-    const auto getSpec = [&](std::string_view usr) -> const std::optional<CppRecordSpecialization>& {
-        if (const auto it = specByUsr.find(usr); it != specByUsr.end()) return it->second;
+    const auto getSpec = [&](std::string_view usr) -> const std::optional<CppRecordSpecialization>&
+    {
+        if (const auto it = specByUsr.find(usr); it != specByUsr.end())
+        {
+            return it->second;
+        }
         auto desc = clangSession_->describeRecordSpecialization(usr);
-        if (desc) incrementalCache_.recordRecordSpecialization(std::string(usr), desc);
+        if (desc)
+        {
+            incrementalCache_.recordRecordSpecialization(std::string(usr), desc);
+        }
         return specByUsr.emplace(std::string(usr), std::move(desc)).first->second;
     };
 
@@ -356,25 +418,49 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
         std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedAliasKeys;
         std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> addedSpecUsrs;
 
-        const auto addFunction = [&](const CppFunctionDeclaration& fn) {
+        const auto addFunction = [&](const CppFunctionDeclaration& fn)
+        {
             if (addedFnKeys.insert(functionIdentityKey(fn)).second)
+            {
                 delta.freeFunctions.push_back(fn);
+            }
         };
-        const auto addNestedAliasesForOwner = [&](std::string_view ownerName) {
-            if (ownerName.empty()) return;
+        const auto addNestedAliasesForOwner = [&](std::string_view ownerName)
+        {
+            if (ownerName.empty())
+            {
+                return;
+            }
             const auto it = aliasesByOwnerPrefix.find(ownerName);
-            if (it == aliasesByOwnerPrefix.end()) return;
+            if (it == aliasesByOwnerPrefix.end())
+            {
+                return;
+            }
             for (const auto* alias : it->second)
+            {
                 if (addedAliasKeys.insert(alias->qualifiedName).second)
+                {
                     delta.typeAliases.push_back(*alias);
+                }
+            }
         };
 
-        const auto addRecordByUsr = [&](std::string_view usr) {
-            if (usr.empty()) return;
+        const auto addRecordByUsr = [&](std::string_view usr)
+        {
+            if (usr.empty())
+            {
+                return;
+            }
             const auto it = recordByUsr.find(usr);
-            if (it == recordByUsr.end()) return;
+            if (it == recordByUsr.end())
+            {
+                return;
+            }
             const CppRecordDeclaration& r = *it->second;
-            if (!addedRecKeys.insert(recordIdentityKey(r)).second) return;
+            if (!addedRecKeys.insert(recordIdentityKey(r)).second)
+            {
+                return;
+            }
             delta.records.push_back(r);
             delta.recordExtras.push_back(getExtra(r));
             addNestedAliasesForOwner(r.qualifiedName);
@@ -383,29 +469,45 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
                 std::string nativeQualified;
                 for (const auto& seg : r.namespaceSegments)
                 {
-                    if (!nativeQualified.empty()) nativeQualified += "::";
+                    if (!nativeQualified.empty())
+                    {
+                        nativeQualified += "::";
+                    }
                     nativeQualified += seg;
                 }
                 for (const auto& enc : r.containingRecords)
                 {
-                    if (!nativeQualified.empty()) nativeQualified += "::";
+                    if (!nativeQualified.empty())
+                    {
+                        nativeQualified += "::";
+                    }
                     nativeQualified += enc;
                 }
-                if (!nativeQualified.empty()) nativeQualified += "::";
+                if (!nativeQualified.empty())
+                {
+                    nativeQualified += "::";
+                }
                 nativeQualified += r.name;
                 if (nativeQualified != r.qualifiedName)
+                {
                     addNestedAliasesForOwner(nativeQualified);
+                }
             }
             if (r.clangUsr && !r.clangUsr->empty())
             {
                 if (const auto& desc = getSpec(*r.clangUsr); desc && addedSpecUsrs.insert(*r.clangUsr).second)
+                {
                     delta.recordSpecializations.emplace_back(*r.clangUsr, *desc);
+                }
                 if (item.captureFunctions)
                 {
                     if (const auto mfIt = memberFuncsByRecordUsr.find(*r.clangUsr);
                         mfIt != memberFuncsByRecordUsr.end())
                     {
-                        for (const auto* fn : mfIt->second) addFunction(*fn);
+                        for (const auto* fn : mfIt->second)
+                        {
+                            addFunction(*fn);
+                        }
                     }
                 }
             }
@@ -413,53 +515,86 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
 
         if (item.captureRecords || !item.mutation.recordUsrs.empty())
         {
-            for (const auto& usr : item.mutation.recordUsrs) addRecordByUsr(usr);
+            for (const auto& usr : item.mutation.recordUsrs)
+            {
+                addRecordByUsr(usr);
+            }
             if (item.inst && item.inst->clangUsr && !item.inst->clangUsr->empty())
+            {
                 addRecordByUsr(*item.inst->clangUsr);
+            }
             if (item.captureRecords)
             {
                 addNestedAliasesForOwner(item.requestName);
                 if (item.inst && !item.inst->name.empty())
+                {
                     addNestedAliasesForOwner(item.inst->name);
+                }
             }
         }
 
         if (item.captureFunctions || !item.mutation.functionUsrs.empty() || !item.mutation.macroWrappers.empty())
         {
-            const auto addFuncsByUsr = [&](std::string_view usr) {
-                if (usr.empty()) return;
+            const auto addFuncsByUsr = [&](std::string_view usr)
+            {
+                if (usr.empty())
+                {
+                    return;
+                }
                 if (const auto it = funcsByUsr.find(usr); it != funcsByUsr.end())
-                    for (const auto* fn : it->second) addFunction(*fn);
+                {
+                    for (const auto* fn : it->second)
+                    {
+                        addFunction(*fn);
+                    }
+                }
                 if (const auto it = funcsByBaseUsr.find(usr); it != funcsByBaseUsr.end())
-                    for (const auto* fn : it->second) addFunction(*fn);
+                {
+                    for (const auto* fn : it->second)
+                    {
+                        addFunction(*fn);
+                    }
+                }
             };
-            for (const auto& usr : item.mutation.functionUsrs) addFuncsByUsr(usr);
+            for (const auto& usr : item.mutation.functionUsrs)
+            {
+                addFuncsByUsr(usr);
+            }
             if (item.inst && item.inst->clangUsr && !item.inst->clangUsr->empty())
+            {
                 addFuncsByUsr(*item.inst->clangUsr);
+            }
             for (const auto& wrapper : item.mutation.macroWrappers)
             {
                 if (const auto it = funcsByMacroWrapper.find(wrapper); it != funcsByMacroWrapper.end())
-                    for (const auto* fn : it->second) addFunction(*fn);
+                {
+                    for (const auto* fn : it->second)
+                    {
+                        addFunction(*fn);
+                    }
+                }
             }
             if (item.inst && !item.inst->cMacroWrapper.empty())
             {
-                if (const auto it = funcsByMacroWrapper.find(item.inst->cMacroWrapper);
-                    it != funcsByMacroWrapper.end())
+                if (const auto it = funcsByMacroWrapper.find(item.inst->cMacroWrapper); it != funcsByMacroWrapper.end())
                 {
-                    for (const auto* fn : it->second) addFunction(*fn);
+                    for (const auto* fn : it->second)
+                    {
+                        addFunction(*fn);
+                    }
                 }
             }
             if (item.captureFunctions && item.inst && item.inst->instantiated)
             {
-                const std::string_view lookupName = !item.inst->name.empty()
-                    ? std::string_view(item.inst->name)
-                    : std::string_view(item.requestName);
+                const std::string_view lookupName =
+                    !item.inst->name.empty() ? std::string_view(item.inst->name) : std::string_view(item.requestName);
                 const bool captured = std::any_of(delta.freeFunctions.begin(), delta.freeFunctions.end(),
-                    [&](const CppFunctionDeclaration& fn) {
-                        return !item.inst->cMacroWrapper.empty()
-                            ? fn.cMacroWrapper == item.inst->cMacroWrapper
-                            : fn.name == lookupName;
-                    });
+                                                  [&](const CppFunctionDeclaration& fn)
+                                                  {
+                                                      return !item.inst->cMacroWrapper.empty()
+                                                                 ? fn.cMacroWrapper == item.inst->cMacroWrapper
+                                                                 : fn.name == lookupName;
+                                                  });
                 if (!lookupName.empty() && !captured)
                 {
                     if (const auto it = specialFuncsByName.find(lookupName); it != specialFuncsByName.end())
@@ -468,7 +603,10 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
                         {
                             if (!item.inst->cMacroWrapper.empty())
                             {
-                                if (fn->cMacroWrapper == item.inst->cMacroWrapper) addFunction(*fn);
+                                if (fn->cMacroWrapper == item.inst->cMacroWrapper)
+                                {
+                                    addFunction(*fn);
+                                }
                             }
                             else
                             {
@@ -485,15 +623,16 @@ void IndexedCppSession::materializePendingLiveCapturesLocked() const
             !addedSpecUsrs.contains(*item.inst->clangUsr))
         {
             if (const auto& desc = getSpec(*item.inst->clangUsr))
+            {
                 delta.recordSpecializations.emplace_back(*item.inst->clangUsr, *desc);
+            }
         }
         incrementalCache_.recordInstantiationDelta(item.key, std::move(delta));
     }
 }
 
-void IndexedCppSession::applyOverlayDeltaLocked(
-    std::string_view key,
-    const CppIncrementalTemplateCache::InstantiationDelta& delta) const
+void IndexedCppSession::applyOverlayDeltaLocked(std::string_view key,
+                                                const CppIncrementalTemplateCache::InstantiationDelta& delta) const
 {
     bool changed = false;
     for (std::size_t i = 0; i < delta.records.size(); ++i)
@@ -503,12 +642,16 @@ void IndexedCppSession::applyOverlayDeltaLocked(
         if (rec.clangUsr && !rec.clangUsr->empty())
         {
             if (const auto it = overlayRecordByUsr_.find(*rec.clangUsr); it != overlayRecordByUsr_.end())
+            {
                 existingIdx = it->second;
+            }
         }
         if (!existingIdx && !rec.qualifiedName.empty())
         {
             if (const auto it = overlayRecordByName_.find(rec.qualifiedName); it != overlayRecordByName_.end())
+            {
                 existingIdx = it->second;
+            }
         }
         std::size_t idx = 0;
         if (existingIdx)
@@ -522,24 +665,37 @@ void IndexedCppSession::applyOverlayDeltaLocked(
             overlayRecords_.push_back(rec);
         }
         if (rec.clangUsr && !rec.clangUsr->empty())
+        {
             overlayRecordByUsr_.insert_or_assign(*rec.clangUsr, idx);
+        }
         if (!rec.qualifiedName.empty())
+        {
             overlayRecordByName_.insert_or_assign(rec.qualifiedName, idx);
+        }
         if (i < delta.recordExtras.size())
         {
             if (!rec.qualifiedName.empty())
+            {
                 overlayRecordExtras_.insert_or_assign(rec.qualifiedName, delta.recordExtras[i]);
+            }
             if (rec.clangUsr && !rec.clangUsr->empty())
+            {
                 overlayRecordExtras_.insert_or_assign(*rec.clangUsr, delta.recordExtras[i]);
+            }
             if (delta.recordExtras[i].hasMemberTemplates && rec.clangUsr && !rec.clangUsr->empty())
+            {
                 memberTemplateUsrs_.insert(*rec.clangUsr);
+            }
         }
         changed = true;
     }
     for (const auto& fn : delta.freeFunctions)
     {
         const std::string fnKey = functionIdentityKey(fn);
-        if (!overlayFunctionKeys_.insert(fnKey).second) continue;
+        if (!overlayFunctionKeys_.insert(fnKey).second)
+        {
+            continue;
+        }
         // Replace an earlier overlay entry sharing the same Clang USR (e.g. when a later template
         // instantiation resolves an unresolved noexcept specification on the same declaration).
         if (fn.clangUsr && !fn.clangUsr->empty() && fn.cMacroWrapper.empty())
@@ -567,7 +723,10 @@ void IndexedCppSession::applyOverlayDeltaLocked(
     {
         const std::string nKey = nativeLayoutNameKey(l);
         auto it = std::find_if(overlayNativeLayouts_.begin(), overlayNativeLayouts_.end(),
-            [&](const auto& existing) { return nativeLayoutNameKey(existing) == nKey; });
+                               [&](const auto& existing)
+                               {
+                                   return nativeLayoutNameKey(existing) == nKey;
+                               });
         if (it == overlayNativeLayouts_.end())
         {
             overlayNativeLayouts_.push_back(l);
@@ -576,8 +735,7 @@ void IndexedCppSession::applyOverlayDeltaLocked(
         else if (nativeLayoutIdentityKey(*it) != nativeLayoutIdentityKey(l))
         {
             // Merge/upgrade existing mirror layout (e.g., when methodSymbols or complete fields were added).
-            if (l.methodSymbols.size() >= it->methodSymbols.size() &&
-                l.fieldOffsets.size() >= it->fieldOffsets.size())
+            if (l.methodSymbols.size() >= it->methodSymbols.size() && l.fieldOffsets.size() >= it->fieldOffsets.size())
             {
                 *it = l;
                 changed = true;
@@ -585,7 +743,9 @@ void IndexedCppSession::applyOverlayDeltaLocked(
         }
     }
     for (const auto& [usr, spec] : delta.recordSpecializations)
+    {
         overlayRecordSpecs_.insert_or_assign(usr, spec);
+    }
 
     appliedDeltaKeys_.emplace_back(key);
     if (changed)
@@ -599,12 +759,19 @@ void IndexedCppSession::applyOverlayDeltaLocked(
 
 void IndexedCppSession::replayDeferredRequestsLocked(CppInteropSession& clang) const
 {
-    if (deferredReplays_.empty()) return;
+    if (deferredReplays_.empty())
+    {
+        return;
+    }
     auto replays = std::move(deferredReplays_);
     deferredReplays_.clear();
     std::vector<CppMacroCallRequest> macroBatch;
-    const auto flushMacroBatch = [&]() {
-        if (macroBatch.empty()) return;
+    const auto flushMacroBatch = [&]()
+    {
+        if (macroBatch.empty())
+        {
+            return;
+        }
         (void)clang.deduceFunctionMacroCallsBatch(macroBatch);
         macroBatch.clear();
     };
@@ -618,23 +785,23 @@ void IndexedCppSession::replayDeferredRequestsLocked(CppInteropSession& clang) c
         flushMacroBatch();
         switch (req.kind)
         {
-            case DeferredReplayRequest::Kind::Instantiate:
-                (void)clang.instantiateTemplate(req.name, req.isFunction, req.arguments);
-                break;
-            case DeferredReplayRequest::Kind::InstantiateAlias:
-                (void)clang.instantiateRecordAliasTarget(req.name);
-                break;
-            case DeferredReplayRequest::Kind::DeduceClass:
-                (void)clang.deduceClassTemplate(req.name, req.arguments);
-                break;
-            case DeferredReplayRequest::Kind::DeduceFn:
-                (void)clang.deduceFunctionTemplateCall(req.name, req.arguments);
-                break;
-            case DeferredReplayRequest::Kind::DeduceFnExplicit:
-                (void)clang.deduceFunctionTemplateCallWithExplicit(req.name, req.arguments, req.explicitArguments);
-                break;
-            case DeferredReplayRequest::Kind::DeduceMacro:
-                break;
+        case DeferredReplayRequest::Kind::Instantiate:
+            (void)clang.instantiateTemplate(req.name, req.isFunction, req.arguments);
+            break;
+        case DeferredReplayRequest::Kind::InstantiateAlias:
+            (void)clang.instantiateRecordAliasTarget(req.name);
+            break;
+        case DeferredReplayRequest::Kind::DeduceClass:
+            (void)clang.deduceClassTemplate(req.name, req.arguments);
+            break;
+        case DeferredReplayRequest::Kind::DeduceFn:
+            (void)clang.deduceFunctionTemplateCall(req.name, req.arguments);
+            break;
+        case DeferredReplayRequest::Kind::DeduceFnExplicit:
+            (void)clang.deduceFunctionTemplateCallWithExplicit(req.name, req.arguments, req.explicitArguments);
+            break;
+        case DeferredReplayRequest::Kind::DeduceMacro:
+            break;
         }
     }
     flushMacroBatch();
@@ -643,36 +810,57 @@ void IndexedCppSession::replayDeferredRequestsLocked(CppInteropSession& clang) c
 
 void IndexedCppSession::ensureMetadataLoadedLocked() const
 {
-    if (metadataLoaded_ || !reader_.isOpen()) return;
+    if (metadataLoaded_ || !reader_.isOpen())
+    {
+        return;
+    }
     metadataLoaded_ = true;
-    if (!reader_.readSessionMetadata(metadata_)) return;
+    if (!reader_.readSessionMetadata(metadata_))
+    {
+        return;
+    }
     for (const auto& usr : metadata_.recordsWithMemberTemplates)
+    {
         memberTemplateUsrs_.insert(usr);
+    }
     for (const auto& [k, v] : metadata_.identifierMacroExpansions)
+    {
         idMacroMap_.emplace(k, v);
+    }
     for (const auto& [k, v] : metadata_.macroProvenances)
+    {
         macroProvMap_.emplace(k, v);
+    }
     for (const auto& [k, v] : metadata_.functionTemplateProvenances)
+    {
         fnTemplateProvMap_.emplace(k, v);
+    }
 }
 
 void IndexedCppSession::flushIncrementalCacheLocked() const
 {
     materializePendingLiveCapturesLocked();
     if (!incrementalCachePath_ || incrementalCachePath_->empty() || !incrementalCache_.isDirty())
+    {
         return;
+    }
     std::string saveErr;
     if (incrementalCache_.saveAtomic(*incrementalCachePath_, saveErr))
     {
         incrementalCache_.markClean();
         if (const auto id = cacheIdentity())
+        {
             CppInteropProjectCache::updateManifestIncremental(*id, incrementalCache_);
+        }
     }
 }
 
 bool IndexedCppSession::usrExistsInIndexLocked(std::string_view usr) const
 {
-    if (usr.empty() || !reader_.isOpen()) return false;
+    if (usr.empty() || !reader_.isOpen())
+    {
+        return false;
+    }
     return reader_.findUniqueRecordIndex(usr).has_value();
 }
 
@@ -680,15 +868,24 @@ bool IndexedCppSession::usrExistsInIndexLocked(std::string_view usr) const
 // which operation forced the slow path.
 CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_view operation) const
 {
-    if (state_ != CppSessionState::Ready) return nullptr;
-    if (clangSession_) return clangSession_.get();
-    if (materializationFailed_ || !fallbackFactory_) return nullptr;
+    if (state_ != CppSessionState::Ready)
+    {
+        return nullptr;
+    }
+    if (clangSession_)
+    {
+        return clangSession_.get();
+    }
+    if (materializationFailed_ || !fallbackFactory_)
+    {
+        return nullptr;
+    }
 
     // AB0 V1 (B2): whether the live session came up from the .pch or by reading the headers again.
     //     The two cost very different amounts of time and the counters could not tell them apart.
     bool usedPch = false;
     const basic::DiagnosticTraceScope materializeScope(basic::DiagnosticTrace::Channel::Session,
-        "materialize-open " + std::string(operation));
+                                                       "materialize-open " + std::string(operation));
 
     // Fast path: reuse <key>.pch via -include-pch with an empty virtual consumer unit so Clang
     // loads the header AST lazily from the PCH instead of re-parsing the header tree.
@@ -699,16 +896,18 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
         pchOpts.precompiledHeaderPath = *pchPath_;
         std::filesystem::path baseDir;
         if (const auto* f = std::get_if<CppFileInput>(&options_.input))
+        {
             baseDir = f->path.parent_path();
+        }
         else if (const auto* b = std::get_if<CppBufferInput>(&options_.input))
+        {
             baseDir = b->virtualPath.parent_path();
-        const char* consumerName = options_.language == CppLanguageMode::C
-            ? "__nsc_pch_consumer.c"
-            : "__nsc_pch_consumer.cpp";
+        }
+        const char* consumerName =
+            options_.language == CppLanguageMode::C ? "__nsc_pch_consumer.c" : "__nsc_pch_consumer.cpp";
         pchOpts.input = CppBufferInput{baseDir / consumerName, ""};
         auto opened = fallbackFactory_->open(std::move(pchOpts), CppCancellationToken{});
-        if (auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
-            sessionPtr && *sessionPtr)
+        if (auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened); sessionPtr && *sessionPtr)
         {
             clangSession_ = std::move(*sessionPtr);
             usedPch = true;
@@ -721,8 +920,7 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
         CppSessionOptions directOpts = options_;
         directOpts.precompiledHeaderPath.reset();
         auto opened = fallbackFactory_->open(std::move(directOpts), CppCancellationToken{});
-        if (auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
-            sessionPtr && *sessionPtr)
+        if (auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened); sessionPtr && *sessionPtr)
         {
             clangSession_ = std::move(*sessionPtr);
         }
@@ -743,13 +941,15 @@ CppInteropSession* IndexedCppSession::ensureClangMaterializedLocked(std::string_
     const auto sessionStem = indexPath_.stem().u8string();
     const std::string sessionName(reinterpret_cast<const char*>(sessionStem.data()), sessionStem.size());
     if (basic::PhaseTraceLog::enabled())
+    {
         basic::PhaseTraceLog::record("cpp-materialize " + sessionName + " " + std::string(operation));
+    }
     // AB0 V1 (B2): the same fact, written as it happens. The PhaseTraceLog line above is only printed at
     //     the end of the --time report, so a run that dies during a materialization loses it, and a
     //     materialization is one of the longest single things the compiler does.
     basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
-        "materialize " + sessionName + " for=" + std::string(operation) +
-        " from=" + (usedPch ? "pch" : "headers"));
+                                  "materialize " + sessionName + " for=" + std::string(operation) +
+                                      " from=" + (usedPch ? "pch" : "headers"));
 
     // Replay any positive specializations/deductions previously served from the incremental overlay
     // so the live Clang AST is 100% consistent with what the frontend already observed.
@@ -784,7 +984,10 @@ CppSessionState IndexedCppSession::state() const noexcept
 std::uint64_t IndexedCppSession::astGeneration() const
 {
     std::lock_guard lock(mutex_);
-    if (clangSession_) return baseGeneration_ + clangSession_->astGeneration();
+    if (clangSession_)
+    {
+        return baseGeneration_ + clangSession_->astGeneration();
+    }
     return baseGeneration_;
 }
 
@@ -796,7 +999,10 @@ CppSessionOptions IndexedCppSession::optionsSnapshot() const
 std::vector<CppSessionDiagnostic> IndexedCppSession::diagnosticsSnapshot() const
 {
     std::lock_guard lock(mutex_);
-    if (clangSession_) return clangSession_->diagnosticsSnapshot();
+    if (clangSession_)
+    {
+        return clangSession_->diagnosticsSnapshot();
+    }
     ensureMetadataLoadedLocked();
     return metadata_.diagnostics;
 }
@@ -804,8 +1010,14 @@ std::vector<CppSessionDiagnostic> IndexedCppSession::diagnosticsSnapshot() const
 std::optional<bool> IndexedCppSession::microsoftVolatileSemantics() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->microsoftVolatileSemantics();
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->microsoftVolatileSemantics();
+    }
     ensureMetadataLoadedLocked();
     return metadata_.microsoftVolatileSemantics;
 }
@@ -813,8 +1025,14 @@ std::optional<bool> IndexedCppSession::microsoftVolatileSemantics() const
 std::optional<std::size_t> IndexedCppSession::topLevelDeclarationCount() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->topLevelDeclarationCount();
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->topLevelDeclarationCount();
+    }
     ensureMetadataLoadedLocked();
     return metadata_.topLevelDeclarationCount;
 }
@@ -822,8 +1040,14 @@ std::optional<std::size_t> IndexedCppSession::topLevelDeclarationCount() const
 std::shared_ptr<const std::vector<CppFunctionDeclaration>> IndexedCppSession::freeFunctionsSnapshotShared() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return nullptr;
-    if (clangSession_) return clangSession_->freeFunctionsSnapshotShared();
+    if (state_ != CppSessionState::Ready)
+    {
+        return nullptr;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->freeFunctionsSnapshotShared();
+    }
     if (!freeFunctionsCache_)
     {
         auto merged = reader_.readAllFreeFunctions();
@@ -838,11 +1062,16 @@ std::shared_ptr<const std::vector<CppFunctionDeclaration>> IndexedCppSession::fr
                 const auto& fn = merged[idx];
                 seen.insert(functionIdentityKey(fn));
                 if (fn.clangUsr && !fn.clangUsr->empty() && fn.cMacroWrapper.empty())
+                {
                     indexByUsr.emplace(*fn.clangUsr, idx);
+                }
             }
             for (const auto& fn : overlayFunctions_)
             {
-                if (!seen.insert(functionIdentityKey(fn)).second) continue;
+                if (!seen.insert(functionIdentityKey(fn)).second)
+                {
+                    continue;
+                }
                 // A post-instantiation delta may resolve a declaration's noexcept specification without
                 // changing its Clang USR; upgrade the base index entry in place rather than duplicating it.
                 if (fn.clangUsr && !fn.clangUsr->empty() && fn.cMacroWrapper.empty())
@@ -865,15 +1094,24 @@ std::shared_ptr<const std::vector<CppFunctionDeclaration>> IndexedCppSession::fr
 std::optional<std::vector<CppFunctionDeclaration>> IndexedCppSession::freeFunctionsSnapshot() const
 {
     const auto shared = freeFunctionsSnapshotShared();
-    if (!shared) return std::nullopt;
+    if (!shared)
+    {
+        return std::nullopt;
+    }
     return *shared;
 }
 
 std::shared_ptr<const std::vector<CppRecordDeclaration>> IndexedCppSession::recordsSnapshotShared() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return nullptr;
-    if (clangSession_) return clangSession_->recordsSnapshotShared();
+    if (state_ != CppSessionState::Ready)
+    {
+        return nullptr;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->recordsSnapshotShared();
+    }
     if (!recordsCache_)
     {
         auto merged = reader_.readAllRecords();
@@ -886,26 +1124,47 @@ std::shared_ptr<const std::vector<CppRecordDeclaration>> IndexedCppSession::reco
             for (std::size_t i = 0; i < merged.size(); ++i)
             {
                 if (merged[i].clangUsr && !merged[i].clangUsr->empty())
+                {
                     idxByUsr.emplace(*merged[i].clangUsr, i);
+                }
                 if (!merged[i].qualifiedName.empty())
+                {
                     idxByName.emplace(merged[i].qualifiedName, i);
+                }
             }
             for (const auto& rec : overlayRecords_)
             {
                 std::optional<std::size_t> pos;
                 if (rec.clangUsr && !rec.clangUsr->empty())
+                {
                     if (const auto it = idxByUsr.find(*rec.clangUsr); it != idxByUsr.end())
+                    {
                         pos = it->second;
+                    }
+                }
                 if (!pos && !rec.qualifiedName.empty())
+                {
                     if (const auto it = idxByName.find(rec.qualifiedName); it != idxByName.end())
+                    {
                         pos = it->second;
-                if (pos) merged[*pos] = rec;
+                    }
+                }
+                if (pos)
+                {
+                    merged[*pos] = rec;
+                }
                 else
                 {
                     const std::size_t newPos = merged.size();
                     merged.push_back(rec);
-                    if (rec.clangUsr && !rec.clangUsr->empty()) idxByUsr.emplace(*rec.clangUsr, newPos);
-                    if (!rec.qualifiedName.empty()) idxByName.emplace(rec.qualifiedName, newPos);
+                    if (rec.clangUsr && !rec.clangUsr->empty())
+                    {
+                        idxByUsr.emplace(*rec.clangUsr, newPos);
+                    }
+                    if (!rec.qualifiedName.empty())
+                    {
+                        idxByName.emplace(rec.qualifiedName, newPos);
+                    }
                 }
             }
         }
@@ -917,15 +1176,24 @@ std::shared_ptr<const std::vector<CppRecordDeclaration>> IndexedCppSession::reco
 std::optional<std::vector<CppRecordDeclaration>> IndexedCppSession::recordsSnapshot() const
 {
     const auto shared = recordsSnapshotShared();
-    if (!shared) return std::nullopt;
+    if (!shared)
+    {
+        return std::nullopt;
+    }
     return *shared;
 }
 
 std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> IndexedCppSession::typeAliasesSnapshotShared() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return nullptr;
-    if (clangSession_) return clangSession_->typeAliasesSnapshotShared();
+    if (state_ != CppSessionState::Ready)
+    {
+        return nullptr;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->typeAliasesSnapshotShared();
+    }
     if (!typeAliasesCache_)
     {
         auto merged = reader_.readAllTypeAliases();
@@ -933,10 +1201,17 @@ std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> IndexedCppSession::t
         {
             std::unordered_set<std::string, basic::TransparentStringHash, std::equal_to<>> seen;
             seen.reserve(merged.size() * 2 + overlayTypeAliases_.size());
-            for (const auto& alias : merged) seen.insert(alias.qualifiedName);
+            for (const auto& alias : merged)
+            {
+                seen.insert(alias.qualifiedName);
+            }
             for (const auto& alias : overlayTypeAliases_)
+            {
                 if (seen.insert(alias.qualifiedName).second)
+                {
                     merged.push_back(alias);
+                }
+            }
         }
         typeAliasesCache_ = std::make_shared<const std::vector<CppTypeAliasDeclaration>>(std::move(merged));
     }
@@ -946,66 +1221,112 @@ std::shared_ptr<const std::vector<CppTypeAliasDeclaration>> IndexedCppSession::t
 std::optional<std::vector<CppTypeAliasDeclaration>> IndexedCppSession::typeAliasesSnapshot() const
 {
     const auto shared = typeAliasesSnapshotShared();
-    if (!shared) return std::nullopt;
+    if (!shared)
+    {
+        return std::nullopt;
+    }
     return *shared;
 }
 
 std::shared_ptr<const std::vector<CppEnumDeclaration>> IndexedCppSession::enumsSnapshotShared() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return nullptr;
-    if (clangSession_) return clangSession_->enumsSnapshotShared();
+    if (state_ != CppSessionState::Ready)
+    {
+        return nullptr;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->enumsSnapshotShared();
+    }
     if (!enumsCache_)
+    {
         enumsCache_ = std::make_shared<const std::vector<CppEnumDeclaration>>(reader_.readAllEnums());
+    }
     return enumsCache_;
 }
 
 std::optional<std::vector<CppEnumDeclaration>> IndexedCppSession::enumsSnapshot() const
 {
     const auto shared = enumsSnapshotShared();
-    if (!shared) return std::nullopt;
+    if (!shared)
+    {
+        return std::nullopt;
+    }
     return *shared;
 }
 
 std::shared_ptr<const std::vector<CppGlobalDeclaration>> IndexedCppSession::globalsSnapshotShared() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return nullptr;
-    if (clangSession_) return clangSession_->globalsSnapshotShared();
+    if (state_ != CppSessionState::Ready)
+    {
+        return nullptr;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->globalsSnapshotShared();
+    }
     if (!globalsCache_)
+    {
         globalsCache_ = std::make_shared<const std::vector<CppGlobalDeclaration>>(reader_.readAllGlobals());
+    }
     return globalsCache_;
 }
 
 std::optional<std::vector<CppGlobalDeclaration>> IndexedCppSession::globalsSnapshot() const
 {
     const auto shared = globalsSnapshotShared();
-    if (!shared) return std::nullopt;
+    if (!shared)
+    {
+        return std::nullopt;
+    }
     return *shared;
 }
 
 std::optional<std::vector<CppNamespaceDeclaration>> IndexedCppSession::namespacesSnapshot() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->namespacesSnapshot();
-    if (!namespacesCache_) namespacesCache_ = reader_.readAllNamespaces();
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->namespacesSnapshot();
+    }
+    if (!namespacesCache_)
+    {
+        namespacesCache_ = reader_.readAllNamespaces();
+    }
     return namespacesCache_;
 }
 
 std::optional<std::vector<std::filesystem::path>> IndexedCppSession::sourceFilesSnapshot() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (!reader_.isOpen() && clangSession_) return clangSession_->sourceFilesSnapshot();
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (!reader_.isOpen() && clangSession_)
+    {
+        return clangSession_->sourceFilesSnapshot();
+    }
     return reader_.readSourceFiles();
 }
 
 std::optional<std::vector<CppSourceFileContent>> IndexedCppSession::sourceFileContentsSnapshot() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (!reader_.isOpen() && clangSession_) return clangSession_->sourceFileContentsSnapshot();
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (!reader_.isOpen() && clangSession_)
+    {
+        return clangSession_->sourceFileContentsSnapshot();
+    }
     // AB0 I3 (T151): the consumers (.cppdeps, the index writer) receive this machine's paths.
     if (!depsCache_)
     {
@@ -1018,40 +1339,73 @@ std::optional<std::vector<CppSourceFileContent>> IndexedCppSession::sourceFileCo
 std::optional<basic::Sha256Digest> IndexedCppSession::preprocessingFingerprint() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
     // AB0 S1 (T043): the fingerprint of the header parse is the one stored in the index. A session materialized
     // through the .pch parses an empty consumer buffer with -include-pch, so its own fingerprint describes that
     // buffer, not the headers, and would change the .cppdeps sidecar depending on when materialization happened.
     // The live session's value is used only when the index has none (an entry written without capture).
     ensureMetadataLoadedLocked();
-    if (metadata_.preprocessingFingerprint) return metadata_.preprocessingFingerprint;
-    if (clangSession_) return clangSession_->preprocessingFingerprint();
+    if (metadata_.preprocessingFingerprint)
+    {
+        return metadata_.preprocessingFingerprint;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->preprocessingFingerprint();
+    }
     return metadata_.preprocessingFingerprint;
 }
 
 std::vector<CppTemplateName> IndexedCppSession::templatesSnapshot() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return {};
-    if (clangSession_) return clangSession_->templatesSnapshot();
-    if (!templatesCache_) templatesCache_ = reader_.readAllTemplates();
+    if (state_ != CppSessionState::Ready)
+    {
+        return {};
+    }
+    if (clangSession_)
+    {
+        return clangSession_->templatesSnapshot();
+    }
+    if (!templatesCache_)
+    {
+        templatesCache_ = reader_.readAllTemplates();
+    }
     return *templatesCache_;
 }
 
 std::vector<CppMacroName> IndexedCppSession::macrosSnapshot() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return {};
-    if (clangSession_) return clangSession_->macrosSnapshot();
-    if (!macrosCache_) macrosCache_ = reader_.readAllMacros();
+    if (state_ != CppSessionState::Ready)
+    {
+        return {};
+    }
+    if (clangSession_)
+    {
+        return clangSession_->macrosSnapshot();
+    }
+    if (!macrosCache_)
+    {
+        macrosCache_ = reader_.readAllMacros();
+    }
     return *macrosCache_;
 }
 
 bool IndexedCppSession::recordHasMemberTemplates(std::string_view usr) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return false;
-    if (clangSession_) return clangSession_->recordHasMemberTemplates(usr);
+    if (state_ != CppSessionState::Ready)
+    {
+        return false;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->recordHasMemberTemplates(usr);
+    }
     ensureMetadataLoadedLocked();
     return memberTemplateUsrs_.contains(usr);
 }
@@ -1059,8 +1413,14 @@ bool IndexedCppSession::recordHasMemberTemplates(std::string_view usr) const
 std::vector<std::string> IndexedCppSession::memberTemplateNames() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return {};
-    if (clangSession_) return clangSession_->memberTemplateNames();
+    if (state_ != CppSessionState::Ready)
+    {
+        return {};
+    }
+    if (clangSession_)
+    {
+        return clangSession_->memberTemplateNames();
+    }
     ensureMetadataLoadedLocked();
     return metadata_.memberTemplateNames;
 }
@@ -1068,8 +1428,14 @@ std::vector<std::string> IndexedCppSession::memberTemplateNames() const
 bool IndexedCppSession::hasVariableTemplates() const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return false;
-    if (clangSession_) return clangSession_->hasVariableTemplates();
+    if (state_ != CppSessionState::Ready)
+    {
+        return false;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->hasVariableTemplates();
+    }
     ensureMetadataLoadedLocked();
     return metadata_.hasVariableTemplates;
 }
@@ -1077,11 +1443,19 @@ bool IndexedCppSession::hasVariableTemplates() const
 std::optional<std::string> IndexedCppSession::identifierMacroExpansion(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->identifierMacroExpansion(name);
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->identifierMacroExpansion(name);
+    }
     ensureMetadataLoadedLocked();
     if (const auto it = idMacroMap_.find(name); it != idMacroMap_.end())
+    {
         return it->second;
+    }
     // AB0 S9 (T049): served from the index and not found there.
     traceIndexMiss("identifierMacroExpansion", name, "ausente", name);
     return std::nullopt;
@@ -1090,11 +1464,19 @@ std::optional<std::string> IndexedCppSession::identifierMacroExpansion(std::stri
 std::optional<std::string> IndexedCppSession::macroDefinitionProvenance(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->macroDefinitionProvenance(name);
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->macroDefinitionProvenance(name);
+    }
     ensureMetadataLoadedLocked();
     if (const auto it = macroProvMap_.find(name); it != macroProvMap_.end())
+    {
         return it->second;
+    }
     // AB0 S9 (T049): served from the index and not found there.
     traceIndexMiss("macroDefinitionProvenance", name, "ausente", name);
     return std::nullopt;
@@ -1103,11 +1485,19 @@ std::optional<std::string> IndexedCppSession::macroDefinitionProvenance(std::str
 std::optional<std::string> IndexedCppSession::functionTemplateProvenance(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (clangSession_) return clangSession_->functionTemplateProvenance(name);
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->functionTemplateProvenance(name);
+    }
     ensureMetadataLoadedLocked();
     if (const auto it = fnTemplateProvMap_.find(name); it != fnTemplateProvMap_.end())
+    {
         return it->second;
+    }
     // AB0 S9 (T049): served from the index and not found there.
     traceIndexMiss("functionTemplateProvenance", name, "ausente", name);
     return std::nullopt;
@@ -1116,15 +1506,25 @@ std::optional<std::string> IndexedCppSession::functionTemplateProvenance(std::st
 std::optional<CppRecordValueOperations> IndexedCppSession::recordValueOperations(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || name.empty()) return std::nullopt;
-    if (clangSession_) return clangSession_->recordValueOperations(name);
+    if (state_ != CppSessionState::Ready || name.empty())
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->recordValueOperations(name);
+    }
     if (const auto it = overlayRecordExtras_.find(name); it != overlayRecordExtras_.end())
+    {
         return it->second.valueOperations;
+    }
     if (const auto idx = reader_.findUniqueRecordIndex(name))
     {
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail))
+        {
             return detail.extra.valueOperations;
+        }
         // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
         traceIndexMiss("recordValueOperations", name, "incompleta", name);
         return std::nullopt;
@@ -1134,19 +1534,29 @@ std::optional<CppRecordValueOperations> IndexedCppSession::recordValueOperations
     return std::nullopt;
 }
 
-std::optional<std::vector<CppImplicitLifetimeDeclaration>> IndexedCppSession::implicitLifetimeDeclarations(
-    std::string_view name) const
+std::optional<std::vector<CppImplicitLifetimeDeclaration>>
+IndexedCppSession::implicitLifetimeDeclarations(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || name.empty()) return std::nullopt;
-    if (clangSession_) return clangSession_->implicitLifetimeDeclarations(name);
+    if (state_ != CppSessionState::Ready || name.empty())
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->implicitLifetimeDeclarations(name);
+    }
     if (const auto it = overlayRecordExtras_.find(name); it != overlayRecordExtras_.end())
+    {
         return it->second.implicitLifetimeDeclarations;
+    }
     if (const auto idx = reader_.findUniqueRecordIndex(name))
     {
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail))
+        {
             return detail.extra.implicitLifetimeDeclarations;
+        }
         // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
         traceIndexMiss("implicitLifetimeDeclarations", name, "incompleta", name);
         return std::nullopt;
@@ -1159,15 +1569,26 @@ std::optional<std::vector<CppImplicitLifetimeDeclaration>> IndexedCppSession::im
 std::optional<bool> IndexedCppSession::cRecordHasPlainReplaySyntax(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || name.empty()) return std::nullopt;
-    if (clangSession_) return clangSession_->cRecordHasPlainReplaySyntax(name);
-    if (const auto it = overlayRecordExtras_.find(name); it != overlayRecordExtras_.end() && it->second.cPlainReplaySyntax)
+    if (state_ != CppSessionState::Ready || name.empty())
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->cRecordHasPlainReplaySyntax(name);
+    }
+    if (const auto it = overlayRecordExtras_.find(name);
+        it != overlayRecordExtras_.end() && it->second.cPlainReplaySyntax)
+    {
         return it->second.cPlainReplaySyntax;
+    }
     if (const auto idx = reader_.findUniqueRecordIndex(name))
     {
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail) && detail.extra.cPlainReplaySyntax)
+        {
             return detail.extra.cPlainReplaySyntax;
+        }
         // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
         traceIndexMiss("cRecordHasPlainReplaySyntax", name, "incompleta", name);
         return std::nullopt;
@@ -1180,15 +1601,26 @@ std::optional<bool> IndexedCppSession::cRecordHasPlainReplaySyntax(std::string_v
 std::optional<bool> IndexedCppSession::cppRecordHasPlainReplaySyntax(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || name.empty()) return std::nullopt;
-    if (clangSession_) return clangSession_->cppRecordHasPlainReplaySyntax(name);
-    if (const auto it = overlayRecordExtras_.find(name); it != overlayRecordExtras_.end() && it->second.cppPlainReplaySyntax)
+    if (state_ != CppSessionState::Ready || name.empty())
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->cppRecordHasPlainReplaySyntax(name);
+    }
+    if (const auto it = overlayRecordExtras_.find(name);
+        it != overlayRecordExtras_.end() && it->second.cppPlainReplaySyntax)
+    {
         return it->second.cppPlainReplaySyntax;
+    }
     if (const auto idx = reader_.findUniqueRecordIndex(name))
     {
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail) && detail.extra.cppPlainReplaySyntax)
+        {
             return detail.extra.cppPlainReplaySyntax;
+        }
         // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
         traceIndexMiss("cppRecordHasPlainReplaySyntax", name, "incompleta", name);
         return std::nullopt;
@@ -1201,13 +1633,21 @@ std::optional<bool> IndexedCppSession::cppRecordHasPlainReplaySyntax(std::string
 std::optional<bool> IndexedCppSession::cRecordHasPackedReplaySyntax(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || name.empty()) return std::nullopt;
-    if (clangSession_) return clangSession_->cRecordHasPackedReplaySyntax(name);
+    if (state_ != CppSessionState::Ready || name.empty())
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->cRecordHasPackedReplaySyntax(name);
+    }
     if (const auto idx = reader_.findUniqueRecordIndex(name))
     {
         CppHeaderRecordDetail detail;
         if (reader_.readRecordDetail(*idx, detail) && detail.extra.cPackedReplaySyntax)
+        {
             return detail.extra.cPackedReplaySyntax;
+        }
         // AB0 S9 (T049): the record is in the index, but its detail is unreadable or lacks this answer.
         traceIndexMiss("cRecordHasPackedReplaySyntax", name, "incompleta", name);
         return std::nullopt;
@@ -1219,59 +1659,65 @@ std::optional<bool> IndexedCppSession::cRecordHasPackedReplaySyntax(std::string_
 
 // --- Lazy-materialized Sema / ABI / CodeGen operations ---
 
-std::optional<abi_plan::Plan> IndexedCppSession::cFunctionAbiPlan(
-    std::string_view name, std::string_view canonicalType) const
+std::optional<abi_plan::Plan> IndexedCppSession::cFunctionAbiPlan(std::string_view name,
+                                                                  std::string_view canonicalType) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("cFunctionAbiPlan");
     return clang ? clang->cFunctionAbiPlan(name, canonicalType) : std::nullopt;
 }
 
-std::optional<abi_plan::Plan> IndexedCppSession::cFunctionPointerAbiPlan(
-    std::string_view name, std::string_view canonicalType) const
+std::optional<abi_plan::Plan> IndexedCppSession::cFunctionPointerAbiPlan(std::string_view name,
+                                                                         std::string_view canonicalType) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("cFunctionPointerAbiPlan");
     return clang ? clang->cFunctionPointerAbiPlan(name, canonicalType) : std::nullopt;
 }
 
-std::optional<abi_plan::Plan> IndexedCppSession::cppFunctionPointerAbiPlan(
-    std::string_view qualifiedName, std::string_view usr, std::string_view canonicalPointerType) const
+std::optional<abi_plan::Plan> IndexedCppSession::cppFunctionPointerAbiPlan(std::string_view qualifiedName,
+                                                                           std::string_view usr,
+                                                                           std::string_view canonicalPointerType) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("cppFunctionPointerAbiPlan");
     return clang ? clang->cppFunctionPointerAbiPlan(qualifiedName, usr, canonicalPointerType) : std::nullopt;
 }
 
-std::optional<abi_plan::VariadicCallPlan> IndexedCppSession::cVariadicCallAbiPlan(
-    std::string_view name, std::string_view canonicalType, const std::vector<CppType>& promotedArgs) const
+std::optional<abi_plan::VariadicCallPlan>
+IndexedCppSession::cVariadicCallAbiPlan(std::string_view name, std::string_view canonicalType,
+                                        const std::vector<CppType>& promotedArgs) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("cVariadicCallAbiPlan");
     return clang ? clang->cVariadicCallAbiPlan(name, canonicalType, promotedArgs) : std::nullopt;
 }
 
-std::optional<abi_plan::VariadicCallPlan> IndexedCppSession::cVariadicFunctionPointerCallAbiPlan(
-    std::string_view name, std::string_view canonicalType, const std::vector<CppType>& promotedArgs) const
+std::optional<abi_plan::VariadicCallPlan>
+IndexedCppSession::cVariadicFunctionPointerCallAbiPlan(std::string_view name, std::string_view canonicalType,
+                                                       const std::vector<CppType>& promotedArgs) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("cVariadicFunctionPointerCallAbiPlan");
     return clang ? clang->cVariadicFunctionPointerCallAbiPlan(name, canonicalType, promotedArgs) : std::nullopt;
 }
 
-std::optional<std::string> IndexedCppSession::emitImplicitLifetimeIR(
-    std::string_view name, CppImplicitLifetimeKind kind) const
+std::optional<std::string> IndexedCppSession::emitImplicitLifetimeIR(std::string_view name,
+                                                                     CppImplicitLifetimeKind kind) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("emitImplicitLifetimeIR");
     return clang ? clang->emitImplicitLifetimeIR(name, kind) : std::nullopt;
 }
 
-std::optional<std::string> IndexedCppSession::emitImplicitLifetimeIRBatch(
-    std::span<const CppImplicitLifetimeIRRequest> requests) const
+std::optional<std::string>
+IndexedCppSession::emitImplicitLifetimeIRBatch(std::span<const CppImplicitLifetimeIRRequest> requests) const
 {
     std::lock_guard lock(mutex_);
-    if (requests.empty()) return std::nullopt;
+    if (requests.empty())
+    {
+        return std::nullopt;
+    }
     auto* clang = ensureClangMaterializedLocked("emitImplicitLifetimeIRBatch");
     return clang ? clang->emitImplicitLifetimeIRBatch(requests) : std::nullopt;
 }
@@ -1283,33 +1729,46 @@ std::optional<std::string> IndexedCppSession::emitCTranslationUnitIR() const
     return clang ? clang->emitCTranslationUnitIR() : std::nullopt;
 }
 
-std::optional<std::string> IndexedCppSession::emitCStaticInlineIR(
-    const std::vector<CppCInlineIRExport>& functions,
-    const std::vector<CppCInlineIRExport>& globals) const
+std::optional<std::string> IndexedCppSession::emitCStaticInlineIR(const std::vector<CppCInlineIRExport>& functions,
+                                                                  const std::vector<CppCInlineIRExport>& globals) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("emitCStaticInlineIR");
     return clang ? clang->emitCStaticInlineIR(functions, globals) : std::nullopt;
 }
 
-std::optional<std::string> IndexedCppSession::emitCppInlineIR(
-    const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
-    CppDebugInformation debugInformation) const
+std::optional<std::string> IndexedCppSession::emitCppInlineIR(const std::vector<std::string>& symbols,
+                                                              std::vector<std::string>& emitted,
+                                                              CppDebugInformation debugInformation) const
 {
     std::lock_guard lock(mutex_);
-    if (symbols.empty()) { emitted.clear(); return std::nullopt; }
+    if (symbols.empty())
+    {
+        emitted.clear();
+        return std::nullopt;
+    }
     auto* clang = ensureClangMaterializedLocked("emitCppInlineIR");
-    if (!clang) { emitted.clear(); return std::nullopt; }
+    if (!clang)
+    {
+        emitted.clear();
+        return std::nullopt;
+    }
     return clang->emitCppInlineIR(symbols, emitted, debugInformation);
 }
 
-bool IndexedCppSession::emitCppInlineBitcodeChunks(
-    const std::vector<std::string>& symbols, std::vector<std::string>& emitted,
-    CppDebugInformation debugInformation, const CppBitcodeChunkCallback& callback,
-    std::string& error, std::size_t maxSymbolsPerChunk) const
+bool IndexedCppSession::emitCppInlineBitcodeChunks(const std::vector<std::string>& symbols,
+                                                   std::vector<std::string>& emitted,
+                                                   CppDebugInformation debugInformation,
+                                                   const CppBitcodeChunkCallback& callback, std::string& error,
+                                                   std::size_t maxSymbolsPerChunk) const
 {
     std::lock_guard lock(mutex_);
-    if (symbols.empty()) { emitted.clear(); error.clear(); return true; }
+    if (symbols.empty())
+    {
+        emitted.clear();
+        error.clear();
+        return true;
+    }
     auto* clang = ensureClangMaterializedLocked("emitCppInlineBitcodeChunks");
     if (!clang)
     {
@@ -1320,12 +1779,18 @@ bool IndexedCppSession::emitCppInlineBitcodeChunks(
     return clang->emitCppInlineBitcodeChunks(symbols, emitted, debugInformation, callback, error, maxSymbolsPerChunk);
 }
 
-bool IndexedCppSession::emitCppMemberThunkBitcodeChunks(
-    const std::vector<std::string>& symbols, std::vector<std::string>& emitted, bool allMembers,
-    const CppBitcodeChunkCallback& callback, std::string& error, std::size_t maxSymbolsPerChunk) const
+bool IndexedCppSession::emitCppMemberThunkBitcodeChunks(const std::vector<std::string>& symbols,
+                                                        std::vector<std::string>& emitted, bool allMembers,
+                                                        const CppBitcodeChunkCallback& callback, std::string& error,
+                                                        std::size_t maxSymbolsPerChunk) const
 {
     std::lock_guard lock(mutex_);
-    if (symbols.empty() && !allMembers) { emitted.clear(); error.clear(); return true; }
+    if (symbols.empty() && !allMembers)
+    {
+        emitted.clear();
+        error.clear();
+        return true;
+    }
     auto* clang = ensureClangMaterializedLocked("emitCppMemberThunkBitcodeChunks");
     if (!clang)
     {
@@ -1342,18 +1807,27 @@ std::vector<CppInteropSession::CppInstantiationFailure> IndexedCppSession::cppIn
     return clangSession_ ? clangSession_->cppInstantiationFailures() : std::vector<CppInstantiationFailure>{};
 }
 
-std::vector<std::string> IndexedCppSession::emitCppMemberThunkIR(
-    const std::vector<std::string>& symbols, std::vector<std::string>& emitted, bool allMembers) const
+std::vector<std::string> IndexedCppSession::emitCppMemberThunkIR(const std::vector<std::string>& symbols,
+                                                                 std::vector<std::string>& emitted,
+                                                                 bool allMembers) const
 {
     std::lock_guard lock(mutex_);
-    if (symbols.empty() && !allMembers) { emitted.clear(); return {}; }
+    if (symbols.empty() && !allMembers)
+    {
+        emitted.clear();
+        return {};
+    }
     auto* clang = ensureClangMaterializedLocked("emitCppMemberThunkIR");
-    if (!clang) { emitted.clear(); return {}; }
+    if (!clang)
+    {
+        emitted.clear();
+        return {};
+    }
     return clang->emitCppMemberThunkIR(symbols, emitted, allMembers);
 }
 
-std::optional<std::string> IndexedCppSession::emitCppInterfaceAdapterIR(
-    const CppInterfaceAdapterRequest& request, std::string& error) const
+std::optional<std::string> IndexedCppSession::emitCppInterfaceAdapterIR(const CppInterfaceAdapterRequest& request,
+                                                                        std::string& error) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("emitCppInterfaceAdapterIR");
@@ -1365,8 +1839,8 @@ std::optional<std::string> IndexedCppSession::emitCppInterfaceAdapterIR(
     return clang->emitCppInterfaceAdapterIR(request, error);
 }
 
-std::optional<std::vector<std::uint8_t>> IndexedCppSession::emitCppInterfaceAdapterBitcode(
-    const CppInterfaceAdapterRequest& request, std::string& error) const
+std::optional<std::vector<std::uint8_t>>
+IndexedCppSession::emitCppInterfaceAdapterBitcode(const CppInterfaceAdapterRequest& request, std::string& error) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("emitCppInterfaceAdapterBitcode");
@@ -1380,8 +1854,9 @@ std::optional<std::vector<std::uint8_t>> IndexedCppSession::emitCppInterfaceAdap
 
 // AB0 V1 (C1): every adapter of this session in one object. The index holds no code, so the live session is
 // materialized exactly as for a single adapter; the saving is in the one translation unit, not in avoiding it.
-std::optional<std::vector<std::uint8_t>> IndexedCppSession::emitCppInterfaceAdapterBatchBitcode(
-    std::span<const CppInterfaceAdapterRequest> requests, std::string& error) const
+std::optional<std::vector<std::uint8_t>>
+IndexedCppSession::emitCppInterfaceAdapterBatchBitcode(std::span<const CppInterfaceAdapterRequest> requests,
+                                                       std::string& error) const
 {
     std::lock_guard lock(mutex_);
     auto* clang = ensureClangMaterializedLocked("emitCppInterfaceAdapterBatchBitcode");
@@ -1409,7 +1884,10 @@ bool IndexedCppSession::functionTemplateHasUnboundPack(std::string_view name, st
 std::optional<CppGlobalDeclaration> IndexedCppSession::evaluateObjectMacroConstant(std::string_view name) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
     // AB0 S11 (T073): a constant (or "not a constant") Clang already gave for this macro in a build of the same
     // headers (the .nscppinc identity carries the index's dependency digest, T055) is served without Clang.
     if (const auto cached = incrementalCache_.findObjectMacroConstant(name))
@@ -1419,19 +1897,28 @@ std::optional<CppGlobalDeclaration> IndexedCppSession::evaluateObjectMacroConsta
     }
     traceIndexMiss("evaluateObjectMacroConstant", name, "ausente", name);
     auto* clang = ensureClangMaterializedLocked("evaluateObjectMacroConstant");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->evaluateObjectMacroConstant(name);
     incrementalCache_.recordObjectMacroConstant(std::string(name), result);
     return result;
 }
 
-std::vector<std::optional<CppGlobalDeclaration>> IndexedCppSession::evaluateObjectMacroConstantsBatch(
-    std::span<const std::string> names) const
+std::vector<std::optional<CppGlobalDeclaration>>
+IndexedCppSession::evaluateObjectMacroConstantsBatch(std::span<const std::string> names) const
 {
     std::lock_guard lock(mutex_);
-    if (names.empty()) return {};
+    if (names.empty())
+    {
+        return {};
+    }
     std::vector<std::optional<CppGlobalDeclaration>> results(names.size(), std::nullopt);
-    if (state_ != CppSessionState::Ready) return results;
+    if (state_ != CppSessionState::Ready)
+    {
+        return results;
+    }
     // AB0 S11 (T073): as evaluateObjectMacroConstant, per name; only the names not cached go to Clang, in one
     // batch and in their original order.
     std::vector<std::size_t> pending;
@@ -1448,9 +1935,15 @@ std::vector<std::optional<CppGlobalDeclaration>> IndexedCppSession::evaluateObje
         pending.push_back(i);
         pendingNames.push_back(names[i]);
     }
-    if (pending.empty()) return results;
+    if (pending.empty())
+    {
+        return results;
+    }
     auto* clang = ensureClangMaterializedLocked("evaluateObjectMacroConstantsBatch");
-    if (!clang) return results;
+    if (!clang)
+    {
+        return results;
+    }
     auto fresh = clang->evaluateObjectMacroConstantsBatch(pendingNames);
     for (std::size_t j = 0; j < pending.size() && j < fresh.size(); ++j)
     {
@@ -1460,17 +1953,25 @@ std::vector<std::optional<CppGlobalDeclaration>> IndexedCppSession::evaluateObje
     return results;
 }
 
-std::optional<std::pair<std::uint64_t, bool>> IndexedCppSession::evaluateIntegerConstantExpression(
-    std::string_view expression) const
+std::optional<std::pair<std::uint64_t, bool>>
+IndexedCppSession::evaluateIntegerConstantExpression(std::string_view expression) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
     if (const auto cached = incrementalCache_.findIntegerConstExpr(expression))
+    {
         return *cached;
+    }
     // AB0 S9 (T048): looked up in the incremental cache and not found. The key is the expression itself.
     traceIndexMiss("evaluateIntegerConstantExpression", expression, "ausente", expression);
     auto* clang = ensureClangMaterializedLocked("evaluateIntegerConstantExpression");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->evaluateIntegerConstantExpression(expression);
     incrementalCache_.recordIntegerConstExpr(std::string(expression), result);
     return result;
@@ -1483,12 +1984,19 @@ std::optional<std::string> IndexedCppSession::declareVariableTemplateAccessor(st
     return clang ? clang->declareVariableTemplateAccessor(expression) : std::nullopt;
 }
 
-std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
-    std::string_view name, bool isFunction, std::span<const CppTemplateArgument> arguments) const
+std::optional<CppTemplateInstantiation>
+IndexedCppSession::instantiateTemplate(std::string_view name, bool isFunction,
+                                       std::span<const CppTemplateArgument> arguments) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    {
+        return std::nullopt;
+    }
     const auto key = CppIncrementalTemplateCache::makeTemplateKey("inst", name, isFunction, arguments);
     if (!clangSession_)
     {
@@ -1502,14 +2010,17 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
             if (const auto* delta = incrementalCache_.findInstantiationDelta(key))
             {
                 applyOverlayDeltaLocked(key, *delta);
-                deferredReplays_.push_back(DeferredReplayRequest{
-                    DeferredReplayRequest::Kind::Instantiate, std::string(name), isFunction,
-                    std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()), {}, {}});
+                deferredReplays_.push_back(
+                    DeferredReplayRequest{DeferredReplayRequest::Kind::Instantiate,
+                                          std::string(name),
+                                          isFunction,
+                                          std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()),
+                                          {},
+                                          {}});
                 basic::PhaseCounters::add("cpp.incremental.positive-hit");
                 return cached;
             }
-            if (cached->aliasTarget.has_value() ||
-                (cached->clangUsr && usrExistsInIndexLocked(*cached->clangUsr)))
+            if (cached->aliasTarget.has_value() || (cached->clangUsr && usrExistsInIndexLocked(*cached->clangUsr)))
             {
                 appliedDeltaKeys_.push_back(key);
                 basic::PhaseCounters::add("cpp.incremental.positive-hit");
@@ -1530,7 +2041,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
         traceIndexMiss("instantiateTemplate", key, "no-consultada", name);
     }
     auto* clang = ensureClangMaterializedLocked("instantiateTemplate");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->instantiateTemplate(name, isFunction, arguments);
     if (!result)
     {
@@ -1540,19 +2054,25 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateTemplate(
     {
         auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
-        recordPendingLiveCaptureLocked(
-            key, !isFunction || !mutation.recordUsrs.empty(), true, *clang, &*result, name, std::move(mutation));
+        recordPendingLiveCaptureLocked(key, !isFunction || !mutation.recordUsrs.empty(), true, *clang, &*result, name,
+                                       std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return result;
 }
 
-std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateMakeSharedClass(
-    const CppNativeStruct& structure) const
+std::optional<CppTemplateInstantiation>
+IndexedCppSession::instantiateMakeSharedClass(const CppNativeStruct& structure) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    {
+        return std::nullopt;
+    }
     auto* clang = ensureClangMaterializedLocked("instantiateMakeSharedClass");
     return clang ? clang->instantiateMakeSharedClass(structure) : std::nullopt;
 }
@@ -1560,8 +2080,14 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::instantiateMakeShared
 bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || aliasName.empty()) return false;
-    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly) return false;
+    if (state_ != CppSessionState::Ready || aliasName.empty())
+    {
+        return false;
+    }
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    {
+        return false;
+    }
     const auto key = CppIncrementalTemplateCache::makeTemplateKey("alias", aliasName, false, {});
     if (!clangSession_)
     {
@@ -1593,7 +2119,10 @@ bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName)
         }
     }
     auto* clang = ensureClangMaterializedLocked("instantiateRecordAliasTarget");
-    if (!clang) return false;
+    if (!clang)
+    {
+        return false;
+    }
     const bool ok = clang->instantiateRecordAliasTarget(aliasName);
     if (!ok)
     {
@@ -1606,19 +2135,24 @@ bool IndexedCppSession::instantiateRecordAliasTarget(std::string_view aliasName)
         inst.instantiated = true;
         inst.name = std::string(aliasName);
         incrementalCache_.recordInstantiation(key, inst);
-        recordPendingLiveCaptureLocked(
-            key, true, true, *clang, &inst, aliasName, std::move(mutation));
+        recordPendingLiveCaptureLocked(key, true, true, *clang, &inst, aliasName, std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return ok;
 }
 
-std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
-    std::string_view name, std::span<const CppTemplateArgument> arguments) const
+std::optional<CppTemplateInstantiation>
+IndexedCppSession::deduceClassTemplate(std::string_view name, std::span<const CppTemplateArgument> arguments) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    {
+        return std::nullopt;
+    }
     const auto key = CppIncrementalTemplateCache::makeTemplateKey("ctad", name, false, arguments);
     if (!clangSession_)
     {
@@ -1632,9 +2166,13 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
             if (const auto* delta = incrementalCache_.findInstantiationDelta(key))
             {
                 applyOverlayDeltaLocked(key, *delta);
-                deferredReplays_.push_back(DeferredReplayRequest{
-                    DeferredReplayRequest::Kind::DeduceClass, std::string(name), false,
-                    std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()), {}, {}});
+                deferredReplays_.push_back(
+                    DeferredReplayRequest{DeferredReplayRequest::Kind::DeduceClass,
+                                          std::string(name),
+                                          false,
+                                          std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()),
+                                          {},
+                                          {}});
                 basic::PhaseCounters::add("cpp.incremental.positive-hit");
                 return cached;
             }
@@ -1656,7 +2194,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
         traceIndexMiss("deduceClassTemplate", key, "no-consultada", name);
     }
     auto* clang = ensureClangMaterializedLocked("deduceClassTemplate");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->deduceClassTemplate(name, arguments);
     if (!result)
     {
@@ -1666,8 +2207,7 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
     {
         auto mutation = clang->takeLastMutationRecord();
         incrementalCache_.recordInstantiation(key, *result);
-        recordPendingLiveCaptureLocked(
-            key, true, true, *clang, &*result, name, std::move(mutation));
+        recordPendingLiveCaptureLocked(key, true, true, *clang, &*result, name, std::move(mutation));
         appliedDeltaKeys_.push_back(key);
     }
     return result;
@@ -1676,9 +2216,14 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceClassTemplate(
 std::optional<CppRecordSpecialization> IndexedCppSession::describeRecordSpecialization(std::string_view usr) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || usr.empty()) return std::nullopt;
-    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    if (state_ != CppSessionState::Ready || usr.empty())
+    {
         return std::nullopt;
+    }
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    {
+        return std::nullopt;
+    }
     if (const auto it = overlayRecordSpecs_.find(usr); it != overlayRecordSpecs_.end())
     {
         basic::PhaseCounters::add("cpp.incremental.describe-spec-hit");
@@ -1695,17 +2240,24 @@ std::optional<CppRecordSpecialization> IndexedCppSession::describeRecordSpeciali
         return std::nullopt;
     }
     auto* clang = ensureClangMaterializedLocked("describeRecordSpecialization");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto desc = clang->describeRecordSpecialization(usr);
     incrementalCache_.recordRecordSpecialization(std::string(usr), desc);
     return desc;
 }
 
-std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplateCall(
-    std::string_view name, std::span<const CppTemplateArgument> arguments) const
+std::optional<CppTemplateInstantiation>
+IndexedCppSession::deduceFunctionTemplateCall(std::string_view name,
+                                              std::span<const CppTemplateArgument> arguments) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
     const auto key = CppIncrementalTemplateCache::makeTemplateKey("fn", name, true, arguments);
     if (!clangSession_)
     {
@@ -1724,9 +2276,13 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
             if (const auto* delta = incrementalCache_.findInstantiationDelta(key))
             {
                 applyOverlayDeltaLocked(key, *delta);
-                deferredReplays_.push_back(DeferredReplayRequest{
-                    DeferredReplayRequest::Kind::DeduceFn, std::string(name), true,
-                    std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()), {}, {}});
+                deferredReplays_.push_back(
+                    DeferredReplayRequest{DeferredReplayRequest::Kind::DeduceFn,
+                                          std::string(name),
+                                          true,
+                                          std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()),
+                                          {},
+                                          {}});
                 basic::PhaseCounters::add("cpp.incremental.positive-hit");
                 return cached;
             }
@@ -1742,7 +2298,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
         return served;
     }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCall");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->deduceFunctionTemplateCall(name, arguments);
     if (!result)
     {
@@ -1754,23 +2313,28 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            const bool touchesRecords = !mutation.recordUsrs.empty() ||
-                result->memberNamespace.has_value();
-            recordPendingLiveCaptureLocked(
-                key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
+            const bool touchesRecords = !mutation.recordUsrs.empty() || result->memberNamespace.has_value();
+            recordPendingLiveCaptureLocked(key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
     return result;
 }
 
-std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplateCallWithExplicit(
-    std::string_view name, std::span<const CppTemplateArgument> arguments,
-    std::span<const CppTemplateArgument> explicitArguments) const
+std::optional<CppTemplateInstantiation>
+IndexedCppSession::deduceFunctionTemplateCallWithExplicit(std::string_view name,
+                                                          std::span<const CppTemplateArgument> arguments,
+                                                          std::span<const CppTemplateArgument> explicitArguments) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
-    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
+    if (options_.language != CppLanguageMode::Cpp || options_.macroExpansionOnly)
+    {
+        return std::nullopt;
+    }
     const auto key = CppIncrementalTemplateCache::makeTemplateKey("fn-exp", name, true, arguments, explicitArguments);
     if (!clangSession_)
     {
@@ -1790,9 +2354,12 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
             {
                 applyOverlayDeltaLocked(key, *delta);
                 deferredReplays_.push_back(DeferredReplayRequest{
-                    DeferredReplayRequest::Kind::DeduceFnExplicit, std::string(name), true,
+                    DeferredReplayRequest::Kind::DeduceFnExplicit,
+                    std::string(name),
+                    true,
                     std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()),
-                    std::vector<CppTemplateArgument>(explicitArguments.begin(), explicitArguments.end()), {}});
+                    std::vector<CppTemplateArgument>(explicitArguments.begin(), explicitArguments.end()),
+                    {}});
                 basic::PhaseCounters::add("cpp.incremental.positive-hit");
                 return cached;
             }
@@ -1808,7 +2375,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
         return served;
     }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionTemplateCallWithExplicit");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->deduceFunctionTemplateCallWithExplicit(name, arguments, explicitArguments);
     if (!result)
     {
@@ -1820,22 +2390,23 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionTemplat
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            const bool touchesRecords = !mutation.recordUsrs.empty() ||
-                result->memberNamespace.has_value();
-            recordPendingLiveCaptureLocked(
-                key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
+            const bool touchesRecords = !mutation.recordUsrs.empty() || result->memberNamespace.has_value();
+            recordPendingLiveCaptureLocked(key, touchesRecords, true, *clang, &*result, name, std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
     return result;
 }
 
-std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCall(
-    std::string_view name, std::span<const CppTemplateArgument> arguments,
-    const CppMacroCallSite& site) const
+std::optional<CppTemplateInstantiation>
+IndexedCppSession::deduceFunctionMacroCall(std::string_view name, std::span<const CppTemplateArgument> arguments,
+                                           const CppMacroCallSite& site) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready) return std::nullopt;
+    if (state_ != CppSessionState::Ready)
+    {
+        return std::nullopt;
+    }
     const auto key = CppIncrementalTemplateCache::makeTemplateKey("macro", name, true, arguments, {}, &site);
     if (!clangSession_)
     {
@@ -1854,9 +2425,13 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
             if (const auto* delta = incrementalCache_.findInstantiationDelta(key))
             {
                 applyOverlayDeltaLocked(key, *delta);
-                deferredReplays_.push_back(DeferredReplayRequest{
-                    DeferredReplayRequest::Kind::DeduceMacro, std::string(name), true,
-                    std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()), {}, site});
+                deferredReplays_.push_back(
+                    DeferredReplayRequest{DeferredReplayRequest::Kind::DeduceMacro,
+                                          std::string(name),
+                                          true,
+                                          std::vector<CppTemplateArgument>(arguments.begin(), arguments.end()),
+                                          {},
+                                          site});
                 basic::PhaseCounters::add("cpp.incremental.positive-hit");
                 return cached;
             }
@@ -1872,7 +2447,10 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
         return served;
     }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCall");
-    if (!clang) return std::nullopt;
+    if (!clang)
+    {
+        return std::nullopt;
+    }
     auto result = clang->deduceFunctionMacroCall(name, arguments, site);
     if (!result)
     {
@@ -1884,29 +2462,35 @@ std::optional<CppTemplateInstantiation> IndexedCppSession::deduceFunctionMacroCa
         incrementalCache_.recordInstantiation(key, *result);
         if (result->instantiated)
         {
-            recordPendingLiveCaptureLocked(
-                key, !mutation.recordUsrs.empty(), true, *clang, &*result, name, std::move(mutation));
+            recordPendingLiveCaptureLocked(key, !mutation.recordUsrs.empty(), true, *clang, &*result, name,
+                                           std::move(mutation));
             appliedDeltaKeys_.push_back(key);
         }
     }
     return result;
 }
 
-std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFunctionMacroCallsBatch(
-    std::span<const CppMacroCallRequest> requests) const
+std::vector<std::optional<CppTemplateInstantiation>>
+IndexedCppSession::deduceFunctionMacroCallsBatch(std::span<const CppMacroCallRequest> requests) const
 {
     std::lock_guard lock(mutex_);
-    if (requests.empty()) return {};
+    if (requests.empty())
+    {
+        return {};
+    }
     std::vector<std::optional<CppTemplateInstantiation>> results(requests.size(), std::nullopt);
-    if (state_ != CppSessionState::Ready) return results;
+    if (state_ != CppSessionState::Ready)
+    {
+        return results;
+    }
     std::vector<std::string> keys;
     std::vector<std::size_t> pending;
     std::vector<CppMacroCallRequest> pendingRequests;
     keys.reserve(requests.size());
     for (std::size_t i = 0; i < requests.size(); ++i)
     {
-        keys.push_back(CppIncrementalTemplateCache::makeTemplateKey(
-            "macro", requests[i].name, true, requests[i].arguments, {}, &requests[i].site));
+        keys.push_back(CppIncrementalTemplateCache::makeTemplateKey("macro", requests[i].name, true,
+                                                                    requests[i].arguments, {}, &requests[i].site));
         if (!clangSession_)
         {
             if (incrementalCache_.isInstantiationAbsent(keys.back()))
@@ -1925,9 +2509,12 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
                 if (const auto* delta = incrementalCache_.findInstantiationDelta(keys.back()))
                 {
                     applyOverlayDeltaLocked(keys.back(), *delta);
-                    deferredReplays_.push_back(DeferredReplayRequest{
-                        DeferredReplayRequest::Kind::DeduceMacro, requests[i].name, true,
-                        requests[i].arguments, {}, requests[i].site});
+                    deferredReplays_.push_back(DeferredReplayRequest{DeferredReplayRequest::Kind::DeduceMacro,
+                                                                     requests[i].name,
+                                                                     true,
+                                                                     requests[i].arguments,
+                                                                     {},
+                                                                     requests[i].site});
                     basic::PhaseCounters::add("cpp.incremental.positive-hit");
                     results[i] = *cached;
                     continue;
@@ -1948,9 +2535,15 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
         pending.push_back(i);
         pendingRequests.push_back(requests[i]);
     }
-    if (pending.empty()) return results;
+    if (pending.empty())
+    {
+        return results;
+    }
     auto* clang = ensureClangMaterializedLocked("deduceFunctionMacroCallsBatch");
-    if (!clang) return results;
+    if (!clang)
+    {
+        return results;
+    }
     auto fresh = clang->deduceFunctionMacroCallsBatch(pendingRequests);
     const auto batchMutation = clang->takeLastMutationRecord();
     for (std::size_t j = 0; j < pending.size() && j < fresh.size(); ++j)
@@ -1973,12 +2566,13 @@ std::vector<std::optional<CppTemplateInstantiation>> IndexedCppSession::deduceFu
                 else
                 {
                     if (fresh[j]->clangUsr && !fresh[j]->clangUsr->empty())
+                    {
                         itemMutation.functionUsrs.push_back(*fresh[j]->clangUsr);
+                    }
                     itemMutation.recordUsrs = batchMutation.recordUsrs;
                 }
-                recordPendingLiveCaptureLocked(
-                    keys[i], !itemMutation.recordUsrs.empty(), true, *clang, &*fresh[j],
-                    requests[i].name, std::move(itemMutation));
+                recordPendingLiveCaptureLocked(keys[i], !itemMutation.recordUsrs.empty(), true, *clang, &*fresh[j],
+                                               requests[i].name, std::move(itemMutation));
                 appliedDeltaKeys_.push_back(keys[i]);
             }
         }
@@ -2014,30 +2608,44 @@ std::optional<bool> compareIndexedRecords(const CppRecordDeclaration& self, cons
         return std::nullopt;
     }
     // T189: a different ODR hash means a different definition; Clang is not asked.
-    if (*other.odrHash != *self.odrHash) return false;
+    if (*other.odrHash != *self.odrHash)
+    {
+        return false;
+    }
     // T190: the same ODR hash with a different size or alignment is still a different record.
-    if (other.sizeBits != self.sizeBits || other.alignmentBits != self.alignmentBits) return false;
-    if (other.sourceProvenance == self.sourceProvenance) return true;
+    if (other.sizeBits != self.sizeBits || other.alignmentBits != self.alignmentBits)
+    {
+        return false;
+    }
+    if (other.sourceProvenance == self.sourceProvenance)
+    {
+        return true;
+    }
     reason = kRecordCompareProvenanceDiffers;
     return std::nullopt;
 }
-}
+} // namespace
 
-std::optional<bool> IndexedCppSession::compareRecordFromIndex(
-    const CppInteropSession& other, std::string_view name, std::string_view& reason) const
+std::optional<bool> IndexedCppSession::compareRecordFromIndex(const CppInteropSession& other, std::string_view name,
+                                                              std::string_view& reason) const
 {
     reason = kRecordCompareUnreadableDetail;
     // ODR hashes cannot establish equivalence across language modes or standards.
     // Leave the decision to the structural comparison of the materialized ASTs.
     const auto selfOptions = optionsSnapshot();
     const auto otherOptions = other.optionsSnapshot();
-    if (selfOptions.targetTriple != otherOptions.targetTriple ||
-        selfOptions.language != otherOptions.language ||
-        selfOptions.languageStandard != otherOptions.languageStandard) return std::nullopt;
+    if (selfOptions.targetTriple != otherOptions.targetTriple || selfOptions.language != otherOptions.language ||
+        selfOptions.languageStandard != otherOptions.languageStandard)
+    {
+        return std::nullopt;
+    }
     std::optional<CppHeaderRecordDetail> selfDetail;
     {
         std::lock_guard lock(mutex_);
-        if (state_ != CppSessionState::Ready) return std::nullopt;
+        if (state_ != CppSessionState::Ready)
+        {
+            return std::nullopt;
+        }
         if (clangSession_)
         {
             reason = kRecordCompareAlreadyLive;
@@ -2052,9 +2660,15 @@ std::optional<bool> IndexedCppSession::compareRecordFromIndex(
         else
         {
             const auto idx = reader_.findUniqueRecordIndex(name);
-            if (!idx) return std::nullopt;
+            if (!idx)
+            {
+                return std::nullopt;
+            }
             CppHeaderRecordDetail detail;
-            if (!reader_.readRecordDetail(*idx, detail)) return std::nullopt;
+            if (!reader_.readRecordDetail(*idx, detail))
+            {
+                return std::nullopt;
+            }
             selfDetail = std::move(detail);
         }
     }
@@ -2102,12 +2716,16 @@ std::optional<bool> IndexedCppSession::compareRecordFromIndex(
         const CppRecordDeclaration* match = nullptr;
         std::size_t matches = 0;
         if (snapshot)
+        {
             for (const auto& record : *snapshot)
+            {
                 if (record.qualifiedName == name)
                 {
                     match = &record;
                     ++matches;
                 }
+            }
+        }
         if (matches != 1)
         {
             reason = kRecordCompareOtherNotIndexed;
@@ -2116,19 +2734,27 @@ std::optional<bool> IndexedCppSession::compareRecordFromIndex(
         answer = compareIndexedRecords(selfDetail->record, *match, reason);
     }
     // T192: one count per comparison answered without Clang.
-    if (answer) basic::PhaseCounters::add("cpp.record-compare.index-hit");
+    if (answer)
+    {
+        basic::PhaseCounters::add("cpp.record-compare.index-hit");
+    }
     if (basic::DiagnosticTrace::enabled(basic::DiagnosticTrace::Channel::Compare))
+    {
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Compare,
-            "index " + std::string(name) + " answer=" +
-            (answer ? (*answer ? "equal" : "different") : "none") +
-            (reason.empty() ? std::string() : " reason=" + std::string(reason)));
+                                      "index " + std::string(name) +
+                                          " answer=" + (answer ? (*answer ? "equal" : "different") : "none") +
+                                          (reason.empty() ? std::string() : " reason=" + std::string(reason)));
+    }
     return answer;
 }
 
 std::optional<std::string> IndexedCppSession::cppExceptionTypeDescriptor(std::string_view usr) const
 {
     std::lock_guard lock(mutex_);
-    if (usr.empty()) return std::nullopt;
+    if (usr.empty())
+    {
+        return std::nullopt;
+    }
     auto* clang = ensureClangMaterializedLocked("cppExceptionTypeDescriptor");
     return clang ? clang->cppExceptionTypeDescriptor(usr) : std::nullopt;
 }
@@ -2137,29 +2763,50 @@ std::optional<std::string> IndexedCppSession::cppExceptionTypeDescriptor(std::st
 std::optional<bool> IndexedCppSession::declaresRecordUsr(std::string_view usr) const
 {
     std::lock_guard lock(mutex_);
-    if (state_ != CppSessionState::Ready || usr.empty()) return std::nullopt;
-    if (clangSession_) return clangSession_->declaresRecordUsr(usr);
-    if (overlayRecordByUsr_.contains(usr)) return true;
-    if (!reader_.isOpen()) return std::nullopt;
+    if (state_ != CppSessionState::Ready || usr.empty())
+    {
+        return std::nullopt;
+    }
+    if (clangSession_)
+    {
+        return clangSession_->declaresRecordUsr(usr);
+    }
+    if (overlayRecordByUsr_.contains(usr))
+    {
+        return true;
+    }
+    if (!reader_.isOpen())
+    {
+        return std::nullopt;
+    }
     return usrExistsInIndexLocked(usr);
 }
 
-std::optional<bool> IndexedCppSession::structurallyEquivalentRecordFromIndex(
-    const CppInteropSession& other, std::string_view name) const
+std::optional<bool> IndexedCppSession::structurallyEquivalentRecordFromIndex(const CppInteropSession& other,
+                                                                             std::string_view name) const
 {
-    if (&other == this) return true;
+    if (&other == this)
+    {
+        return true;
+    }
     std::string_view reason;
     return compareRecordFromIndex(other, name, reason);
 }
 
-std::optional<bool> IndexedCppSession::structurallyEquivalentRecord(
-    const CppInteropSession& other, std::string_view name) const
+std::optional<bool> IndexedCppSession::structurallyEquivalentRecord(const CppInteropSession& other,
+                                                                    std::string_view name) const
 {
-    if (&other == this) return true;
+    if (&other == this)
+    {
+        return true;
+    }
 
     // AB0 T189-T191: the index answers first (equal, and now also different); Clang only when it cannot.
     std::string_view reason;
-    if (const auto answer = compareRecordFromIndex(other, name, reason)) return answer;
+    if (const auto answer = compareRecordFromIndex(other, name, reason))
+    {
+        return answer;
+    }
     // AB0 T192: every comparison that falls to Clang, with its reason.
     if (reason == kRecordCompareAlreadyLive)
     {
@@ -2176,13 +2823,19 @@ std::optional<bool> IndexedCppSession::structurallyEquivalentRecord(
         std::lock_guard lock(mutex_);
         selfClang = ensureClangMaterializedLocked("structurallyEquivalentRecord");
     }
-    if (!selfClang) return std::nullopt;
+    if (!selfClang)
+    {
+        return std::nullopt;
+    }
 
     const CppInteropSession* otherTarget = &other;
     if (const auto* otherIndexed = dynamic_cast<const IndexedCppSession*>(&other))
     {
         auto* otherClang = otherIndexed->materializeForExternalComparison();
-        if (!otherClang) return std::nullopt;
+        if (!otherClang)
+        {
+            return std::nullopt;
+        }
         otherTarget = otherClang;
     }
     return selfClang->structurallyEquivalentRecord(*otherTarget, name);
@@ -2199,13 +2852,19 @@ void IndexedCppSession::releaseAst()
 {
     std::lock_guard lock(mutex_);
     flushIncrementalCacheLocked();
-    if (clangSession_) clangSession_->releaseAst();
+    if (clangSession_)
+    {
+        clangSession_->releaseAst();
+    }
 }
 
 CppSessionCloseResult IndexedCppSession::close()
 {
     std::lock_guard lock(mutex_);
-    if (state_ == CppSessionState::Closed) return {};
+    if (state_ == CppSessionState::Closed)
+    {
+        return {};
+    }
     state_ = CppSessionState::Closing;
     flushIncrementalCacheLocked();
     CppSessionCloseResult result;
@@ -2227,4 +2886,4 @@ CppSessionCloseResult IndexedCppSession::close()
     state_ = CppSessionState::Closed;
     return result;
 }
-}
+} // namespace nativesharp::interop

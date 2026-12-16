@@ -24,13 +24,21 @@ namespace
 bool sessionHasTemplatesOrInlineCode(const CppInteropSession& session)
 {
     if (!session.templatesSnapshot().empty() || !session.memberTemplateNames().empty())
+    {
         return true;
+    }
     if (const auto records = session.recordsSnapshotShared())
     {
         for (const auto& r : *records)
         {
-            if (r.hasConstructorTemplates) return true;
-            if (r.isCxx && !r.methods.empty()) return true;
+            if (r.hasConstructorTemplates)
+            {
+                return true;
+            }
+            if (r.isCxx && !r.methods.empty())
+            {
+                return true;
+            }
         }
     }
     if (const auto functions = session.freeFunctionsSnapshotShared())
@@ -38,14 +46,15 @@ bool sessionHasTemplatesOrInlineCode(const CppInteropSession& session)
         for (const auto& fn : *functions)
         {
             if (fn.isCStaticInlineDefinition || fn.cppInternalDefinition)
+            {
                 return true;
+            }
         }
     }
     return false;
 }
 
-std::filesystem::path libraryPchPathFor(const std::filesystem::path& libraryDir,
-                                        const CppHeaderIndexReader& reader)
+std::filesystem::path libraryPchPathFor(const std::filesystem::path& libraryDir, const CppHeaderIndexReader& reader)
 {
     const std::string digestHex = basic::sha256Hex(reader.dependencyTableDigest());
     return libraryDir / ("session-" + digestHex.substr(0, 16) + ".pch");
@@ -58,8 +67,7 @@ std::filesystem::path flatPchPathFor(const std::filesystem::path& dir, std::stri
     return dir / (std::string(key) + "-" + digestHex.substr(0, 16) + ".pch");
 }
 
-CppInteropDeclarationSummary summarizeDeclarations(const CppHeaderIndexReader& reader,
-                                                   std::string_view indexFile,
+CppInteropDeclarationSummary summarizeDeclarations(const CppHeaderIndexReader& reader, std::string_view indexFile,
                                                    std::string_view pchFile)
 {
     CppInteropDeclarationSummary summary;
@@ -72,16 +80,15 @@ CppInteropDeclarationSummary summarizeDeclarations(const CppHeaderIndexReader& r
         summary.enumCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::EnumTable)].count;
         summary.typeAliasCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::TypeAliasTable)].count;
         summary.globalCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::GlobalAndMacroTable)].count;
-        summary.templateCount = hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::TemplateSummaryTable)].count;
+        summary.templateCount =
+            hdr->sections[static_cast<std::size_t>(CppHeaderIndexSection::TemplateSummaryTable)].count;
         summary.macroCount = reader.readAllMacros().size();
     }
     return summary;
 }
 
-basic::Sha256Digest incrementalCacheIdentity(const basic::Sha256Digest& configHash,
-                                             std::string_view headersHashHex,
-                                             std::string_view compilerBuildId,
-                                             std::string_view clangVer)
+basic::Sha256Digest incrementalCacheIdentity(const basic::Sha256Digest& configHash, std::string_view headersHashHex,
+                                             std::string_view compilerBuildId, std::string_view clangVer)
 {
     std::vector<std::uint8_t> bytes;
     const std::string_view tag = "NativeSharp.CppIncrementalIdentity.v9";
@@ -94,27 +101,24 @@ basic::Sha256Digest incrementalCacheIdentity(const basic::Sha256Digest& configHa
     bytes.insert(bytes.end(), headersHashHex.begin(), headersHashHex.end());
     return basic::sha256(bytes);
 }
-}
+} // namespace
 
-CppCachedSessionFactory::CppCachedSessionFactory(
-    std::shared_ptr<CppInteropSessionFactory> underlying,
-    CppHeaderCacheConfig config)
+CppCachedSessionFactory::CppCachedSessionFactory(std::shared_ptr<CppInteropSessionFactory> underlying,
+                                                 CppHeaderCacheConfig config)
     : underlying_(std::move(underlying)), config_(std::move(config))
 {
     if (config_.compilerBuildId.empty())
+    {
         config_.compilerBuildId = std::string(kCompilerReleaseVersion);
+    }
 }
 
-bool CppCachedSessionFactory::publishSessionCacheEntry(
-    const CppInteropSession& session,
-    const std::filesystem::path& outDir,
-    bool emitPch,
-    std::string_view compilerBuildId,
-    std::string& outKey,
-    bool& outEmittedPch,
-    std::string& error,
-    const std::filesystem::path* prebuiltPch,
-    CppInteropLibraryIdentity* outIdentity)
+bool CppCachedSessionFactory::publishSessionCacheEntry(const CppInteropSession& session,
+                                                       const std::filesystem::path& outDir, bool emitPch,
+                                                       std::string_view compilerBuildId, std::string& outKey,
+                                                       bool& outEmittedPch, std::string& error,
+                                                       const std::filesystem::path* prebuiltPch,
+                                                       CppInteropLibraryIdentity* outIdentity)
 {
     outKey.clear();
     outEmittedPch = false;
@@ -141,7 +145,9 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
 
     const auto indexPath = libraryDir / std::string(CppInteropProjectCache::kDeclarationsFileName);
     if (!CppHeaderIndexWriter::writeFromSession(session, indexPath, buildId, clangVer, error))
+    {
         return false;
+    }
 
     // Load written index bytes into memory (populating the experimental RAM store and keeping the file unlocked).
     std::vector<std::uint8_t> indexBytes;
@@ -181,16 +187,27 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
                     bool baseBuilt = false;
                     std::string stackError;
                     stacked = ensureCppBasePch(options, *plan, basePath, baseBuilt, stackError) &&
-                        emitStackedCppGroupPch(options, *plan, basePath, pchPath, stackError);
-                    if (!stacked) basic::PhaseCounters::add("cpp.base-pch.fallback");
+                              emitStackedCppGroupPch(options, *plan, basePath, pchPath, stackError);
+                    if (!stacked)
+                    {
+                        basic::PhaseCounters::add("cpp.base-pch.fallback");
+                    }
                 }
-                else basic::PhaseCounters::add("cpp.base-pch.no-base");
+                else
+                {
+                    basic::PhaseCounters::add("cpp.base-pch.no-base");
+                }
             }
             if (!outEmittedPch)
             {
-                if (stacked) outEmittedPch = true;
-                else if (emitClangPrecompiledHeader(options, pchPath, pchError))
+                if (stacked)
+                {
                     outEmittedPch = true;
+                }
+                else if (emitClangPrecompiledHeader(options, pchPath, pchError))
+                {
+                    outEmittedPch = true;
+                }
             }
         }
         else
@@ -208,14 +225,17 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
     {
         const std::string optionsHash = basic::sha256Hex(computeCppHeaderConfigHash(options));
         const std::string headersHash = basic::sha256Hex(writtenIndex.dependencyTableDigest());
-        const auto identity = CppInteropProjectCache::makeLibraryIdentity(
-            outDir, options, outKey, optionsHash, headersHash, clangVer, buildId);
+        const auto identity = CppInteropProjectCache::makeLibraryIdentity(outDir, options, outKey, optionsHash,
+                                                                          headersHash, clangVer, buildId);
         const auto headers = writtenIndex.readDependencies();
-        const auto summary = summarizeDeclarations(
-            writtenIndex, CppInteropProjectCache::kDeclarationsFileName, pchFileName);
+        const auto summary =
+            summarizeDeclarations(writtenIndex, CppInteropProjectCache::kDeclarationsFileName, pchFileName);
         writtenIndex.close();
         CppInteropProjectCache::syncLibraryManifest(identity, headers, summary);
-        if (outIdentity) *outIdentity = identity;
+        if (outIdentity)
+        {
+            *outIdentity = identity;
+        }
     }
     return true;
 }
@@ -223,7 +243,9 @@ bool CppCachedSessionFactory::publishSessionCacheEntry(
 CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, CppCancellationToken cancellation)
 {
     if (!underlying_)
+    {
         return CppSessionOpenFailure{"factory", "underlying C/C++ session factory is null", {}};
+    }
 
     // Bypass header index cache for specialized preprocessing-trace or macro-expansion-only sessions.
     // AB0 S1 (T038): only macro-expansion-only sessions bypass the cache now. A session that captures its
@@ -247,8 +269,7 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     // AB0 V1: opening a session is the single most expensive thing in a cold build, and the trace needs
     //     to name which session it was, not only that one was opened. The key is what the caches are
     //     indexed by, so it is the name a reader can follow across the counters and the cache files.
-    const basic::DiagnosticTraceScope openScope(basic::DiagnosticTrace::Channel::Session,
-        "open " + key);
+    const basic::DiagnosticTraceScope openScope(basic::DiagnosticTrace::Channel::Session, "open " + key);
     const auto configHash = computeCppHeaderConfigHash(options);
     const std::string optionsHashHex = basic::sha256Hex(configHash);
 
@@ -259,9 +280,13 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
 
     // AB0 T184: "trace cpp-session-index-miss <reason> key=<key> dir=<dir> [detail]", so a full parse in a warm
     // build says why the index entry was not served.
-    const auto traceSessionMiss = [&key](std::string_view reason, const std::filesystem::path& dir,
-                                         std::string_view detail) {
-        if (!basic::PhaseTraceLog::enabled()) return;
+    const auto traceSessionMiss =
+        [&key](std::string_view reason, const std::filesystem::path& dir, std::string_view detail)
+    {
+        if (!basic::PhaseTraceLog::enabled())
+        {
+            return;
+        }
         const auto dirText = dir.generic_u8string();
         std::string line = "cpp-session-index-miss ";
         line += reason;
@@ -275,8 +300,12 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         basic::PhaseTraceLog::record(line);
     };
 
-    auto tryCacheDir = [&](const std::filesystem::path& dir, bool isLocalRoot) -> std::unique_ptr<CppInteropSession> {
-        if (dir.empty()) return nullptr;
+    auto tryCacheDir = [&](const std::filesystem::path& dir, bool isLocalRoot) -> std::unique_ptr<CppInteropSession>
+    {
+        if (dir.empty())
+        {
+            return nullptr;
+        }
         std::error_code ec;
         const auto libDir = CppInteropProjectCache::libraryDirectoryFor(dir, options, key);
         const auto structuredIndexPath = libDir / std::string(CppInteropProjectCache::kDeclarationsFileName);
@@ -340,42 +369,46 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         }
 
         std::optional<std::filesystem::path> pchPath;
-        const auto candidatePch = structuredLayout
-            ? libraryPchPathFor(libDir, reader)
-            : flatPchPathFor(dir, key, reader);
+        const auto candidatePch =
+            structuredLayout ? libraryPchPathFor(libDir, reader) : flatPchPathFor(dir, key, reader);
         if (std::filesystem::is_regular_file(candidatePch, ec) && !ec)
+        {
             pchPath = candidatePch;
+        }
 
         const std::string headersHashHex = basic::sha256Hex(reader.dependencyTableDigest());
-        const basic::Sha256Digest incrementalIdentity = incrementalCacheIdentity(
-            configHash, headersHashHex, config_.compilerBuildId, clangVer);
+        const basic::Sha256Digest incrementalIdentity =
+            incrementalCacheIdentity(configHash, headersHashHex, config_.compilerBuildId, clangVer);
 
         std::optional<std::filesystem::path> incrementalPath;
         std::optional<CppInteropLibraryIdentity> identity;
         if (config_.localCacheDir && !config_.localCacheDir->empty())
         {
             incrementalPath = localLibraryDir / std::string(CppInteropProjectCache::kSpecializationsFileName);
-            identity = CppInteropProjectCache::makeLibraryIdentity(
-                *config_.localCacheDir, options, key, optionsHashHex, headersHashHex, clangVer, config_.compilerBuildId);
+            identity = CppInteropProjectCache::makeLibraryIdentity(*config_.localCacheDir, options, key, optionsHashHex,
+                                                                   headersHashHex, clangVer, config_.compilerBuildId);
             std::string pchFileName;
             if (pchPath)
             {
                 const auto u8 = pchPath->filename().u8string();
                 pchFileName.assign(reinterpret_cast<const char*>(u8.data()), u8.size());
             }
-            const auto summary = summarizeDeclarations(
-                reader, CppInteropProjectCache::kDeclarationsFileName, pchFileName);
+            const auto summary =
+                summarizeDeclarations(reader, CppInteropProjectCache::kDeclarationsFileName, pchFileName);
             CppInteropProjectCache::syncLibraryManifest(*identity, reader.readDependencies(), summary);
         }
 
         // AB0 S0 (T015): the session is served from the header index instead of a full Clang parse.
         basic::PhaseCounters::add("cpp.session.index-hit");
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
-            "index-hit " + key + " pch=" + (pchPath ? "yes" : "no"));
-        auto session = std::make_unique<IndexedCppSession>(
-            options, std::move(reader), indexPath, std::move(pchPath),
-            std::move(incrementalPath), incrementalIdentity, underlying_);
-        if (identity) session->setCacheIdentity(std::move(*identity));
+                                      "index-hit " + key + " pch=" + (pchPath ? "yes" : "no"));
+        auto session =
+            std::make_unique<IndexedCppSession>(options, std::move(reader), indexPath, std::move(pchPath),
+                                                std::move(incrementalPath), incrementalIdentity, underlying_);
+        if (identity)
+        {
+            session->setCacheIdentity(std::move(*identity));
+        }
         return session;
     };
 
@@ -383,21 +416,24 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
     for (const auto& dir : config_.readOnlyCacheDirs)
     {
         if (auto hit = tryCacheDir(dir, false))
+        {
             return hit;
+        }
     }
 
     // Level 2: project-local CppInterop cache (<artifacts>/CppInterop/<lib>-<key8>/).
     if (config_.localCacheDir)
     {
         if (auto hit = tryCacheDir(*config_.localCacheDir, true))
+        {
             return hit;
+        }
     }
 
     // Cache miss: open live ClangSession via underlying factory.
     // AB0 S0 (T014): every underlying open is a full Clang parse of the session's headers.
     basic::PhaseCounters::add("cpp.session.full-parse");
-    basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
-        "full-parse " + key);
+    basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session, "full-parse " + key);
     std::filesystem::path earlyPchPath;
     std::future<bool> earlyPch;
     if (!localLibraryDir.empty() && config_.emitPchForTemplatesOrInline && !cppBasePchEnabled())
@@ -405,66 +441,79 @@ CppSessionOpenResult CppCachedSessionFactory::open(CppSessionOptions options, Cp
         std::error_code dirEc;
         std::filesystem::create_directories(localLibraryDir, dirEc);
         static std::atomic<std::uint64_t> earlyOrdinal{0};
-        earlyPchPath = localLibraryDir /
+        earlyPchPath =
+            localLibraryDir /
             ("session-early-" + std::to_string(earlyOrdinal.fetch_add(1, std::memory_order_relaxed)) + ".pch");
-        earlyPch = std::async(std::launch::async, [earlyOptions = options, path = earlyPchPath]() {
-            std::string earlyError;
-            return emitClangPrecompiledHeader(earlyOptions, path, earlyError);
-        });
+        earlyPch = std::async(std::launch::async,
+                              [earlyOptions = options, path = earlyPchPath]()
+                              {
+                                  std::string earlyError;
+                                  return emitClangPrecompiledHeader(earlyOptions, path, earlyError);
+                              });
     }
+
     struct EarlyPchCleanup
     {
         std::future<bool>& pending;
         const std::filesystem::path& path;
+
         ~EarlyPchCleanup()
         {
-            if (pending.valid()) pending.wait();
+            if (pending.valid())
+            {
+                pending.wait();
+            }
             std::error_code ignored;
-            if (!path.empty()) std::filesystem::remove(path, ignored);
+            if (!path.empty())
+            {
+                std::filesystem::remove(path, ignored);
+            }
         }
     } earlyPchCleanup{earlyPch, earlyPchPath};
+
     auto opened = underlying_->open(options, std::move(cancellation));
     auto* sessionPtr = std::get_if<std::unique_ptr<CppInteropSession>>(&opened);
     if (!sessionPtr || !*sessionPtr)
+    {
         return opened;
+    }
 
     // Publish atomically into Level 2 local cache (best-effort; never fail compilation on cache write error).
-    if (config_.localCacheDir && !config_.localCacheDir->empty() &&
-        (*sessionPtr)->state() == CppSessionState::Ready)
+    if (config_.localCacheDir && !config_.localCacheDir->empty() && (*sessionPtr)->state() == CppSessionState::Ready)
     {
         std::string outKey;
         bool emittedPch = false;
         std::string publishErr;
         CppInteropLibraryIdentity publishedIdentity;
         const bool earlyBuilt = earlyPch.valid() && earlyPch.get();
-        const bool earlyUsable = earlyBuilt &&
-            computeCppHeaderCacheKey((*sessionPtr)->optionsSnapshot(), config_.compilerBuildId, clangVer) == key;
+        const bool earlyUsable = earlyBuilt && computeCppHeaderCacheKey((*sessionPtr)->optionsSnapshot(),
+                                                                        config_.compilerBuildId, clangVer) == key;
         const bool published = publishSessionCacheEntry(
-            **sessionPtr, *config_.localCacheDir, config_.emitPchForTemplatesOrInline,
-            config_.compilerBuildId, outKey, emittedPch, publishErr,
-            earlyUsable ? &earlyPchPath : nullptr, &publishedIdentity);
+            **sessionPtr, *config_.localCacheDir, config_.emitPchForTemplatesOrInline, config_.compilerBuildId, outKey,
+            emittedPch, publishErr, earlyUsable ? &earlyPchPath : nullptr, &publishedIdentity);
         if (published)
         {
             if (!publishedIdentity.libraryDir.empty())
             {
-                const auto indexPath = publishedIdentity.libraryDir /
-                    std::string(CppInteropProjectCache::kDeclarationsFileName);
-                const auto incrementalPath = publishedIdentity.libraryDir /
-                    std::string(CppInteropProjectCache::kSpecializationsFileName);
-                const auto incIdentity = incrementalCacheIdentity(
-                    configHash, publishedIdentity.headersHash, config_.compilerBuildId, clangVer);
-                auto wrapped = std::make_unique<IndexedCppSession>(
-                    options, std::move(*sessionPtr), indexPath, incrementalPath, incIdentity);
+                const auto indexPath =
+                    publishedIdentity.libraryDir / std::string(CppInteropProjectCache::kDeclarationsFileName);
+                const auto incrementalPath =
+                    publishedIdentity.libraryDir / std::string(CppInteropProjectCache::kSpecializationsFileName);
+                const auto incIdentity = incrementalCacheIdentity(configHash, publishedIdentity.headersHash,
+                                                                  config_.compilerBuildId, clangVer);
+                auto wrapped = std::make_unique<IndexedCppSession>(options, std::move(*sessionPtr), indexPath,
+                                                                   incrementalPath, incIdentity);
                 wrapped->setCacheIdentity(std::move(publishedIdentity));
                 *sessionPtr = std::move(wrapped);
             }
             basic::PhaseCounters::add("cpp.session.index-publish");
         }
         basic::DiagnosticTrace::write(basic::DiagnosticTrace::Channel::Session,
-            std::string("index-publish ") + outKey + (published ? " ok" : " failed: " + publishErr) +
-            (emittedPch ? " with-pch" : " no-pch"));
+                                      std::string("index-publish ") + outKey +
+                                          (published ? " ok" : " failed: " + publishErr) +
+                                          (emittedPch ? " with-pch" : " no-pch"));
     }
 
     return opened;
 }
-}
+} // namespace nativesharp::interop
