@@ -70,3 +70,9 @@ El formato obligatorio en CppCachedSessionFactory, IndexedCppSession y DriverArt
 CppCachedSessionFactory identifica en --time el resultado de la consulta por biblioteca y la causa de leer cabeceras. Si se pide capturar el preprocesamiento y la sesión carece de huella, devuelve la sesión real sin publicar una identidad local. IndexedCppSession mide los intentos de PCH y distingue su uso efectivo de una lectura de cabeceras. Conserva el contador histórico de materialización. Las decisiones sobre recordUsrs preceden al traslado de la mutación. clang-tidy queda limpio en las dos unidades.
 
 Se mantiene la comprobación de dependencias transitivas, opciones ordenadas y tipos importados de CppMemberProjectionCache. El caso de tres bibliotecas en T19/shared O0–O3 recupera tres proyecciones ante edición local, dos al cambiar la independiente y solo una cuando cambia el tamaño compartido por las otras dos. T18b/M05h-confirmed coincide con T00 en 36 resultados. En T19/cppAll se comprueban orden de cabeceras, macro contextual y __TIME__ sin huella. El índice puede tener PCH disponible sin abrirlo. T19/emitAll documenta aperturas reales y recuperaciones.
+
+## T19 · Dependencias importadas por función
+
+FunctionProducts identifica al proveedor de cada método estático escalar por símbolo ABI único. Los símbolos ambiguos, plantillas externas y contextos incompletos vuelven al análisis normal. Los objetos C++ siguen bajo el driver. Esta selección solo se activa con NSC_INCREMENTAL_FUNCTIONS=1.
+
+En T19/cppAll se compararon 36 pares EXE/PDB con ejecución O0–O3. Al pasar de int a long long se conservaron tres de cuatro HIR y MIR. En T19/shared el cambio de layout compartido y la edición de la entrada dejan una función reutilizable de cuatro. Los 20 pares coinciden. Análisis de FunctionProducts limpio. Queda por medir el coste de indexar los métodos en sesiones grandes.

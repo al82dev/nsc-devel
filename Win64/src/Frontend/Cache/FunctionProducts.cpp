@@ -55,15 +55,64 @@ bool scalar(std::string_view type)
            type == "builtin:short" || type == "builtin:ushort" || type == "builtin:char";
 }
 
+using Imports = std::unordered_map<std::string, std::string>;
+
+// Use the actual ABI symbol to associate a static scalar call with its
+// provider. Ambiguous providers or incomplete sessions cannot establish it.
+Imports importedSignatures(const ProjectCompilation& compilation)
+{
+    Imports result;
+    for (const auto& project : compilation.cppProjectSessions())
+    {
+        for (const auto& session : project.sessions)
+        {
+            if (!session)
+            {
+                return {};
+            }
+            const auto identity = session->cacheIdentity();
+            const auto preprocessing = session->preprocessingFingerprint();
+            const auto records = session->recordsSnapshotShared();
+            if (!records)
+            {
+                return {};
+            }
+            std::string key;
+            if (identity && preprocessing && !identity->optionsHash.empty() && !identity->headersHash.empty() &&
+                !identity->abi.empty() && !identity->libraryKey.empty())
+            {
+                key = Graph::digest(Graph::field(identity->libraryKey) + Graph::field(identity->abi) +
+                                    Graph::field(identity->headersHash) + Graph::field(identity->optionsHash) +
+                                    Graph::field(basic::sha256Hex(*preprocessing)) +
+                                    Graph::field(session->activeSpecializationDigest()));
+            }
+            for (const auto& record : *records)
+            {
+                for (const auto& method : record.methods)
+                {
+                    if (method.isStatic && method.externalSymbol && !method.externalSymbol->empty())
+                    {
+                        auto [entry, unique] = result.try_emplace(*method.externalSymbol, key);
+                        if (!unique)
+                        {
+                            entry->second.clear();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}
+
 std::string signature(const ClassMemberSymbol& member, const ProjectNameLookup& names,
-                      const ProjectCompilation& compilation)
+                      const ProjectCompilation& compilation, const Imports& imports)
 {
     if (member.kind != ClassMemberKind::Method || !member.isStatic || member.isReferenceReturn || member.isVirtual ||
         member.isAbstract || member.isImportedC || member.isExternC || member.isVariadic || member.isExportedC ||
-        member.isPrecompiled || member.isCompilerGenerated || member.isCppExternal || member.isUserOperator ||
-        member.effects.bits() || !member.declaredErrorTypeKey.empty() ||
-        member.declaringTypeOrdinal >= names.namedTypes().size() || !scalar(member.declaredTypeKey) ||
-        member.declaredOwnership != sema::OwnershipKind::None)
+        member.isPrecompiled || member.isCompilerGenerated || member.isUserOperator || member.effects.bits() ||
+        !member.declaredErrorTypeKey.empty() || member.declaringTypeOrdinal >= names.namedTypes().size() ||
+        !scalar(member.declaredTypeKey) || member.declaredOwnership != sema::OwnershipKind::None)
     {
         return {};
     }
@@ -76,6 +125,22 @@ std::string signature(const ClassMemberSymbol& member, const ProjectNameLookup& 
                          Graph::field(names.namedTypes()[member.declaringTypeOrdinal].identity.key()) +
                          Graph::field(member.signatureKey) + Graph::field(member.declaredTypeKey) +
                          Graph::field(std::to_string(static_cast<unsigned>(member.inliningPolicy)));
+    if (member.isCppExternal)
+    {
+        const auto provider = imports.find(member.cppExternalSymbol);
+        if (provider == imports.end() || provider->second.empty() || member.cppConstructedResult ||
+            member.cppTemplateSpecialization || member.cppDeleted ||
+            std::any_of(member.cppObjectSizeModes.begin(), member.cppObjectSizeModes.end(),
+                        [](auto mode)
+                        {
+                            return mode != 0;
+                        }))
+        {
+            return {};
+        }
+        result += Graph::field("cpp") + Graph::field(provider->second) + Graph::field(member.cppExternalSymbol) +
+                  Graph::field(member.cppDllImport ? "dll" : "direct");
+    }
     for (const auto& parameter : member.parameters)
     {
         if (parameter.passKind != ParameterPassKind::Value || !scalar(parameter.typeKey) ||
@@ -299,7 +364,7 @@ FunctionProducts* FunctionProducts::forMir(const ProjectOopHirModel* model)
 void FunctionProducts::initialize(const std::filesystem::path& root)
 {
     const auto& compilation = compilation_;
-    if (root.empty() || !compilation.projectGraph() || !compilation.cppProjectSessions().empty())
+    if (root.empty() || !compilation.projectGraph())
     {
         return;
     }
@@ -315,14 +380,15 @@ void FunctionProducts::initialize(const std::filesystem::path& root)
     const auto& names = *compilation.nameLookup();
     const auto members = compilation.memberModel()->members();
     const auto& bodies = *compilation.methodBodyModel();
+    const auto imports = importedSignatures(compilation);
     std::vector<std::string> signatures;
     signatures.reserve(members.size());
     slots_.resize(members.size());
     for (std::size_t i = 0; i < members.size(); ++i)
     {
-        signatures.push_back(signature(members[i], names, compilation));
+        signatures.push_back(signature(members[i], names, compilation, imports));
         auto& slot = slots_[i];
-        if (signatures.back().empty())
+        if (signatures.back().empty() || members[i].isCppExternal)
         {
             continue;
         }
