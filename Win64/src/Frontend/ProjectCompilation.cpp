@@ -4,6 +4,7 @@
 #include "Cache/CachePayloadReader.h"
 #include "Cache/CachePayloadWriter.h"
 #include "Cache/SyntaxProductCacheCodec.h"
+#include "Cache/SourceSyntaxCache.h"
 #include "Internal/ProjectPhaseTimer.h"
 #include "../Basic/PhaseCounters.h"
 #include "../Basic/PhaseTraceLog.h"
@@ -8098,6 +8099,17 @@ bool ProjectCompilation::parseSyntaxUnits(
         experimentalCppStaticFieldProvider_ || cppPrecompiledParserTypeProvider_;
     const std::size_t progressTotal = visibleSourceCount(units_, sourceManager_);
     std::atomic_size_t completed = 0;
+    internal::SourceSyntaxCache sourceCache;
+    // C++ overlays and token rewriting depend on a live import session.
+    // Leave those inputs on the normal path until that context is proven.
+    if (lexicalOk && cppProjectSessions_.empty() && !cppInteropSession_ &&
+        parserTypes.empty() && cppNamespaces.empty() && cppImportedTypeAliases_.empty() &&
+        std::any_of(units_.begin(), units_.end(), [](const auto& unit) {
+            return !unit->isPrecompiled() && !unit->isSyntaxValid() &&
+                unit->tokens().size() >= internal::SourceSyntaxCache::minimumTokens;
+        }))
+        sourceCache.initialize(templateCacheRoot_, units_.size(), *projectGraph_,
+            projectLoadOptions_, knownTypesByProject, cppRangeCandidates);
     bool syntaxOk = lexicalOk;
     std::vector<diagnostics::DiagnosticEngine> localDiagnostics;
     localDiagnostics.reserve(units_.size());
@@ -8108,8 +8120,25 @@ bool ProjectCompilation::parseSyntaxUnits(
         if (cppRangeCandidates) units_[index]->enableCppRangeCandidates();
         syntaxWorkers.submit([&, index](std::size_t)
         {
-            units_[index]->parse(localDiagnostics[index], *knownTypesByProject.at(units_[index]->projectOrdinal()),
-                                 scopedNames[index] ? &*scopedNames[index] : nullptr);
+            auto& unit = *units_[index];
+            const auto* source = sourceManager_.getFile(unit.fileId());
+            const bool eligible = source != nullptr && !scopedNames[index] &&
+                sourceCache.identify(index, unit, *source);
+            std::unique_ptr<ast::AstArena> arena;
+            ast::AstNode* tree = nullptr;
+            if (eligible && sourceCache.restore(index, unit, *source, arena, tree))
+            {
+                unit.arena_ = std::move(arena);
+                unit.syntaxTree_ = tree;
+                unit.syntaxValid_ = true;
+            }
+            else
+            {
+                unit.parse(localDiagnostics[index], *knownTypesByProject.at(unit.projectOrdinal()),
+                    scopedNames[index] ? &*scopedNames[index] : nullptr);
+                if (eligible && unit.isSyntaxValid() && localDiagnostics[index].diagnostics().empty())
+                    sourceCache.publish(index, unit);
+            }
             const auto sourceName = sourceManager_.getPath(SourceLocation(units_[index]->fileId(), 0U));
             const std::filesystem::path sourcePath(std::u8string(sourceName.begin(), sourceName.end()));
             if (!isMetadataBackedVirtualSource(sourcePath))
@@ -8138,6 +8167,7 @@ bool ProjectCompilation::parseSyntaxUnits(
     {
         return false;
     }
+    sourceCache.finish(reportSink_);
     // EN: C2-02. A call argument that names an argument-list macro stands for its elements, in order, as the C
     //     preprocessor expands it: `aiGetMaterialColor(m, AI_MATKEY_COLOR, &c)` passes `"$clr.diffuse", 0, 0`. A unit
     //     that declares a variable, parameter, field or member with the macro's name keeps NativeSharp's lookup.
