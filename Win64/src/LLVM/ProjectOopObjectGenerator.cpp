@@ -34,6 +34,7 @@
 #include "Internal/PhaseClock.h"
 #include "Internal/SourceDependencyIndex.h"
 #include "Internal/ThinLtoBackend.h"
+#include "../Basic/PhaseTraceLog.h"
 
 #include <algorithm>
 #include <atomic>
@@ -971,15 +972,89 @@ void processObjectCodeUnit(
 ///     Devuelve false con `error` si la particion no se puede construir. No es seguro entre
 ///     hilos para una misma `partition`.
 bool buildObjectPartition(const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectOopMirModel& mirModel,
-                          std::size_t partitionCount, std::span<const std::uint8_t> reachableDefinitions,
-                          ProjectOopCodePartition& partition, ColdLlvmPreambleTelemetry& telemetry, std::string& error)
+                          ProjectOopCodePartitionPolicy policy, std::size_t partitionCount,
+                          std::span<const std::uint8_t> reachableDefinitions, ProjectOopCodePartition& partition,
+                          ColdLlvmPreambleTelemetry& telemetry, std::string& error)
 {
     const PhaseClock partitionBuildClock;
     const bool built =
-        partition.build(mirModel, partitionCount, error, ProjectOopCodePartitionPolicy::DeterministicIncremental,
-                        std::string_view{}, reachableDefinitions, &nameLookup);
+        partition.build(mirModel, partitionCount, error, policy, std::string_view{}, reachableDefinitions, &nameLookup);
     telemetry.partitionBuildMicros = partitionBuildClock.elapsedMicros();
     return built;
+}
+
+enum class PartitionExperiment
+{
+    Off,
+    Debug,
+    Balanced
+};
+
+PartitionExperiment partitionExperiment()
+{
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "NSC_EXPERIMENTAL_PARTITIONS") != 0)
+    {
+        return PartitionExperiment::Off;
+    }
+#else
+    const char* value = std::getenv("NSC_EXPERIMENTAL_PARTITIONS");
+#endif
+    const std::string_view mode = value ? value : "";
+    const auto result = mode == "debug"      ? PartitionExperiment::Debug
+                        : mode == "balanced" ? PartitionExperiment::Balanced
+                                             : PartitionExperiment::Off;
+#ifdef _WIN32
+    std::free(value);
+#endif
+    return result;
+}
+
+// The lowering request supplies source checksums and definition ordinals for
+// imported helpers. A declaration alone cannot carry the callee's inline scope.
+bool completeDebugImports(const ProjectOopCodePartition& partition, const frontend::ProjectOopMirModel& mir)
+{
+    if (partition.hasUntransportableRequiredInlining() || !mir.fieldInitializers().empty())
+    {
+        return false;
+    }
+    const auto functions = mir.functions();
+    std::size_t imports = 0;
+    for (const auto& unit : partition.units())
+    {
+        for (auto ordinal : unit.declarationOrdinals)
+        {
+            if (ordinal >= functions.size())
+            {
+                return false;
+            }
+            const auto& fn = functions[ordinal];
+            if (!fn.isStatic || fn.isLambda || fn.isCppExternal || fn.isExportedC || fn.isImportedC ||
+                fn.isImportedNative || fn.isVariadic || !fn.cleanupRegions.empty() ||
+                fn.exceptionFlow.requiresPersonality)
+            {
+                return false;
+            }
+            if (partition.unitForFunction(ordinal) == unit.ordinal ||
+                fn.inliningPolicy == frontend::InliningPolicy::Forbidden)
+            {
+                continue;
+            }
+            if (fn.inliningPolicy != frontend::InliningPolicy::Required ||
+                !std::binary_search(unit.inlineHelperOrdinals.begin(), unit.inlineHelperOrdinals.end(), ordinal))
+            {
+                return false;
+            }
+            ++imports;
+        }
+    }
+    if (imports && basic::PhaseTraceLog::enabled())
+    {
+        basic::PhaseTraceLog::record("llvm-debug-inline imports=" + std::to_string(imports));
+    }
+    return imports != 0;
 }
 
 bool requiresWholeModuleInlining(const frontend::ProjectOopMirModel& mirModel,
@@ -1967,8 +2042,16 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     const std::span<const std::uint8_t> reachableDefinitions = functionAnalysis.reachableDefinitions();
 
     ProjectOopCodePartition partition;
-    if (!buildObjectPartition(nameLookup, mirModel, partitionCount, reachableDefinitions, partition, preambleTelemetry,
-                              error))
+    // Keep the experiment out of both object and complete-build caches.
+    const auto experiment =
+        !addressSanitizer_ && (!cache || !cache->enabled()) && linkTimeOptimization == LinkTimeOptimizationMode::None
+            ? partitionExperiment()
+            : PartitionExperiment::Off;
+    const auto policy = experiment == PartitionExperiment::Balanced
+                            ? ProjectOopCodePartitionPolicy::Balanced
+                            : ProjectOopCodePartitionPolicy::DeterministicIncremental;
+    if (!buildObjectPartition(nameLookup, mirModel, policy, partitionCount, reachableDefinitions, partition,
+                              preambleTelemetry, error))
     {
         return nullptr;
     }
@@ -1981,7 +2064,8 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     // transports transportable bodies as available_externally into consumer partitions so builds
     // remain partitioned unless an untransportable Required body forces monolithic mode.
     const bool requiresWholeModuleDebugInlining =
-        debugInformation == DebugInformationKind::Full && optimizationLevel != LlvmOptimizationLevel::O0;
+        debugInformation == DebugInformationKind::Full && optimizationLevel != LlvmOptimizationLevel::O0 &&
+        (experiment == PartitionExperiment::Off || !completeDebugImports(partition, mirModel));
     const bool anyRequiredInlining = requiresWholeModuleInlining(mirModel, reachableDefinitions);
     const bool requiresWholeModuleRequiredInlining = partition.hasUntransportableRequiredInlining();
     // Full LTO deliberately keeps the complete program in one LLVM module. This makes

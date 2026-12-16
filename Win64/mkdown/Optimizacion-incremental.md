@@ -94,3 +94,20 @@ LlvmModule registra con --time el tiempo conjunto de impresión y hash, el ident
 Antes de consultar objetos con el candidato, T20fmt/ir comparó el proveedor original y CNG en 16 módulos y 4096 claves que varían CPU, características, triple, layout, política, optimización, depuración e inlining. Las claves coinciden, el digest del conjunto empieza en eb8a8d27. Medianas de 21 repeticiones tras dos de calentamiento. Para 2048 funciones, de 1,71–1,74 ms a 1,44–1,47 ms. Para una función el resultado es inconcluso. El coste aislado del hash no se deduce del total.
 
 T20 registra 144 cálculos reales en 60 casos con EXE y PDB coincidentes. T20/split divide los objetos entre dos raíces nuevas y recupera por IR 9 unidades a O0 y una por nivel O1–O3. Los productos y ejecuciones coinciden. ThinLTO efectivo O1–O3 omite el cálculo. A O0 el driver avisa que usa particionado normal. clang-tidy limpio. No se extrapola el ahorro al ciclo de compilación.
+
+## T21 · Particiones con depuración y distribución por coste
+
+ProjectOopObjectGenerator usa el cierre transitivo de inlineHelperOrdinals y los checksums de fuentes que ya recibe el lowering. El modo experimental permite cruzar particiones a definiciones forceinline transportadas con cuerpo y a llamadas noinline. Requiere al menos una importación y rechaza, entre otros, inicializadores de campos, capturas, manejo de excepciones, dependencias automáticas entre unidades y estáticos no transportables. Full LTO conserva el módulo único.
+
+Para reproducir, usar --no-artifact-cache y NSC_EXPERIMENTAL_PARTITIONS=debug o balanced. Queda fuera de cachés, sanitización y LTO. La política ordinaria sigue vigente por defecto. Los bytes de PE y PDB cambian al variar la partición física. Dentro de cada modo coinciden con uno y cuatro trabajadores. T21/debug registra 24 compilaciones y ejecuciones, cuatro unidades frente a una en O1–O3. Los informes scopes.log comparan Transform → Mix → Triple, archivos con SHA, líneas 7 y 3, desplazamientos, padres y cierres en CodeView y PDB, normalizando índices de tipos. O0 mantiene cuatro unidades. Los 54 controles ordinary, static y full mantienen una unidad. clang-tidy limpio.
+
+T21/balance y T21/pub miden cuatro rondas alternadas sobre 193 funciones con cuatro trabajadores sin depuración. La tabla indica mediana original → reparto por complejidad. Con 8 unidades O0 y 16 optimizadas, el máximo suma fases locales por unidad y la publicación se repite aparte en serie sobre los objetos reales y raíces nuevas. No se agrega al total.
+
+| Nivel | Total ms | Unidad más lenta ms | RAM pico MB decimales | Publicación ms |
+|---|---:|---:|---:|---:|
+| O0 | 112,5 → 113 | 10,8 → 9,3 | 53,4 → 52,4 | 19,7 → 19,6 |
+| O1 | 206,5 → 200,5 | 56,0 → 30,1 | 61,8 → 60,3 | 36,1 → 35,4 |
+| O2 | 293,5 → 253 | 124,5 → 39,8 | 61,2 → 61,1 | 35,8 → 36,6 |
+| O3 | 292,5 → 263 | 118,3 → 45,0 | 61,4 → 61,1 | 33,1 → 34,3 |
+
+La distribución por complejidad aprovecha el reparto determinista existente. No depende del historial ni de los trabajadores, pero editar un cuerpo puede cambiar más unidades. Se mantiene experimental.
