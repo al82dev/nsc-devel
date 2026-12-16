@@ -1913,6 +1913,12 @@ bool OopLlvmImplementation::defineDestructionEntries(std::string& error)
             }
             for (const auto& init : mirModel_.fieldInitializers())
                 collectConstructedTypes(init.value.get());
+            // Generic destruction entries are weak_odr COMDATs. A different module can
+            // construct the object and the linker can select this copy of its destructor.
+            // Keep the complete chain even when this module only references the type.
+            for (const auto& table : mirModel_.dispatchTables())
+                if (!table.isImported && !table.genericSpecializationKey.empty())
+                    liveDispatchTypes.insert(table.typeOrdinal);
             std::vector<std::size_t> work(liveDispatchTypes.begin(), liveDispatchTypes.end());
             while (!work.empty())
             {

@@ -140,6 +140,11 @@ ProjectOopFunctionReachabilityAnalysis::ProjectOopFunctionReachabilityAnalysis(
                     (fn.constructor && fn.isStatic))
                     addReachableFunction(ordinal, work);
             }
+            // A generic COMDAT descriptor may be selected for instances constructed by
+            // a precompiled library. Keep its destructor bodies and dispatch dependencies.
+            for (const auto& table : mirModel_.dispatchTables())
+                if (!table.isImported && !table.genericSpecializationKey.empty())
+                    markTypeConstructed(table.typeOrdinal, visitedConstructedTypes, visitedValueTypes, work);
             addReachableFunctionName(mirModel_.panicHandlerMangledName(), work);
             for (const frontend::ProjectOopMirFieldInitializer& initializer : mirModel_.fieldInitializers())
             {
