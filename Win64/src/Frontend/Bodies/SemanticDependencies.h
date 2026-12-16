@@ -109,10 +109,15 @@ public:
                              field(function.signatureKey);
             declare(compilation, key, function, function.definitionSyntax);
         }
+        typeFacts(compilation);
         for (const auto& call : model.calls())
         {
             const auto consumer = call.callerMethodMemberOrdinal;
             lookup(consumer, call.methodName);
+            if (consumer < ids.size() && !call.receiverTypeKey.empty())
+            {
+                facts["B" + ids[consumer]].inputs.insert("V" + call.receiverTypeKey);
+            }
             for (const auto ordinal : call.candidateMemberOrdinals)
             {
                 candidate(consumer, ordinal);
@@ -120,6 +125,11 @@ public:
             if (call.selectedMemberOrdinal)
             {
                 candidate(consumer, *call.selectedMemberOrdinal);
+                if (consumer < ids.size() && *call.selectedMemberOrdinal < members.size() &&
+                    requestsInlining(members[*call.selectedMemberOrdinal].inliningPolicy))
+                {
+                    facts["B" + ids[consumer]].inputs.insert("B" + ids[*call.selectedMemberOrdinal]);
+                }
             }
         }
         for (const auto& call : model.namespaceFunctionCalls())
@@ -132,6 +142,12 @@ public:
             if (call.selectedFunctionOrdinal)
             {
                 candidate(call.callerCallableOrdinal, members.size() + *call.selectedFunctionOrdinal);
+                if (call.callerCallableOrdinal < ids.size() && *call.selectedFunctionOrdinal < functions.size() &&
+                    requestsInlining(functions[*call.selectedFunctionOrdinal].inliningPolicy))
+                {
+                    facts["B" + ids[call.callerCallableOrdinal]].inputs.insert(
+                        "B" + ids[members.size() + *call.selectedFunctionOrdinal]);
+                }
             }
         }
         for (const auto& name : model.nameBindings())
@@ -148,6 +164,128 @@ public:
     bool complete = true;
 
 private:
+    void typeFacts(const ProjectCompilation& compilation)
+    {
+        const auto types = compilation.nameLookup()->namedTypes();
+        const auto members = compilation.memberModel()->members();
+        const auto& inheritance = *compilation.inheritanceModel();
+        const auto& interfaces = *compilation.interfaceModel();
+        const auto key = [&](std::size_t index)
+        {
+            return "type:" + types[index].identity.key();
+        };
+        for (std::size_t i = 0; i < types.size(); ++i)
+        {
+            const auto& type = types[i];
+            const auto name = key(i);
+            auto& layout = facts["L" + name];
+            auto& dispatch = facts["V" + name];
+            layout.value = field(number(type.kind));
+            if (type.syntax)
+            {
+                layout.value += field(type.syntax->auxiliaryText());
+            }
+            dispatch.value = field(number(type.accessibility)) + field(number(type.isAbstract)) +
+                             field(number(type.isSealed)) + field(number(type.kind));
+            const auto base = type.kind == NamedTypeDeclarationKind::Struct ? inheritance.structBaseTypeOrdinal(i)
+                                                                            : inheritance.baseTypeOrdinal(i);
+            if (base && *base < types.size())
+            {
+                layout.inputs.insert("L" + key(*base));
+                dispatch.inputs.insert("V" + key(*base));
+            }
+            for (const auto provider : interfaces.interfacesOfClass(i))
+            {
+                if (provider < types.size())
+                {
+                    dispatch.inputs.insert("V" + key(provider));
+                }
+            }
+            if (const auto* info = interfaces.interfaceInfo(i))
+            {
+                for (const auto provider : info->directBaseInterfaceOrdinals)
+                {
+                    if (provider < types.size())
+                    {
+                        dispatch.inputs.insert("V" + key(provider));
+                    }
+                }
+            }
+        }
+        for (std::size_t i = 0; i < members.size(); ++i)
+        {
+            const auto& m = members[i];
+            const auto owner = key(m.declaringTypeOrdinal);
+            auto& signature = facts["D" + ids[i]];
+            for (bool flag : {m.isStatic, m.isReadonly, m.isConst, m.isVirtual, m.isOverride, m.isNewSlot, m.isAbstract,
+                              m.isSealed, m.isVolatile, m.isUnsafe, m.isNoHeap})
+            {
+                signature.value += flag ? '1' : '0';
+            }
+            if (m.kind == ClassMemberKind::Field && !m.isStatic)
+            {
+                auto& layout = facts["L" + owner];
+                // A set of fields alone would miss a physical reorder.
+                layout.value += field(ids[i]);
+                for (const auto& offset : {m.explicitFieldOffset, m.explicitFieldAlignment, m.explicitBitOffset,
+                                           m.explicitBitWidth, m.explicitBitStorageSize})
+                {
+                    layout.value += field(offset ? number(*offset) : "");
+                }
+                layout.inputs.insert("D" + ids[i]);
+            }
+            if (m.isVirtual || m.isOverride || m.isAbstract ||
+                types[m.declaringTypeOrdinal].kind == NamedTypeDeclarationKind::Interface)
+            {
+                auto& dispatch = facts["V" + owner];
+                dispatch.value += field(ids[i]);
+                dispatch.inputs.insert("D" + ids[i]);
+            }
+            if (!m.isStatic)
+            {
+                facts["B" + ids[i]].inputs.insert("V" + owner);
+            }
+        }
+        for (const auto& table : interfaces.tablePlans())
+        {
+            auto& dispatch = facts["V" + key(table.classTypeOrdinal)];
+            dispatch.value += field(key(table.interfaceTypeOrdinal));
+            for (const auto target : table.implementationMemberOrdinals)
+            {
+                if (target && *target < ids.size())
+                {
+                    dispatch.value += field(ids[*target]);
+                    dispatch.inputs.insert("D" + ids[*target]);
+                }
+                else
+                {
+                    dispatch.value += field("");
+                }
+            }
+        }
+    }
+
+    void layoutInput(Fact& consumer, std::string_view type)
+    {
+        while (const auto element = ProjectMemberModel::fixedArrayElementTypeKey(type))
+        {
+            if (element->size() >= type.size())
+            {
+                break;
+            }
+            const auto offset = type.find(*element);
+            if (offset == std::string_view::npos)
+            {
+                break;
+            }
+            type = type.substr(offset, element->size());
+        }
+        if (type.starts_with("type:"))
+        {
+            consumer.inputs.insert("L" + std::string(type));
+        }
+    }
+
     template <class T> static std::string number(T value)
     {
         return std::to_string(static_cast<std::uint64_t>(value));
@@ -189,8 +327,14 @@ private:
         contract = field(symbol.declaredTypeKey) + field(symbol.declaredErrorTypeKey) +
                    field(number(symbol.accessibility)) + field(number(symbol.effects.bits())) +
                    field(number(symbol.declaredOwnership)) + field(number(symbol.isReferenceReturn));
+        contract += field(number(symbol.inliningPolicy));
+        layoutInput(it->second, symbol.declaredTypeKey);
         for (const auto& parameter : symbol.parameters)
         {
+            if (parameter.passKind == ParameterPassKind::Value)
+            {
+                layoutInput(it->second, parameter.typeKey);
+            }
             contract += field(parameter.name) + field(parameter.typeKey) + field(number(parameter.passKind)) +
                         field(number(parameter.ownership)) +
                         field(sourceText(compilation, parameter.defaultValueSyntax));
