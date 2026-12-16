@@ -111,3 +111,11 @@ T21/balance y T21/pub miden cuatro rondas alternadas sobre 193 funciones con cua
 | O3 | 292,5 → 263 | 118,3 → 45,0 | 61,4 → 61,1 | 33,1 → 34,3 |
 
 La distribución por complejidad aprovecha el reparto determinista existente. No depende del historial ni de los trabajadores, pero editar un cuerpo puede cambiar más unidades. Se mantiene experimental.
+
+## T26 y T27 · Validación integrada y medición del consumidor
+
+En la rama improvements-gpt se comparó NSC 6e7a35a41 junto con NSLink f043de7 contra la referencia dirigida del tag local `inicio-optimizacion-compilacion-2026-12-16`. El informe con rangos, memoria y diferencias por nivel está en `A:\optimizacion-compilacion-20261216\resultado-final.md`. La primera parte de esta bitácora se conserva en `6764bcf2f:Win64/mkdown/Optimizacion-compilacion.md`, antes del archivo de documentación 075088797.
+
+Los 60 casos de edición y 36 de cabecera se ejecutaron correctamente, 24 por nivel de O0 a O3. Las rutas del runtime de las dos instalaciones distinguen los PDB directos. Al reenlazar con los mismos objetos y las rutas de T00 coincidieron los 60 pares EXE y PDB. También coincidieron 20 estados con reversión, 20 de genéricos, 36 de interoperabilidad, 12 de destrucción y los pares de uno y cuatro trabajadores en 24 ejecuciones de depuración. El control y el candidato de NSLink pasan 29 de 30 suites, con la misma discrepancia en DriverSdkTests.cpp, línea 218.
+
+Con tres repeticiones por nivel y CTest en ambos lados, las medianas de invocación tras una edición de cuerpo fueron 192,7 → 179,0 ms en O0, 192,4 → 185,6 en O1, 198,8 → 190,9 en O2 y 197,4 → 190,2 en O3. Las diferencias de firma en O0 y de cabecera modificada en O1 son inciertas. La caché por función, las particiones de depuración y el almacenamiento incremental del enlazador conservan selección explícita por sus costes o diferencias de producto. Se mantienen las rutas completas.
