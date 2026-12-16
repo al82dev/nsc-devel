@@ -5,6 +5,7 @@
 #include "Cache/CachePayloadWriter.h"
 #include "Cache/SyntaxProductCacheCodec.h"
 #include "Cache/SourceSyntaxCache.h"
+#include "Bodies/ProjectBodyStore.h"
 #include "Internal/ProjectPhaseTimer.h"
 #include "../Basic/PhaseCounters.h"
 #include "../Basic/PhaseTraceLog.h"
@@ -3393,7 +3394,28 @@ bool ProjectCompilation::incorporateDeducedCppConstructors(std::string& loadErro
 
 bool ProjectCompilation::compileProjectMethodBodies(const std::filesystem::path& projectFile, std::string& loadError)
 {
-    return compileEditorMethodBodies(projectFile, loadError, nullptr);
+    if (templateCacheRoot_.empty())
+    {
+        return compileEditorMethodBodies(projectFile, loadError, nullptr);
+    }
+    internal::ProjectBodyStore store(templateCacheRoot_, projectFile);
+    ProjectBodyReuse reuse{*this, store.load(), {}};
+    const bool ok = compileEditorMethodBodies(projectFile, loadError, &reuse);
+    if (reuse.current && methodBodyModel_ && methodBodyModel_->isBuilt())
+    {
+        const auto& stats = methodBodyModel_->callableAnalysisStatistics();
+        if (reportSink_)
+        {
+            reportSink_("source-body-cache: analyzed=" + std::to_string(stats.callablesAnalyzed) +
+                        " reused=" + std::to_string(stats.callablesReused) +
+                        " invalidated-projects=" + std::to_string(reuse.invalidatedProjects));
+        }
+        if (ok && !diagnostics_.hasErrors())
+        {
+            store.publish(*reuse.current);
+        }
+    }
+    return ok;
 }
 
 bool ProjectCompilation::compileEditorMethodBodies(const std::filesystem::path& projectFile, std::string& loadError,

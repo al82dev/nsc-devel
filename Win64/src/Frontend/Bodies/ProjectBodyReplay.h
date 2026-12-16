@@ -66,6 +66,58 @@ class ProjectBodyReplay final
         key += text;
     }
 
+    static bool valid(const Entry& entry, const Plan& plan, std::size_t ordinal, std::size_t parameterCount)
+    {
+        const auto scopes = entry.scopes.size();
+        if (!scopes || entry.scopes.front().kind != MethodScopeKind::Method ||
+            entry.syntaxOrdinals.size() != entry.names.size() + entry.expressions.size() + entry.exits.size())
+        {
+            return false;
+        }
+        for (auto node : entry.syntaxOrdinals)
+        {
+            if (node >= plan.nodes.size())
+            {
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < scopes; ++i)
+        {
+            const auto& scope = entry.scopes[i];
+            if (scope.methodMemberOrdinal != ordinal || !scope.localOrdinals.empty() ||
+                (scope.parentScopeOrdinal && *scope.parentScopeOrdinal >= i))
+            {
+                return false;
+            }
+        }
+        for (const auto& name : entry.names)
+        {
+            if (name.methodMemberOrdinal != ordinal || name.scopeOrdinal >= scopes ||
+                name.kind != MethodNameBindingKind::Parameter || !name.parameterOrdinal ||
+                *name.parameterOrdinal >= parameterCount || !name.candidateMemberOrdinals.empty())
+            {
+                return false;
+            }
+        }
+        for (const auto& expression : entry.expressions)
+        {
+            if (expression.methodMemberOrdinal != ordinal || expression.scopeOrdinal >= scopes ||
+                !scalar(expression.typeKey) || expression.ownership != sema::OwnershipKind::None)
+            {
+                return false;
+            }
+        }
+        for (const auto& exit : entry.exits)
+        {
+            if (exit.methodMemberOrdinal != ordinal || exit.sourceScopeOrdinal >= scopes ||
+                (exit.targetScopeOrdinal && *exit.targetScopeOrdinal >= scopes) || !exit.cleanupRegionOrdinals.empty())
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static bool describe(const ClassMemberSymbol& symbol, Plan& plan)
     {
         if (symbol.kind != ClassMemberKind::Method || !symbol.syntax || !symbol.syntax->first() ||
@@ -222,6 +274,19 @@ public:
 
         auto next = std::make_shared<ProjectBodyCache>();
         next->surfaces.resize(projects.size());
+        for (std::size_t i = 0; i < projects.size(); ++i)
+        {
+            auto& surface = next->surfaces[i];
+            field(surface, projects[i].moduleName());
+            field(surface, std::to_string(static_cast<unsigned>(projects[i].panicProfile())));
+            const auto path = projects[i].projectFile().generic_u8string();
+            field(surface, {reinterpret_cast<const char*>(path.data()), path.size()});
+            for (const auto& reference : projects[i].projectReferences())
+            {
+                const auto ref = reference.generic_u8string();
+                field(surface, {reinterpret_cast<const char*>(ref.data()), ref.size()});
+            }
+        }
         for (const auto& unit : compilation.units())
         {
             auto& intervals = local[unit->fileId().value()];
@@ -263,6 +328,7 @@ public:
         std::vector<bool> dirty(projects.size(), true);
         for (std::size_t i = 0; i < projects.size(); ++i)
         {
+            next->surfaces[i] = internal::SemanticDependencies::digest(next->surfaces[i]);
             bool changed = !reuse.previous || reuse.previous->surfaces.size() != projects.size() ||
                            reuse.previous->surfaces[i] != next->surfaces[i];
             for (const auto& reference : projects[i].projectReferences())
@@ -287,12 +353,17 @@ public:
         for (std::size_t i = 0; i < plans_.size(); ++i)
         {
             auto& plan = plans_[i];
+            if (!plan.nodes.empty())
+            {
+                plan.identity = internal::SemanticDependencies::digest(plan.identity);
+            }
             if (plan.nodes.empty() || dirty[plan.project] || i >= reuse.previous->entries.size())
             {
                 continue;
             }
             const auto& entry = reuse.previous->entries[i];
-            if (entry && entry->identity == plan.identity)
+            if (entry && entry->identity == plan.identity &&
+                valid(*entry, plan, i, model.methodSymbol(i)->parameters.size()))
             {
                 plan.hit = entry;
             }
