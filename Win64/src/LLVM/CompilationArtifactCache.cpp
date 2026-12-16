@@ -159,6 +159,47 @@ bool cacheEntryFilesAvailable(
     return false;
 }
 
+/// The second key may use a private link to the first key's exact generation. Never
+/// look up the first public name after releasing its lock: another writer may replace it.
+class PendingObjectLink final
+{
+public:
+    PendingObjectLink() = default;
+    PendingObjectLink(const PendingObjectLink&) = delete;
+    PendingObjectLink& operator=(const PendingObjectLink&) = delete;
+
+    ~PendingObjectLink()
+    {
+        if (path_.empty()) return;
+        std::error_code ignored;
+        std::filesystem::remove(path_, ignored);
+    }
+
+    /// Pin only the private cache copy. The caller's source and restored objects stay independent.
+    void pin(const std::filesystem::path& object)
+    {
+        auto temporary = cacheFilesystemPath(objectEntryStore.temporarySibling(object));
+        temporary += ".shared";
+        std::error_code failure;
+        std::filesystem::create_hard_link(cacheFilesystemPath(object), temporary, failure);
+        if (!failure) path_ = std::move(temporary);
+    }
+
+    /// A volume without hard links, or a destination on another volume, uses the usual copy.
+    bool stage(const std::filesystem::path& destination)
+    {
+        if (path_.empty()) return false;
+        std::error_code failure;
+        std::filesystem::rename(path_, cacheFilesystemPath(destination), failure);
+        if (failure) return false;
+        path_.clear();
+        return true;
+    }
+
+private:
+    std::filesystem::path path_;
+};
+
 /// Publishes one object entry under its entry lock: stages the payload, invalidates the
 /// metadata, replaces the payload, then writes the metadata (moved out of storeObject so the
 /// lock is released before the prune index is updated).
@@ -169,6 +210,8 @@ bool publishObjectEntry(
     const std::filesystem::path& source,
     const basic::Sha256Digest& digest,
     std::uintmax_t size,
+    PendingObjectLink& shared,
+    bool pinForNextKey,
     std::string& error)
 {
     std::error_code filesystemError;
@@ -176,8 +219,19 @@ bool publishObjectEntry(
     if (!entryLock.acquire(entryLockPath(cachedObject), error)) return false;
     const std::filesystem::path temporaryObject =
         objectEntryStore.temporarySibling(cachedObject);
-    std::filesystem::copy_file(cacheFilesystemPath(source), cacheFilesystemPath(temporaryObject),
-        std::filesystem::copy_options::overwrite_existing, filesystemError);
+    if (!shared.stage(temporaryObject))
+    {
+        // A stale stage from a reused process ID can still share a committed payload.
+        // Never truncate it in place.
+        const auto temporary = cacheFilesystemPath(temporaryObject);
+        std::filesystem::copy_file(cacheFilesystemPath(source), temporary, filesystemError);
+        if (filesystemError == std::errc::file_exists)
+        {
+            std::filesystem::remove(temporary, filesystemError);
+            if (!filesystemError)
+                std::filesystem::copy_file(cacheFilesystemPath(source), temporary, filesystemError);
+        }
+    }
     if (filesystemError)
     {
         error = "cannot stage cached object '" + cachePathText(cachedObject) + "': " +
@@ -195,8 +249,10 @@ bool publishObjectEntry(
     }
     filesystemError.clear();
     if (!objectEntryStore.replaceFileAtomically(temporaryObject, cachedObject, error)) return false;
-    return objectEntryStore.writeMetadataAtomically(
-        cachedMetadata, key, basic::sha256Hex(digest), size, error);
+    if (!objectEntryStore.writeMetadataAtomically(
+            cachedMetadata, key, basic::sha256Hex(digest), size, error)) return false;
+    if (pinForNextKey) shared.pin(cachedObject);
+    return true;
 }
 
 /// Publishes one code-partition plan under its entry lock (moved out of storeCodePartitionPlan
@@ -649,7 +705,8 @@ bool storeGeneratedObject(
     std::uintmax_t size = 0;
     if (!basic::sha256File(cacheFilesystemPath(source), digest, size, error)) return false;
 
-    const auto publish = [&](std::string_view key)
+    PendingObjectLink shared;
+    const auto publish = [&](std::string_view key, bool pinForNextKey)
     {
         const auto directory = objectDirectory(cache.root(), key);
         std::error_code filesystemError;
@@ -662,19 +719,22 @@ bool storeGeneratedObject(
         }
         const auto metadata = metadataPath(cache.root(), key);
         // Drop the entry lock before acquiring the prune index lock.
-        if (!publishObjectEntry(key, objectPath(cache.root(), key), metadata, source, digest, size, error))
+        if (!publishObjectEntry(key, objectPath(cache.root(), key), metadata, source, digest, size,
+                shared, pinForNextKey, error))
             return false;
+        // The quota and telemetry count logical entries. Unlinking the last name
+        // releases the physical storage, including when pruning between publications.
         recordPrunePublication(cache.root(), 'o', key, metadata, size);
         return true;
     };
-    if (!publish(inputKey)) return false;
+    if (!publish(inputKey, !irKey.empty() && irKey != inputKey)) return false;
     if (irKey.empty()) return true;
     if (!frontend::internal::CacheEntryStore::validKey(irKey))
     {
         error = "artifact-cache object key is not canonical SHA-256";
         return false;
     }
-    return publish(irKey);
+    return publish(irKey, false);
 }
 
 bool CompilationArtifactCache::restoreCodePartitionPlan(
