@@ -82,3 +82,7 @@ En T19/cppAll se compararon 36 pares EXE/PDB con ejecución O0–O3. Al pasar de
 DriverArtifactGeneration mantiene el almacenamiento de objetos. La identidad incluye la lista de símbolos en el orden ofrecido a Clang, los símbolos ABI de lifetime, la huella de preprocesamiento y el conjunto de especializaciones activas. Una sesión sin identidad suficiente vuelve al generador. El cambio de clave provoca fallos iniciales seguros en solicitudes anteriores. Los contadores distinguen símbolos recuperados y emitidos.
 
 En T19/emitAll se ejecutaron 16 pares limpios e incrementales O0–O3 con EXE y PDB iguales. La primera ejecución genera inline, thunk y lifetime. Pedir una función adicional abre la PCH y recupera thunk y lifetime. La siguiente edición recupera los tres sin materialización. T19/cppAll incluye la rama sin huella y T19/M05h-confirmed conserva 36 resultados de T00. clang-tidy del driver limpio. Pendiente la regresión global.
+
+## T20 y T21 · Preparación de LLVM
+
+El cambio de estilo obligatorio en LlvmModule y ProjectOopObjectGenerator queda aislado de las mediciones de identidad y particionado. Con las mismas opciones de clang-cl coinciden las huellas del desensamblado con reubicaciones antes y después en T20fmt y T21fmt. clang-tidy limpio en las dos unidades.

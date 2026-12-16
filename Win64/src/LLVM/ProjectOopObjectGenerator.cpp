@@ -66,13 +66,19 @@ std::string keepCodeGenerationTemporariesRoot()
 #ifdef _WIN32
     char* value = nullptr;
     std::size_t length = 0;
-    if (_dupenv_s(&value, &length, "NSC_KEEP_LINK_TEMPS") != 0 || value == nullptr) return std::string();
+    if (_dupenv_s(&value, &length, "NSC_KEEP_LINK_TEMPS") != 0 || value == nullptr)
+    {
+        return std::string();
+    }
     std::string result(value);
     std::free(value);
     return result;
 #else
     const char* value = std::getenv("NSC_KEEP_LINK_TEMPS");
-    if (value == nullptr) return std::string();
+    if (value == nullptr)
+    {
+        return std::string();
+    }
     return std::string(value);
 #endif
 }
@@ -88,8 +94,10 @@ std::optional<std::filesystem::path> createTemporaryDirectory(std::string& error
         std::filesystem::create_directories(root, filesystemError);
         if (filesystemError)
         {
-            error = "could not create the NSC_KEEP_LINK_TEMPS directory '" + keepRoot + "' for partitioned code "
-                "generation: " + filesystemError.message();
+            error = "could not create the NSC_KEEP_LINK_TEMPS directory '" + keepRoot +
+                    "' for partitioned code "
+                    "generation: " +
+                    filesystemError.message();
             return std::nullopt;
         }
         filesystemError.clear();
@@ -100,31 +108,29 @@ std::optional<std::filesystem::path> createTemporaryDirectory(std::string& error
         if (filesystemError)
         {
             error = "could not resolve the system temporary directory for partitioned code generation: " +
-                filesystemError.message();
+                    filesystemError.message();
             return std::nullopt;
         }
     }
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     for (std::uint32_t attempt = 0; attempt < 100; ++attempt)
     {
-        const std::filesystem::path candidate = root /
-            ("nativesharp-codegen-" + std::to_string(stamp) + "-" + std::to_string(attempt));
+        const std::filesystem::path candidate =
+            root / ("nativesharp-codegen-" + std::to_string(stamp) + "-" + std::to_string(attempt));
         filesystemError.clear();
-        if (std::filesystem::create_directory(candidate, filesystemError)) return candidate;
+        if (std::filesystem::create_directory(candidate, filesystemError))
+        {
+            return candidate;
+        }
         if (filesystemError && filesystemError != std::errc::file_exists)
         {
-            error = "could not create partitioned code-generation directory: " +
-                filesystemError.message();
+            error = "could not create partitioned code-generation directory: " + filesystemError.message();
             return std::nullopt;
         }
     }
     error = "could not allocate a unique partitioned code-generation directory";
     return std::nullopt;
 }
-
-
-
-
 
 /// EN: The part of the source identity that every code unit shares with debug information: the
 ///     debug prefix maps that remap the recorded paths. The files themselves enter each unit's
@@ -146,9 +152,7 @@ std::string debugPrefixMapIdentity(std::span<const DebugPrefixMap> debugPrefixMa
     return identity;
 }
 
-std::string combineLineTableCacheIdentity(
-    std::string mirIdentity,
-    std::string_view sourceIdentity)
+std::string combineLineTableCacheIdentity(std::string mirIdentity, std::string_view sourceIdentity)
 {
     std::string combined = "NativeSharp.ProjectOopLineTableObjectIdentity.v1\n";
     combined += "mir-size " + std::to_string(mirIdentity.size()) + "\n";
@@ -167,7 +171,11 @@ std::string combineLineTableCacheIdentity(
 class DebugModelBuffer final : public std::streambuf
 {
 public:
-    enum class Model { Lookup, Members };
+    enum class Model
+    {
+        Lookup,
+        Members
+    };
 
     DebugModelBuffer(basic::Sha256Accumulator& hash, Model model) : hash_(hash), model_(model)
     {
@@ -177,14 +185,20 @@ public:
     void finish()
     {
         drain();
-        if (!line_.empty()) consume(line_);
+        if (!line_.empty())
+        {
+            consume(line_);
+        }
     }
 
 private:
     int_type overflow(int_type ch) override
     {
         drain();
-        if (!traits_type::eq_int_type(ch, traits_type::eof())) sputc(traits_type::to_char_type(ch));
+        if (!traits_type::eq_int_type(ch, traits_type::eof()))
+        {
+            sputc(traits_type::to_char_type(ch));
+        }
         return traits_type::not_eof(ch);
     }
 
@@ -200,7 +214,10 @@ private:
                 break;
             }
             const auto part = text.substr(0, end + 1);
-            if (line_.empty()) consume(part);
+            if (line_.empty())
+            {
+                consume(part);
+            }
             else
             {
                 line_.append(part);
@@ -215,7 +232,9 @@ private:
     void append(std::string_view bytes)
     {
         if (!bytes.empty())
+        {
             hash_.update({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
+        }
     }
 
     void consume(std::string_view line)
@@ -244,10 +263,16 @@ private:
         for (;;)
         {
             const auto effects = line.find(marker);
-            if (effects == std::string_view::npos) break;
+            if (effects == std::string_view::npos)
+            {
+                break;
+            }
             append(line.substr(0, effects));
             line.remove_prefix(effects + marker.size());
-            while (!line.empty() && line.front() >= '0' && line.front() <= '9') line.remove_prefix(1);
+            while (!line.empty() && line.front() >= '0' && line.front() <= '9')
+            {
+                line.remove_prefix(1);
+            }
         }
         append(line);
     }
@@ -271,9 +296,8 @@ private:
 /// Desde el punto 51 de la parte 2 deja fuera los datos derivados de cuerpos de
 /// DebugModelBuffer; si no, editar un cuerpo cambiaba la llave de todas las unidades. Los
 /// archivos que lee cada unidad se ligan a su llave de objeto por SourceDependencyIndex.
-std::string fullDebugModelIdentity(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel)
+std::string fullDebugModelIdentity(const frontend::ProjectNameLookup& nameLookup,
+                                   const frontend::ProjectMemberModel& memberModel)
 {
     basic::Sha256Accumulator hash;
     {
@@ -301,10 +325,8 @@ std::string fullDebugModelIdentity(
 /// unit reads enter its object key through SourceDependencyIndex.
 /// Desde el punto 51 de la parte 2 la identidad de fuentes es debugPrefixMapIdentity; los archivos
 /// que lee la unidad entran a su llave de objeto por SourceDependencyIndex.
-std::string combineFullDebugCacheIdentity(
-    std::string mirIdentity,
-    std::string_view sourceIdentity,
-    std::string_view modelIdentity)
+std::string combineFullDebugCacheIdentity(std::string mirIdentity, std::string_view sourceIdentity,
+                                          std::string_view modelIdentity)
 {
     std::string combined = "NativeSharp.ProjectOopFullDebugObjectIdentity.v1\n";
     combined += "mir-size " + std::to_string(mirIdentity.size()) + "\n";
@@ -316,21 +338,19 @@ std::string combineFullDebugCacheIdentity(
     return combined;
 }
 
-std::vector<std::uint8_t> prepareCodeUnitTelemetry(
-    std::size_t ordinal,
-    bool usePartitions,
-    const frontend::ProjectOopMirModel& mirModel,
-    const ProjectOopCodePartition& partition,
-    std::span<const std::size_t> coordinatorFunctionDeclarations,
-    const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
-    CodeUnitTelemetry& telemetry,
-    std::string& moduleName)
+std::vector<std::uint8_t> prepareCodeUnitTelemetry(std::size_t ordinal, bool usePartitions,
+                                                   const frontend::ProjectOopMirModel& mirModel,
+                                                   const ProjectOopCodePartition& partition,
+                                                   std::span<const std::size_t> coordinatorFunctionDeclarations,
+                                                   const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
+                                                   CodeUnitTelemetry& telemetry, std::string& moduleName)
 {
     moduleName = "NativeSharp.OOP";
     if (usePartitions)
-        moduleName = ordinal == 0
-            ? "NativeSharp.OOP.globals"
-            : "NativeSharp.OOP." + partition.units()[ordinal - 1].stableKey;
+    {
+        moduleName =
+            ordinal == 0 ? "NativeSharp.OOP.globals" : "NativeSharp.OOP." + partition.units()[ordinal - 1].stableKey;
+    }
     telemetry.name = moduleName;
     if (!usePartitions)
     {
@@ -359,20 +379,19 @@ std::vector<std::uint8_t> prepareCodeUnitTelemetry(
         else
         {
             combinedDefinitions.reserve(unit.functionOrdinals.size() + unit.inlineHelperOrdinals.size());
-            combinedDefinitions.insert(
-                combinedDefinitions.end(), unit.functionOrdinals.begin(), unit.functionOrdinals.end());
-            combinedDefinitions.insert(
-                combinedDefinitions.end(), unit.inlineHelperOrdinals.begin(), unit.inlineHelperOrdinals.end());
+            combinedDefinitions.insert(combinedDefinitions.end(), unit.functionOrdinals.begin(),
+                                       unit.functionOrdinals.end());
+            combinedDefinitions.insert(combinedDefinitions.end(), unit.inlineHelperOrdinals.begin(),
+                                       unit.inlineHelperOrdinals.end());
             definitions = combinedDefinitions;
         }
     }
     const PhaseClock staticFieldMaskClock;
     std::vector<std::uint8_t> selectedStaticFields =
-        functionAnalysis.staticFieldDeclarationMask(
-            definitions, usePartitions, usePartitions && ordinal == 0);
+        functionAnalysis.staticFieldDeclarationMask(definitions, usePartitions, usePartitions && ordinal == 0);
     telemetry.staticFieldMaskMicros = staticFieldMaskClock.elapsedMicros();
-    telemetry.staticFieldCount = static_cast<std::size_t>(std::count(
-        selectedStaticFields.begin(), selectedStaticFields.end(), std::uint8_t{1U}));
+    telemetry.staticFieldCount = static_cast<std::size_t>(
+        std::count(selectedStaticFields.begin(), selectedStaticFields.end(), std::uint8_t{1U}));
     return selectedStaticFields;
 }
 
@@ -385,34 +404,36 @@ std::vector<std::uint8_t> prepareCodeUnitTelemetry(
 ///     leyo el ultimo lowering, y la llave del objeto agrega su ruta, tamano y digest actuales
 ///     (SourceDependencyIndex, parte 2 punto 51). Sin manifiesto, o con un archivo listado que ya no
 ///     es fuente, es un fallo.
-bool restorePreLlvmObject(
-    const CompilationArtifactCache* cache,
-    bool usePreLlvmCache,
-    const std::string& unitKey,
-    const SourceDependencyIndex* sourceDependencies,
-    const std::filesystem::path& objectFile,
-    CodeUnitTelemetry& telemetry,
-    std::uint8_t& cacheHit,
-    std::uint8_t& cacheMiss,
-    std::string& moduleError,
-    const std::function<void(const basic::CompilationEvent&)>& progressSink,
-    const std::string& moduleName,
-    bool& complete)
+bool restorePreLlvmObject(const CompilationArtifactCache* cache, bool usePreLlvmCache, const std::string& unitKey,
+                          const SourceDependencyIndex* sourceDependencies, const std::filesystem::path& objectFile,
+                          CodeUnitTelemetry& telemetry, std::uint8_t& cacheHit, std::uint8_t& cacheMiss,
+                          std::string& moduleError,
+                          const std::function<void(const basic::CompilationEvent&)>& progressSink,
+                          const std::string& moduleName, bool& complete)
 {
     complete = false;
-    if (!usePreLlvmCache || sourceDependencies == nullptr) return true;
+    if (!usePreLlvmCache || sourceDependencies == nullptr)
+    {
+        return true;
+    }
     bool hit = false;
     CacheMissReason reason = CacheMissReason::Cold;
     const PhaseClock lookup;
     std::string manifest;
     bool manifestHit = false;
-    if (!cache->restoreCodePartitionPlan(
-            SourceDependencyIndex::manifestKey(unitKey), manifest, manifestHit, moduleError)) return false;
+    if (!cache->restoreCodePartitionPlan(SourceDependencyIndex::manifestKey(unitKey), manifest, manifestHit,
+                                         moduleError))
+    {
+        return false;
+    }
     std::vector<FileId> sourceFiles;
     if (manifestHit && sourceDependencies->manifestFiles(manifest, sourceFiles))
     {
         const std::string objectKey = sourceDependencies->objectKey(unitKey, sourceFiles);
-        if (!cache->restoreObject(objectKey, objectFile, hit, moduleError, &reason)) return false;
+        if (!cache->restoreObject(objectKey, objectFile, hit, moduleError, &reason))
+        {
+            return false;
+        }
     }
     telemetry.lookupMicros += lookup.elapsedMicros();
     telemetry.missReason = reason;
@@ -425,8 +446,9 @@ bool restorePreLlvmObject(
             telemetry.verificationMicros += verification.elapsedMicros();
             cacheHit = 1;
             if (progressSink)
-                progressSink({basic::CompilationEventKind::CacheHit,
-                    "LLVM", moduleName, 0, 0, {}});
+            {
+                progressSink({basic::CompilationEventKind::CacheHit, "LLVM", moduleName, 0, 0, {}});
+            }
             complete = true;
             return true;
         }
@@ -434,8 +456,9 @@ bool restorePreLlvmObject(
     }
     cacheMiss = 1;
     if (progressSink)
-        progressSink({basic::CompilationEventKind::CacheMiss,
-            "LLVM", moduleName, 0, 0, {}});
+    {
+        progressSink({basic::CompilationEventKind::CacheMiss, "LLVM", moduleName, 0, 0, {}});
+    }
     return true;
 }
 
@@ -448,32 +471,25 @@ std::vector<std::string> computeSourceChecksums(const source::SourceManager& sou
     for (std::uint32_t value = 1;; ++value)
     {
         const source::SourceFile* file = sourceManager.getFile(FileId(value));
-        if (file == nullptr) break;
+        if (file == nullptr)
+        {
+            break;
+        }
         const std::string_view sourceBytes = file->buffer();
-        const auto bytes = std::span(
-            reinterpret_cast<const std::uint8_t*>(sourceBytes.data()), sourceBytes.size());
+        const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(sourceBytes.data()), sourceBytes.size());
         checksums.push_back(basic::sha256Hex(basic::sha256(bytes)));
     }
     return checksums;
 }
 
-std::unique_ptr<LlvmModule> lowerCodeUnit(
-    std::size_t ordinal,
-    bool usePartitions,
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::span<const std::uint8_t> reachableDefinitions,
-    std::span<const std::uint8_t> selectedStaticFields,
-    std::span<const std::size_t> coordinatorFunctionDeclarations,
-    const ProjectOopCodePartition& partition,
-    std::span<const std::string> sourceChecksums,
-    std::string& moduleError,
-    CodeUnitTelemetry& telemetry)
+std::unique_ptr<LlvmModule>
+lowerCodeUnit(std::size_t ordinal, bool usePartitions, const frontend::ProjectNameLookup& nameLookup,
+              const frontend::ProjectMemberModel& memberModel, const frontend::ProjectOopMirModel& mirModel,
+              const source::SourceManager& sourceManager, DebugInformationKind debugInformation,
+              LlvmOptimizationLevel optimizationLevel, std::span<const DebugPrefixMap> debugPrefixMaps,
+              std::span<const std::uint8_t> reachableDefinitions, std::span<const std::uint8_t> selectedStaticFields,
+              std::span<const std::size_t> coordinatorFunctionDeclarations, const ProjectOopCodePartition& partition,
+              std::span<const std::string> sourceChecksums, std::string& moduleError, CodeUnitTelemetry& telemetry)
 {
     ProjectOopLlvmLowerer lowerer;
     const PhaseClock lowering;
@@ -482,25 +498,30 @@ std::unique_ptr<LlvmModule> lowerCodeUnit(
     std::string unitModuleName;
     ProjectOopLlvmLoweringRequest request;
     if (!usePartitions)
-        request = ProjectOopLlvmLoweringRequest::withDebug(
-            nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-            optimizationLevel, debugPrefixMaps, reachableDefinitions, selectedStaticFields);
+    {
+        request = ProjectOopLlvmLoweringRequest::withDebug(nameLookup, memberModel, mirModel, sourceManager,
+                                                           debugInformation, optimizationLevel, debugPrefixMaps,
+                                                           reachableDefinitions, selectedStaticFields);
+    }
     else if (ordinal == 0)
+    {
         request = ProjectOopLlvmLoweringRequest::partition(
-            nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-            optimizationLevel, {}, true, "NativeSharp.OOP.globals", debugPrefixMaps,
-            coordinatorFunctionDeclarations, reachableDefinitions, selectedStaticFields);
+            nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel, {}, true,
+            "NativeSharp.OOP.globals", debugPrefixMaps, coordinatorFunctionDeclarations, reachableDefinitions,
+            selectedStaticFields);
+    }
     else
     {
         const ProjectOopCodeUnit& unit = partition.units()[ordinal - 1];
         unitModuleName = "NativeSharp.OOP." + unit.stableKey;
         request = ProjectOopLlvmLoweringRequest::partition(
-            nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-            optimizationLevel, unit.functionOrdinals, false,
-            unitModuleName, debugPrefixMaps,
-            unit.declarationOrdinals, reachableDefinitions, selectedStaticFields);
+            nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel,
+            unit.functionOrdinals, false, unitModuleName, debugPrefixMaps, unit.declarationOrdinals,
+            reachableDefinitions, selectedStaticFields);
         if (!unit.inlineHelperOrdinals.empty())
+        {
             request.setInlineHelperOrdinals(unit.inlineHelperOrdinals);
+        }
     }
     request.setSourceChecksums(sourceChecksums);
     module = lowerer.lower(request);
@@ -508,13 +529,16 @@ std::unique_ptr<LlvmModule> lowerCodeUnit(
     if (module == nullptr || !lowerer.error().empty())
     {
         moduleError = "lowering failed";
-        if (!lowerer.error().empty()) moduleError += ": " + lowerer.error();
+        if (!lowerer.error().empty())
+        {
+            moduleError += ": " + lowerer.error();
+        }
         return nullptr;
     }
     return module;
 }
 
-}
+} // namespace
 
 /// EN: Runs the LLVM optimization pipeline on a lowered module already configured for its target.
 ///     Parameters: `module`, the code unit (mutated in place); `targetMachine`, the machine that
@@ -532,24 +556,17 @@ std::unique_ptr<LlvmModule> lowerCodeUnit(
 ///     Retorno: true si tiene exito. Hilos: una llamada por modulo; los modulos no se comparten.
 ///     Es la antigua segunda mitad de `prepareCodeUnitTarget`, separada sin cambios para poder tomar
 ///     la huella del IR previo a la optimizacion entre la configuracion del target y la optimizacion.
-bool optimizeConfiguredCodeUnit(
-    LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    LlvmOptimizationLevel optimizationLevel,
-    bool requiresWholeModuleRequiredInlining,
-    std::string& moduleError,
-    CodeUnitTelemetry& telemetry)
+bool optimizeConfiguredCodeUnit(LlvmModule& module, const LlvmTargetMachine& targetMachine,
+                                LlvmOptimizationLevel optimizationLevel, bool requiresWholeModuleRequiredInlining,
+                                std::string& moduleError, CodeUnitTelemetry& telemetry)
 {
     LlvmOptimizer optimizer;
     const PhaseClock optimization;
-    if (!optimizer.optimizePrepared(
-            module, targetMachine, optimizationLevel,
-            requiresWholeModuleRequiredInlining, nullptr, moduleError))
+    if (!optimizer.optimizePrepared(module, targetMachine, optimizationLevel, requiresWholeModuleRequiredInlining,
+                                    nullptr, moduleError))
     {
         telemetry.optimizationMicros += optimization.elapsedMicros();
-        moduleError = moduleError.empty()
-            ? "optimization failed"
-            : "optimization failed: " + moduleError;
+        moduleError = moduleError.empty() ? "optimization failed" : "optimization failed: " + moduleError;
         return false;
     }
     telemetry.optimizationMicros += optimization.elapsedMicros();
@@ -570,23 +587,18 @@ namespace
 ///     el nivel pedido; `moduleError`, el texto de falla; `telemetry` acumula `targetMicros`.
 ///     Retorno: la maquina configurada, o nullptr con `moduleError` fijado. Es la antigua primera
 ///     mitad de `prepareCodeUnitTarget`, sin cambios.
-std::unique_ptr<LlvmTargetMachine> configureCodeUnitTarget(
-    LlvmModule& module,
-    LlvmOptimizationLevel optimizationLevel,
-    std::string& moduleError,
-    CodeUnitTelemetry& telemetry)
+std::unique_ptr<LlvmTargetMachine> configureCodeUnitTarget(LlvmModule& module, LlvmOptimizationLevel optimizationLevel,
+                                                           std::string& moduleError, CodeUnitTelemetry& telemetry)
 {
     const PhaseClock targetSetup;
     std::unique_ptr<LlvmTargetMachine> targetMachine =
         LlvmTargetMachine::createWindowsX64(optimizationLevel, moduleError);
-    const bool configured = targetMachine != nullptr &&
-        targetMachine->configureModuleForTarget(module, moduleError);
+    const bool configured = targetMachine != nullptr && targetMachine->configureModuleForTarget(module, moduleError);
     telemetry.targetMicros += targetSetup.elapsedMicros();
     if (!configured)
     {
-        moduleError = moduleError.empty()
-            ? "target configuration failed"
-            : "target configuration failed: " + moduleError;
+        moduleError =
+            moduleError.empty() ? "target configuration failed" : "target configuration failed: " + moduleError;
         return nullptr;
     }
     return targetMachine;
@@ -615,14 +627,10 @@ std::unique_ptr<LlvmTargetMachine> configureCodeUnitTarget(
 ///     Solidez: optimizacion y emision son funciones deterministas de exactamente estas entradas,
 ///     asi que dos unidades con la misma clave producen objetos identicos byte a byte.
 ///     Complejidad: O(tamano del IR) para imprimir y hashear. Sin efectos laterales.
-std::string preOptimizationObjectKey(
-    const CompilationArtifactCache& cache,
-    const LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    const std::string& codeGenerationPolicy,
-    LlvmOptimizationLevel optimizationLevel,
-    DebugInformationKind debugInformation,
-    bool requiresWholeModuleRequiredInlining)
+std::string preOptimizationObjectKey(const CompilationArtifactCache& cache, const LlvmModule& module,
+                                     const LlvmTargetMachine& targetMachine, const std::string& codeGenerationPolicy,
+                                     LlvmOptimizationLevel optimizationLevel, DebugInformationKind debugInformation,
+                                     bool requiresWholeModuleRequiredInlining)
 {
     std::string irSha256;
     std::uint64_t irByteCount = 0;
@@ -633,9 +641,8 @@ std::string preOptimizationObjectKey(
     material += "features " + targetMachine.featureString() + "\n";
     material += "ir-sha256 " + irSha256 + "\n";
     material += "ir-bytes " + std::to_string(irByteCount) + "\n";
-    return cache.objectKey(
-        material, targetMachine.triple(), targetMachine.dataLayout(),
-        codeGenerationPolicy, optimizationLevel, debugInformation);
+    return cache.objectKey(material, targetMachine.triple(), targetMachine.dataLayout(), codeGenerationPolicy,
+                           optimizationLevel, debugInformation);
 }
 
 /// EN: Second-level reuse: restores the object of a unit whose MIR identity missed but whose
@@ -665,41 +672,43 @@ std::string preOptimizationObjectKey(
 ///     Motivo: la identidad MIR incluye tablas de todo el modelo y ordinales globales, por lo que
 ///     agregar un miembro en cualquier lugar falla todas las unidades aunque su IR no cambie
 ///     (HECHO, auditoria 2026-10-22).
-bool restorePreOptimizationObject(
-    const CompilationArtifactCache* cache,
-    bool usePreOptimizationCache,
-    const LlvmModule& module,
-    const LlvmTargetMachine& targetMachine,
-    const std::string& codeGenerationPolicy,
-    LlvmOptimizationLevel optimizationLevel,
-    DebugInformationKind debugInformation,
-    bool requiresWholeModuleRequiredInlining,
-    const std::filesystem::path& objectFile,
-    std::string& irKey,
-    CodeUnitTelemetry& telemetry,
-    std::uint8_t& cacheHit,
-    std::uint8_t& cacheMiss,
-    std::string& moduleError,
-    bool& complete)
+bool restorePreOptimizationObject(const CompilationArtifactCache* cache, bool usePreOptimizationCache,
+                                  const LlvmModule& module, const LlvmTargetMachine& targetMachine,
+                                  const std::string& codeGenerationPolicy, LlvmOptimizationLevel optimizationLevel,
+                                  DebugInformationKind debugInformation, bool requiresWholeModuleRequiredInlining,
+                                  const std::filesystem::path& objectFile, std::string& irKey,
+                                  CodeUnitTelemetry& telemetry, std::uint8_t& cacheHit, std::uint8_t& cacheMiss,
+                                  std::string& moduleError, bool& complete)
 {
     complete = false;
-    if (cache == nullptr || !cache->enabled() || !usePreOptimizationCache) return true;
+    if (cache == nullptr || !cache->enabled() || !usePreOptimizationCache)
+    {
+        return true;
+    }
     const PhaseClock fingerprint;
-    irKey = preOptimizationObjectKey(
-        *cache, module, targetMachine, codeGenerationPolicy, optimizationLevel,
-        debugInformation, requiresWholeModuleRequiredInlining);
+    irKey = preOptimizationObjectKey(*cache, module, targetMachine, codeGenerationPolicy, optimizationLevel,
+                                     debugInformation, requiresWholeModuleRequiredInlining);
     telemetry.fingerprintMicros += fingerprint.elapsedMicros();
     telemetry.irReuse = CodeUnitIrReuse::Miss;
     bool hit = false;
     const PhaseClock lookup;
-    if (!cache->restoreObject(irKey, objectFile, hit, moduleError)) return false;
+    if (!cache->restoreObject(irKey, objectFile, hit, moduleError))
+    {
+        return false;
+    }
     telemetry.lookupMicros += lookup.elapsedMicros();
-    if (!hit) return true;
+    if (!hit)
+    {
+        return true;
+    }
     const PhaseClock verification;
     CoffObjectVerifier verifier;
     const bool verified = verifier.verify(objectFile);
     telemetry.verificationMicros += verification.elapsedMicros();
-    if (!verified) return true;
+    if (!verified)
+    {
+        return true;
+    }
     telemetry.irReuse = CodeUnitIrReuse::Hit;
     cacheHit = 1;
     cacheMiss = 0;
@@ -707,33 +716,29 @@ bool restorePreOptimizationObject(
     return true;
 }
 
-bool restorePostLlvmObject(
-    const CompilationArtifactCache* cache,
-    bool usePreLlvmCache,
-    const LlvmTargetMachine& targetMachine,
-    const std::string& codeGenerationPolicy,
-    LlvmOptimizationLevel optimizationLevel,
-    DebugInformationKind debugInformation,
-    const std::filesystem::path& objectFile,
-    const std::string& moduleText,
-    std::string& cacheKey,
-    CodeUnitTelemetry& telemetry,
-    std::uint8_t& cacheHit,
-    std::uint8_t& cacheMiss,
-    std::string& moduleError,
-    bool& complete)
+bool restorePostLlvmObject(const CompilationArtifactCache* cache, bool usePreLlvmCache,
+                           const LlvmTargetMachine& targetMachine, const std::string& codeGenerationPolicy,
+                           LlvmOptimizationLevel optimizationLevel, DebugInformationKind debugInformation,
+                           const std::filesystem::path& objectFile, const std::string& moduleText,
+                           std::string& cacheKey, CodeUnitTelemetry& telemetry, std::uint8_t& cacheHit,
+                           std::uint8_t& cacheMiss, std::string& moduleError, bool& complete)
 {
     complete = false;
-    if (cache == nullptr || !cache->enabled() || usePreLlvmCache) return true;
+    if (cache == nullptr || !cache->enabled() || usePreLlvmCache)
+    {
+        return true;
+    }
     const PhaseClock fingerprint;
-    cacheKey = cache->objectKey(
-        moduleText, targetMachine.triple(), targetMachine.dataLayout(),
-        codeGenerationPolicy, optimizationLevel, debugInformation);
+    cacheKey = cache->objectKey(moduleText, targetMachine.triple(), targetMachine.dataLayout(), codeGenerationPolicy,
+                                optimizationLevel, debugInformation);
     telemetry.fingerprintMicros += fingerprint.elapsedMicros();
     bool hit = false;
     CacheMissReason reason = CacheMissReason::Cold;
     const PhaseClock lookup;
-    if (!cache->restoreObject(cacheKey, objectFile, hit, moduleError, &reason)) return false;
+    if (!cache->restoreObject(cacheKey, objectFile, hit, moduleError, &reason))
+    {
+        return false;
+    }
     telemetry.lookupMicros += lookup.elapsedMicros();
     telemetry.missReason = reason;
     if (hit)
@@ -753,21 +758,15 @@ bool restorePostLlvmObject(
     return true;
 }
 
-}
+} // namespace
 
-void emitAndStoreCodeUnit(
-    LlvmModule& module,
-    LlvmTargetMachine& targetMachine,
-    const CompilationArtifactCache* cache,
-    const std::string& cacheKey,
-    const std::string& irKey,
-    const std::filesystem::path& objectFile,
-    CodeUnitTelemetry& telemetry,
-    std::string& moduleError)
+void emitAndStoreCodeUnit(LlvmModule& module, LlvmTargetMachine& targetMachine, const CompilationArtifactCache* cache,
+                          const std::string& cacheKey, const std::string& irKey,
+                          const std::filesystem::path& objectFile, CodeUnitTelemetry& telemetry,
+                          std::string& moduleError)
 {
     const PhaseClock emission;
-    if (!targetMachine.emitPrepared(
-            module, objectFile, LlvmCodeGenFileType::Object, moduleError))
+    if (!targetMachine.emitPrepared(module, objectFile, LlvmCodeGenFileType::Object, moduleError))
     {
         telemetry.emissionMicros += emission.elapsedMicros();
         return;
@@ -775,9 +774,15 @@ void emitAndStoreCodeUnit(
     telemetry.emissionMicros += emission.elapsedMicros();
     CoffObjectVerifier verifier;
     const PhaseClock verification;
-    if (!verifier.verify(objectFile)) moduleError = verifier.error();
+    if (!verifier.verify(objectFile))
+    {
+        moduleError = verifier.error();
+    }
     telemetry.verificationMicros += verification.elapsedMicros();
-    if (!moduleError.empty() || cache == nullptr || !cache->enabled()) return;
+    if (!moduleError.empty() || cache == nullptr || !cache->enabled())
+    {
+        return;
+    }
     const PhaseClock store;
     // Share the digest across both lookups. An IR hit can avoid re-optimization even
     // when the source-bound key misses.
@@ -796,75 +801,58 @@ namespace
 ///     manifiesto de los archivos que leyo su lowering, con `unitKey`, y el objeto con `objectKey`
 ///     (punto 51). `storeObject` es false cuando el objeto ya se guardo con esa llave. Las fallas
 ///     se informan en `moduleError`, como cualquier otro guardado.
-void storeSourceBoundObject(
-    const CompilationArtifactCache* cache,
-    const SourceDependencyIndex* sourceDependencies,
-    const std::string& unitKey,
-    const std::string& objectKey,
-    std::span<const FileId> sourceFiles,
-    bool storeObject,
-    const std::filesystem::path& objectFile,
-    CodeUnitTelemetry& telemetry,
-    std::string& moduleError)
+void storeSourceBoundObject(const CompilationArtifactCache* cache, const SourceDependencyIndex* sourceDependencies,
+                            const std::string& unitKey, const std::string& objectKey,
+                            std::span<const FileId> sourceFiles, bool storeObject,
+                            const std::filesystem::path& objectFile, CodeUnitTelemetry& telemetry,
+                            std::string& moduleError)
 {
-    if (cache == nullptr || !cache->enabled() || sourceDependencies == nullptr || !moduleError.empty()) return;
+    if (cache == nullptr || !cache->enabled() || sourceDependencies == nullptr || !moduleError.empty())
+    {
+        return;
+    }
     const PhaseClock store;
-    if (storeObject && !cache->storeObject(objectKey, objectFile, moduleError)) return;
-    cache->storeCodePartitionPlan(
-        SourceDependencyIndex::manifestKey(unitKey), sourceDependencies->manifestText(sourceFiles), moduleError);
+    if (storeObject && !cache->storeObject(objectKey, objectFile, moduleError))
+    {
+        return;
+    }
+    cache->storeCodePartitionPlan(SourceDependencyIndex::manifestKey(unitKey),
+                                  sourceDependencies->manifestText(sourceFiles), moduleError);
     telemetry.storeMicros += store.elapsedMicros();
 }
 
 void processObjectCodeUnit(
-    std::size_t ordinal,
-    bool addressSanitizer,
-    bool usePartitions,
-    bool usePreLlvmCache,
-    bool usePreOptimizationCache,
-    bool preserveModuleText,
-    bool requiresWholeModuleRequiredInlining,
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::span<const std::uint8_t> reachableDefinitions,
-    std::span<const std::size_t> coordinatorFunctionDeclarations,
-    const ProjectOopCodePartition& partition,
-    const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
-    std::span<const std::string> sourceChecksums,
-    const CompilationArtifactCache* cache,
-    const SourceDependencyIndex* sourceDependencies,
-    const std::string& codeGenerationPolicy,
-    ThinLtoBackend* thinLto,
-    const std::filesystem::path& objectFile,
-    std::string& moduleText,
-    std::string& moduleError,
-    std::string cacheKey,
-    std::uint8_t& cacheHit,
-    std::uint8_t& cacheMiss,
-    CodeUnitTelemetry& telemetry,
-    ColdLlvmTrace& coldLlvmTrace,
-    const std::function<void(const basic::CompilationEvent&)>& progressSink,
-    std::atomic_size_t& completedModules,
-    std::mutex& moduleProgressMutex,
-    std::size_t moduleCount)
+    std::size_t ordinal, bool addressSanitizer, bool usePartitions, bool usePreLlvmCache, bool usePreOptimizationCache,
+    bool preserveModuleText, bool requiresWholeModuleRequiredInlining, const frontend::ProjectNameLookup& nameLookup,
+    const frontend::ProjectMemberModel& memberModel, const frontend::ProjectOopMirModel& mirModel,
+    const source::SourceManager& sourceManager, DebugInformationKind debugInformation,
+    LlvmOptimizationLevel optimizationLevel, std::span<const DebugPrefixMap> debugPrefixMaps,
+    std::span<const std::uint8_t> reachableDefinitions, std::span<const std::size_t> coordinatorFunctionDeclarations,
+    const ProjectOopCodePartition& partition, const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
+    std::span<const std::string> sourceChecksums, const CompilationArtifactCache* cache,
+    const SourceDependencyIndex* sourceDependencies, const std::string& codeGenerationPolicy, ThinLtoBackend* thinLto,
+    const std::filesystem::path& objectFile, std::string& moduleText, std::string& moduleError, std::string cacheKey,
+    std::uint8_t& cacheHit, std::uint8_t& cacheMiss, CodeUnitTelemetry& telemetry, ColdLlvmTrace& coldLlvmTrace,
+    const std::function<void(const basic::CompilationEvent&)>& progressSink, std::atomic_size_t& completedModules,
+    std::mutex& moduleProgressMutex, std::size_t moduleCount)
 {
     std::string moduleName;
-    const std::vector<std::uint8_t> selectedStaticFields = prepareCodeUnitTelemetry(
-        ordinal, usePartitions, mirModel, partition, coordinatorFunctionDeclarations,
-        functionAnalysis, telemetry, moduleName);
-    const ColdLlvmTraceScope coldTraceScope(
-        coldLlvmTrace, telemetry, cacheHit, cacheMiss, moduleError);
-    if (cache == nullptr || !cache->enabled()) telemetry.missReason = CacheMissReason::Disabled;
-    const CodeUnitProgress progress(
-        progressSink, completedModules, moduleProgressMutex, moduleCount, moduleName);
+    const std::vector<std::uint8_t> selectedStaticFields =
+        prepareCodeUnitTelemetry(ordinal, usePartitions, mirModel, partition, coordinatorFunctionDeclarations,
+                                 functionAnalysis, telemetry, moduleName);
+    const ColdLlvmTraceScope coldTraceScope(coldLlvmTrace, telemetry, cacheHit, cacheMiss, moduleError);
+    if (cache == nullptr || !cache->enabled())
+    {
+        telemetry.missReason = CacheMissReason::Disabled;
+    }
+    const CodeUnitProgress progress(progressSink, completedModules, moduleProgressMutex, moduleCount, moduleName);
     bool complete = false;
-    if (!restorePreLlvmObject(
-            cache, usePreLlvmCache, cacheKey, sourceDependencies, objectFile, telemetry,
-            cacheHit, cacheMiss, moduleError, progressSink, moduleName, complete) || complete) return;
+    if (!restorePreLlvmObject(cache, usePreLlvmCache, cacheKey, sourceDependencies, objectFile, telemetry, cacheHit,
+                              cacheMiss, moduleError, progressSink, moduleName, complete) ||
+        complete)
+    {
+        return;
+    }
     // The lowering runs inside a recording of the source files it reads; with the pre-LLVM cache
     // the object is stored under the unit key bound to those files (item 51).
     // El lowering corre dentro de una grabacion de los archivos fuente que lee; con el cache
@@ -874,19 +862,27 @@ void processObjectCodeUnit(
     std::unique_ptr<LlvmModule> module;
     {
         const source::SourceAccessRecording recording;
-        module = lowerCodeUnit(
-            ordinal, usePartitions, nameLookup, memberModel, mirModel, sourceManager,
-            debugInformation, optimizationLevel, debugPrefixMaps, reachableDefinitions,
-            selectedStaticFields, coordinatorFunctionDeclarations, partition, sourceChecksums,
-            moduleError, telemetry);
+        module =
+            lowerCodeUnit(ordinal, usePartitions, nameLookup, memberModel, mirModel, sourceManager, debugInformation,
+                          optimizationLevel, debugPrefixMaps, reachableDefinitions, selectedStaticFields,
+                          coordinatorFunctionDeclarations, partition, sourceChecksums, moduleError, telemetry);
         sourceFiles = recording.files();
     }
-    if (module == nullptr) return;
+    if (module == nullptr)
+    {
+        return;
+    }
     const bool sourceBound = usePreLlvmCache && sourceDependencies != nullptr;
-    if (sourceBound) cacheKey = sourceDependencies->objectKey(unitKey, sourceFiles);
-    std::unique_ptr<LlvmTargetMachine> targetMachine = configureCodeUnitTarget(
-        *module, optimizationLevel, moduleError, telemetry);
-    if (targetMachine == nullptr) return;
+    if (sourceBound)
+    {
+        cacheKey = sourceDependencies->objectKey(unitKey, sourceFiles);
+    }
+    std::unique_ptr<LlvmTargetMachine> targetMachine =
+        configureCodeUnitTarget(*module, optimizationLevel, moduleError, telemetry);
+    if (targetMachine == nullptr)
+    {
+        return;
+    }
     if (thinLto != nullptr)
     {
         // ThinLTO: the unit leaves here as summary bitcode; its object is written by the backend
@@ -894,17 +890,21 @@ void processObjectCodeUnit(
         // ThinLTO: la unidad sale de aqui como bitcode con resumen; su objeto lo escribe el backend
         // cuando todas las unidades ya estan en el indice (runThinLtoBackends).
         const PhaseClock prelink;
-        const bool added = thinLto->addModule(
-            ordinal, *module, *targetMachine, optimizationLevel, moduleError);
+        const bool added = thinLto->addModule(ordinal, *module, *targetMachine, optimizationLevel, moduleError);
         telemetry.optimizationMicros += prelink.elapsedMicros();
-        if (added) cacheMiss = 1;
+        if (added)
+        {
+            cacheMiss = 1;
+        }
         return;
     }
     std::string irKey;
-    if (!restorePreOptimizationObject(
-            cache, usePreOptimizationCache, *module, *targetMachine, codeGenerationPolicy,
-            optimizationLevel, debugInformation, requiresWholeModuleRequiredInlining, objectFile,
-            irKey, telemetry, cacheHit, cacheMiss, moduleError, complete)) return;
+    if (!restorePreOptimizationObject(cache, usePreOptimizationCache, *module, *targetMachine, codeGenerationPolicy,
+                                      optimizationLevel, debugInformation, requiresWholeModuleRequiredInlining,
+                                      objectFile, irKey, telemetry, cacheHit, cacheMiss, moduleError, complete))
+    {
+        return;
+    }
     if (complete)
     {
         // The same IR was compiled before: keep its object under this unit's source-bound key too,
@@ -912,28 +912,42 @@ void processObjectCodeUnit(
         // El mismo IR ya se compilo: su objeto se guarda tambien con la llave ligada a fuentes de esta
         // unidad, para que el siguiente build se salte tambien el lowering.
         if (sourceBound)
-            storeSourceBoundObject(
-                cache, sourceDependencies, unitKey, cacheKey, sourceFiles, true, objectFile, telemetry, moduleError);
+        {
+            storeSourceBoundObject(cache, sourceDependencies, unitKey, cacheKey, sourceFiles, true, objectFile,
+                                   telemetry, moduleError);
+        }
         return;
     }
     if (addressSanitizer)
     {
         LlvmNativeSanitizer sanitizer;
-        if (!sanitizer.instrument(*module, *targetMachine, NativeSanitizerKind::Address, moduleError)) return;
+        if (!sanitizer.instrument(*module, *targetMachine, NativeSanitizerKind::Address, moduleError))
+        {
+            return;
+        }
     }
-    if (!optimizeConfiguredCodeUnit(
-            *module, *targetMachine, optimizationLevel, requiresWholeModuleRequiredInlining,
-            moduleError, telemetry)) return;
-    if (preserveModuleText) moduleText = module->text();
-    if (!restorePostLlvmObject(
-            cache, usePreLlvmCache, *targetMachine, codeGenerationPolicy,
-            optimizationLevel, debugInformation, objectFile, moduleText, cacheKey,
-            telemetry, cacheHit, cacheMiss, moduleError, complete) || complete) return;
-    emitAndStoreCodeUnit(
-        *module, *targetMachine, cache, cacheKey, irKey, objectFile, telemetry, moduleError);
+    if (!optimizeConfiguredCodeUnit(*module, *targetMachine, optimizationLevel, requiresWholeModuleRequiredInlining,
+                                    moduleError, telemetry))
+    {
+        return;
+    }
+    if (preserveModuleText)
+    {
+        moduleText = module->text();
+    }
+    if (!restorePostLlvmObject(cache, usePreLlvmCache, *targetMachine, codeGenerationPolicy, optimizationLevel,
+                               debugInformation, objectFile, moduleText, cacheKey, telemetry, cacheHit, cacheMiss,
+                               moduleError, complete) ||
+        complete)
+    {
+        return;
+    }
+    emitAndStoreCodeUnit(*module, *targetMachine, cache, cacheKey, irKey, objectFile, telemetry, moduleError);
     if (sourceBound)
-        storeSourceBoundObject(
-            cache, sourceDependencies, unitKey, cacheKey, sourceFiles, false, objectFile, telemetry, moduleError);
+    {
+        storeSourceBoundObject(cache, sourceDependencies, unitKey, cacheKey, sourceFiles, false, objectFile, telemetry,
+                               moduleError);
+    }
 }
 
 /// EN: Builds the code partition of one generation with the DeterministicIncremental policy, for
@@ -956,41 +970,35 @@ void processObjectCodeUnit(
 ///     si tiene exito, `partition` queda construida y `telemetry.partitionBuildMicros` asignado.
 ///     Devuelve false con `error` si la particion no se puede construir. No es seguro entre
 ///     hilos para una misma `partition`.
-bool buildObjectPartition(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectOopMirModel& mirModel,
-    std::size_t partitionCount,
-    std::span<const std::uint8_t> reachableDefinitions,
-    ProjectOopCodePartition& partition,
-    ColdLlvmPreambleTelemetry& telemetry,
-    std::string& error)
+bool buildObjectPartition(const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectOopMirModel& mirModel,
+                          std::size_t partitionCount, std::span<const std::uint8_t> reachableDefinitions,
+                          ProjectOopCodePartition& partition, ColdLlvmPreambleTelemetry& telemetry, std::string& error)
 {
     const PhaseClock partitionBuildClock;
-    const bool built = partition.build(
-        mirModel, partitionCount, error, ProjectOopCodePartitionPolicy::DeterministicIncremental,
-        std::string_view{}, reachableDefinitions, &nameLookup);
+    const bool built =
+        partition.build(mirModel, partitionCount, error, ProjectOopCodePartitionPolicy::DeterministicIncremental,
+                        std::string_view{}, reachableDefinitions, &nameLookup);
     telemetry.partitionBuildMicros = partitionBuildClock.elapsedMicros();
     return built;
 }
 
-bool requiresWholeModuleInlining(
-    const frontend::ProjectOopMirModel& mirModel,
-    std::span<const std::uint8_t> reachableDefinitions)
+bool requiresWholeModuleInlining(const frontend::ProjectOopMirModel& mirModel,
+                                 std::span<const std::uint8_t> reachableDefinitions)
 {
     for (std::size_t ordinal = 0; ordinal < mirModel.functions().size(); ++ordinal)
     {
         const frontend::ProjectOopMirFunction& function = mirModel.functions()[ordinal];
-        if (function.inliningPolicy == frontend::InliningPolicy::Required &&
-            !function.isImportedC && !function.isImportedNative &&
-            ordinal < reachableDefinitions.size() && reachableDefinitions[ordinal] != 0U)
+        if (function.inliningPolicy == frontend::InliningPolicy::Required && !function.isImportedC &&
+            !function.isImportedNative && ordinal < reachableDefinitions.size() && reachableDefinitions[ordinal] != 0U)
+        {
             return true;
+        }
     }
     return false;
 }
 
-std::vector<std::size_t> collectCacheFunctionOrdinals(
-    const frontend::ProjectOopMirModel& mirModel,
-    std::span<const std::uint8_t> reachableDefinitions)
+std::vector<std::size_t> collectCacheFunctionOrdinals(const frontend::ProjectOopMirModel& mirModel,
+                                                      std::span<const std::uint8_t> reachableDefinitions)
 {
     std::vector<std::size_t> ordinals;
     ordinals.reserve(mirModel.functions().size());
@@ -999,29 +1007,25 @@ std::vector<std::size_t> collectCacheFunctionOrdinals(
         const frontend::ProjectOopMirFunction& function = mirModel.functions()[ordinal];
         if (!function.isImportedC && !function.isImportedNative &&
             (ordinal >= reachableDefinitions.size() || reachableDefinitions[ordinal] == 0U))
+        {
             continue;
+        }
         ordinals.push_back(ordinal);
     }
     return ordinals;
 }
 
-void composeModuleCacheKeys(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::span<const std::uint8_t> reachableDefinitions,
-    std::span<const std::size_t> coordinatorFunctionDeclarations,
-    const ProjectOopCodePartition& partition,
-    bool usePartitions,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    const CompilationArtifactCache& cache,
-    const std::string& codeGenerationPolicy,
-    std::vector<std::string>& cacheKeys,
-    std::vector<CodeUnitTelemetry>& codeUnitTelemetry,
-    ColdLlvmPreambleTelemetry& telemetry,
-    driver::CompilationWorkerPool* workerPool)
+void composeModuleCacheKeys(const frontend::ProjectNameLookup& nameLookup,
+                            const frontend::ProjectMemberModel& memberModel,
+                            const frontend::ProjectOopMirModel& mirModel,
+                            std::span<const DebugPrefixMap> debugPrefixMaps,
+                            std::span<const std::uint8_t> reachableDefinitions,
+                            std::span<const std::size_t> coordinatorFunctionDeclarations,
+                            const ProjectOopCodePartition& partition, bool usePartitions,
+                            DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel,
+                            const CompilationArtifactCache& cache, const std::string& codeGenerationPolicy,
+                            std::vector<std::string>& cacheKeys, std::vector<CodeUnitTelemetry>& codeUnitTelemetry,
+                            ColdLlvmPreambleTelemetry& telemetry, driver::CompilationWorkerPool* workerPool)
 {
     const PhaseClock identityIndexClock;
     // EN: The per-function digests run on the code-unit pool before any code unit is queued.
@@ -1043,22 +1047,30 @@ void composeModuleCacheKeys(
     }
     std::string debugModelIdentity;
     if (debugInformation == DebugInformationKind::Full)
+    {
         debugModelIdentity = fullDebugModelIdentity(nameLookup, memberModel);
-    const std::vector<std::size_t> allFunctions =
-        collectCacheFunctionOrdinals(mirModel, reachableDefinitions);
+    }
+    const std::vector<std::size_t> allFunctions = collectCacheFunctionOrdinals(mirModel, reachableDefinitions);
     std::vector<std::string> lifecycleKeys;
     for (const auto& type : nameLookup.namedTypes())
+    {
         if (type.isPrecompiled)
         {
             std::string key = "type:" + type.identity.key();
-            if (memberModel.isNonEscapingLifecycleTypeKey(key)) lifecycleKeys.push_back(std::move(key));
+            if (memberModel.isNonEscapingLifecycleTypeKey(key))
+            {
+                lifecycleKeys.push_back(std::move(key));
+            }
         }
+    }
     std::ranges::sort(lifecycleKeys);
     std::string lifecycleEvidence;
     for (const auto& key : lifecycleKeys)
+    {
         lifecycleEvidence += std::to_string(key.size()) + ":" + key;
-    const auto lifecycleBytes = std::span(
-        reinterpret_cast<const std::uint8_t*>(lifecycleEvidence.data()), lifecycleEvidence.size());
+    }
+    const auto lifecycleBytes =
+        std::span(reinterpret_cast<const std::uint8_t*>(lifecycleEvidence.data()), lifecycleEvidence.size());
     const std::string lifecycleDigest = basic::sha256Hex(basic::sha256(lifecycleBytes));
     std::string sharedLifecycleMirDigest;
     const PhaseClock moduleKeyComposeClock;
@@ -1086,10 +1098,10 @@ void composeModuleCacheKeys(
             else
             {
                 combinedDefinitions.reserve(unit.functionOrdinals.size() + unit.inlineHelperOrdinals.size());
-                combinedDefinitions.insert(
-                    combinedDefinitions.end(), unit.functionOrdinals.begin(), unit.functionOrdinals.end());
-                combinedDefinitions.insert(
-                    combinedDefinitions.end(), unit.inlineHelperOrdinals.begin(), unit.inlineHelperOrdinals.end());
+                combinedDefinitions.insert(combinedDefinitions.end(), unit.functionOrdinals.begin(),
+                                           unit.functionOrdinals.end());
+                combinedDefinitions.insert(combinedDefinitions.end(), unit.inlineHelperOrdinals.begin(),
+                                           unit.inlineHelperOrdinals.end());
                 definitions = combinedDefinitions;
             }
             declarations = unit.declarationOrdinals;
@@ -1101,7 +1113,10 @@ void composeModuleCacheKeys(
         {
             const auto& function = mirModel.functions()[functionOrdinal];
             if (function.memberOrdinal >= memberModel.members().size() ||
-                function.declaringTypeOrdinal >= nameLookup.namedTypes().size()) continue;
+                function.declaringTypeOrdinal >= nameLookup.namedTypes().size())
+            {
+                continue;
+            }
             const auto& member = memberModel.members()[function.memberOrdinal];
             const auto& type = nameLookup.namedTypes()[function.declaringTypeOrdinal];
             if (type.identity.fullyQualifiedName() == "NativeSharp.Core.Internal.SharedControlStorage" &&
@@ -1120,35 +1135,33 @@ void composeModuleCacheKeys(
                 std::vector<std::size_t> allMirFunctions;
                 allMirFunctions.reserve(mirModel.functions().size());
                 for (std::size_t index = 0; index < mirModel.functions().size(); ++index)
+                {
                     allMirFunctions.push_back(index);
+                }
                 sharedLifecycleMirDigest = identityIndex.identity(allMirFunctions, allMirFunctions);
             }
             identity += lifecycleDigest + sharedLifecycleMirDigest;
         }
         if (debugInformation == DebugInformationKind::LineTablesOnly)
-            identity = combineLineTableCacheIdentity(
-                std::move(identity), lineTableSourceIdentity);
+        {
+            identity = combineLineTableCacheIdentity(std::move(identity), lineTableSourceIdentity);
+        }
         else if (debugInformation == DebugInformationKind::Full)
-            identity = combineFullDebugCacheIdentity(
-                std::move(identity), lineTableSourceIdentity, debugModelIdentity);
-        cacheKeys[ordinal] = cache.inputObjectKey(
-            identity, "windows-x64-msvc", codeGenerationPolicy,
-            optimizationLevel, debugInformation);
+        {
+            identity = combineFullDebugCacheIdentity(std::move(identity), lineTableSourceIdentity, debugModelIdentity);
+        }
+        cacheKeys[ordinal] = cache.inputObjectKey(identity, "windows-x64-msvc", codeGenerationPolicy, optimizationLevel,
+                                                  debugInformation);
         codeUnitTelemetry[ordinal].fingerprintMicros += fingerprint.elapsedMicros();
     }
     telemetry.moduleKeyComposeMicros = moduleKeyComposeClock.elapsedMicros();
 }
 
-bool executeCodeUnits(
-    std::size_t workerCount,
-    std::size_t moduleCount,
-    bool usePartitions,
-    LlvmOptimizationLevel optimizationLevel,
-    const FloatingPointState& floatingPointState,
-    const std::function<void(std::size_t)>& processModule,
-    const std::vector<std::string>& moduleErrors,
-    std::string& error,
-    driver::CompilationWorkerPool* workerPool)
+bool executeCodeUnits(std::size_t workerCount, std::size_t moduleCount, bool usePartitions,
+                      LlvmOptimizationLevel optimizationLevel, const FloatingPointState& floatingPointState,
+                      const std::function<void(std::size_t)>& processModule,
+                      const std::vector<std::string>& moduleErrors, std::string& error,
+                      driver::CompilationWorkerPool* workerPool)
 {
     if (!usePartitions)
     {
@@ -1157,50 +1170,68 @@ bool executeCodeUnits(
     }
     // T12-08: bound simultaneous -O3 LLVM pipelines to min(workers, 6) to cap peak aggregate RAM.
     const std::size_t concurrencyCap = optimizationLevel == LlvmOptimizationLevel::O3
-        ? std::min<std::size_t>(std::max<std::size_t>(1, workerCount), 6)
-        : 0;
+                                           ? std::min<std::size_t>(std::max<std::size_t>(1, workerCount), 6)
+                                           : 0;
     std::mutex concurrencyMutex;
     std::condition_variable concurrencyCv;
     std::size_t activeO3Units = 0;
     std::atomic_bool moduleFailure = false;
     for (std::size_t ordinal = 0; ordinal < moduleCount; ++ordinal)
     {
-        workerPool->submit([&, ordinal](std::size_t) {
-            if (moduleFailure.load(std::memory_order_acquire)) return;
-            struct ConcurrencySlot final
+        workerPool->submit(
+            [&, ordinal](std::size_t)
             {
-                std::size_t cap;
-                std::mutex& mutex;
-                std::condition_variable& cv;
-                std::size_t& active;
-                ConcurrencySlot(std::size_t c, std::mutex& m, std::condition_variable& v, std::size_t& a)
-                    : cap(c), mutex(m), cv(v), active(a)
+                if (moduleFailure.load(std::memory_order_acquire))
                 {
-                    if (cap == 0) return;
-                    std::unique_lock lock(mutex);
-                    cv.wait(lock, [&] { return active < cap; });
-                    ++active;
+                    return;
                 }
-                ~ConcurrencySlot()
+                struct ConcurrencySlot final
                 {
-                    if (cap == 0) return;
+                    std::size_t cap;
+                    std::mutex& mutex;
+                    std::condition_variable& cv;
+                    std::size_t& active;
+                    ConcurrencySlot(std::size_t c, std::mutex& m, std::condition_variable& v, std::size_t& a)
+                        : cap(c), mutex(m), cv(v), active(a)
                     {
-                        std::lock_guard lock(mutex);
-                        --active;
+                        if (cap == 0)
+                        {
+                            return;
+                        }
+                        std::unique_lock lock(mutex);
+                        cv.wait(lock,
+                                [&]
+                                {
+                                    return active < cap;
+                                });
+                        ++active;
                     }
-                    cv.notify_one();
+                    ~ConcurrencySlot()
+                    {
+                        if (cap == 0)
+                        {
+                            return;
+                        }
+                        {
+                            std::lock_guard lock(mutex);
+                            --active;
+                        }
+                        cv.notify_one();
+                    }
+                } slot(concurrencyCap, concurrencyMutex, concurrencyCv, activeO3Units);
+                if (moduleFailure.load(std::memory_order_acquire))
+                {
+                    return;
                 }
-            } slot(concurrencyCap, concurrencyMutex, concurrencyCv, activeO3Units);
-            if (moduleFailure.load(std::memory_order_acquire)) return;
-            FloatingPointModeScope floatingPointScope;
-            floatingPointScope.setState(floatingPointState);
-            processModule(ordinal);
-            if (!moduleErrors[ordinal].empty())
-            {
-                moduleFailure.store(true, std::memory_order_release);
-                workerPool->requestCancellation();
-            }
-        });
+                FloatingPointModeScope floatingPointScope;
+                floatingPointScope.setState(floatingPointState);
+                processModule(ordinal);
+                if (!moduleErrors[ordinal].empty())
+                {
+                    moduleFailure.store(true, std::memory_order_release);
+                    workerPool->requestCancellation();
+                }
+            });
     }
     try
     {
@@ -1219,20 +1250,15 @@ bool executeCodeUnits(
     return true;
 }
 
-bool summarizeCodeUnits(
-    const std::vector<std::string>& moduleErrors,
-    const std::vector<std::uint8_t>& cacheHits,
-    const std::vector<std::uint8_t>& cacheMisses,
-    std::size_t& cacheHitCount,
-    std::size_t& cacheMissCount,
-    std::string& error)
+bool summarizeCodeUnits(const std::vector<std::string>& moduleErrors, const std::vector<std::uint8_t>& cacheHits,
+                        const std::vector<std::uint8_t>& cacheMisses, std::size_t& cacheHitCount,
+                        std::size_t& cacheMissCount, std::string& error)
 {
     for (std::size_t ordinal = 0; ordinal < moduleErrors.size(); ++ordinal)
     {
         if (!moduleErrors[ordinal].empty())
         {
-            error = "LLVM code unit #" + std::to_string(ordinal) +
-                " failed: " + moduleErrors[ordinal];
+            error = "LLVM code unit #" + std::to_string(ordinal) + " failed: " + moduleErrors[ordinal];
             return false;
         }
         cacheHitCount += cacheHits[ordinal];
@@ -1265,10 +1291,7 @@ std::string combineModuleTexts(const std::vector<std::string>& moduleTexts)
 ///     imprimir). Los objetos son identicos byte a byte para la misma entrada sin importar workers
 ///     ni estado del cache, asi que dan la misma reproducibilidad sin ningun costo (optimizacion
 ///     parte 2, punto 7).
-bool thinLtoIndexDigest(
-    const std::vector<std::filesystem::path>& objectFiles,
-    std::string& digest,
-    std::string& error)
+bool thinLtoIndexDigest(const std::vector<std::filesystem::path>& objectFiles, std::string& digest, std::string& error)
 {
     // The index is independent of temporary paths, scheduling and cache state. Each optimized
     // partition contributes in stable ordinal order, matching ThinLTO's summary-before-backend
@@ -1278,12 +1301,13 @@ bool thinLtoIndexDigest(
     {
         basic::Sha256Digest objectDigest{};
         std::uintmax_t size = 0;
-        if (!basic::sha256File(objectFiles[ordinal], objectDigest, size, error)) return false;
-        index += std::to_string(ordinal) + ":" + std::to_string(size) + ":" +
-            basic::sha256Hex(objectDigest) + "\n";
+        if (!basic::sha256File(objectFiles[ordinal], objectDigest, size, error))
+        {
+            return false;
+        }
+        index += std::to_string(ordinal) + ":" + std::to_string(size) + ":" + basic::sha256Hex(objectDigest) + "\n";
     }
-    const auto bytes = std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(index.data()), index.size());
+    const auto bytes = std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(index.data()), index.size());
     digest = basic::sha256Hex(basic::sha256(bytes));
     return true;
 }
@@ -1293,19 +1317,19 @@ bool thinLtoIndexDigest(
 /// ES: Ejecuta los backends ThinLTO de una generacion y termina sus objetos como una emision
 ///     normal: rangos de procedimientos CodeView y luego el verificador COFF. Devuelve false con
 ///     `error`.
-bool runThinLtoBackends(
-    ThinLtoBackend& thinLto,
-    std::span<const std::filesystem::path> objectFiles,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    const std::filesystem::path& cacheDirectory,
-    std::string& error)
+bool runThinLtoBackends(ThinLtoBackend& thinLto, std::span<const std::filesystem::path> objectFiles,
+                        LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+                        const std::filesystem::path& cacheDirectory, std::string& error)
 {
-    std::unique_ptr<LlvmTargetMachine> targetMachine =
-        LlvmTargetMachine::createWindowsX64(optimizationLevel, error);
-    if (targetMachine == nullptr) return false;
-    if (!thinLto.run(objectFiles, *targetMachine, optimizationLevel, workerCount, cacheDirectory, error))
+    std::unique_ptr<LlvmTargetMachine> targetMachine = LlvmTargetMachine::createWindowsX64(optimizationLevel, error);
+    if (targetMachine == nullptr)
+    {
         return false;
+    }
+    if (!thinLto.run(objectFiles, *targetMachine, optimizationLevel, workerCount, cacheDirectory, error))
+    {
+        return false;
+    }
     for (const std::filesystem::path& objectFile : objectFiles)
     {
         std::string rangesError;
@@ -1323,10 +1347,9 @@ bool runThinLtoBackends(
     }
     return true;
 }
-}
+} // namespace
 
-void ProjectOopObjectGenerator::setProgressSink(
-    std::function<void(const basic::CompilationEvent&)> sink)
+void ProjectOopObjectGenerator::setProgressSink(std::function<void(const basic::CompilationEvent&)> sink)
 {
     progressSink_ = std::move(sink);
 }
@@ -1346,8 +1369,7 @@ void ProjectOopObjectGenerator::setAddressSanitizer(bool enabled) noexcept
     addressSanitizer_ = enabled;
 }
 
-void ProjectOopObjectGenerator::setPruneFromEntryRoots(
-    bool enabled, std::string entryPointMangledName)
+void ProjectOopObjectGenerator::setPruneFromEntryRoots(bool enabled, std::string entryPointMangledName)
 {
     pruneFromEntryRoots_ = enabled;
     pruneEntryPointMangledName_ = std::move(entryPointMangledName);
@@ -1363,40 +1385,45 @@ void ProjectOopObjectGenerator::setThinLtoPreservedSymbols(std::optional<std::ve
     thinLtoPreservedSymbols_ = std::move(symbols);
 }
 
-bool ProjectOopObjectGenerator::thinLtoCompatibility(
-    LlvmOptimizationLevel level,
-    DebugInformationKind debugInformation,
-    std::string& identity,
-    std::string& error)
+bool ProjectOopObjectGenerator::thinLtoCompatibility(LlvmOptimizationLevel level, DebugInformationKind debugInformation,
+                                                     std::string& identity, std::string& error)
 {
     std::unique_ptr<LlvmTargetMachine> targetMachine = LlvmTargetMachine::createWindowsX64(level, error);
-    if (targetMachine == nullptr) return false;
-    identity = ThinLtoBackend::compatibilityIdentity(*targetMachine, level) +
-        "debug " + std::string(debugInformationKindName(debugInformation)) + "\n" +
-        "codegen " + std::string(kCodegenCacheIdentity) + "\n" +
-        "policy " + codeGenerationPolicyIdentity(LinkTimeOptimizationMode::Thin) + "\n";
+    if (targetMachine == nullptr)
+    {
+        return false;
+    }
+    identity = ThinLtoBackend::compatibilityIdentity(*targetMachine, level) + "debug " +
+               std::string(debugInformationKindName(debugInformation)) + "\n" + "codegen " +
+               std::string(kCodegenCacheIdentity) + "\n" + "policy " +
+               codeGenerationPolicyIdentity(LinkTimeOptimizationMode::Thin) + "\n";
     // The optimization pipeline and the floating-point contract also shape every unit (item 53).
     // El pipeline de optimizacion y el contrato de punto flotante tambien dan forma a cada unidad.
     identity += "pipeline " + std::string(llvmOptimizationPipelineName(level)) + " " +
-        std::to_string(llvmOptimizationPipelineVersion(level)) + "\n";
+                std::to_string(llvmOptimizationPipelineVersion(level)) + "\n";
     identity += "floating-point " + std::string(floatingPointModeName(activeFloatingPointMode())) + " " +
-        std::string(fmaContractPolicyName(activeFmaContractPolicy())) + " " +
-        std::string(floatingPointRoundingModeName(activeFloatingPointRoundingMode())) + " " +
-        std::string(floatingPointDenormalModeName(activeFloatingPointDenormalMode())) + "\n";
+                std::string(fmaContractPolicyName(activeFmaContractPolicy())) + " " +
+                std::string(floatingPointRoundingModeName(activeFloatingPointRoundingMode())) + " " +
+                std::string(floatingPointDenormalModeName(activeFloatingPointDenormalMode())) + "\n";
     return true;
 }
 
-ProjectOopObjectBundle::ProjectOopObjectBundle(
-    std::filesystem::path temporaryDirectory) noexcept
+ProjectOopObjectBundle::ProjectOopObjectBundle(std::filesystem::path temporaryDirectory) noexcept
     : temporaryDirectory_(std::move(temporaryDirectory))
 {
 }
 
 ProjectOopObjectBundle::~ProjectOopObjectBundle()
 {
-    if (temporaryDirectory_.empty()) return;
+    if (temporaryDirectory_.empty())
+    {
+        return;
+    }
     // AB0 I3: NSC_KEEP_LINK_TEMPS keeps the emitted C++ and its objects for inspection after the run.
-    if (!keepCodeGenerationTemporariesRoot().empty()) return;
+    if (!keepCodeGenerationTemporariesRoot().empty())
+    {
+        return;
+    }
     std::error_code error;
     std::filesystem::remove_all(temporaryDirectory_, error);
 }
@@ -1406,36 +1433,65 @@ std::span<const std::filesystem::path> ProjectOopObjectBundle::objectFiles() con
     return objectFiles_;
 }
 
-bool ProjectOopObjectBundle::appendGeneratedObjects(std::size_t count,
-    const std::function<bool(std::span<const std::filesystem::path>, std::string&)>& emit,
+bool ProjectOopObjectBundle::appendGeneratedObjects(
+    std::size_t count, const std::function<bool(std::span<const std::filesystem::path>, std::string&)>& emit,
     std::string& error)
 {
     if (!emit || temporaryDirectory_.empty() || !temporaryDirectory_.is_absolute())
-    { error = "generated objects require an owned temporary directory and emitter"; return false; }
+    {
+        error = "generated objects require an owned temporary directory and emitter";
+        return false;
+    }
     if (thinLtoInternalized_)
-    { error = "generated native objects require ThinLTO without internalization"; return false; }
-    if (count == 0) { error.clear(); return true; }
+    {
+        error = "generated native objects require ThinLTO without internalization";
+        return false;
+    }
+    if (count == 0)
+    {
+        error.clear();
+        return true;
+    }
     std::filesystem::path group;
     std::error_code filesystemError;
     for (std::size_t attempt = 0; attempt < 100; ++attempt)
     {
         group = temporaryDirectory_ / ("external-group-" + std::to_string(generatedObjectGroup_++));
-        if (std::filesystem::create_directory(group, filesystemError)) break;
+        if (std::filesystem::create_directory(group, filesystemError))
+        {
+            break;
+        }
         if (filesystemError && filesystemError != std::errc::file_exists)
-        { error = "could not create generated object directory: " + filesystemError.message(); return false; }
+        {
+            error = "could not create generated object directory: " + filesystemError.message();
+            return false;
+        }
         group.clear();
         filesystemError.clear();
     }
-    if (group.empty()) { error = "could not allocate generated object directory"; return false; }
+    if (group.empty())
+    {
+        error = "could not allocate generated object directory";
+        return false;
+    }
     std::vector<std::filesystem::path> paths;
     paths.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) paths.push_back(group / ("member-" + std::to_string(i) + ".obj"));
-    if (!emit(paths, error)) return false;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        paths.push_back(group / ("member-" + std::to_string(i) + ".obj"));
+    }
+    if (!emit(paths, error))
+    {
+        return false;
+    }
     for (const auto& path : paths)
     {
         filesystemError.clear();
         if (!std::filesystem::is_regular_file(path, filesystemError) || filesystemError)
-        { error = "generated object is missing or not a regular file"; return false; }
+        {
+            error = "generated object is missing or not a regular file";
+            return false;
+        }
     }
     objectFiles_.insert(objectFiles_.end(), paths.begin(), paths.end());
     generatedNativeObjectFiles_.insert(generatedNativeObjectFiles_.end(), paths.begin(), paths.end());
@@ -1445,13 +1501,18 @@ bool ProjectOopObjectBundle::appendGeneratedObjects(std::size_t count,
 }
 
 bool ProjectOopObjectBundle::appendGeneratedObject(
-    const std::function<bool(const std::filesystem::path&, std::string&)>& emit,
-    std::string& error)
+    const std::function<bool(const std::filesystem::path&, std::string&)>& emit, std::string& error)
 {
     if (!emit || temporaryDirectory_.empty() || !temporaryDirectory_.is_absolute())
-    { error = "generated object requires an owned temporary directory and emitter"; return false; }
+    {
+        error = "generated object requires an owned temporary directory and emitter";
+        return false;
+    }
     if (thinLtoInternalized_)
-    { error = "generated native objects require ThinLTO without internalization"; return false; }
+    {
+        error = "generated native objects require ThinLTO without internalization";
+        return false;
+    }
     std::error_code filesystemError;
     if (streamingObjectDirectory_.empty())
     {
@@ -1465,18 +1526,30 @@ bool ProjectOopObjectBundle::appendGeneratedObject(
                 break;
             }
             if (filesystemError && filesystemError != std::errc::file_exists)
-            { error = "could not create generated object directory: " + filesystemError.message(); return false; }
+            {
+                error = "could not create generated object directory: " + filesystemError.message();
+                return false;
+            }
             filesystemError.clear();
         }
         if (streamingObjectDirectory_.empty())
-        { error = "could not allocate generated object directory"; return false; }
+        {
+            error = "could not allocate generated object directory";
+            return false;
+        }
     }
     const std::filesystem::path path =
         streamingObjectDirectory_ / ("member-" + std::to_string(streamingObjectCount_++) + ".obj");
-    if (!emit(path, error)) return false;
+    if (!emit(path, error))
+    {
+        return false;
+    }
     filesystemError.clear();
     if (!std::filesystem::is_regular_file(path, filesystemError) || filesystemError)
-    { error = "generated object is missing or not a regular file"; return false; }
+    {
+        error = "generated object is missing or not a regular file";
+        return false;
+    }
     objectFiles_.push_back(path);
     generatedNativeObjectFiles_.push_back(path);
     hasGeneratedNativeObjects_ = true;
@@ -1570,21 +1643,20 @@ std::span<const CodeUnitTelemetry> ProjectOopObjectBundle::codeUnitTelemetry() c
 }
 
 bool ProjectOopObjectGenerator::finishCodeUnitBundle(
-    ProjectOopObjectBundle& result,
-    bool preserveModuleText,
-    LinkTimeOptimizationMode linkTimeOptimization,
-    std::vector<std::string>& moduleTexts,
-    const std::vector<std::string>& moduleErrors,
-    const std::vector<std::uint8_t>& cacheHits,
-    const std::vector<std::uint8_t>& cacheMisses,
-    std::vector<CodeUnitTelemetry>& codeUnitTelemetry,
-    std::string& error) const
+    ProjectOopObjectBundle& result, bool preserveModuleText, LinkTimeOptimizationMode linkTimeOptimization,
+    std::vector<std::string>& moduleTexts, const std::vector<std::string>& moduleErrors,
+    const std::vector<std::uint8_t>& cacheHits, const std::vector<std::uint8_t>& cacheMisses,
+    std::vector<CodeUnitTelemetry>& codeUnitTelemetry, std::string& error) const
 {
-    if (!summarizeCodeUnits(
-            moduleErrors, cacheHits, cacheMisses,
-            result.cacheHitCount_, result.cacheMissCount_, error)) return false;
+    if (!summarizeCodeUnits(moduleErrors, cacheHits, cacheMisses, result.cacheHitCount_, result.cacheMissCount_, error))
+    {
+        return false;
+    }
     result.codeUnitTelemetry_ = std::move(codeUnitTelemetry);
-    if (preserveModuleText) result.combinedLlvmText_ = combineModuleTexts(moduleTexts);
+    if (preserveModuleText)
+    {
+        result.combinedLlvmText_ = combineModuleTexts(moduleTexts);
+    }
     if (linkTimeOptimization == LinkTimeOptimizationMode::Thin)
     {
         result.thinLtoSummaryCount_ = result.objectFiles_.size();
@@ -1598,55 +1670,32 @@ bool ProjectOopObjectGenerator::finishCodeUnitBundle(
 }
 
 bool ProjectOopObjectGenerator::generateCodeUnits(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    LinkTimeOptimizationMode linkTimeOptimization,
-    const CompilationArtifactCache* cache,
-    const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
-    std::span<const std::uint8_t> reachableDefinitions,
-    std::span<const std::size_t> coordinatorFunctionDeclarations,
-    ProjectOopCodePartition& partition,
-    bool requiresWholeModuleRequiredInlining,
-    bool usePartitions,
-    ProjectOopObjectBundle& result,
-    ColdLlvmPreambleTelemetry& preambleTelemetry,
-    std::string& error) const
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+    std::span<const DebugPrefixMap> debugPrefixMaps, LinkTimeOptimizationMode linkTimeOptimization,
+    const CompilationArtifactCache* cache, const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
+    std::span<const std::uint8_t> reachableDefinitions, std::span<const std::size_t> coordinatorFunctionDeclarations,
+    ProjectOopCodePartition& partition, bool requiresWholeModuleRequiredInlining, bool usePartitions,
+    ProjectOopObjectBundle& result, ColdLlvmPreambleTelemetry& preambleTelemetry, std::string& error) const
 {
     driver::CompilationWorkerPool workerPool(workerCount);
-    return generateCodeUnits(
-        nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, workerCount, debugPrefixMaps, linkTimeOptimization,
-        cache, functionAnalysis, reachableDefinitions, coordinatorFunctionDeclarations,
-        partition, requiresWholeModuleRequiredInlining, usePartitions, result,
-        preambleTelemetry, error, &workerPool);
+    return generateCodeUnits(nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel,
+                             workerCount, debugPrefixMaps, linkTimeOptimization, cache, functionAnalysis,
+                             reachableDefinitions, coordinatorFunctionDeclarations, partition,
+                             requiresWholeModuleRequiredInlining, usePartitions, result, preambleTelemetry, error,
+                             &workerPool);
 }
 
 bool ProjectOopObjectGenerator::generateCodeUnits(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    LinkTimeOptimizationMode linkTimeOptimization,
-    const CompilationArtifactCache* cache,
-    const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
-    std::span<const std::uint8_t> reachableDefinitions,
-    std::span<const std::size_t> coordinatorFunctionDeclarations,
-    ProjectOopCodePartition& partition,
-    bool requiresWholeModuleRequiredInlining,
-    bool usePartitions,
-    ProjectOopObjectBundle& result,
-    ColdLlvmPreambleTelemetry& preambleTelemetry,
-    std::string& error,
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+    std::span<const DebugPrefixMap> debugPrefixMaps, LinkTimeOptimizationMode linkTimeOptimization,
+    const CompilationArtifactCache* cache, const ProjectOopFunctionReachabilityAnalysis& functionAnalysis,
+    std::span<const std::uint8_t> reachableDefinitions, std::span<const std::size_t> coordinatorFunctionDeclarations,
+    ProjectOopCodePartition& partition, bool requiresWholeModuleRequiredInlining, bool usePartitions,
+    ProjectOopObjectBundle& result, ColdLlvmPreambleTelemetry& preambleTelemetry, std::string& error,
     driver::CompilationWorkerPool* workerPool) const
 {
     const std::size_t moduleCount = result.objectFiles_.size();
@@ -1657,7 +1706,10 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
     std::vector<CodeUnitTelemetry> codeUnitTelemetry(moduleCount);
     const FloatingPointState workerFloatingPointState = captureFloatingPointState();
     std::string codeGenerationPolicy = codeGenerationPolicyIdentity(linkTimeOptimization);
-    if (pruneFromEntryRoots_) codeGenerationPolicy += ";prune-entry-roots";
+    if (pruneFromEntryRoots_)
+    {
+        codeGenerationPolicy += ";prune-entry-roots";
+    }
     // Full debug information uses the pre-LLVM cache too, with the identity of
     // combineFullDebugCacheIdentity (sources, paths, prefix maps and model dumps).
     // -flto=thin keeps both caches: its index hashes the emitted objects, and the code-generation
@@ -1675,18 +1727,18 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
     // Reuse by pre-optimization IR does not depend on the MIR identity, so it also covers full
     // debug information: lowering is still paid, optimization and emission are skipped on a hit.
     const bool usePreOptimizationCache = cache != nullptr && cache->enabled() && !useThinLto;
-    ColdLlvmTrace coldLlvmTrace(
-        kCodegenCacheIdentity, functionAnalysis.projectFingerprint(), debugInformation,
-        optimizationLevel, moduleCount, usePartitions, usePreLlvmCache,
-        cache != nullptr ? cache->lastPruneTelemetry() : CachePruneTelemetry{},
-        preambleTelemetry);
+    ColdLlvmTrace coldLlvmTrace(kCodegenCacheIdentity, functionAnalysis.projectFingerprint(), debugInformation,
+                                optimizationLevel, moduleCount, usePartitions, usePreLlvmCache,
+                                cache != nullptr ? cache->lastPruneTelemetry() : CachePruneTelemetry{},
+                                preambleTelemetry);
     std::vector<std::string> cacheKeys(moduleCount);
     if (usePreLlvmCache)
-        composeModuleCacheKeys(
-            nameLookup, memberModel, mirModel, debugPrefixMaps,
-            reachableDefinitions, coordinatorFunctionDeclarations, partition, usePartitions,
-            debugInformation, optimizationLevel, *cache, codeGenerationPolicy,
-            cacheKeys, codeUnitTelemetry, preambleTelemetry, workerPool);
+    {
+        composeModuleCacheKeys(nameLookup, memberModel, mirModel, debugPrefixMaps, reachableDefinitions,
+                               coordinatorFunctionDeclarations, partition, usePartitions, debugInformation,
+                               optimizationLevel, *cache, codeGenerationPolicy, cacheKeys, codeUnitTelemetry,
+                               preambleTelemetry, workerPool);
+    }
     // Textual IR used to be serialized for every code unit even though the Windows import
     // planner no longer consumes it.  Keep it only for the two features whose keys/summaries
     // are intentionally based on IR.  Ordinary EXE/DLL/LIB production already fingerprints
@@ -1709,34 +1761,43 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
     // here and share the read-only table instead; otherwise each unit computes as before.
     std::vector<std::string> sourceChecksums;
     if (usePartitions && debugInformation != DebugInformationKind::None && !usePreLlvmCache)
+    {
         sourceChecksums = computeSourceChecksums(sourceManager);
+    }
     // With the pre-LLVM cache every unit's object key is bound to the files its lowering reads.
     // Con el cache pre-LLVM la llave de objeto de cada unidad se liga a los archivos que lee su lowering.
     std::optional<SourceDependencyIndex> sourceDependencies;
-    if (usePreLlvmCache) sourceDependencies.emplace(sourceManager);
+    if (usePreLlvmCache)
+    {
+        sourceDependencies.emplace(sourceManager);
+    }
     std::atomic_size_t completedModules = 0;
     std::mutex moduleProgressMutex;
-    const auto processModule = [&](std::size_t ordinal) {
-        processObjectCodeUnit(
-            ordinal, addressSanitizer_, usePartitions, usePreLlvmCache, usePreOptimizationCache, preserveModuleText,
-            requiresWholeModuleRequiredInlining, nameLookup, memberModel, mirModel,
-            sourceManager, debugInformation, optimizationLevel, debugPrefixMaps,
-            reachableDefinitions, coordinatorFunctionDeclarations, partition,
-            functionAnalysis, sourceChecksums, cache,
-            sourceDependencies.has_value() ? &*sourceDependencies : nullptr, codeGenerationPolicy,
-            thinLto.has_value() ? &*thinLto : nullptr, result.objectFiles_[ordinal],
-            moduleTexts[ordinal], moduleErrors[ordinal], cacheKeys[ordinal],
-            cacheHits[ordinal], cacheMisses[ordinal], codeUnitTelemetry[ordinal],
-            coldLlvmTrace, progressSink_, completedModules, moduleProgressMutex, moduleCount);
+    const auto processModule = [&](std::size_t ordinal)
+    {
+        processObjectCodeUnit(ordinal, addressSanitizer_, usePartitions, usePreLlvmCache, usePreOptimizationCache,
+                              preserveModuleText, requiresWholeModuleRequiredInlining, nameLookup, memberModel,
+                              mirModel, sourceManager, debugInformation, optimizationLevel, debugPrefixMaps,
+                              reachableDefinitions, coordinatorFunctionDeclarations, partition, functionAnalysis,
+                              sourceChecksums, cache, sourceDependencies.has_value() ? &*sourceDependencies : nullptr,
+                              codeGenerationPolicy, thinLto.has_value() ? &*thinLto : nullptr,
+                              result.objectFiles_[ordinal], moduleTexts[ordinal], moduleErrors[ordinal],
+                              cacheKeys[ordinal], cacheHits[ordinal], cacheMisses[ordinal], codeUnitTelemetry[ordinal],
+                              coldLlvmTrace, progressSink_, completedModules, moduleProgressMutex, moduleCount);
     };
     const PhaseClock workerWallClock;
-    if (!executeCodeUnits(
-            workerCount, moduleCount, usePartitions, optimizationLevel, workerFloatingPointState,
-            processModule, moduleErrors, error, workerPool)) return false;
+    if (!executeCodeUnits(workerCount, moduleCount, usePartitions, optimizationLevel, workerFloatingPointState,
+                          processModule, moduleErrors, error, workerPool))
+    {
+        return false;
+    }
     if (thinLto.has_value())
     {
         bool unitsReady = true;
-        for (const std::string& moduleError : moduleErrors) unitsReady = unitsReady && moduleError.empty();
+        for (const std::string& moduleError : moduleErrors)
+        {
+            unitsReady = unitsReady && moduleError.empty();
+        }
         if (unitsReady)
         {
             // LLVM keys each backend on its module, the combined index, its import and export sets, the
@@ -1745,9 +1806,10 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
             // LLVM identifica cada backend por su modulo, el indice combinado, sus imports y exports,
             // las resoluciones, el target, las opciones y la version exacta de LLVM; el directorio
             // agrega la identidad de codegen de este compilador (parte 2, punto 45).
-            std::filesystem::path backendCache = cache != nullptr && cache->enabled()
-                ? cache->root() / "thinlto-backends" / std::string(kCodegenCacheIdentity)
-                : std::filesystem::path{};
+            std::filesystem::path backendCache =
+                cache != nullptr && cache->enabled()
+                    ? cache->root() / "thinlto-backends" / std::string(kCodegenCacheIdentity)
+                    : std::filesystem::path{};
             // A final link internalizes what native objects do not need and gives every function its
             // own section (item 50); those objects live in their own cache directory.
             // Un enlace final internaliza lo que no necesitan los objetos nativos y da a cada funcion
@@ -1756,7 +1818,10 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
             {
                 thinLto->setPreservedSymbols(*thinLtoPreservedSymbols_);
                 result.thinLtoInternalized_ = true;
-                if (!backendCache.empty()) backendCache /= "internalized";
+                if (!backendCache.empty())
+                {
+                    backendCache /= "internalized";
+                }
             }
             // A static library keeps its units for its sidecar before any library unit joins them.
             // Una biblioteca estatica guarda sus unidades para su sidecar antes de que se sumen otras.
@@ -1765,7 +1830,9 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
                 const std::span<const std::string> units = thinLto->unitBitcode();
                 result.thinLtoUnitBitcode_.assign(units.begin(), units.end());
                 if (!thinLtoCompatibility(optimizationLevel, debugInformation, result.thinLtoCompatibility_, error))
+                {
                     return false;
+                }
             }
             // The units of accepted library sidecars follow the project's own units; their objects are
             // written beside the project's and linked in place of each library (item 48).
@@ -1787,8 +1854,8 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
                 }
                 for (std::size_t native = 0; native < thinLtoLibraries_[library].nativeObjects.size(); ++native)
                 {
-                    const auto path = result.temporaryDirectory_ /
-                        ("thinlto-library-" + std::to_string(library) + "-native-" + std::to_string(native) + ".obj");
+                    const auto path = result.temporaryDirectory_ / ("thinlto-library-" + std::to_string(library) +
+                                                                    "-native-" + std::to_string(native) + ".obj");
                     const auto& bytes = thinLtoLibraries_[library].nativeObjects[native];
                     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
                     stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -1802,88 +1869,67 @@ bool ProjectOopObjectGenerator::generateCodeUnits(
                 }
                 result.thinLtoLibraryObjects_.push_back(std::move(objects));
             }
-            if (!runThinLtoBackends(
-                    *thinLto, backendObjects, optimizationLevel, workerCount, backendCache, error))
+            if (!runThinLtoBackends(*thinLto, backendObjects, optimizationLevel, workerCount, backendCache, error))
+            {
                 return false;
+            }
             result.thinLtoImportCount_ = thinLto->importedFunctionCount();
             result.thinLtoCachedBackendCount_ = thinLto->cachedBackendCount();
             const std::span<const std::string> finalTexts = thinLto->finalModuleTexts();
             if (captureThinLtoFinalModuleTexts_)
+            {
                 result.thinLtoFinalModuleTexts_.assign(finalTexts.begin(), finalTexts.end());
+            }
         }
     }
     preambleTelemetry.workerWallMicros = workerWallClock.elapsedMicros();
     for (const CodeUnitTelemetry& telemetry : codeUnitTelemetry)
+    {
         preambleTelemetry.staticFieldMaskMicros += telemetry.staticFieldMaskMicros;
-    return finishCodeUnitBundle(
-        result, preserveModuleText, linkTimeOptimization, moduleTexts, moduleErrors,
-        cacheHits, cacheMisses, codeUnitTelemetry, error);
+    }
+    return finishCodeUnitBundle(result, preserveModuleText, linkTimeOptimization, moduleTexts, moduleErrors, cacheHits,
+                                cacheMisses, codeUnitTelemetry, error);
 }
 
 std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::string& error) const
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+    std::span<const DebugPrefixMap> debugPrefixMaps, std::string& error) const
 {
     driver::CompilationWorkerPool workerPool(workerCount);
-    return generate(
-        nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, workerCount, debugPrefixMaps, error, &workerPool);
+    return generate(nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel, workerCount,
+                    debugPrefixMaps, error, &workerPool);
 }
 
 std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    std::string& error,
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+    std::span<const DebugPrefixMap> debugPrefixMaps, std::string& error,
     driver::CompilationWorkerPool* workerPool) const
 {
-    return generate(nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, workerCount, debugPrefixMaps,
-        LinkTimeOptimizationMode::None, error, workerPool);
+    return generate(nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel, workerCount,
+                    debugPrefixMaps, LinkTimeOptimizationMode::None, error, workerPool);
 }
 
 std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    LinkTimeOptimizationMode linkTimeOptimization,
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+    std::span<const DebugPrefixMap> debugPrefixMaps, LinkTimeOptimizationMode linkTimeOptimization,
     std::string& error) const
 {
     driver::CompilationWorkerPool workerPool(workerCount);
-    return generate(
-        nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-        optimizationLevel, workerCount, debugPrefixMaps,
-        linkTimeOptimization, error, &workerPool);
+    return generate(nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel, workerCount,
+                    debugPrefixMaps, linkTimeOptimization, error, &workerPool);
 }
 
 std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
-    const frontend::ProjectNameLookup& nameLookup,
-    const frontend::ProjectMemberModel& memberModel,
-    const frontend::ProjectOopMirModel& mirModel,
-    const source::SourceManager& sourceManager,
-    DebugInformationKind debugInformation,
-    LlvmOptimizationLevel optimizationLevel,
-    std::size_t workerCount,
-    std::span<const DebugPrefixMap> debugPrefixMaps,
-    LinkTimeOptimizationMode linkTimeOptimization,
-    std::string& error,
+    const frontend::ProjectNameLookup& nameLookup, const frontend::ProjectMemberModel& memberModel,
+    const frontend::ProjectOopMirModel& mirModel, const source::SourceManager& sourceManager,
+    DebugInformationKind debugInformation, LlvmOptimizationLevel optimizationLevel, std::size_t workerCount,
+    std::span<const DebugPrefixMap> debugPrefixMaps, LinkTimeOptimizationMode linkTimeOptimization, std::string& error,
     driver::CompilationWorkerPool* workerPool) const
 {
     error.clear();
@@ -1909,26 +1955,25 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     //     cualquier -j y en cualquier maquina; antes -j 4 y -j 16 partian distinto el programa y
     //     no aprovechaban la cache del otro. ProjectOopCodePartition sigue acotando por candidatas.
     constexpr std::size_t stableOptimizedCodeUnits = 16;
-    const std::size_t partitionCount = optimizationLevel == LlvmOptimizationLevel::O0
-        ? maxColdO0CodeUnits
-        : stableOptimizedCodeUnits;
+    const std::size_t partitionCount =
+        optimizationLevel == LlvmOptimizationLevel::O0 ? maxColdO0CodeUnits : stableOptimizedCodeUnits;
     // Sanitized objects must never be read from or stored in the ordinary object cache.
     const CompilationArtifactCache* const cache = addressSanitizer_ ? nullptr : activeCompilationArtifactCache();
     ColdLlvmPreambleTelemetry preambleTelemetry;
     const PhaseClock reachabilityClock;
-    const ProjectOopFunctionReachabilityAnalysis functionAnalysis(
-        mirModel, pruneFromEntryRoots_, pruneEntryPointMangledName_);
+    const ProjectOopFunctionReachabilityAnalysis functionAnalysis(mirModel, pruneFromEntryRoots_,
+                                                                  pruneEntryPointMangledName_);
     preambleTelemetry.reachabilityMicros = reachabilityClock.elapsedMicros();
-    const std::span<const std::uint8_t> reachableDefinitions =
-        functionAnalysis.reachableDefinitions();
+    const std::span<const std::uint8_t> reachableDefinitions = functionAnalysis.reachableDefinitions();
 
     ProjectOopCodePartition partition;
-    if (!buildObjectPartition(
-            nameLookup, mirModel, partitionCount, reachableDefinitions, partition, preambleTelemetry, error))
+    if (!buildObjectPartition(nameLookup, mirModel, partitionCount, reachableDefinitions, partition, preambleTelemetry,
+                              error))
+    {
         return nullptr;
+    }
     const PhaseClock coordinatorClosureClock;
-    const std::vector<std::size_t> coordinatorFunctionDeclarations =
-        functionAnalysis.coordinatorFunctionDeclarations();
+    const std::vector<std::size_t> coordinatorFunctionDeclarations = functionAnalysis.coordinatorFunctionDeclarations();
     preambleTelemetry.coordinatorClosureMicros = coordinatorClosureClock.elapsedMicros();
     // LLVM can only inline a call while caller and callee coexist in the same module. Until
     // code-unit summary import is available, splitting a full-debug optimized build silently
@@ -1936,12 +1981,9 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     // transports transportable bodies as available_externally into consumer partitions so builds
     // remain partitioned unless an untransportable Required body forces monolithic mode.
     const bool requiresWholeModuleDebugInlining =
-        debugInformation == DebugInformationKind::Full &&
-        optimizationLevel != LlvmOptimizationLevel::O0;
-    const bool anyRequiredInlining =
-        requiresWholeModuleInlining(mirModel, reachableDefinitions);
-    const bool requiresWholeModuleRequiredInlining =
-        partition.hasUntransportableRequiredInlining();
+        debugInformation == DebugInformationKind::Full && optimizationLevel != LlvmOptimizationLevel::O0;
+    const bool anyRequiredInlining = requiresWholeModuleInlining(mirModel, reachableDefinitions);
+    const bool requiresWholeModuleRequiredInlining = partition.hasUntransportableRequiredInlining();
     // Full LTO deliberately keeps the complete program in one LLVM module. This makes
     // inter-unit inlining, global DCE and constant propagation happen before native object
     // emission instead of asking the PE linker to recover information already discarded.
@@ -1949,22 +1991,23 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
     //     monolithic module, so -j 1 emits exactly the objects of any other -j.
     // ES: Un solo worker ejecuta las mismas particiones una tras otra en vez de pasar a un modulo
     //     monolitico, asi que -j 1 emite exactamente los objetos de cualquier otro -j.
-    const bool usePartitions = linkTimeOptimization != LinkTimeOptimizationMode::Full &&
-        partition.units().size() > 1 &&
-        !requiresWholeModuleDebugInlining && !requiresWholeModuleRequiredInlining;
+    const bool usePartitions = linkTimeOptimization != LinkTimeOptimizationMode::Full && partition.units().size() > 1 &&
+                               !requiresWholeModuleDebugInlining && !requiresWholeModuleRequiredInlining;
     const std::size_t moduleCount = usePartitions ? partition.units().size() + 1 : 1;
     const bool parallelOptimization = usePartitions && optimizationLevel != LlvmOptimizationLevel::O0;
-    const std::optional<std::filesystem::path> temporaryDirectory =
-        createTemporaryDirectory(error);
-    if (!temporaryDirectory.has_value()) return nullptr;
-    auto result = std::unique_ptr<ProjectOopObjectBundle>(
-        new ProjectOopObjectBundle(*temporaryDirectory));
+    const std::optional<std::filesystem::path> temporaryDirectory = createTemporaryDirectory(error);
+    if (!temporaryDirectory.has_value())
+    {
+        return nullptr;
+    }
+    auto result = std::unique_ptr<ProjectOopObjectBundle>(new ProjectOopObjectBundle(*temporaryDirectory));
     result->codeUnitCount_ = usePartitions ? partition.units().size() : 1;
     result->usedParallelOptimization_ = parallelOptimization;
     result->objectFiles_.reserve(moduleCount);
     for (std::size_t ordinal = 0; ordinal < moduleCount; ++ordinal)
-        result->objectFiles_.push_back(
-            *temporaryDirectory / ("program-" + std::to_string(ordinal) + ".obj"));
+    {
+        result->objectFiles_.push_back(*temporaryDirectory / ("program-" + std::to_string(ordinal) + ".obj"));
+    }
 
     // EN: Partitions always run on a pool; a caller without one gets a pool of its worker count.
     // ES: Las particiones siempre corren en un pool; quien no trae uno recibe uno de sus workers.
@@ -1974,12 +2017,13 @@ std::unique_ptr<ProjectOopObjectBundle> ProjectOopObjectGenerator::generate(
         ownedWorkerPool.emplace(workerCount);
         workerPool = &*ownedWorkerPool;
     }
-    if (!generateCodeUnits(
-            nameLookup, memberModel, mirModel, sourceManager, debugInformation,
-            optimizationLevel, workerCount, debugPrefixMaps, linkTimeOptimization, cache,
-            functionAnalysis, reachableDefinitions, coordinatorFunctionDeclarations, partition,
-            anyRequiredInlining, usePartitions, *result, preambleTelemetry, error,
-            workerPool)) return nullptr;
+    if (!generateCodeUnits(nameLookup, memberModel, mirModel, sourceManager, debugInformation, optimizationLevel,
+                           workerCount, debugPrefixMaps, linkTimeOptimization, cache, functionAnalysis,
+                           reachableDefinitions, coordinatorFunctionDeclarations, partition, anyRequiredInlining,
+                           usePartitions, *result, preambleTelemetry, error, workerPool))
+    {
+        return nullptr;
+    }
     return result;
 }
-}
+} // namespace nativesharp::llvm_backend
