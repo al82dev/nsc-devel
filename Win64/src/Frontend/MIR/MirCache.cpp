@@ -1872,24 +1872,37 @@ bool restoreLocalMir(const LocalSlot& slot, const ProjectOopHirFunction& source,
     {
         return false;
     }
-    const auto relocate = [](std::optional<std::size_t>& ordinal, const auto& before, const auto& now)
+    std::unordered_map<std::size_t, std::size_t> callMap;
+    callMap.reserve(calls.size());
+    for (std::size_t i = 0; i < calls.size(); ++i)
+    {
+        callMap.try_emplace(calls[i], slot.callees[i]);
+    }
+    std::unordered_map<std::size_t, std::size_t> scopeMap;
+    scopeMap.reserve(scopes.size());
+    for (std::size_t i = 0; i < scopes.size(); ++i)
+    {
+        scopeMap.try_emplace(scopes[i], slot.scopes[i]);
+    }
+    const auto relocate =
+        [](std::optional<std::size_t>& ordinal, const std::unordered_map<std::size_t, std::size_t>& map)
     {
         if (!ordinal)
         {
             return true;
         }
-        const auto it = std::find(before.begin(), before.end(), *ordinal);
-        if (it == before.end())
+        const auto it = map.find(*ordinal);
+        if (it == map.end())
         {
             return false;
         }
-        ordinal = now[static_cast<std::size_t>(it - before.begin())];
+        ordinal = it->second;
         return true;
     };
     for (auto& exit : restored.exceptionFlow.nonlocalExits)
     {
         if (!exit.node || !exit.cleanupRegionOrdinals.empty() || exit.exceptionTargetRegionOrdinal ||
-            !relocate(exit.targetScopeOrdinal, scopes, slot.scopes))
+            !relocate(exit.targetScopeOrdinal, scopeMap))
         {
             return false;
         }
@@ -1899,13 +1912,13 @@ bool restoreLocalMir(const LocalSlot& slot, const ProjectOopHirFunction& source,
     {
         auto* node = nodes.back();
         nodes.pop_back();
-        if (!node || !relocate(node->memberOrdinal, calls, slot.callees) ||
-            !relocate(node->targetScopeOrdinal, scopes, slot.scopes) || node->secondaryMemberOrdinal ||
-            node->targetTypeOrdinal || node->namespaceFunctionOrdinal || node->namespaceStateOrdinal ||
-            node->localOrdinal || node->constructionOrdinal || node->exceptionTypeOrdinal ||
-            node->cleanupRegionOrdinal || !node->cleanupRegionOrdinals.empty() || node->disposeContractMemberOrdinal ||
-            node->disposeImplementationMemberOrdinal || node->allocatorContextLocalOrdinal ||
-            node->allocatorDeallocateMemberOrdinal || node->allocatorTypeOrdinal ||
+        if (!node || !relocate(node->memberOrdinal, callMap) || !relocate(node->targetScopeOrdinal, scopeMap) ||
+            node->secondaryMemberOrdinal || node->targetTypeOrdinal || node->namespaceFunctionOrdinal ||
+            node->namespaceStateOrdinal || node->localOrdinal || node->constructionOrdinal ||
+            node->exceptionTypeOrdinal || node->cleanupRegionOrdinal || !node->cleanupRegionOrdinals.empty() ||
+            node->disposeContractMemberOrdinal || node->disposeImplementationMemberOrdinal ||
+            node->allocatorContextLocalOrdinal || node->allocatorDeallocateMemberOrdinal ||
+            node->allocatorTypeOrdinal ||
             (node->parameterOrdinal && *node->parameterOrdinal >= source.parameterTypeKeys.size()))
         {
             return false;

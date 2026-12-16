@@ -70,7 +70,8 @@ class ProjectBodyReplay final
     {
         const auto scopes = entry.scopes.size();
         if (!scopes || entry.scopes.front().kind != MethodScopeKind::Method ||
-            entry.syntaxOrdinals.size() != entry.names.size() + entry.expressions.size() + entry.exits.size())
+            entry.syntaxOrdinals.size() != entry.names.size() + entry.expressions.size() + entry.exits.size() ||
+            (!entry.parameterEscapes.empty() && entry.parameterEscapes.size() != parameterCount))
         {
             return false;
         }

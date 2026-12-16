@@ -258,6 +258,32 @@ bool encode(const Slot& slot, const Node& root, std::string& out)
     {
         syntax.emplace(slot.nodes[i], i + 1);
     }
+    std::unordered_map<std::size_t, std::size_t> calleeIndex;
+    calleeIndex.reserve(slot.callees.size());
+    for (std::size_t i = 0; i < slot.callees.size(); ++i)
+    {
+        calleeIndex.try_emplace(slot.callees[i], i + 1);
+    }
+    std::unordered_map<std::size_t, std::size_t> scopeIndex;
+    scopeIndex.reserve(slot.scopes.size());
+    for (std::size_t i = 0; i < slot.scopes.size(); ++i)
+    {
+        scopeIndex.try_emplace(slot.scopes[i], i + 1);
+    }
+    const auto index = [](const std::unordered_map<std::size_t, std::size_t>& map, auto ordinal, std::size_t& result)
+    {
+        if (!ordinal)
+        {
+            return true;
+        }
+        const auto it = map.find(*ordinal);
+        if (it == map.end())
+        {
+            return false;
+        }
+        result = it->second;
+        return true;
+    };
     std::vector<const Node*> work{&root};
     DetachedArchive<false> write(out);
     while (!work.empty())
@@ -278,22 +304,8 @@ bool encode(const Slot& slot, const Node& root, std::string& out)
             }
             source = found->second;
         }
-        const auto index = [](const auto& entries, auto ordinal, std::size_t& result)
-        {
-            if (!ordinal)
-            {
-                return true;
-            }
-            const auto it = std::find(entries.begin(), entries.end(), *ordinal);
-            if (it == entries.end())
-            {
-                return false;
-            }
-            result = 1 + static_cast<std::size_t>(it - entries.begin());
-            return true;
-        };
         const auto count = node->children.size();
-        if (!index(slot.callees, node->memberOrdinal, target) || !index(slot.scopes, node->targetScopeOrdinal, scope) ||
+        if (!index(calleeIndex, node->memberOrdinal, target) || !index(scopeIndex, node->targetScopeOrdinal, scope) ||
             !write(*node, source, target, scope, count))
         {
             return false;

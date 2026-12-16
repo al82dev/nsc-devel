@@ -29,83 +29,87 @@
 
 namespace nativesharp::frontend
 {
-void ProjectNameLookup::findReferencedInaccessibleType(
-    std::size_t projectOrdinal,
-    const std::string& wanted,
-    std::string& internalMatch,
-    std::optional<std::size_t>& inaccessibleOrdinal) const
+void ProjectNameLookup::findReferencedInaccessibleType(std::size_t projectOrdinal, const std::string& wanted,
+                                                       std::string& internalMatch,
+                                                       std::optional<std::size_t>& inaccessibleOrdinal) const
 {
-    if (projectOrdinal >= modules_.size() || modules_[projectOrdinal] == nullptr) return;
+    if (projectOrdinal >= modules_.size() || modules_[projectOrdinal] == nullptr)
+    {
+        return;
+    }
     const std::string suffix = "." + wanted;
     for (const std::size_t visibleOrdinal : modules_[projectOrdinal]->visibleProjectOrdinals())
     {
-        if (visibleOrdinal >= typesByModule_.size()) continue;
+        if (visibleOrdinal >= typesByModule_.size())
+        {
+            continue;
+        }
         for (const auto& entry : typesByModule_[visibleOrdinal])
         {
-            if (entry.second >= namedTypes_.size()) continue;
-            if (typeIsVisibleTo(projectOrdinal, entry.second)) continue;
+            if (entry.second >= namedTypes_.size())
+            {
+                continue;
+            }
+            if (typeIsVisibleTo(projectOrdinal, entry.second))
+            {
+                continue;
+            }
             if (entry.first != wanted &&
                 (entry.first.size() <= suffix.size() ||
-                 entry.first.compare(
-                     entry.first.size() - suffix.size(), suffix.size(), suffix) != 0))
+                 entry.first.compare(entry.first.size() - suffix.size(), suffix.size(), suffix) != 0))
+            {
                 continue;
+            }
             internalMatch = entry.first;
             inaccessibleOrdinal = entry.second;
             break;
         }
-        if (!internalMatch.empty()) break;
+        if (!internalMatch.empty())
+        {
+            break;
+        }
     }
 }
 
-void ProjectNameLookup::reportInaccessibleNestedType(
-    const ast::TypeSyntax* syntax,
-    std::size_t inaccessibleOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectNameLookup::reportInaccessibleNestedType(const ast::TypeSyntax* syntax, std::size_t inaccessibleOrdinal,
+                                                     diagnostics::DiagnosticEngine& diagnostics) const
 {
     const NamedTypeDeclaration& nested = namedTypes_[inaccessibleOrdinal];
-    diagnostics.report(
-        diagnostics::DiagnosticId::UnknownTypeName,
-        diagnostics::DiagnosticSeverity::Error,
-        syntax->range(),
-        "nested type '" + nested.identity.fullyQualifiedName() + "' is " +
-            namedTypeAccessibilityName(nested.accessibility) +
-            " and is not accessible here; it is visible only inside '" +
-            (nested.containingTypeOrdinal.has_value()
-                 ? namedTypes_[*nested.containingTypeOrdinal].identity.fullyQualifiedName()
-                 : std::string("its container")) +
-            "'");
+    diagnostics.report(diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error,
+                       syntax->range(),
+                       "nested type '" + nested.identity.fullyQualifiedName() + "' is " +
+                           namedTypeAccessibilityName(nested.accessibility) +
+                           " and is not accessible here; it is visible only inside '" +
+                           (nested.containingTypeOrdinal.has_value()
+                                ? namedTypes_[*nested.containingTypeOrdinal].identity.fullyQualifiedName()
+                                : std::string("its container")) +
+                           "'");
 }
 
-void ProjectNameLookup::reportInaccessibleReferencedType(
-    const ProjectSyntaxUnit& unit,
-    const ast::TypeSyntax* syntax,
-    const std::string& internalMatch,
-    std::optional<std::size_t> inaccessibleOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectNameLookup::reportInaccessibleReferencedType(const ProjectSyntaxUnit& unit, const ast::TypeSyntax* syntax,
+                                                         const std::string& internalMatch,
+                                                         std::optional<std::size_t> inaccessibleOrdinal,
+                                                         diagnostics::DiagnosticEngine& diagnostics) const
 {
     const bool packageMismatch = inaccessibleOrdinal.has_value() &&
-        namedTypes_[*inaccessibleOrdinal].accessibility == NamedTypeAccessibility::Package;
-    diagnostics.report(
-        diagnostics::DiagnosticId::UnknownTypeName,
-        diagnostics::DiagnosticSeverity::Error,
-        syntax->range(),
-        packageMismatch
-            ? "type '" + internalMatch + "' is package-visible and the consuming "
-              "project has a different Package identity (module '" +
-                  std::string(unit.moduleName()) + "')"
-            : "type '" + internalMatch + "' is declared in a referenced project but is "
-              "module-visible and the consumer is not an explicit Friend; declare it "
-              "'public' or add a Friend contract (module '" +
-                  std::string(unit.moduleName()) + "')");
+                                 namedTypes_[*inaccessibleOrdinal].accessibility == NamedTypeAccessibility::Package;
+    diagnostics.report(diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error,
+                       syntax->range(),
+                       packageMismatch ? "type '" + internalMatch +
+                                             "' is package-visible and the consuming "
+                                             "project has a different Package identity (module '" +
+                                             std::string(unit.moduleName()) + "')"
+                                       : "type '" + internalMatch +
+                                             "' is declared in a referenced project but is "
+                                             "module-visible and the consumer is not an explicit Friend; declare it "
+                                             "'public' or add a Friend contract (module '" +
+                                             std::string(unit.moduleName()) + "')");
 }
 
-void ProjectNameLookup::reportUnresolvedType(
-    const ProjectSyntaxUnit& unit,
-    const ast::TypeSyntax* syntax,
-    const std::vector<std::string>& namespaceSegments,
-    const LookupEnvironment& environment,
-    std::size_t projectOrdinal,
-    diagnostics::DiagnosticEngine& diagnostics) const
+void ProjectNameLookup::reportUnresolvedType(const ProjectSyntaxUnit& unit, const ast::TypeSyntax* syntax,
+                                             const std::vector<std::string>& namespaceSegments,
+                                             const LookupEnvironment& environment, std::size_t projectOrdinal,
+                                             diagnostics::DiagnosticEngine& diagnostics) const
 {
     // Before saying the name is unknown, check whether it EXISTS in a referenced project
     // and is simply not public. Reporting "unknown type name" for a type that is right
@@ -136,30 +140,21 @@ void ProjectNameLookup::reportUnresolvedType(
     }
     std::string internalMatch;
     std::optional<std::size_t> inaccessibleOrdinal;
-    findReferencedInaccessibleType(
-        projectOrdinal, syntax->baseName(), internalMatch, inaccessibleOrdinal);
+    findReferencedInaccessibleType(projectOrdinal, syntax->baseName(), internalMatch, inaccessibleOrdinal);
     if (!internalMatch.empty())
     {
-        reportInaccessibleReferencedType(
-            unit, syntax, internalMatch, inaccessibleOrdinal, diagnostics);
+        reportInaccessibleReferencedType(unit, syntax, internalMatch, inaccessibleOrdinal, diagnostics);
         return;
     }
-    if (environment.inCastType && syntax->typeArguments().empty() &&
-        environment.visibleValueNames.contains(syntax->baseName()))
+    if (environment.inCastType && syntax->typeArguments().empty() && environment.hasVisibleValue(syntax->baseName()))
     {
-        diagnostics.report(
-            diagnostics::DiagnosticId::UnknownTypeName,
-            diagnostics::DiagnosticSeverity::Error,
-            syntax->range(),
-            "'" + syntax->baseName() + "' is a variable in scope, not a type");
+        diagnostics.report(diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error,
+                           syntax->range(), "'" + syntax->baseName() + "' is a variable in scope, not a type");
         return;
     }
     diagnostics.report(
-        diagnostics::DiagnosticId::UnknownTypeName,
-        diagnostics::DiagnosticSeverity::Error,
-        syntax->range(),
-        "unknown type name '" + syntax->baseName() + "' in module '" +
-            std::string(unit.moduleName()) + "'");
+        diagnostics::DiagnosticId::UnknownTypeName, diagnostics::DiagnosticSeverity::Error, syntax->range(),
+        "unknown type name '" + syntax->baseName() + "' in module '" + std::string(unit.moduleName()) + "'");
 }
 
-}
+} // namespace nativesharp::frontend

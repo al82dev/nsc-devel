@@ -155,7 +155,9 @@ public:
             const auto key = "m" + field(owner) + field(number(member.kind)) + field(member.name) +
                              field(member.signatureKey) + field(member.genericTemplateKey);
             declare(compilation, key, member, member.syntax);
-            if (member.genericTemplateOrdinal)
+            if (member.genericTemplateOrdinal ||
+                (types[member.declaringTypeOrdinal].syntax != nullptr &&
+                 types[member.declaringTypeOrdinal].syntax->auxiliaryText().starts_with("stage44-specialization:")))
             {
                 if (auto input = specialization(compilation, member); input && !input->empty())
                 {
@@ -244,9 +246,17 @@ public:
     bool complete = true;
 
 private:
-    void lifetime(std::size_t consumer, const std::string& type)
+    void lifetime(std::size_t consumer, std::string type)
     {
-        if (consumer >= ids.size() || !type.starts_with("type:"))
+        if (consumer >= ids.size())
+        {
+            return;
+        }
+        while (auto element = ProjectMemberModel::fixedArrayElementTypeKey(type))
+        {
+            type = std::move(*element);
+        }
+        if (!type.starts_with("type:"))
         {
             return;
         }
@@ -316,11 +326,30 @@ private:
             {
                 // A constant read consumes the computed initializer. Keep the
                 // signature separate so it remains stable when only the value changes.
+                auto& constBody = facts["B" + ids[i]];
+                if (m.isEnumConstant)
+                {
+                    constBody.value += field("enum:" + number(m.enumConstantValue));
+                }
+                if (m.cppHasConstantValue)
+                {
+                    constBody.value += field("cpp:" + number(m.cppConstantIntegerBits)) +
+                                       field(std::to_string(m.cppConstantFloating)) +
+                                       field(number(m.cppConstantBoolean));
+                }
                 facts["Q" + m.name].inputs.insert("B" + ids[i]);
             }
-            if (!m.isStatic && m.kind == ClassMemberKind::Field && m.declaredTypeKey.starts_with("type:"))
+            if (!m.isStatic && m.kind == ClassMemberKind::Field)
             {
-                facts["T" + owner].inputs.insert("T" + m.declaredTypeKey);
+                std::string fieldType = m.declaredTypeKey;
+                while (auto element = ProjectMemberModel::fixedArrayElementTypeKey(fieldType))
+                {
+                    fieldType = std::move(*element);
+                }
+                if (fieldType.starts_with("type:"))
+                {
+                    facts["T" + owner].inputs.insert("T" + fieldType);
+                }
             }
             auto& signature = facts["D" + ids[i]];
             for (bool flag : {m.isStatic, m.isReadonly, m.isConst, m.isVirtual, m.isOverride, m.isNewSlot, m.isAbstract,

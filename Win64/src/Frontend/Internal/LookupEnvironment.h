@@ -31,7 +31,30 @@ struct ProjectNameLookup::LookupEnvironment final
     //     `(x*)y` casts where `x` is a variable in scope rather than a type.
     // ES: QD2. Nombres de valor (campos, parametros, locales) visibles en el ambito lexico actual, para diagnosticar
     //     casts `(x*)y` donde `x` es una variable en ambito y no un tipo.
-    std::unordered_set<std::string> visibleValueNames;
+    std::unordered_set<std::string> localValueNames;
+    const LookupEnvironment* valueParent = nullptr;
     bool inCastType = false;
+
+    // EN: bindNode visits children before their next sibling. A parent remains stable in the
+    //     caller or the deque, so each child needs only its own declarations, even in large types.
+    // ES: bindNode termina cada hijo antes del siguiente. El padre se mantiene estable en el
+    //     llamador o el deque. Cada hijo guarda solo sus declaraciones, incluso en tipos grandes.
+    [[nodiscard]] LookupEnvironment nestedScope() const&
+    {
+        return {importedNamespaces,       aliases, typeAliases, enclosingTypeOrdinals,
+                openConstraintParameters, {},      this,        inCastType};
+    }
+
+    [[nodiscard]] bool hasVisibleValue(const std::string& name) const
+    {
+        for (auto scope = this; scope != nullptr; scope = scope->valueParent)
+        {
+            if (scope->localValueNames.contains(name))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 };
-}
+} // namespace nativesharp::frontend
