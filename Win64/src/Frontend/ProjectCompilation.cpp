@@ -5,6 +5,7 @@
 #include "Cache/CachePayloadWriter.h"
 #include "Cache/SyntaxProductCacheCodec.h"
 #include "Cache/SourceSyntaxCache.h"
+#include "Cache/FunctionProducts.h"
 #include "Bodies/ProjectBodyStore.h"
 #include "Internal/ProjectPhaseTimer.h"
 #include "../Basic/PhaseCounters.h"
@@ -3952,6 +3953,8 @@ bool ProjectCompilation::compileProjectOopHir(const std::filesystem::path& proje
         }
         oopHirModel_->setCppIsolatedDllIdentities(std::move(isolated));
     }
+    internal::FunctionProducts products(*this, templateCacheRoot_);
+    internal::FunctionProducts::Binding productBinding(&products);
     if (oopHirModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_, *methodBodyModel_,
                             *constructionModel_, *objectLayoutModel_, loadError, genericConstraintModel_.get(),
                             compilationJobs_, namespaceFunctionModel_.get(), metaprogrammingModel_.get(),
@@ -4398,6 +4401,7 @@ bool ProjectCompilation::compileProjectOopHir(const std::filesystem::path& proje
                 }
             }
         }
+        products.publish(reportSink_);
         return true;
     }
 

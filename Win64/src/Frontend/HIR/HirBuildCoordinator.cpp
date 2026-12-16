@@ -7,6 +7,7 @@
 #include "nativesharp/Frontend/ProjectOopHirModel.h"
 #include "nativesharp/Frontend/ProjectCompilationIndexes.h"
 #include "HirLoweringSupport.h"
+#include "../Cache/FunctionProducts.h"
 #include "../Internal/TypeIndexShadowCheck.h"
 #include "Internal/RegularFunctionResult.h"
 #include "Internal/StackClassLocalUseFrame.h"
@@ -1123,8 +1124,10 @@ bool ProjectOopHirModel::buildRegularFunctionsInParallel(std::size_t, std::strin
     using internal::RegularFunctionResult;
     std::vector<RegularFunctionResult> results(memberModel_->members().size());
     driver::CompilationWorkerPool& workers = *workerPool_;
-    const auto buildMember = [this, &results](std::size_t memberOrdinal)
+    auto* products = internal::FunctionProducts::current(methodBodyModel_);
+    const auto buildMember = [this, &results, products](std::size_t memberOrdinal)
     {
+        internal::FunctionProducts::Binding binding(products);
         ProjectOopHirModel worker;
         RegularFunctionResult& result = results[memberOrdinal];
         result.success =
@@ -2139,7 +2142,19 @@ bool ProjectOopHirModel::buildRegularFunction(std::size_t memberOrdinal, std::st
         return false;
     }
     loweringAsyncBody_ = function.effects.contains(sema::Effect::Async);
-    function.body = lowerBlock(member.syntax->first(), memberOrdinal, error);
+    auto* products = internal::FunctionProducts::current(methodBodyModel_);
+    if (products)
+    {
+        function.body = products->restore(memberOrdinal);
+    }
+    if (!function.body)
+    {
+        function.body = lowerBlock(member.syntax->first(), memberOrdinal, error);
+        if (products && function.body && error.empty())
+        {
+            products->capture(memberOrdinal, *function.body);
+        }
+    }
     activeHirCleanupRegions_.clear();
     if (function.body == nullptr)
     {
