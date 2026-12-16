@@ -1,3 +1,4 @@
+#include "nativesharp/Language/CallableSemantics.h"
 #include "nativesharp/Interop/CppMemberThunk.h"
 #include "nativesharp/Compilation/TypeIdentity.h"
 #include "nativesharp/Driver/CompilationWorkerPool.h"
@@ -444,8 +445,23 @@ bool ProjectOopMirModel::appendOwnedFieldDestructionSteps(
             //     con sus elementos.
             const bool ownedArray = member.declaredOwnership == sema::OwnershipKind::Owned &&
                 ProjectTypeConversion::isNativeArray(member.declaredTypeKey);
+            // Delegate cells use their own release callback, not a class descriptor.
+            // Retain the type key for the same cleanup path used by owned struct fields.
+            bool ownedDelegate = false;
+            if (member.declaredOwnership == sema::OwnershipKind::Owned && !ownedArray)
+            {
+                const std::string_view key = member.declaredTypeKey;
+                if (key.starts_with("type:"))
+                {
+                    const auto ordinal = nameLookup.typeOrdinalForIdentity(key.substr(5));
+                    const auto* type = ordinal ? nameLookup.typeForOrdinal(*ordinal) : nullptr;
+                    ownedDelegate = type && type->kind == NamedTypeDeclarationKind::Delegate;
+                }
+                else if (const auto function = language::parseFunctionTypeIdentity(key))
+                    ownedDelegate = function->carrier == language::FunctionCarrier::Reference;
+            }
             const bool releasesHeap = member.declaredOwnership == sema::OwnershipKind::Owned &&
-                (member.declaredTypeKey == "builtin:string" || ownedArray ||
+                (member.declaredTypeKey == "builtin:string" || ownedArray || ownedDelegate ||
                  destroyableClassTypeKeys.contains(member.declaredTypeKey));
             // X2-06: a non-trivial C++ record field is destroyed by its C++ destructor, in its place. / Un campo
             //     record C++ no trivial lo destruye su destructor C++, en su lugar.
@@ -488,7 +504,7 @@ bool ProjectOopMirModel::appendOwnedFieldDestructionSteps(
             }
             const ProjectOopMirDispatchTable::OwnedField ownedField{
                 memberOrdinal, layout->offset, member.declaredTypeKey == "builtin:string", ownedArray,
-                ownedArray ? member.declaredTypeKey : std::string{}};
+                (ownedArray || ownedDelegate) ? member.declaredTypeKey : std::string{}};
             table.ownedFields.push_back(ownedField);
             ProjectOopMirDispatchTable::DestructionStep fieldStep;
             fieldStep.ownedField = ownedField;
