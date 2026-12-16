@@ -30,6 +30,7 @@
 #include "Internal/ColdLlvmTraceScope.h"
 #include "Internal/CodeUnitProgress.h"
 #include "Internal/CodeViewProcedureRanges.h"
+#include "Internal/ObjectCachePublication.h"
 #include "Internal/PhaseClock.h"
 #include "Internal/SourceDependencyIndex.h"
 #include "Internal/ThinLtoBackend.h"
@@ -759,6 +760,7 @@ void emitAndStoreCodeUnit(
     LlvmTargetMachine& targetMachine,
     const CompilationArtifactCache* cache,
     const std::string& cacheKey,
+    const std::string& irKey,
     const std::filesystem::path& objectFile,
     CodeUnitTelemetry& telemetry,
     std::string& moduleError)
@@ -777,41 +779,14 @@ void emitAndStoreCodeUnit(
     telemetry.verificationMicros += verification.elapsedMicros();
     if (!moduleError.empty() || cache == nullptr || !cache->enabled()) return;
     const PhaseClock store;
-    cache->storeObject(cacheKey, objectFile, moduleError);
+    // Share the digest across both lookups. An IR hit can avoid re-optimization even
+    // when the source-bound key misses.
+    storeGeneratedObject(*cache, cacheKey, irKey, objectFile, moduleError);
     telemetry.storeMicros += store.elapsedMicros();
 }
 
 namespace
 {
-
-/// EN: Publishes a freshly emitted object under its pre-optimization IR key as well.
-///     Parameters: `cache` may be null; `irKey` is empty when the IR reuse was not attempted;
-///     `objectFile`, the verified object just written by `emitAndStoreCodeUnit`; `telemetry`
-///     accumulates `storeMicros`; `moduleError` is left untouched when it already holds an error
-///     and otherwise receives a store failure.
-///     Effects: one cache publication (atomic in `CompilationArtifactCache::storeObject`).
-///     Why: a later build whose MIR identity differs but whose IR is equal then restores this
-///     object instead of optimizing and emitting again.
-/// ES: Publica el objeto recien emitido tambien con su clave de IR previo a la optimizacion.
-///     Parametros: `cache` puede ser null; `irKey` vacio si no se intento el reuso por IR;
-///     `objectFile`, el objeto verificado que acaba de escribir `emitAndStoreCodeUnit`;
-///     `telemetry` acumula `storeMicros`; `moduleError` no se toca si ya tiene un error y en otro
-///     caso recibe una falla de guardado.
-///     Efectos: una publicacion en el cache (atomica en `CompilationArtifactCache::storeObject`).
-///     Motivo: un build posterior con identidad MIR distinta pero IR igual restaura este objeto
-///     en lugar de optimizar y emitir otra vez.
-void storePreOptimizationObject(
-    const CompilationArtifactCache* cache,
-    const std::string& irKey,
-    const std::filesystem::path& objectFile,
-    CodeUnitTelemetry& telemetry,
-    std::string& moduleError)
-{
-    if (cache == nullptr || !cache->enabled() || irKey.empty() || !moduleError.empty()) return;
-    const PhaseClock store;
-    cache->storeObject(irKey, objectFile, moduleError);
-    telemetry.storeMicros += store.elapsedMicros();
-}
 
 /// EN: Publishes what the next build needs to restore this unit before lowering: the manifest of
 ///     the files its lowering read, under `unitKey`, and the object under `objectKey` (item 51).
@@ -955,8 +930,7 @@ void processObjectCodeUnit(
             optimizationLevel, debugInformation, objectFile, moduleText, cacheKey,
             telemetry, cacheHit, cacheMiss, moduleError, complete) || complete) return;
     emitAndStoreCodeUnit(
-        *module, *targetMachine, cache, cacheKey, objectFile, telemetry, moduleError);
-    storePreOptimizationObject(cache, irKey, objectFile, telemetry, moduleError);
+        *module, *targetMachine, cache, cacheKey, irKey, objectFile, telemetry, moduleError);
     if (sourceBound)
         storeSourceBoundObject(
             cache, sourceDependencies, unitKey, cacheKey, sourceFiles, false, objectFile, telemetry, moduleError);

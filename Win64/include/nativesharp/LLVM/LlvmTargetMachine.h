@@ -69,6 +69,7 @@ private:
         LlvmTargetMachine& targetMachine,
         const CompilationArtifactCache* cache,
         const std::string& cacheKey,
+        const std::string& irKey,
         const std::filesystem::path& objectFile,
         CodeUnitTelemetry& telemetry,
         std::string& moduleError);

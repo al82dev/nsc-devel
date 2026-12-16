@@ -6,6 +6,7 @@
 #include "Internal/CachePruneIndex.h"
 #include "Internal/CachePruneEntry.h"
 #include "Internal/CachePruneMeasurement.h"
+#include "Internal/ObjectCachePublication.h"
 
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/LLVM/DebugInformationKind.h"
@@ -627,9 +628,19 @@ bool CompilationArtifactCache::storeObject(
     const std::filesystem::path& source,
     std::string& error) const
 {
+    return storeGeneratedObject(*this, key, {}, source, error);
+}
+
+bool storeGeneratedObject(
+    const CompilationArtifactCache& cache,
+    std::string_view inputKey,
+    std::string_view irKey,
+    const std::filesystem::path& source,
+    std::string& error)
+{
     error.clear();
-    if (!enabled()) return true;
-    if (!frontend::internal::CacheEntryStore::validKey(key))
+    if (!cache.enabled()) return true;
+    if (!frontend::internal::CacheEntryStore::validKey(inputKey))
     {
         error = "artifact-cache object key is not canonical SHA-256";
         return false;
@@ -638,23 +649,32 @@ bool CompilationArtifactCache::storeObject(
     std::uintmax_t size = 0;
     if (!basic::sha256File(cacheFilesystemPath(source), digest, size, error)) return false;
 
-    const std::filesystem::path directory = objectDirectory(root_, key);
-    std::error_code filesystemError;
-    std::filesystem::create_directories(directory, filesystemError);
-    if (filesystemError)
+    const auto publish = [&](std::string_view key)
     {
-        error = "cannot create artifact-cache directory '" + cachePathText(directory) +
-            "': " + filesystemError.message();
+        const auto directory = objectDirectory(cache.root(), key);
+        std::error_code filesystemError;
+        std::filesystem::create_directories(directory, filesystemError);
+        if (filesystemError)
+        {
+            error = "cannot create artifact-cache directory '" + cachePathText(directory) +
+                "': " + filesystemError.message();
+            return false;
+        }
+        const auto metadata = metadataPath(cache.root(), key);
+        // Drop the entry lock before acquiring the prune index lock.
+        if (!publishObjectEntry(key, objectPath(cache.root(), key), metadata, source, digest, size, error))
+            return false;
+        recordPrunePublication(cache.root(), 'o', key, metadata, size);
+        return true;
+    };
+    if (!publish(inputKey)) return false;
+    if (irKey.empty()) return true;
+    if (!frontend::internal::CacheEntryStore::validKey(irKey))
+    {
+        error = "artifact-cache object key is not canonical SHA-256";
         return false;
     }
-    const std::filesystem::path cachedObject = objectPath(root_, key);
-    // The entry lock is released before the prune index is updated: prune takes the index lock
-    // and the entry locks one at a time, never one inside the other.
-    if (!publishObjectEntry(
-            key, cachedObject, metadataPath(root_, key), source, digest, size, error))
-        return false;
-    recordPrunePublication(root_, 'o', key, metadataPath(root_, key), size);
-    return true;
+    return publish(irKey);
 }
 
 bool CompilationArtifactCache::restoreCodePartitionPlan(
