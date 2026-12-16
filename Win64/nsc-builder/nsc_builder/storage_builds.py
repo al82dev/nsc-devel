@@ -11,7 +11,7 @@ from typing import Iterator
 
 from . import build
 from .configuration import BuilderConfig
-from .paths import SOURCE_ROOT, STORAGE_ROOT, SUITE_ROOT, is_a_drive
+from .paths import SANDBOX_ROOT, COMPILER_BUILD_ROOT, SUITE_BUILD_ROOT, SOURCE_ROOT, STORAGE_ROOT, SUITE_ROOT, is_a_drive
 
 
 @dataclass(frozen=True)
@@ -67,14 +67,19 @@ def _trees(config: BuilderConfig) -> Iterator[_Tree]:
     for mode in ("Debug", "Release"):
         # Preserve raw paths for the reparse-point checks (build helpers resolve them).
         root = compiler if mode == "Release" else compiler.parent / f"{compiler.name}-debug"
-        if compiler.name and compiler != SOURCE_ROOT and root.is_relative_to(SOURCE_ROOT):
+        if compiler == COMPILER_BUILD_ROOT:
+            root = compiler.parent / mode.lower()
+        if (compiler.parent == COMPILER_BUILD_ROOT.parent or
+                (compiler.name and compiler != SOURCE_ROOT and root.is_relative_to(SOURCE_ROOT))):
             yield _Tree(root, SOURCE_ROOT, "NativeSharp", mode, "compiler")
-        if suite != SOURCE_ROOT and suite.is_relative_to(SOURCE_ROOT):
+        if (suite == SUITE_BUILD_ROOT or suite.parent == SUITE_BUILD_ROOT or
+                (suite != SOURCE_ROOT and suite.is_relative_to(SOURCE_ROOT))):
             yield _Tree(suite / mode.lower(), SUITE_ROOT, "NativeSharpCompilerSuiteInfrastructure",
                         mode, "tests")
         for source, project, category in projects:
             yield _Tree(build._sibling_build_dir(source, mode), source, project, mode, category)
         for source, project, _ in (*projects, (SOURCE_ROOT, "NativeSharp", "compiler")):
+            yield _Tree(source / f"build-nscbuilder-{mode.lower()}", source, project, mode, "legacy")
             yield _Tree(source / f"build-nscbuilder3-{mode.lower()}", source, project, mode, "legacy")
         # Before the move to Win64 the same checkout generated this Ninja tree.
         # Its top level can also contain hand-written patches and source backups.
@@ -231,9 +236,44 @@ def _files(tree: _Tree) -> Iterator[tuple[Path, str]]:
             continue
 
 
+def _project_caches(config: BuilderConfig) -> Iterator[BuildItem]:
+    """Only accept Builder's hashed project directories, never follow junctions."""
+    cache = SANDBOX_ROOT / "cache"
+    for protected in (SOURCE_ROOT, SUITE_ROOT, Path(config.install_prefix)):
+        if cache.is_relative_to(protected) or protected.is_relative_to(cache):
+            return
+    try:
+        _check_directory(cache)
+        projects = list(cache.iterdir())
+    except (OSError, ValueError):
+        return
+    for project in projects:
+        if not re.fullmatch(r"[a-f0-9]{64}", project.name):
+            continue
+        root = project / "artifact-cache"
+        try:
+            _check_directory(root)
+            pending = [root]
+            while pending:
+                folder = pending.pop()
+                _plain(folder, True)
+                for path in folder.iterdir():
+                    if path.is_dir() and path.name != ".git":
+                        pending.append(path)
+                    elif path.suffix.lower() in {
+                        ".obj", ".meta", ".tpl", ".digest", ".manifest", ".plan",
+                        ".nsmeta-model", ".exe", ".dll", ".lib", ".nsproducts", ".pdb",
+                        ".nsmeta", ".bc", ".tmp",
+                    }:
+                        stamp = _stamp(path)
+                        yield BuildItem("cache", path, stamp[-1], (None, root, stamp))
+        except (OSError, ValueError):
+            continue
+
+
 def scan_builds(config: BuilderConfig) -> list[BuildItem]:
     """Return only independently removable files. Incomplete or foreign trees are ignored."""
-    items = {}
+    items = {item.path: item for item in _project_caches(config)}
     for tree in _trees(config):
         try:
             markers = _owner(tree, config)
@@ -261,12 +301,23 @@ def delete_builds(config: BuilderConfig, items: list[BuildItem]) -> tuple[int, l
             if checked is None or checked != item:
                 raise ValueError("File changed or no longer belongs to this build")
             tree, markers, stamp = checked._identity
-            _check_directory(tree.source)
             _check_directory(checked.path.parent)
-            if _markers(tree) != markers or _stamp(checked.path) != stamp:
+            if tree is not None:
+                _check_directory(tree.source)
+                if _markers(tree) != markers:
+                    raise ValueError("Build changed during cleanup")
+            if _stamp(checked.path) != stamp:
                 raise ValueError("Build or file changed during cleanup")
             checked.path.unlink()
             removed += checked.size
+            if tree is None:
+                for parent in checked.path.parents:
+                    if parent == SANDBOX_ROOT / "cache":
+                        break
+                    try:
+                        parent.rmdir()
+                    except OSError:
+                        break
         except (OSError, ValueError) as error:
             errors.append(f"{item.path}: {error}")
     return removed, errors

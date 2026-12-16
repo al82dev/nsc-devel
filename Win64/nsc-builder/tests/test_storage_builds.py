@@ -29,6 +29,8 @@ class BuildStorageTests(unittest.TestCase):
                                     build_root=str(self.source / "build-suite"),
                                     install_prefix=str(self.base / "install"))
         for module, name, value in (
+            (storage, "SANDBOX_ROOT", self.base / "sandbox"),
+            (build, "BUILD_ROOT", self.base / "sandbox"),
             (storage, "SOURCE_ROOT", self.source),
             (storage, "STORAGE_ROOT", self.source / "_nscbuilder"),
             (storage, "SUITE_ROOT", self.suite),
@@ -98,11 +100,25 @@ class BuildStorageTests(unittest.TestCase):
             (build.NSASM_SOURCE_ROOT, "nsasm", "nsasm"),
             (build.NSDBG_SOURCE_ROOT, "NativeSharpDebugger", "nsdbg"),
         ):
-            expected[self.tree(source / "build-nscbuilder-release", source, project)] = category
+            expected[self.tree(self.base / "sandbox" / category / "release", source, project)] = category
             expected[self.tree(source / "build-nscbuilder3-debug", source, project, "Debug")] = "legacy"
             self.tree(source / "build-release", source, project)
             self.tree(source / "build-nscbuilder-debug", source, project, "Release")
         self.assertEqual({item.path: item.category for item in storage.scan_builds(self.config)}, expected)
+
+    def test_external_cache_is_scoped_and_rechecked(self):
+        cache = self.base / "sandbox" / "cache"
+        folder = cache / ("a" * 64) / "artifact-cache" / "frontend"
+        artifact = self.write(folder / "cached.tpl")
+        source = self.write(folder / "original.ns")
+        other = self.write(cache / "unknown" / "artifact-cache" / "other.obj")
+        items = storage.scan_builds(self.config)
+        self.assertEqual([(i.path, i.category) for i in items], [(artifact, "cache")])
+        artifact.write_text("changed after review")
+        self.assertTrue(storage.delete_builds(self.config, items)[1])
+        self.assertFalse(storage.delete_builds(self.config, storage.scan_builds(self.config))[1])
+        self.assertFalse(artifact.exists())
+        self.assertTrue(source.exists() and other.exists())
 
     def test_selected_files_only_preserve_outputs_and_manifests(self) -> None:
         obj = self.tree(self.root, self.source, "NativeSharp")

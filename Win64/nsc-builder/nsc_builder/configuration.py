@@ -70,9 +70,9 @@ def discover_archive_executable(configured: str) -> str:
 class BuilderConfig:
     """Persist user-selected tools and output roots without implicit deployment."""
 
-    nsc_executable: str = str(SOURCE_ROOT / "build-clang" / "bin" / "nsc.exe")
-    nslink_executable: str = str(SOURCE_ROOT / "build-clang" / "bin" / "nslink.exe")
-    compiler_build_root: str = str(SOURCE_ROOT / "build-clang")
+    nsc_executable: str = str(COMPILER_BUILD_ROOT / "bin" / "nsc.exe")
+    nslink_executable: str = str(COMPILER_BUILD_ROOT / "bin" / "nslink.exe")
+    compiler_build_root: str = str(COMPILER_BUILD_ROOT)
     install_prefix: str = BASELINE_PREFIX.as_posix()
     build_root: str = str(SUITE_BUILD_ROOT)
     compiler_llvm_root: str = ""
@@ -86,8 +86,12 @@ class BuilderConfig:
     def load(cls) -> "BuilderConfig":
         """Load saved overrides and repair missing tools with known local locations."""
         path = CONFIG_PATH
-        if path == STORAGE_ROOT / "config.json" and not path.exists():
-            path = SOURCE_ROOT / "_nscbuilder3" / "config.json"
+        if not path.exists():
+            for old in ("_nscbuilder", "_nscbuilder3"):
+                candidate = SOURCE_ROOT / old / "config.json"
+                if candidate.is_file():
+                    path = candidate
+                    break
         if path.is_file():
             value = json.loads(
                 path.read_text(encoding="utf-8"),
@@ -109,27 +113,35 @@ class BuilderConfig:
 
     def with_discovery(self) -> "BuilderConfig":
         """Fill absent or stale tool paths while preserving valid user overrides."""
-        compiler_build_root = self.compiler_build_root
-        if (Path(compiler_build_root).name.casefold() == "build-clang-v3"
-                or not Path(compiler_build_root).resolve().is_relative_to(SOURCE_ROOT)):
-            compiler_build_root = str(SOURCE_ROOT / "build-clang")
-        build_root = self.build_root
-        if not Path(build_root).resolve().is_relative_to(SOURCE_ROOT):
-            build_root = str(SUITE_BUILD_ROOT)
+        previous = Path(self.compiler_build_root)
+        compiler_build_root = str(previous if (previous.parent == COMPILER_BUILD_ROOT.parent
+                                               and previous.resolve() == previous)
+                                  else COMPILER_BUILD_ROOT)
+        suite = Path(self.build_root)
+        build_root = str(suite if (suite.parent == SUITE_BUILD_ROOT and suite.resolve() == suite)
+                         else SUITE_BUILD_ROOT)
+
+        def migrated(value: str) -> str:
+            path = Path(value)
+            if (previous.is_relative_to(SOURCE_ROOT) and previous != SOURCE_ROOT
+                    and path.is_relative_to(previous)):
+                return str(COMPILER_BUILD_ROOT / path.relative_to(previous))
+            return value
+
         nsc = first_existing_file(
             [
-                self.nsc_executable,
+                migrated(self.nsc_executable),
                 Path(compiler_build_root) / "bin" / "nsc.exe",
                 Path(compiler_build_root) / "nsc.exe",
             ]
-        ) or self.nsc_executable
+        ) or migrated(self.nsc_executable)
         nslink = first_existing_file(
             [
                 Path(nsc).parent / "nslink.exe",
-                self.nslink_executable,
+                migrated(self.nslink_executable),
                 Path(compiler_build_root) / "bin" / "nslink.exe",
             ]
-        ) or self.nslink_executable
+        ) or migrated(self.nslink_executable)
         compiler_llvm_root_path = selected_llvm_root(
             self.compiler_llvm_root, self.llvm_dir
         )
@@ -146,7 +158,7 @@ class BuilderConfig:
             llvm_dir=llvm_dir,
             archive_executable=archive,
             comparison_nsc=self.comparison_nsc,
-            build_id_header=self.build_id_header,
+            build_id_header=migrated(self.build_id_header),
             jobs=self.jobs,
         )
         return discovered.with_canonical_identity_inputs()
@@ -178,7 +190,7 @@ class BuilderConfig:
         )
 
     def save(self) -> None:
-        """Persist settings under the repository-owned Builder 3 directory."""
+        """Persist settings outside disposable build trees."""
         payload_source = asdict(self)
         llvm_root = self.llvm_root_path()
         payload_source["compiler_llvm_root"] = str(llvm_root)

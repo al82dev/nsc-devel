@@ -61,6 +61,7 @@ class SiblingToolsTests(unittest.TestCase):
             compiler_llvm_root=str(self.root / "llvm"),
             jobs=3,
         )
+        stack.enter_context(patch.object(build, "BUILD_ROOT", self.root / "sandbox"))
         for name in ("nslink", "nsdbg"):
             source = self.root / name
             source.mkdir()
@@ -149,7 +150,7 @@ class SiblingToolsTests(unittest.TestCase):
         for name in ("nslink", "nsdbg"):
             for mode in ("Debug", "Release"):
                 source = sibling.sibling_source_root(name)
-                tree = source / f"build-nscbuilder-{mode.lower()}"
+                tree = self.root / "sandbox" / name / mode.lower()
                 product = sibling.sibling_output(self.config, mode, name)
                 self.configure(tree, source, mode, product)
                 installed = self.prefix / "bin" / f"{name}.exe"
@@ -164,7 +165,7 @@ class SiblingToolsTests(unittest.TestCase):
 
     def test_reject_missing_product_wrong_mode_and_stale_script(self) -> None:
         source = sibling.sibling_source_root("nsdbg")
-        tree = source / "build-nscbuilder-release"
+        tree = self.root / "sandbox" / "nsdbg" / "release"
         product = sibling.sibling_output(self.config, "Release", "nsdbg")
         with self.assertRaises(ValueError):
             sibling.sibling_deploy_commands(self.config, "Release", "nsdbg")

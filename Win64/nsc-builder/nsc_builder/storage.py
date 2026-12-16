@@ -11,7 +11,7 @@ from . import history_cleanup
 from .build import _ensure_plain_path
 from .configuration import BuilderConfig
 from .history_assets import _check_root, _inventory
-from .paths import STORAGE_ROOT, HISTORY_ROOT, is_a_drive
+from .paths import CONFIG_PATH, STORAGE_ROOT, HISTORY_ROOT, is_a_drive
 from .storage_builds import BuildItem, scan_builds, delete_builds
 from .storage_runs import apply_retention
 from .utils import write_json_atomic, unique_json_object
@@ -47,7 +47,8 @@ class Policy:
 
 
 def _storage_path(name: str) -> Path:
-    path = STORAGE_ROOT / name
+    root = CONFIG_PATH.parent if name == "storage.json" else STORAGE_ROOT
+    path = root / name
     if not is_a_drive(path):
         raise ValueError(f"Ruta fuera de A: {path}")
     _ensure_plain_path(path, "Almacenamiento")

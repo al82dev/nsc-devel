@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <span>
@@ -501,6 +502,20 @@ const char* cacheMissReasonName(CacheMissReason reason) noexcept
 std::filesystem::path defaultProjectArtifactCacheRoot(
     const std::filesystem::path& projectFile)
 {
+    // Builder sets this only for its children. Explicit cache options bypass this default.
+    wchar_t value[512]{};
+    std::size_t length = 0;
+    if (_wgetenv_s(&length, value, 512, L"NSC_BUILDER_CACHE_ROOT") == 0 && length > 1)
+    {
+        const std::filesystem::path root(value);
+        if (root.is_absolute())
+        {
+            const auto key = cachePathText(projectFile.lexically_normal());
+            const std::span<const std::uint8_t> bytes(
+                reinterpret_cast<const std::uint8_t*>(key.data()), key.size());
+            return root / basic::sha256Hex(basic::sha256(bytes)) / "artifact-cache";
+        }
+    }
     return (projectFile.lexically_normal().parent_path() /
         "obj" / "nativesharp" / "artifact-cache").lexically_normal();
 }

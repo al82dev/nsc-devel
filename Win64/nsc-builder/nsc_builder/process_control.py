@@ -25,6 +25,19 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
 from .constants import *
+from .paths import SANDBOX_ROOT
+
+
+def sandbox_environment(environment: dict[str, str] | None) -> dict[str, str]:
+    """Keep compiler caches and child-process temporaries out of source checkouts."""
+    child = dict(os.environ if environment is None else environment)
+    child["NSC_BUILDER_CACHE_ROOT"] = str(SANDBOX_ROOT / "cache")
+    child["PYTHONDONTWRITEBYTECODE"] = "1"
+    if "NSC_TEST_TEMP_ROOT" not in child:
+        temporary = SANDBOX_ROOT / "temp"
+        temporary.mkdir(parents=True, exist_ok=True)
+        child.update(TEMP=str(temporary), TMP=str(temporary), TMPDIR=str(temporary))
+    return child
 
 
 class ProcessController:
@@ -117,7 +130,7 @@ class ProcessController:
         process = subprocess.Popen(
             [str(part) for part in command],
             cwd=cwd,
-            env=environment,
+            env=sandbox_environment(environment),
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -199,7 +212,7 @@ class ProcessController:
         process = subprocess.Popen(
             arguments,
             cwd=cwd,
-            env=environment,
+            env=sandbox_environment(environment),
             text=True,
             encoding="utf-8",
             errors="replace",

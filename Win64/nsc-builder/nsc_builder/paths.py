@@ -18,12 +18,15 @@ INVENTORY_ROOT = SOURCE_ROOT / "docs" / "compiler-testing-reengineering" / "inve
 if not INVENTORY_ROOT.exists():
     # The documentation checkout now lives next to nsc-devel.
     INVENTORY_ROOT = WORKSPACE_ROOT / "nsc-docs" / "docs" / "compiler-testing-reengineering" / "inventory"
-STORAGE_ROOT = SOURCE_ROOT / "_nscbuilder"
+SANDBOX_ROOT = Path("A:/nsc-sandbox")
+BUILD_ROOT = SANDBOX_ROOT / "builds"
+COMPILER_BUILD_ROOT = BUILD_ROOT / "nsc" / "release"
+STORAGE_ROOT = SANDBOX_ROOT / "runs"
 BASELINE_PREFIX = Path("A:/native-sharp-baseline")
-SUITE_BUILD_ROOT = SOURCE_ROOT / "build-compiler-suite"
+SUITE_BUILD_ROOT = BUILD_ROOT / "compiler-suite"
 HISTORY_ROOT = STORAGE_ROOT / "history"
 WORK_ROOT = STORAGE_ROOT / "work"
-CONFIG_PATH = STORAGE_ROOT / "config.json"
+CONFIG_PATH = Path("A:/nsc-builder-data/config.json")
 MANIFEST_PATH = SUITE_ROOT / "manifest" / "cases.jsonl"
 DESIGN_PATH = INVENTORY_ROOT / "test-case-design.csv"
 ALLOCATION_PATH = INVENTORY_ROOT / "suite-case-allocation.csv"

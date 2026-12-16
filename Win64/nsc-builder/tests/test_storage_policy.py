@@ -20,6 +20,7 @@ class StoragePolicyTests(unittest.TestCase):
         self.root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=Path(__file__).parents[1])))
         for module in (storage, history, history_cleanup):
             stack.enter_context(patch.multiple(module, STORAGE_ROOT=self.root, HISTORY_ROOT=self.root / "history"))
+        stack.enter_context(patch.object(storage, "CONFIG_PATH", self.root / "settings" / "config.json"))
         self.config = BuilderConfig()
         self.new_run = "20261215-172121-12345678"
 

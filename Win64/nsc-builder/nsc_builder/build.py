@@ -199,6 +199,8 @@ def compiler_build_dir(config: BuilderConfig, mode: str) -> Path:
     release = Path(config.compiler_build_root).resolve()
     if mode == "Release":
         return release
+    if release == COMPILER_BUILD_ROOT:
+        return release.parent / "debug"
     return release.parent / f"{release.name}-debug"
 
 
@@ -282,7 +284,11 @@ def compiler_sibling_output(config: BuilderConfig, mode: str, name: str) -> Path
 
 def _sibling_build_dir(source_root: Path, mode: str) -> Path:
     """Keep Builder-owned sibling builds isolated by product and configuration."""
-    return source_root / f"build-nscbuilder-{mode.casefold()}"
+    product = {NSLINK_SOURCE_ROOT: "nslink", NSASM_SOURCE_ROOT: "nsasm",
+               NSDBG_SOURCE_ROOT: "nsdbg"}[source_root]
+    if mode not in ("Debug", "Release"):
+        raise ValueError(f"Unknown build mode: {mode}")
+    return BUILD_ROOT / product / mode.lower()
 
 
 def _validated_sibling_source(path: Path, label: str) -> Path:
