@@ -186,26 +186,34 @@ static void appendHashStr(std::vector<std::uint8_t>& out, std::string_view value
     out.insert(out.end(), value.begin(), value.end());
 }
 
-static std::string hashStringListRequest(std::string_view tag, std::span<const std::string> items, bool flag = false,
-                                         std::string_view requiredPrefix = {})
+static std::optional<interop::CppInteropLibraryIdentity> emissionIdentity(const interop::CppInteropSession& session,
+                                                                          std::string& context)
 {
-    std::vector<std::string_view> sorted;
-    sorted.reserve(items.size());
-    for (const auto& item : items)
+    auto identity = session.cacheIdentity();
+    if (!identity || identity->libraryKey.empty() || identity->optionsHash.empty() || identity->headersHash.empty() ||
+        identity->abi.empty() || identity->compilerRelease.empty() || identity->clangVersion.empty())
     {
-        if (requiredPrefix.empty() || std::string_view(item).starts_with(requiredPrefix))
-        {
-            sorted.push_back(item);
-        }
+        return std::nullopt;
     }
-    std::sort(sorted.begin(), sorted.end());
-    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+    const auto preprocessing = session.preprocessingFingerprint();
+    if (!preprocessing)
+    {
+        return std::nullopt;
+    }
+    context = "v2:" + basic::sha256Hex(*preprocessing) + ":" + session.activeSpecializationDigest() + ":";
+    return identity;
+}
+
+static std::string hashStringListRequest(std::string_view tag, std::span<const std::string> items, bool flag = false)
+{
+    // Preserve the exact ordered request passed to Clang, including non-thunk
+    // symbols that can affect selection of internal globals.
     std::vector<std::uint8_t> bytes;
-    bytes.reserve(64 + sorted.size() * 24);
+    bytes.reserve(64 + items.size() * 24);
     appendHashStr(bytes, tag);
     appendHashU64(bytes, flag ? 1ULL : 0ULL);
-    appendHashU64(bytes, sorted.size());
-    for (const auto item : sorted)
+    appendHashU64(bytes, items.size());
+    for (const auto& item : items)
     {
         appendHashStr(bytes, item);
     }
@@ -287,6 +295,7 @@ static std::string hashImplicitLifetimeRequest(std::span<const interop::CppImpli
     for (const auto& req : requests)
     {
         appendHashStr(bytes, req.qualifiedType);
+        appendHashStr(bytes, req.abiSymbol);
         appendHashU64(bytes, static_cast<std::uint64_t>(req.kind));
     }
     return basic::sha256Hex(basic::sha256(bytes));
@@ -1106,16 +1115,18 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation& compilation, co
                 basic::PhaseCounters::add("cpp.inline-objects.inline-sessions");
                 basic::PhaseCounters::add("cpp.inline-objects.inline-symbols-offered", offered.size());
                 noteRepeatedInlineRequest(*session, "inline", offered);
-                const auto cacheId = session->cacheIdentity();
+                std::string context;
+                const auto cacheId = emissionIdentity(*session, context);
                 std::string specHash;
                 bool cacheHit = false;
                 if (cacheId)
                 {
-                    const auto reqDigest = hashStringListRequest("cpp-inline", offered);
+                    const auto reqDigest = context + hashStringListRequest("cpp-inline", offered);
                     specHash =
                         interop::CppInteropProjectCache::computeSpecializationHash(*session, "cpp-inline", reqDigest);
                     if (auto hit = interop::CppInteropProjectCache::lookupObjects(*cacheId, "cpp-inline", specHash,
-                                                                                  optTag, debugTag))
+                                                                                  optTag, debugTag);
+                        hit && (hit->emittedSymbols.empty() || !hit->objectBytes.empty()))
                     {
                         if (!appendCachedObjectsToBundle(bundle, hit->objectBytes, &streamedObjectCount, error))
                         {
@@ -1156,7 +1167,11 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation& compilation, co
                                                                             std::move(capturedObjects), storeErr);
                     }
                 }
-                basic::PhaseCounters::add("cpp.inline-objects.inline-symbols-emitted", emitted.size());
+                basic::PhaseCounters::add(cacheHit ? "cpp.inline-objects.inline-recovered"
+                                                   : "cpp.inline-objects.inline-executed");
+                basic::PhaseCounters::add(cacheHit ? "cpp.inline-objects.inline-symbols-recovered"
+                                                   : "cpp.inline-objects.inline-symbols-emitted",
+                                          emitted.size());
                 if (emitted.empty())
                 {
                     continue;
@@ -1248,16 +1263,18 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation& compilation, co
             basic::PhaseCounters::add("cpp.inline-objects.thunk-sessions");
             basic::PhaseCounters::add("cpp.inline-objects.thunk-symbols-offered", offered.size());
             noteRepeatedInlineRequest(*session, "thunk", offered);
-            const auto cacheId = session->cacheIdentity();
+            std::string context;
+            const auto cacheId = emissionIdentity(*session, context);
             std::string specHash;
             bool cacheHit = false;
             if (cacheId)
             {
-                const auto reqDigest = hashStringListRequest("cpp-thunk-internal-globals-v4", offered, !referencedOnly,
-                                                             interop::cppMemberThunkPrefix);
+                const auto reqDigest =
+                    context + hashStringListRequest("cpp-thunk-internal-globals-v4", offered, !referencedOnly);
                 specHash = interop::CppInteropProjectCache::computeSpecializationHash(*session, "cpp-thunk", reqDigest);
                 if (auto hit =
-                        interop::CppInteropProjectCache::lookupObjects(*cacheId, "cpp-thunk", specHash, optTag, "none"))
+                        interop::CppInteropProjectCache::lookupObjects(*cacheId, "cpp-thunk", specHash, optTag, "none");
+                    hit && (hit->emittedSymbols.empty() || !hit->objectBytes.empty()))
                 {
                     if (!appendCachedObjectsToBundle(bundle, hit->objectBytes, &streamedObjectCount, error))
                     {
@@ -1302,7 +1319,11 @@ static bool appendCppInlineObjects(frontend::ProjectCompilation& compilation, co
                                                                         emitted, std::move(capturedObjects), storeErr);
                 }
             }
-            basic::PhaseCounters::add("cpp.inline-objects.thunk-symbols-emitted", emitted.size());
+            basic::PhaseCounters::add(cacheHit ? "cpp.inline-objects.thunk-recovered"
+                                               : "cpp.inline-objects.thunk-executed");
+            basic::PhaseCounters::add(cacheHit ? "cpp.inline-objects.thunk-symbols-recovered"
+                                               : "cpp.inline-objects.thunk-symbols-emitted",
+                                      emitted.size());
             // AB0 T203: the session's last module is emitted here when it appears in no later position.
             releaseIfLast(position);
             if (emitted.empty())
@@ -1749,21 +1770,25 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation& compilation,
                 }
                 std::sort(sessionSymbols.begin(), sessionSymbols.end());
                 sessionSymbols.erase(std::unique(sessionSymbols.begin(), sessionSymbols.end()), sessionSymbols.end());
-                const auto cacheId = sessions[i]->cacheIdentity();
+                basic::PhaseCounters::add("cpp.implicit-lifetime.requests");
+                std::string context;
+                const auto cacheId = emissionIdentity(*sessions[i], context);
                 std::string specHash;
                 if (cacheId)
                 {
-                    const auto reqDigest = hashImplicitLifetimeRequest(sessionPlan);
+                    const auto reqDigest = context + hashImplicitLifetimeRequest(sessionPlan);
                     specHash = interop::CppInteropProjectCache::computeSpecializationHash(
                         *sessions[i], "cpp-implicit-lifetime", reqDigest);
                     if (auto hit = interop::CppInteropProjectCache::lookupObjects(*cacheId, "cpp-implicit-lifetime",
                                                                                   specHash, optTag, "none");
-                        hit && hit->objectBytes.size() == 1U)
+                        hit && hit->objectBytes.size() == 1U && !hit->objectBytes.front().empty() &&
+                        hit->emittedSymbols == sessionSymbols)
                     {
                         if (!interop::CppInteropProjectCache::writeFileBytes(paths[i], hit->objectBytes[0], emitError))
                         {
                             return false;
                         }
+                        basic::PhaseCounters::add("cpp.implicit-lifetime.recovered");
                         continue;
                     }
                 }
@@ -1773,6 +1798,7 @@ bool appendCppImplicitLifetimeObjects(frontend::ProjectCompilation& compilation,
                 {
                     return false;
                 }
+                basic::PhaseCounters::add("cpp.implicit-lifetime.emitted");
                 if (cacheId)
                 {
                     std::vector<std::uint8_t> bytes;

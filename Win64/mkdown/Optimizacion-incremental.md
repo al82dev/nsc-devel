@@ -76,3 +76,9 @@ Se mantiene la comprobación de dependencias transitivas, opciones ordenadas y t
 FunctionProducts identifica al proveedor de cada método estático escalar por símbolo ABI único. Los símbolos ambiguos, plantillas externas y contextos incompletos vuelven al análisis normal. Los objetos C++ siguen bajo el driver. Esta selección solo se activa con NSC_INCREMENTAL_FUNCTIONS=1.
 
 En T19/cppAll se compararon 36 pares EXE/PDB con ejecución O0–O3. Al pasar de int a long long se conservaron tres de cuatro HIR y MIR. En T19/shared el cambio de layout compartido y la edición de la entrada dejan una función reutilizable de cuatro. Los 20 pares coinciden. Análisis de FunctionProducts limpio. Queda por medir el coste de indexar los métodos en sesiones grandes.
+
+## T19 · Emisiones de C++
+
+DriverArtifactGeneration mantiene el almacenamiento de objetos. La identidad incluye la lista de símbolos en el orden ofrecido a Clang, los símbolos ABI de lifetime, la huella de preprocesamiento y el conjunto de especializaciones activas. Una sesión sin identidad suficiente vuelve al generador. El cambio de clave provoca fallos iniciales seguros en solicitudes anteriores. Los contadores distinguen símbolos recuperados y emitidos.
+
+En T19/emitAll se ejecutaron 16 pares limpios e incrementales O0–O3 con EXE y PDB iguales. La primera ejecución genera inline, thunk y lifetime. Pedir una función adicional abre la PCH y recupera thunk y lifetime. La siguiente edición recupera los tres sin materialización. T19/cppAll incluye la rama sin huella y T19/M05h-confirmed conserva 36 resultados de T00. clang-tidy del driver limpio. Pendiente la regresión global.
