@@ -37,6 +37,59 @@ public:
         return basic::sha256Hex(basic::sha256({reinterpret_cast<const std::uint8_t*>(value.data()), value.size()}));
     }
 
+    // Empty means an ordinary method, nullopt means that reuse cannot be proven.
+    static std::optional<std::string> specialization(const ProjectCompilation& compilation,
+                                                     const ClassMemberSymbol& member)
+    {
+        const auto types = compilation.nameLookup()->namedTypes();
+        if (member.declaringTypeOrdinal >= types.size())
+        {
+            return std::nullopt;
+        }
+        const auto* owner = types[member.declaringTypeOrdinal].syntax;
+        constexpr std::string_view prefix = "stage44-specialization:";
+        if (owner && owner->auxiliaryText().starts_with(prefix))
+        {
+            return std::nullopt;
+        }
+        if (!member.genericTemplateOrdinal && member.genericTemplateKey.empty() &&
+            (!member.syntax || !member.syntax->auxiliaryText().starts_with(prefix)))
+        {
+            return std::string{};
+        }
+        const auto* model = compilation.genericModel();
+        const auto* constraints = compilation.genericConstraintModel();
+        const auto* instance = model && member.syntax ? model->specializationForSyntax(member.syntax) : nullptr;
+        if (!instance || instance->kind != GenericTemplateKind::Method || instance->overloadGroup ||
+            instance->templateOrdinal != member.genericTemplateOrdinal ||
+            instance->templateOrdinal >= model->templates().size() || instance->specializationKey.empty() ||
+            !constraints || !constraints->specializationSatisfiesConstraints(member.syntax))
+        {
+            return std::nullopt;
+        }
+        const auto& definition = model->templates()[instance->templateOrdinal];
+        if (definition.canonicalKey.empty() || definition.canonicalKey != member.genericTemplateKey ||
+            definition.canonicalKey != instance->templateKey || definition.syntax != instance->templateSyntax ||
+            !definition.extensionSyntaxes.empty() || !definition.unresolvedDependencies.empty() ||
+            !definition.dependencies.empty() || definition.isControlledSpecializationFamily ||
+            definition.parameters.size() != instance->typeArguments.size())
+        {
+            return std::nullopt;
+        }
+        // The authored declaration covers where clauses even when template caching is disabled.
+        const auto source = sourceText(compilation, definition.syntax);
+        if (source.empty())
+        {
+            return std::nullopt;
+        }
+        std::string key = field(definition.canonicalKey) + field(instance->specializationKey) + field(source);
+        for (const auto& argument : instance->typeArguments)
+        {
+            key += field(argument);
+        }
+        return digest(key);
+    }
+
     static Changes affected(const Facts& before, const Facts& current)
     {
         std::map<std::string, std::vector<std::string>> users;
@@ -102,6 +155,18 @@ public:
             const auto key = "m" + field(owner) + field(number(member.kind)) + field(member.name) +
                              field(member.signatureKey) + field(member.genericTemplateKey);
             declare(compilation, key, member, member.syntax);
+            if (member.genericTemplateOrdinal)
+            {
+                if (auto input = specialization(compilation, member); input && !input->empty())
+                {
+                    facts["G" + key].value = *input;
+                    facts["D" + key].inputs.insert("G" + key);
+                }
+                else
+                {
+                    complete = false;
+                }
+            }
         }
         for (const auto& function : functions)
         {

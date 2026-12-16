@@ -55,18 +55,25 @@ bool scalar(std::string_view type)
            type == "builtin:short" || type == "builtin:ushort" || type == "builtin:char";
 }
 
-std::string signature(const ClassMemberSymbol& member, const ProjectNameLookup& names)
+std::string signature(const ClassMemberSymbol& member, const ProjectNameLookup& names,
+                      const ProjectCompilation& compilation)
 {
     if (member.kind != ClassMemberKind::Method || !member.isStatic || member.isReferenceReturn || member.isVirtual ||
         member.isAbstract || member.isImportedC || member.isExternC || member.isVariadic || member.isExportedC ||
         member.isPrecompiled || member.isCompilerGenerated || member.isCppExternal || member.isUserOperator ||
-        member.genericTemplateOrdinal || !member.genericTemplateKey.empty() || member.effects.bits() ||
-        !member.declaredErrorTypeKey.empty() || member.declaringTypeOrdinal >= names.namedTypes().size() ||
-        !scalar(member.declaredTypeKey) || member.declaredOwnership != sema::OwnershipKind::None)
+        member.effects.bits() || !member.declaredErrorTypeKey.empty() ||
+        member.declaringTypeOrdinal >= names.namedTypes().size() || !scalar(member.declaredTypeKey) ||
+        member.declaredOwnership != sema::OwnershipKind::None)
     {
         return {};
     }
-    std::string result = Graph::field(names.namedTypes()[member.declaringTypeOrdinal].identity.key()) +
+    const auto specialization = Graph::specialization(compilation, member);
+    if (!specialization)
+    {
+        return {};
+    }
+    std::string result = Graph::field(*specialization) +
+                         Graph::field(names.namedTypes()[member.declaringTypeOrdinal].identity.key()) +
                          Graph::field(member.signatureKey) + Graph::field(member.declaredTypeKey) +
                          Graph::field(std::to_string(static_cast<unsigned>(member.inliningPolicy)));
     for (const auto& parameter : member.parameters)
@@ -313,7 +320,7 @@ void FunctionProducts::initialize(const std::filesystem::path& root)
     slots_.resize(members.size());
     for (std::size_t i = 0; i < members.size(); ++i)
     {
-        signatures.push_back(signature(members[i], names));
+        signatures.push_back(signature(members[i], names, compilation));
         auto& slot = slots_[i];
         if (signatures.back().empty())
         {
