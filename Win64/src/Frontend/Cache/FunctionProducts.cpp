@@ -284,8 +284,14 @@ std::unique_ptr<Node> decode(const Slot& slot)
 }
 } // namespace
 
-FunctionProducts::FunctionProducts(const ProjectCompilation& compilation, const std::filesystem::path& root)
+FunctionProducts* FunctionProducts::forMir(const ProjectOopHirModel* model)
 {
+    return active_ && active_->owner_ && model && active_->compilation_.oopHirModel() == model ? active_ : nullptr;
+}
+
+void FunctionProducts::initialize(const std::filesystem::path& root)
+{
+    const auto& compilation = compilation_;
     if (root.empty() || !compilation.projectGraph() || !compilation.cppProjectSessions().empty())
     {
         return;
@@ -422,7 +428,7 @@ FunctionProducts::FunctionProducts(const ProjectCompilation& compilation, const 
     }
     owner_ = &bodies;
     const auto path = graph.rootProjectFile().lexically_normal().generic_u8string();
-    key_ = Graph::digest("local-hir-v1" + Graph::field(kCompilerBuildId) +
+    key_ = Graph::digest("local-hir-mir-v1" + Graph::field(kCompilerBuildId) +
                          Graph::field({reinterpret_cast<const char*>(path.data()), path.size()}));
     cache_.setRoot(root / "function-products");
     std::string error;
@@ -431,24 +437,25 @@ FunctionProducts::FunctionProducts(const ProjectCompilation& compilation, const 
     {
         return;
     }
-    std::unordered_map<std::size_t, std::string> staged;
+    std::unordered_map<std::size_t, std::pair<std::string, std::string>> staged;
     CachePayloadReader reader(previous_);
     while (!reader.remaining().empty())
     {
-        std::string key, payload;
-        if (!reader.string(key) || key.size() != 64 || !reader.string(payload))
+        std::string key, payload, mir;
+        if (!reader.string(key) || key.size() != 64 || !reader.string(payload) || !reader.string(mir))
         {
             return;
         }
         const auto found = keys.find(key);
-        if (found != keys.end() && !staged.emplace(found->second, std::move(payload)).second)
+        if (found != keys.end() && !staged.try_emplace(found->second, std::move(payload), std::move(mir)).second)
         {
             return;
         }
     }
     for (auto& [ordinal, payload] : staged)
     {
-        slots_[ordinal].hir = std::move(payload);
+        slots_[ordinal].hir = std::move(payload.first);
+        slots_[ordinal].mir = std::move(payload.second);
     }
 }
 
@@ -472,6 +479,7 @@ void FunctionProducts::capture(std::size_t member, const ProjectOopHirNode& node
         return;
     }
     slot.hir.clear();
+    slot.mir.clear();
     if (!encode(slot, node, slot.hir))
     {
         slot.hir.clear();
@@ -486,6 +494,7 @@ void FunctionProducts::publish(const std::function<void(std::string_view)>& repo
     }
     std::string payload, error;
     std::size_t eligible = 0, restored = 0;
+    std::size_t mirEligible = 0, mirRestored = 0;
     for (const auto& slot : slots_)
     {
         if (slot.hir.empty())
@@ -499,6 +508,15 @@ void FunctionProducts::publish(const std::function<void(std::string_view)>& repo
         }
         CachePayloadWriter::string(payload, slot.key);
         CachePayloadWriter::string(payload, slot.hir);
+        CachePayloadWriter::string(payload, slot.mir);
+        if (!slot.mir.empty())
+        {
+            ++mirEligible;
+        }
+        if (slot.mirReused)
+        {
+            ++mirRestored;
+        }
     }
     if (!payload.empty() && payload != previous_)
     {
@@ -507,6 +525,11 @@ void FunctionProducts::publish(const std::function<void(std::string_view)>& repo
     if (report)
     {
         report("function-hir-cache: stored=" + std::to_string(eligible) + " reused=" + std::to_string(restored));
+        if (mirEligible)
+        {
+            report("function-mir-cache: stored=" + std::to_string(mirEligible) +
+                   " reused=" + std::to_string(mirRestored));
+        }
     }
 }
 } // namespace nativesharp::frontend::internal

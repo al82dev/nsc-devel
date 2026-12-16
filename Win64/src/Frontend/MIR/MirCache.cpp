@@ -6,6 +6,8 @@
 #include "HirCacheIdentity.h"
 #include "../Cache/CachePayloadReader.h"
 #include "../Cache/CachePayloadWriter.h"
+#include "../Cache/FunctionProducts.h"
+#include "../Cache/DetachedArchive.h"
 #include "MirVerifier.h"
 
 #include "nativesharp/Basic/Sha256.h"
@@ -1834,6 +1836,88 @@ bool matchesHirFunctionIdentity(const ProjectOopMirFunction& function, const Pro
            matchesHirFunctionNames(function, source) && matchesHirFunctionCaptures(function, source);
 }
 
+// The fast path is deliberately limited to scalar signatures and the HIR
+// subset already checked by FunctionProducts. A cleanup still depends on
+// nonlocal facts not represented in this record and stays on the normal path.
+bool localMirCandidate(const ProjectOopMirFunction& f)
+{
+    return f.body && f.cleanupRegions.empty() && !f.exceptionFlow.requiresPersonality &&
+           f.exceptionFlow.protectedRegionOrdinals.empty() && !f.cppAbiPlan && !f.cppVariadicBasePlan &&
+           !f.exceptionFlow.catchRegionCount && !f.exceptionFlow.finallyRegionCount && f.localOrdinals.empty() &&
+           !f.namespaceFunctionOrdinal && !f.isLambda && !f.isSyntheticImplicitConstructor && !f.isImportedC &&
+           !f.isImportedNative;
+}
+
+using LocalSlot = internal::FunctionProducts::Slot;
+
+bool restoreLocalMir(const LocalSlot& slot, const ProjectOopHirFunction& source, ProjectOopMirFunction& restored)
+{
+    if (!slot.reused || slot.mir.empty())
+    {
+        return false;
+    }
+    std::vector<std::size_t> calls, scopes;
+    std::string key, payload;
+    internal::DetachedArchive<true> read(slot.mir);
+    if (!read(key) || key != slot.mirKey || !read(calls, scopes, payload) || !read.exhausted() ||
+        calls.size() != slot.callees.size() || scopes.size() != slot.scopes.size() ||
+        !restoreMirFunctionCore(payload, restored, source) || !localMirCandidate(restored))
+    {
+        return false;
+    }
+
+    restored.memberOrdinal = source.memberOrdinal;
+    restored.declaringTypeOrdinal = source.declaringTypeOrdinal;
+    if (!matchesHirFunctionIdentity(restored, source))
+    {
+        return false;
+    }
+    const auto relocate = [](std::optional<std::size_t>& ordinal, const auto& before, const auto& now)
+    {
+        if (!ordinal)
+        {
+            return true;
+        }
+        const auto it = std::find(before.begin(), before.end(), *ordinal);
+        if (it == before.end())
+        {
+            return false;
+        }
+        ordinal = now[static_cast<std::size_t>(it - before.begin())];
+        return true;
+    };
+    for (auto& exit : restored.exceptionFlow.nonlocalExits)
+    {
+        if (!exit.node || !exit.cleanupRegionOrdinals.empty() || exit.exceptionTargetRegionOrdinal ||
+            !relocate(exit.targetScopeOrdinal, scopes, slot.scopes))
+        {
+            return false;
+        }
+    }
+    std::vector<ProjectOopMirNode*> nodes{restored.body.get()};
+    while (!nodes.empty())
+    {
+        auto* node = nodes.back();
+        nodes.pop_back();
+        if (!node || !relocate(node->memberOrdinal, calls, slot.callees) ||
+            !relocate(node->targetScopeOrdinal, scopes, slot.scopes) || node->secondaryMemberOrdinal ||
+            node->targetTypeOrdinal || node->namespaceFunctionOrdinal || node->namespaceStateOrdinal ||
+            node->localOrdinal || node->constructionOrdinal || node->exceptionTypeOrdinal ||
+            node->cleanupRegionOrdinal || !node->cleanupRegionOrdinals.empty() || node->disposeContractMemberOrdinal ||
+            node->disposeImplementationMemberOrdinal || node->allocatorContextLocalOrdinal ||
+            node->allocatorDeallocateMemberOrdinal || node->allocatorTypeOrdinal ||
+            (node->parameterOrdinal && *node->parameterOrdinal >= source.parameterTypeKeys.size()))
+        {
+            return false;
+        }
+        for (auto& child : node->children)
+        {
+            nodes.push_back(child.get());
+        }
+    }
+    return true;
+}
+
 // NSC-LIMIT-009. Solo se llama sobre claves de identidad, de modo que delega en el codificador
 // que conserva el `+`. Antes aplastaba `+` y `.` al mismo `_` y el descriptor, la vtable y el mapa
 // de interfaces de `N.Outer+Item` chocaban con los de `N.Outer.Item`.
@@ -1904,6 +1988,39 @@ void ProjectOopMirModel::installRestoredMirFunctions(
         return;
     }
     const std::span<const ProjectOopHirFunction> hirFunctions = hirModel_->functions();
+    if (auto* products = internal::FunctionProducts::forMir(hirModel_); products && !mirCache_.enabled())
+    {
+        std::string context;
+        appendTargetIdentity(context);
+        internal::CachePayloadWriter::u32(context, static_cast<std::uint32_t>(panicProfile_));
+        internal::CachePayloadWriter::string(context, panicHandler_);
+        for (std::size_t i = 0; i < hirFunctions.size(); ++i)
+        {
+            const auto& source = hirFunctions[i];
+            if (source.namespaceFunctionOrdinal || source.isLambda || source.isSyntheticImplicitConstructor)
+            {
+                continue;
+            }
+            auto* slot = products->find(source.memberOrdinal);
+            if (!slot)
+            {
+                continue;
+            }
+            std::string local = context;
+            internal::CachePayloadWriter::string(local, slot->key);
+            internal::CachePayloadWriter::string(local, source.mangledName);
+            internal::CachePayloadWriter::string(local, source.returnTypeKey);
+            internal::CachePayloadWriter::stringVector(local, source.parameterTypeKeys);
+            slot->mirKey = digestCacheIdentity(local);
+            ProjectOopMirFunction result;
+            if (restoreLocalMir(*slot, source, result))
+            {
+                loweredFunctions[i] = std::move(result);
+                slot->mirReused = true;
+            }
+        }
+        return;
+    }
     const std::size_t count = std::min(std::min(loweredFunctions.size(), mirCachePayloads_.size()),
                                        std::min(hirFunctions.size(), mirCacheKeys_.size()));
     for (std::size_t index = 0; index < count; ++index)
@@ -1927,6 +2044,31 @@ void ProjectOopMirModel::installRestoredMirFunctions(
 
 void ProjectOopMirModel::storeMirFunctions()
 {
+    if (auto* products = internal::FunctionProducts::forMir(hirModel_); products && !mirCache_.enabled())
+    {
+        const auto hir = hirModel_->functions();
+        for (std::size_t i = 0; i < std::min(functions_.size(), hir.size()); ++i)
+        {
+            const auto& function = functions_[i];
+            if (!localMirCandidate(function))
+            {
+                continue;
+            }
+            auto* slot = products->find(function.memberOrdinal);
+            if (!slot || slot->mirKey.empty() || slot->mirReused || !matchesHirFunctionIdentity(function, hir[i]))
+            {
+                continue;
+            }
+            slot->mir.clear();
+            internal::DetachedArchive<false> write(slot->mir);
+            const auto record = serializeMirFunctionCore(function, hir[i]);
+            if (!write(slot->mirKey, slot->callees, slot->scopes, record))
+            {
+                slot->mir.clear();
+            }
+        }
+        return;
+    }
     if (!mirCache_.enabled() || hirModel_ == nullptr)
     {
         return;

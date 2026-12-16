@@ -40,3 +40,11 @@ Al desaparecer el directorio externo de bibliotecas de Builder, se reconstruyero
 ## Preparación de T17
 
 Se separó el formato obligatorio de la conexión de `MIR/MirCache.cpp`. Desde e40d6a6a7, el desensamblado y las reubicaciones de ambos objetos sin cabecera de ruta coinciden con SHA-256 `4ED864EF1B1383CB41B01A481F2213BF26C65B782EBCBCDE32E806B5991252F3` en `A:\optimizacion-compilacion-20261216\T17fmt\obj`. Análisis estático limpio. No se activó la identidad global de MIR.
+
+## T17 · Reutilización de MIR
+
+Desde 8654328fc, `ProjectCompilation.cpp` extiende la propiedad de `Cache/FunctionProducts` hasta el final de MIR. `MIR/MirCache.cpp` confirma la firma y el destino, distingue perfiles y manejador de pánico y usa el producto local de HIR. Las referencias de sintaxis se enlazan a la tabla vigente. Las de método y ámbito se traducen mediante las listas locales anteriores y actuales. El verificador, la partición y la selección de funciones se conservan. Los cuerpos con regiones de limpieza o dependencias de destrucción fuera del subconjunto escalar se reconstruyen. La caché previa de identidad global sigue desconectada.
+
+En `A:\optimizacion-compilacion-20261216\T17\mir\tests.log` pasaron 19 estados con cambios de posición, línea, contrato, perfil de pánico, control de flujo, corrupción y error de acceso. Se compararon cuerpo, HIR, ubicaciones y MIR con reconstrucción limpia. En M03 se recuperaron 49 de 50 HIR y MIR. Pasaron los 60 casos de `replay/parity.csv` con los objetos y productos de T00, 12 pares de ejecución con destructor y constante, 36 comprobaciones C++ y clang-tidy.
+
+El experimento en `perf/tests.log` compara el recorrido hasta MIR en microsegundos con cuatro trabajadores y 16 archivos más la entrada editada. Para 513 funciones, las medianas de cinco pares calientes fueron 40 999 y 77 860 µs. Para 129 funciones de 64 términos fueron 151 978 y 404 786 µs. El producto conjunto HIR y MIR ocupó unos 17,7 MB en el último caso. El ahorro en cantidad de funciones no compensó el coste de serializar, comprobar y recuperar datos. Se requiere mantener el camino ordinario por defecto.

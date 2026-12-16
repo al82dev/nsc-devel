@@ -3953,7 +3953,10 @@ bool ProjectCompilation::compileProjectOopHir(const std::filesystem::path& proje
         }
         oopHirModel_->setCppIsolatedDllIdentities(std::move(isolated));
     }
-    internal::FunctionProducts products(*this, templateCacheRoot_);
+    internal::FunctionProducts localProducts(*this);
+    auto* parentProducts = internal::FunctionProducts::pending(*this);
+    auto& products = parentProducts ? *parentProducts : localProducts;
+    products.initialize(templateCacheRoot_);
     internal::FunctionProducts::Binding productBinding(&products);
     if (oopHirModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_, *methodBodyModel_,
                             *constructionModel_, *objectLayoutModel_, loadError, genericConstraintModel_.get(),
@@ -4401,7 +4404,10 @@ bool ProjectCompilation::compileProjectOopHir(const std::filesystem::path& proje
                 }
             }
         }
-        products.publish(reportSink_);
+        if (!parentProducts)
+        {
+            products.publish(reportSink_);
+        }
         return true;
     }
 
@@ -4432,6 +4438,8 @@ bool ProjectCompilation::compileProjectOopHir(const std::filesystem::path& proje
 
 bool ProjectCompilation::compileProjectOopMir(const std::filesystem::path& projectFile, std::string& loadError)
 {
+    internal::FunctionProducts products(*this);
+    internal::FunctionProducts::Binding binding(&products);
     if (!compileProjectOopHir(projectFile, loadError))
     {
         return false;
@@ -4443,12 +4451,12 @@ bool ProjectCompilation::compileProjectOopMir(const std::filesystem::path& proje
 
     const ProjectPhaseTimer timing(phaseTimingSink_, progressSink_, startedPhase_, "oop-mir");
     oopMirModel_ = std::make_unique<ProjectOopMirModel>(lifetime_->indexes());
-    // EN: The MIR cache stays disconnected. Its compilation identity embeds the
+    // EN: The old global MIR cache stays disconnected. Its compilation identity embeds the
     //     complete textual HIR dump plus six semantic-model dumps, so every edit invalidates every
     //     slot, while each build still pays those dumps, one SHA-256 per callable, one lookup per
     //     callable and, on a miss, two write-through file publications per callable. Unchanged
     //     inputs are already served by the compilation bundle cache before the frontend runs.
-    // ES: La caché MIR sigue desconectada. Su identidad de compilación incluye
+    // ES: La caché MIR global anterior sigue desconectada. Su identidad de compilación incluye
     //     el volcado textual completo del HIR y seis volcados de modelos semánticos, de modo que
     //     cualquier edición invalida todas las entradas, mientras cada compilación paga esos
     //     volcados, un SHA-256 por callable, una consulta por callable y, en un miss, dos
@@ -4469,7 +4477,12 @@ bool ProjectCompilation::compileProjectOopMir(const std::filesystem::path& proje
     {
         return false;
     }
-    return enterStage(CompilationStage::Monomorphization, loadError);
+    if (!enterStage(CompilationStage::Monomorphization, loadError))
+    {
+        return false;
+    }
+    products.publish(reportSink_);
+    return true;
 }
 
 bool ProjectCompilation::isSyntaxCompilationFresh(std::string& loadError) const

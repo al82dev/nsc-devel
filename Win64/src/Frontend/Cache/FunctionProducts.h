@@ -10,6 +10,7 @@ namespace nativesharp::frontend
 {
 class ProjectCompilation;
 class ProjectMethodBodyModel;
+class ProjectOopHirModel;
 
 namespace internal
 {
@@ -23,11 +24,14 @@ public:
     {
         std::string key;
         std::string hir;
+        std::string mir;
+        std::string mirKey;
         std::vector<const ast::AstNode*> nodes;
         std::vector<std::size_t> callees;
         std::vector<std::size_t> scopes;
         std::size_t parameters = 0;
         bool reused = false;
+        bool mirReused = false;
     };
 
     class Binding final
@@ -50,7 +54,23 @@ public:
         FunctionProducts* saved_;
     };
 
-    FunctionProducts(const ProjectCompilation& compilation, const std::filesystem::path& root);
+    explicit FunctionProducts(const ProjectCompilation& compilation) : compilation_(compilation)
+    {
+    }
+
+    void initialize(const std::filesystem::path& root);
+
+    static FunctionProducts* pending(const ProjectCompilation& compilation)
+    {
+        return active_ && &active_->compilation_ == &compilation && !active_->owner_ ? active_ : nullptr;
+    }
+
+    static FunctionProducts* forMir(const ProjectOopHirModel* model);
+
+    Slot* find(std::size_t member)
+    {
+        return member < slots_.size() && !slots_[member].hir.empty() ? &slots_[member] : nullptr;
+    }
 
     static FunctionProducts* current(const ProjectMethodBodyModel* model)
     {
@@ -63,6 +83,7 @@ public:
 
 private:
     static thread_local FunctionProducts* active_;
+    const ProjectCompilation& compilation_;
     const ProjectMethodBodyModel* owner_ = nullptr;
     TemplateParseCache cache_;
     std::string key_;
