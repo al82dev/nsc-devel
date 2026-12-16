@@ -14,10 +14,17 @@ SOURCE_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = SOURCE_ROOT.parents[1]
 MODULAR_ROOT = Path(__file__).resolve().parents[1]
 SUITE_ROOT = SOURCE_ROOT / "tests" / "compiler-suite"
-INVENTORY_ROOT = SOURCE_ROOT / "docs" / "compiler-testing-reengineering" / "inventory"
-if not INVENTORY_ROOT.exists():
-    # The documentation checkout now lives next to nsc-devel.
-    INVENTORY_ROOT = WORKSPACE_ROOT / "nsc-docs" / "docs" / "compiler-testing-reengineering" / "inventory"
+# Load one complete catalog. A partial documentation checkout cannot supply it.
+_INVENTORY_FILES = (
+    "components.csv", "contracts.csv", "implementation-waves.csv",
+    "test-case-design.csv", "suite-case-allocation.csv",
+)
+INVENTORY_ROOT = MODULAR_ROOT / "metadata" / "inventory"
+for _docs in (SOURCE_ROOT / "docs", WORKSPACE_ROOT / "nsc-docs" / "docs"):
+    _candidate = _docs / "compiler-testing-reengineering" / "inventory"
+    if all((_candidate / name).is_file() for name in _INVENTORY_FILES):
+        INVENTORY_ROOT = _candidate
+        break
 SANDBOX_ROOT = Path("A:/nsc-sandbox")
 BUILD_ROOT = SANDBOX_ROOT / "builds"
 COMPILER_BUILD_ROOT = BUILD_ROOT / "nsc" / "release"
