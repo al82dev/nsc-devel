@@ -267,13 +267,11 @@ void recordPrunePublication(
     index.markStale(ignored);
 }
 
-/// Turns the records of a valid prune-index snapshot into the entries a walk of the cache
-/// folders would have produced: same key, payload and metadata paths, publication and size.
+/// Materialize paths only when the validated index exceeds the eviction budget.
 void appendIndexedEntries(
     const std::filesystem::path& root,
     const CachePruneIndexSnapshot& snapshot,
-    std::vector<CachePruneEntry>& entries,
-    std::uintmax_t& totalBytes)
+    std::vector<CachePruneEntry>& entries)
 {
     entries.reserve(entries.size() + snapshot.records.size());
     for (const CachePruneIndexRecord& record : snapshot.records)
@@ -285,7 +283,6 @@ void appendIndexedEntries(
             plan ? codePartitionMetadataPath(root, record.key) : metadataPath(root, record.key),
             record.publication,
             record.size});
-        totalBytes += record.size;
     }
 }
 
@@ -737,12 +734,23 @@ bool CompilationArtifactCache::prune(
     std::vector<CachePruneEntry> entries;
     std::uintmax_t totalBytes = 0;
     if (snapshot.valid)
-        appendIndexedEntries(root_, snapshot, entries, totalBytes);
+    {
+        for (const CachePruneIndexRecord& record : snapshot.records)
+            totalBytes += record.size;
+    }
     else if (!collectPrunableEntries(root_ / "objects", ".obj", entries, totalBytes, error) ||
         !collectPrunableEntries(root_ / "partitions", ".plan", entries, totalBytes, error))
         return false;
-    lastPruneTelemetry_.inspectedEntries = entries.size();
+    lastPruneTelemetry_.inspectedEntries = snapshot.valid ? snapshot.records.size() : entries.size();
     lastPruneTelemetry_.inspectedBytes = totalBytes;
+    if (totalBytes <= maximumBytes)
+    {
+        // A directory walk must still repair the index, even with nothing to evict.
+        if (!snapshot.valid)
+            rewritePruneIndex(index, snapshot, entries, std::vector<bool>(entries.size()), true);
+        return true;
+    }
+    if (snapshot.valid) appendIndexedEntries(root_, snapshot, entries);
     std::ranges::sort(entries, [](const CachePruneEntry& left, const CachePruneEntry& right) {
         if (left.publication != right.publication) return left.publication < right.publication;
         return left.key < right.key;
