@@ -1,0 +1,259 @@
+#pragma once
+
+#include "nativesharp/Basic/Sha256.h"
+#include "nativesharp/Frontend/ProjectCompilation.h"
+#include "nativesharp/Frontend/ProjectMethodBodyModel.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace nativesharp::frontend::internal
+{
+// Each generation owns its facts and edges. Ordinals index only the live
+// model. A removed provider is visible even to a previously failed lookup.
+class SemanticDependencies final
+{
+public:
+    struct Fact final
+    {
+        std::string value;
+        std::set<std::string> inputs;
+        bool operator==(const Fact&) const = default;
+    };
+
+    using Facts = std::map<std::string, Fact>;
+    using Changes = std::set<std::string>;
+
+    static std::string field(std::string_view value)
+    {
+        return std::to_string(value.size()) + ":" + std::string(value);
+    }
+
+    static std::string digest(std::string_view value)
+    {
+        return basic::sha256Hex(basic::sha256({reinterpret_cast<const std::uint8_t*>(value.data()), value.size()}));
+    }
+
+    static Changes affected(const Facts& before, const Facts& current)
+    {
+        std::map<std::string, std::vector<std::string>> users;
+        Changes changed;
+        std::vector<std::string> pending;
+        const auto enqueue = [&](const std::string& id)
+        {
+            if (changed.insert(id).second)
+            {
+                pending.push_back(id);
+            }
+        };
+        for (const auto& [id, fact] : current)
+        {
+            const auto old = before.find(id);
+            if (old == before.end() || old->second != fact)
+            {
+                enqueue(id);
+            }
+            for (const auto& input : fact.inputs)
+            {
+                users[input].push_back(id);
+            }
+        }
+        for (const auto& [id, fact] : before)
+        {
+            if (!current.contains(id))
+            {
+                enqueue(id);
+            }
+        }
+        // A changed input set already dirties its owner. Traversing the new
+        // edges alone prevents deleted calls from retaining a subscriber.
+        while (!pending.empty())
+        {
+            const auto found = users.find(pending.back());
+            pending.pop_back();
+            if (found != users.end())
+            {
+                for (const auto& user : found->second)
+                {
+                    enqueue(user);
+                }
+            }
+        }
+        return changed;
+    }
+
+    void build(const ProjectCompilation& compilation, const ProjectMethodBodyModel& model)
+    {
+        const auto members = compilation.memberModel()->members();
+        const auto types = compilation.nameLookup()->namedTypes();
+        const auto functions = compilation.namespaceFunctionModel()->functions();
+        ids.reserve(members.size() + functions.size());
+        for (const auto& member : members)
+        {
+            if (member.declaringTypeOrdinal >= types.size())
+            {
+                complete = false;
+                return;
+            }
+            const auto& owner = types[member.declaringTypeOrdinal].identity.key();
+            const auto key = "m" + field(owner) + field(number(member.kind)) + field(member.name) +
+                             field(member.signatureKey) + field(member.genericTemplateKey);
+            declare(compilation, key, member, member.syntax);
+        }
+        for (const auto& function : functions)
+        {
+            const auto key = "f" + field(function.moduleName) + field(function.namespaceName) + field(function.name) +
+                             field(function.signatureKey);
+            declare(compilation, key, function, function.definitionSyntax);
+        }
+        for (const auto& call : model.calls())
+        {
+            const auto consumer = call.callerMethodMemberOrdinal;
+            lookup(consumer, call.methodName);
+            for (const auto ordinal : call.candidateMemberOrdinals)
+            {
+                candidate(consumer, ordinal);
+            }
+            if (call.selectedMemberOrdinal)
+            {
+                candidate(consumer, *call.selectedMemberOrdinal);
+            }
+        }
+        for (const auto& call : model.namespaceFunctionCalls())
+        {
+            lookup(call.callerCallableOrdinal, call.writtenName);
+            for (const auto ordinal : call.candidateFunctionOrdinals)
+            {
+                candidate(call.callerCallableOrdinal, members.size() + ordinal);
+            }
+            if (call.selectedFunctionOrdinal)
+            {
+                candidate(call.callerCallableOrdinal, members.size() + *call.selectedFunctionOrdinal);
+            }
+        }
+        for (const auto& name : model.nameBindings())
+        {
+            for (const auto provider : name.candidateMemberOrdinals)
+            {
+                candidate(name.methodMemberOrdinal, provider);
+            }
+        }
+    }
+
+    Facts facts;
+    std::vector<std::string> ids;
+    bool complete = true;
+
+private:
+    template <class T> static std::string number(T value)
+    {
+        return std::to_string(static_cast<std::uint64_t>(value));
+    }
+
+    static std::string sourceText(const ProjectCompilation& compilation, const ast::AstNode* node)
+    {
+        if (!node)
+        {
+            return {};
+        }
+        const auto range = node->range();
+        if (!range.isValid() || range.begin().fileId() != range.end().fileId())
+        {
+            return {};
+        }
+        const auto* file = compilation.sourceManager().getFile(range.begin().fileId());
+        const auto begin = range.begin().offset();
+        const auto end = range.end().offset();
+        if (!file || begin >= end || end > file->buffer().size())
+        {
+            return {};
+        }
+        return digest(file->buffer().substr(begin, end - begin));
+    }
+
+    template <class Symbol>
+    void declare(const ProjectCompilation& compilation, const std::string& id, const Symbol& symbol,
+                 const ast::AstNode* declaration)
+    {
+        ids.push_back(id);
+        auto [it, inserted] = facts.try_emplace("D" + id);
+        if (!inserted)
+        {
+            complete = false;
+            return;
+        }
+        auto& contract = it->second.value;
+        contract = field(symbol.declaredTypeKey) + field(symbol.declaredErrorTypeKey) +
+                   field(number(symbol.accessibility)) + field(number(symbol.effects.bits())) +
+                   field(number(symbol.declaredOwnership)) + field(number(symbol.isReferenceReturn));
+        for (const auto& parameter : symbol.parameters)
+        {
+            contract += field(parameter.name) + field(parameter.typeKey) + field(number(parameter.passKind)) +
+                        field(number(parameter.ownership)) +
+                        field(sourceText(compilation, parameter.defaultValueSyntax));
+        }
+        // A conservative name bucket includes overloads from other scopes as
+        // well. The exact selected and candidate declarations stay distinct.
+        facts["Q" + symbol.name].inputs.insert("D" + id);
+        auto& body = facts["B" + id];
+        body.inputs.insert("D" + id);
+        const auto* root = declaration ? declaration->first() : nullptr;
+        body.value = sourceText(compilation, root);
+        // A failed lookup may never reach the binding lists. Keep its query
+        // even when the set is currently empty.
+        std::vector<const ast::AstNode*> stack;
+        if (root)
+        {
+            stack.push_back(root);
+        }
+        while (!stack.empty())
+        {
+            const auto* node = stack.back();
+            stack.pop_back();
+            if (!node)
+            {
+                continue;
+            }
+            using K = ast::AstNodeKind;
+            if (node->kind() == K::MemberExpression || node->kind() == K::PointerMemberExpression ||
+                node->kind() == K::IdentifierExpression)
+            {
+                lookup(ids.size() - 1, node->text());
+            }
+            stack.insert(stack.end(), node->children().begin(), node->children().end());
+            stack.push_back(node->first());
+            stack.push_back(node->second());
+            stack.push_back(node->third());
+        }
+    }
+
+    void lookup(std::size_t consumer, std::string_view name)
+    {
+        if (consumer >= ids.size())
+        {
+            complete = false;
+            return;
+        }
+        if (name.empty())
+        {
+            return;
+        }
+        const auto query = "Q" + std::string(name);
+        facts.try_emplace(query);
+        facts["B" + ids[consumer]].inputs.insert(query);
+    }
+
+    void candidate(std::size_t consumer, std::size_t provider)
+    {
+        if (consumer >= ids.size() || provider >= ids.size())
+        {
+            complete = false;
+            return;
+        }
+        facts["B" + ids[consumer]].inputs.insert("D" + ids[provider]);
+    }
+};
+} // namespace nativesharp::frontend::internal
