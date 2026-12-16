@@ -33,10 +33,11 @@ class StandardLibraryBuildTests(unittest.TestCase):
                 '--runtime', 'A:/build/generated/runtime.lib', '--imports', 'A:/build/imports',
                 '--linker', 'A:/build/bin/nslink.exe', '--package-prefix', 'A:/build', '--jobs', '3']
         with patch.object(sys, 'argv', args), patch.object(stdlib_build.subprocess, 'run') as run:
-            run.return_value = subprocess.CompletedProcess([], 0)
+            run.return_value = subprocess.CompletedProcess([], 0, stdout='--build-root')
             self.assertEqual(stdlib_build.main(), 0)
-        self.assertEqual(run.call_count, 5)
-        command = run.call_args_list[0].args[0]
+        self.assertEqual(run.call_count, 6)
+        self.assertEqual(run.call_args_list[0].args[0][-1], '-h')
+        command = run.call_args_list[1].args[0]
         self.assertEqual(command[0], 'python')
         self.assertIn('--all-levels', command)
         self.assertEqual(command.count('--package'), 5)
@@ -44,8 +45,8 @@ class StandardLibraryBuildTests(unittest.TestCase):
         # EN: Each compiler build keeps its own library artifacts. / ES: Cada construccion del compilador
         #     conserva sus propios artefactos de bibliotecas.
         self.assertEqual(Path(command[command.index('--build-root') + 1]).name, 'nativesharp-libraries-build')
-        self.assertTrue(all('--build-root' in call.args[0] for call in run.call_args_list))
-        self.assertEqual([call.args[0][call.args[0].index('--opt') + 1] for call in run.call_args_list[1:]],
+        self.assertTrue(all('--build-root' in call.args[0] for call in run.call_args_list[1:]))
+        self.assertEqual([call.args[0][call.args[0].index('--opt') + 1] for call in run.call_args_list[2:]],
                          ['O0', 'O1', 'O2', 'O3'])
         self.assertEqual(Path(run.call_args.kwargs['env']['NSC_LINKER']).name, 'nslink.exe')
 
@@ -54,9 +55,11 @@ class StandardLibraryBuildTests(unittest.TestCase):
                 '--runtime', 'A:/build/generated/runtime.lib', '--imports', 'A:/build/imports',
                 '--linker', 'A:/build/bin/nslink.exe', '--package-prefix', 'A:/build', '--jobs', '3']
         with patch.object(sys, 'argv', args), patch.object(stdlib_build.subprocess, 'run') as run:
-            run.return_value = subprocess.CompletedProcess([], 9)
+            run.side_effect = [subprocess.CompletedProcess([], 0, stdout='--build-root'),
+                               subprocess.CompletedProcess([], 9)]
             self.assertEqual(stdlib_build.main(), 9)
-        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn('--all-levels', run.call_args.args[0])
 
 
 if __name__ == '__main__':
