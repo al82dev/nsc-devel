@@ -3393,9 +3393,27 @@ bool ProjectCompilation::incorporateDeducedCppConstructors(std::string& loadErro
     return true;
 }
 
+// Publishing detached semantic and IR records costs more than it saves in
+// the measured edit workloads. Keep the experiment separate from both the
+// editor's in-memory replay and the regular source syntax cache.
+static bool incrementalFunctionExperiment()
+{
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t length = 0;
+    const bool enabled =
+        _dupenv_s(&value, &length, "NSC_INCREMENTAL_FUNCTIONS") == 0 && value && std::string_view(value) == "1";
+    std::free(value);
+    return enabled;
+#else
+    const char* value = std::getenv("NSC_INCREMENTAL_FUNCTIONS");
+    return value && std::string_view(value) == "1";
+#endif
+}
+
 bool ProjectCompilation::compileProjectMethodBodies(const std::filesystem::path& projectFile, std::string& loadError)
 {
-    if (templateCacheRoot_.empty())
+    if (templateCacheRoot_.empty() || !incrementalFunctionExperiment())
     {
         return compileEditorMethodBodies(projectFile, loadError, nullptr);
     }
@@ -3956,7 +3974,10 @@ bool ProjectCompilation::compileProjectOopHir(const std::filesystem::path& proje
     internal::FunctionProducts localProducts(*this);
     auto* parentProducts = internal::FunctionProducts::pending(*this);
     auto& products = parentProducts ? *parentProducts : localProducts;
-    products.initialize(templateCacheRoot_);
+    if (!templateCacheRoot_.empty() && incrementalFunctionExperiment())
+    {
+        products.initialize(templateCacheRoot_);
+    }
     internal::FunctionProducts::Binding productBinding(&products);
     if (oopHirModel_->build(*nameLookup_, *memberModel_, *inheritanceModel_, *interfaceModel_, *methodBodyModel_,
                             *constructionModel_, *objectLayoutModel_, loadError, genericConstraintModel_.get(),
