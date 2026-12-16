@@ -15,6 +15,9 @@ WORKSPACE_ROOT = SOURCE_ROOT.parents[1]
 MODULAR_ROOT = Path(__file__).resolve().parents[1]
 SUITE_ROOT = SOURCE_ROOT / "tests" / "compiler-suite"
 INVENTORY_ROOT = SOURCE_ROOT / "docs" / "compiler-testing-reengineering" / "inventory"
+if not INVENTORY_ROOT.exists():
+    # The documentation checkout now lives next to nsc-devel.
+    INVENTORY_ROOT = WORKSPACE_ROOT / "nsc-docs" / "docs" / "compiler-testing-reengineering" / "inventory"
 STORAGE_ROOT = SOURCE_ROOT / "_nscbuilder"
 BASELINE_PREFIX = Path("A:/native-sharp-baseline")
 SUITE_BUILD_ROOT = SOURCE_ROOT / "build-compiler-suite"
