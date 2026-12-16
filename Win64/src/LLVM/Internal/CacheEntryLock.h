@@ -26,7 +26,6 @@ public:
 private:
 #if defined(_WIN32)
     HANDLE handle_ = INVALID_HANDLE_VALUE;
-    std::filesystem::path path_;
 #else
     inline static std::mutex globalMutex_;
     std::unique_lock<std::mutex> lock_;

@@ -12,8 +12,6 @@ CacheEntryLock::~CacheEntryLock()
 {
 #if defined(_WIN32)
     if (handle_ != INVALID_HANDLE_VALUE) ::CloseHandle(handle_);
-    std::error_code ignored;
-    if (!path_.empty()) std::filesystem::remove(path_, ignored);
 #endif
 }
 
@@ -31,15 +29,31 @@ namespace
 bool CacheEntryLock::acquire(const std::filesystem::path& path, std::string& error)
 {
 #if defined(_WIN32)
-    path_ = path;
+    // Tie removal to our exclusive handle. A path-based delete after CloseHandle
+    // races the next owner and can remove a path even when acquisition failed.
+    const auto lockPath = extendedWindowsPath(path);
     constexpr unsigned attempts = 3000;
     for (unsigned attempt = 0; attempt < attempts; ++attempt)
     {
-        handle_ = ::CreateFileW(extendedWindowsPath(path).c_str(),
+        handle_ = ::CreateFileW(lockPath.c_str(),
             GENERIC_READ | GENERIC_WRITE, 0,
-            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
         if (handle_ != INVALID_HANDLE_VALUE) return true;
         const unsigned long failure = ::GetLastError();
+        // During the last close Windows can briefly report access denied instead
+        // of a sharing violation. Attribute queries can also fail while the
+        // lock is delete-pending. Use the same timeout as for sharing violations.
+        if (failure == ERROR_ACCESS_DENIED)
+        {
+            const DWORD attributes = ::GetFileAttributesW(lockPath.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES ||
+                ((attributes & FILE_ATTRIBUTE_TEMPORARY) != 0 &&
+                 (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY)) == 0))
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                continue;
+            }
+        }
         if (failure != ERROR_SHARING_VIOLATION && failure != ERROR_LOCK_VIOLATION)
         {
             error = "cannot lock artifact-cache entry '" + lockPathText(path) +
