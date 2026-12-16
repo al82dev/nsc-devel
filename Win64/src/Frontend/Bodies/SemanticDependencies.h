@@ -110,6 +110,21 @@ public:
             declare(compilation, key, function, function.definitionSyntax);
         }
         typeFacts(compilation);
+        for (const auto& local : model.locals())
+        {
+            lifetime(local.methodMemberOrdinal, local.typeKey);
+        }
+        for (const auto& cleanup : model.cleanupRegions())
+        {
+            for (const auto provider :
+                 {cleanup.disposeContractMemberOrdinal, cleanup.disposeImplementationMemberOrdinal})
+            {
+                if (provider && *provider < ids.size() && cleanup.methodMemberOrdinal < ids.size())
+                {
+                    facts["B" + ids[cleanup.methodMemberOrdinal]].inputs.insert("B" + ids[*provider]);
+                }
+            }
+        }
         for (const auto& call : model.calls())
         {
             const auto consumer = call.callerMethodMemberOrdinal;
@@ -164,6 +179,17 @@ public:
     bool complete = true;
 
 private:
+    void lifetime(std::size_t consumer, const std::string& type)
+    {
+        if (consumer >= ids.size() || !type.starts_with("type:"))
+        {
+            return;
+        }
+        auto& body = facts["B" + ids[consumer]];
+        body.inputs.insert("T" + type);
+        layoutInput(body, type);
+    }
+
     void typeFacts(const ProjectCompilation& compilation)
     {
         const auto types = compilation.nameLookup()->namedTypes();
@@ -192,6 +218,7 @@ private:
             if (base && *base < types.size())
             {
                 layout.inputs.insert("L" + key(*base));
+                facts["T" + name].inputs.insert("T" + key(*base));
                 dispatch.inputs.insert("V" + key(*base));
             }
             for (const auto provider : interfaces.interfacesOfClass(i))
@@ -216,6 +243,20 @@ private:
         {
             const auto& m = members[i];
             const auto owner = key(m.declaringTypeOrdinal);
+            if (m.kind == ClassMemberKind::Destructor)
+            {
+                facts["T" + owner].inputs.insert("B" + ids[i]);
+            }
+            if (m.kind == ClassMemberKind::Field && m.isConst)
+            {
+                // A constant read consumes the computed initializer. Keep the
+                // signature separate so it remains stable when only the value changes.
+                facts["Q" + m.name].inputs.insert("B" + ids[i]);
+            }
+            if (!m.isStatic && m.kind == ClassMemberKind::Field && m.declaredTypeKey.starts_with("type:"))
+            {
+                facts["T" + owner].inputs.insert("T" + m.declaredTypeKey);
+            }
             auto& signature = facts["D" + ids[i]];
             for (bool flag : {m.isStatic, m.isReadonly, m.isConst, m.isVirtual, m.isOverride, m.isNewSlot, m.isAbstract,
                               m.isSealed, m.isVolatile, m.isUnsafe, m.isNoHeap})
@@ -331,6 +372,7 @@ private:
         layoutInput(it->second, symbol.declaredTypeKey);
         for (const auto& parameter : symbol.parameters)
         {
+            lifetime(ids.size() - 1, parameter.typeKey);
             if (parameter.passKind == ParameterPassKind::Value)
             {
                 layoutInput(it->second, parameter.typeKey);
