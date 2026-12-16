@@ -28,6 +28,7 @@ class ProjectCompilation;
 
 namespace nativesharp::driver
 {
+class CompilationWorkerPool;
 bool configurePrecompiledModules(
     compilation::CompilationInputManifest& manifest,
     frontend::ProjectCompilation& compilation,
@@ -99,6 +100,11 @@ public:
     std::span<const CppSessionDependencyRecord> cppDepsRecords() const noexcept { return cppDepsRecords_; }
 
 private:
+    friend struct ManifestIdentity;
+    bool calculateIdentityWithPool(
+        const LibraryMetadataRepository& metadataRepository,
+        driver::CompilationWorkerPool* pool,
+        std::string& error);
     friend bool driver::configurePrecompiledModules(
         CompilationInputManifest& manifest,
         frontend::ProjectCompilation& compilation,

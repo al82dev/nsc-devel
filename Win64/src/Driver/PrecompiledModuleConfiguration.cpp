@@ -1,5 +1,6 @@
 #include "Internal/CompilationInputManifestFactory.h"
 #include "Internal/DriverInternal.h"
+#include "../Compilation/Internal/ManifestIdentity.h"
 
 #include "nativesharp/Compilation/FileDigestCache.h"
 #include "nativesharp/Compilation/PrecompiledProjectPreparation.h"
@@ -408,7 +409,11 @@ bool lookupCompilationBundle(
             manifest.setCppSessionInputsCaptured();
             bundleCache.setRoot(artifactCache->root() / "compilation-bundles");
             manifest.setInputDigestCacheRoot(artifactCache->root() / "input-digests");
-            if (!manifest.calculateIdentity(compilation.libraryMetadataRepository(), error)) return false;
+            auto* pool = activeExecutionScope != nullptr
+                ? &activeExecutionScope->compilationLifetime.workerPool() : nullptr;
+            if (!compilation::ManifestIdentity::calculate(
+                    manifest, compilation.libraryMetadataRepository(), pool, error))
+                return false;
         }
     }
     compilation::CompilationBundleLookup lookup;

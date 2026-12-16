@@ -19,6 +19,7 @@
 #include "Internal/RestorePlan.h"
 #include "Internal/Sidecar.h"
 #include "Internal/TemporaryFile.h"
+#include "../Compilation/Internal/ManifestIdentity.h"
 
 #include "nativesharp/Driver/CompilerConsole.h"
 
@@ -1543,6 +1544,7 @@ ExitCode loadBuildClosure(
     const fs::path& generated,
     const compilation::ProjectLoadOptions& projectLoadOptions,
     const std::optional<std::size_t>& compilerJobs,
+    std::optional<CompilationWorkerPool>& inputPool,
     CommandOutput& result,
     compilation::ProjectLoader& loader,
     std::optional<compilation::Project>& loaded,
@@ -1555,8 +1557,11 @@ ExitCode loadBuildClosure(
         return result.failure(error,
             "generated build project is invalid: " + message,
             ExitCode::CompilationError);
-    compilation::ProjectGraphLoader graphLoader(
-        compilerJobs.value_or(1U), {}, projectLoadOptions);
+    // Reuse the graph loader's workers for the manifest, then release them
+    // before the configured build opens its own compilation lifetime.
+    const auto jobs = std::max<std::size_t>(1, compilerJobs.value_or(1U));
+    inputPool.emplace(jobs);
+    compilation::ProjectGraphLoader graphLoader(jobs, {}, projectLoadOptions, &*inputPool);
     graph = graphLoader.load(generated, message);
     if (!graph.has_value())
         return result.failure(error,
@@ -1821,8 +1826,9 @@ ExitCode executeBuild(const BuildOptions& options, bool json, const PreparedDriv
         }
     std::optional<compilation::Project> loaded;
     std::optional<compilation::ProjectGraph> graph;
+    std::optional<CompilationWorkerPool> inputPool;
     const ExitCode closure = loadBuildClosure(options, generated,
-        projectLoadOptions, compilerJobs, result, loader, loaded, graph, message, error);
+        projectLoadOptions, compilerJobs, inputPool, result, loader, loaded, graph, message, error);
     if (closure != ExitCode::Success) return closure;
 
     compilation::CompilationInputManifest manifest = createCompilationInputManifest(
@@ -1862,8 +1868,10 @@ ExitCode executeBuild(const BuildOptions& options, bool json, const PreparedDriv
         return result.failure(error,
             "dependency report for C/C++ references requires transitive header tracking",
             ExitCode::CompilationError);
-    if (!hasCppReferences && !manifest.calculateIdentity(metadataRepository, message))
+    if (!hasCppReferences &&
+        !compilation::ManifestIdentity::calculate(manifest, metadataRepository, &*inputPool, message))
         return result.failure(error, message, ExitCode::CompilationError);
+    inputPool.reset();
     // The provenance hashes every project input again; only --dependency-report prints it or puts
     // it in the JSON result, so it is computed only then.
     std::vector<DependencyProvenance> provenance;

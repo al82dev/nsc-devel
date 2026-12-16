@@ -1,4 +1,5 @@
 #include "nativesharp/Compilation/CompilationInputManifest.h"
+#include "Internal/ManifestIdentity.h"
 
 #include "nativesharp/Basic/Sha256.h"
 #include "nativesharp/Basic/Version.h"
@@ -6,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <string>
 #include <system_error>
 
@@ -50,11 +52,63 @@ std::string logicalInputPath(
     return inputPathUtf8(path.filename());
 }
 
+struct SourceRead final
+{
+    std::size_t ordinal;
+    std::optional<std::string> buffer;
+    std::string digest;
+    std::string error;
+    std::exception_ptr failure;
+
+    void run(const std::filesystem::path& path)
+    {
+        try
+        {
+            buffer = source::SourceManager::readFileBuffer(path, error);
+            if (!buffer) return;
+            const std::span<const std::uint8_t> bytes{
+                reinterpret_cast<const std::uint8_t*>(buffer->data()), buffer->size()};
+            digest = basic::sha256Hex(basic::sha256(bytes));
+        }
+        catch (...)
+        {
+            // Reproduce failures in input order, even if a later worker finishes first.
+            failure = std::current_exception();
+        }
+    }
+};
+
+void readSources(
+    std::span<const std::filesystem::path> paths,
+    std::span<SourceRead> reads,
+    driver::CompilationWorkerPool* pool)
+{
+    if (reads.empty()) return;
+    if (reads.size() == 1 || pool == nullptr)
+    {
+        for (auto& read : reads) read.run(paths[read.ordinal]);
+        return;
+    }
+    try
+    {
+        for (auto& read : reads)
+            pool->submit([paths, slot = &read](std::size_t) { slot->run(paths[slot->ordinal]); });
+    }
+    catch (...)
+    {
+        // A failed submission must not let earlier tasks outlive their slots.
+        pool->wait();
+        throw;
+    }
+    pool->wait();
+}
+
 bool appendInputIdentity(
     std::string& material,
     const std::filesystem::path& rootDirectory,
     const std::filesystem::path& path,
-    const std::unordered_set<std::string>& sourceInputKeys,
+    const std::string& pathKey,
+    SourceRead* read,
     const std::unordered_map<std::string, std::string>& inputDigests,
     const std::unordered_map<std::string, std::uintmax_t>& inputSizes,
     std::unordered_map<std::string, std::string>& newSourceBuffers,
@@ -64,7 +118,6 @@ bool appendInputIdentity(
     const FileDigestCache& digestCache,
     std::string& error)
 {
-    const std::string pathKey = inputPathKey(path);
     const auto cachedDigest = inputDigests.find(pathKey);
     const auto cachedSize = inputSizes.find(pathKey);
     const bool cached =
@@ -76,19 +129,18 @@ bool appendInputIdentity(
         digestText = cachedDigest->second;
         size = cachedSize->second;
     }
-    else if (sourceInputKeys.contains(pathKey))
+    else if (read != nullptr)
     {
-        std::optional<std::string> buffer =
-            source::SourceManager::readFileBuffer(path, error);
-        if (!buffer.has_value())
+        if (read->failure) std::rethrow_exception(read->failure);
+        if (!read->buffer)
         {
+            // Cancellation discards queued tasks. Never publish an incomplete manifest.
+            error = read->error.empty() ? "compilation cancelled" : std::move(read->error);
             return false;
         }
-        const std::span<const std::uint8_t> bytes{
-            reinterpret_cast<const std::uint8_t*>(buffer->data()), buffer->size()};
-        digestText = basic::sha256Hex(basic::sha256(bytes));
-        size = buffer->size();
-        newSourceBuffers.insert_or_assign(pathKey, std::move(*buffer));
+        digestText = std::move(read->digest);
+        size = read->buffer->size();
+        newSourceBuffers.insert_or_assign(pathKey, std::move(*read->buffer));
     }
     else if (const LibraryMetadataRepositoryEntry* entry = metadataRepository.find(path))
     {
@@ -213,6 +265,14 @@ bool CompilationInputManifest::calculateIdentity(
     const LibraryMetadataRepository& metadataRepository,
     std::string& error)
 {
+    return calculateIdentityWithPool(metadataRepository, nullptr, error);
+}
+
+bool CompilationInputManifest::calculateIdentityWithPool(
+    const LibraryMetadataRepository& metadataRepository,
+    driver::CompilationWorkerPool* pool,
+    std::string& error)
+{
     // Until Clang's transitive includes and semantic imports participate in the bundle identity,
     // a cached artifact must not make an unimplemented C/C++ reference appear to compile.
     // EN: T17-011. They participate once every session is captured (setCppSessionInputsCaptured).
@@ -253,24 +313,37 @@ bool CompilationInputManifest::calculateIdentity(
     std::unordered_map<std::string, std::uintmax_t> inputSizes;
     inputDigests.reserve(inputFiles_.size());
     inputSizes.reserve(inputFiles_.size());
-    for (const std::filesystem::path& path : inputFiles_)
+    // Bound pending buffers independently of the project's size. Workers never
+    // mutate the manifest, file digest cache, metadata repository or hash stream.
+    if (driver::currentCompilationWorkerIndex() != driver::kNoCompilationWorker) pool = nullptr;
+    const std::size_t limit = pool == nullptr ? 1 : std::min<std::size_t>(16, pool->workerCount());
+    std::vector<SourceRead> reads;
+    reads.reserve(limit);
+    std::vector<std::string> keys;
+    for (std::size_t first = 0; first < inputFiles_.size();)
     {
-        if (!appendInputIdentity(
-                material,
-                rootDirectory_,
-                path,
-                sourceInputKeys_,
-                inputDigests_,
-                inputSizes_,
-                sourceBuffers,
-                inputDigests,
-                inputSizes,
-                metadataRepository,
-                inputDigestCache_,
-                error))
+        keys.clear();
+        reads.clear();
+        for (std::size_t i = first; i < inputFiles_.size() && reads.size() < limit; ++i)
         {
-            identity_.clear();
-            return false;
+            const auto& key = keys.emplace_back(inputPathKey(inputFiles_[i]));
+            if (sourceInputKeys_.contains(key) &&
+                !(inputDigests_.contains(key) && inputSizes_.contains(key)))
+                reads.push_back(SourceRead{i, {}, {}, {}, {}});
+        }
+        readSources(inputFiles_, reads, pool);
+        auto next = reads.begin();
+        for (const auto& key : keys)
+        {
+            SourceRead* const read = next != reads.end() && next->ordinal == first ? &*next++ : nullptr;
+            if (!appendInputIdentity(material, rootDirectory_, inputFiles_[first], key, read,
+                    inputDigests_, inputSizes_, sourceBuffers, inputDigests, inputSizes,
+                    metadataRepository, inputDigestCache_, error))
+            {
+                identity_.clear();
+                return false;
+            }
+            ++first;
         }
     }
     const std::span<const std::uint8_t> bytes{
