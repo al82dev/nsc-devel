@@ -241,7 +241,7 @@ std::string loaderModuleText(const std::filesystem::path& dllPath, std::span<con
             tag +
             "_resolve, ptr %owner)\n"
             "  %found.ok = icmp ne i32 %found, 0\n"
-            "  br i1 %found.ok, label %file, label %missing\n"
+            "  br i1 %found.ok, label %file, label %missing.free\n"
             "file:\n"
             "  %self = load ptr, ptr %owner, align 8\n"
             "  %length = call i32 @GetModuleFileNameW(ptr %self, ptr %path, i32 " +
@@ -252,11 +252,11 @@ std::string loaderModuleText(const std::filesystem::path& dllPath, std::span<con
             suffixLimit +
             "\n"
             "  %length.ok = and i1 %length.some, %length.fits\n"
-            "  br i1 %length.ok, label %scan, label %missing\n"
+            "  br i1 %length.ok, label %scan, label %missing.free\n"
             "scan:\n"
             "  %cursor = phi i32 [ %length, %file ], [ %previous, %next ]\n"
             "  %cursor.end = icmp eq i32 %cursor, 0\n"
-            "  br i1 %cursor.end, label %missing, label %step\n"
+            "  br i1 %cursor.end, label %missing.free, label %step\n"
             "step:\n"
             "  %previous = sub i32 %cursor, 1\n"
             "  %unit.ptr = getelementptr i16, ptr %path, i32 %previous\n"
@@ -275,12 +275,17 @@ std::string loaderModuleText(const std::filesystem::path& dllPath, std::span<con
             "  %library.ok = icmp ne ptr %library, null\n"
             "  br i1 %library.ok, label %publish, label %missing\n"
             "publish:\n"
-            "  store atomic ptr %library, ptr @" +
+            "  %cas = cmpxchg ptr @" +
             tag +
-            "_module release, align 8\n"
+            "_module, ptr null, ptr %library acq_rel acquire\n"
+            "  %cas.prev = extractvalue { ptr, i1 } %cas, 0\n"
+            "  %cas.ok = extractvalue { ptr, i1 } %cas, 1\n"
+            "  br i1 %cas.ok, label %lookup, label %publish.lost\n"
+            "publish.lost:\n"
+            "  %freed.lib = call i32 @FreeLibrary(ptr %library)\n"
             "  br label %lookup\n"
             "lookup:\n"
-            "  %module = phi ptr [ %cached, %entry ], [ %library, %publish ]\n"
+            "  %module = phi ptr [ %cached, %entry ], [ %library, %publish ], [ %cas.prev, %publish.lost ]\n"
             "  %symbol.ptr = getelementptr [" +
             std::to_string(count) + " x ptr], ptr @" + tag +
             "_symbols, i32 0, i32 %index\n"
@@ -295,6 +300,9 @@ std::string loaderModuleText(const std::filesystem::path& dllPath, std::span<con
             "  %slot = load ptr, ptr %slot.ptr, align 8\n"
             "  store atomic ptr %address, ptr %slot release, align 8\n"
             "  ret ptr %address\n"
+            "missing.free:\n"
+            "  %freed.missing = call i32 @HeapFree(ptr %heap, i32 0, ptr %path)\n"
+            "  br label %missing\n"
             "missing:\n"
             "  call void @RaiseException(i32 -1073741515, i32 1, i32 0, ptr null)\n"
             "  unreachable\n"
@@ -305,6 +313,7 @@ std::string loaderModuleText(const std::filesystem::path& dllPath, std::span<con
             "declare dllimport i32 @GetModuleHandleExW(i32, ptr, ptr)\n"
             "declare dllimport i32 @GetModuleFileNameW(ptr, ptr, i32)\n"
             "declare dllimport ptr @LoadLibraryExW(ptr, ptr, i32)\n"
+            "declare dllimport i32 @FreeLibrary(ptr)\n"
             "declare dllimport ptr @GetProcessHeap()\n"
             "declare dllimport ptr @HeapAlloc(ptr, i32, i64)\n"
             "declare dllimport i32 @HeapFree(ptr, i32, ptr)\n"

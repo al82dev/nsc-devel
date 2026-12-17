@@ -676,6 +676,8 @@ bool literalDefaultSyntax(const ast::AstNode* node)
 }
 
 std::atomic<const ArrayCountNames*> installedArrayCountNames{nullptr};
+std::mutex installedArrayCountNamesMutex;
+std::unique_ptr<ArrayCountNames> ownedArrayCountNames;
 
 std::string arrayCountQualifier(const ast::AstNode* expression)
 {
@@ -779,12 +781,13 @@ void ProjectMemberModel::installConstantArrayCountNames(const ProjectNameLookup&
     }
     // A constant may use another (`const int B = A + 1;`): evaluate in passes until nothing new resolves.
     // Una constante puede usar otra: se evalua por pasadas hasta que nada nuevo se resuelve.
-    auto* names = new ArrayCountNames();
+    std::lock_guard<std::mutex> installLock(installedArrayCountNamesMutex);
+    auto names = std::make_unique<ArrayCountNames>();
     for (bool progress = true; progress;)
     {
         progress = false;
-        installedArrayCountNames.store(names, std::memory_order_release);
-        auto* next = new ArrayCountNames();
+        installedArrayCountNames.store(names.get(), std::memory_order_release);
+        auto next = std::make_unique<ArrayCountNames>();
         for (auto& entry : entries)
         {
             if (!entry.value)
@@ -832,9 +835,8 @@ void ProjectMemberModel::installConstantArrayCountNames(const ProjectNameLookup&
             }
         }
         progress = next->simple.size() + next->qualified.size() > names->simple.size() + names->qualified.size();
-        // The previous table may still be read by a concurrent evaluation; it is intentionally kept.
-        // La tabla anterior aun puede leerla una evaluacion concurrente; se conserva a proposito.
-        names = next;
+        installedArrayCountNames.store(next.get(), std::memory_order_release);
+        names = std::move(next);
     }
     // AC1: inside a type, an array dimension that names one of the type's own constants takes that constant's
     //     value, whatever other types declare under the same name. Nested types are walked as their own scope.
@@ -889,7 +891,8 @@ void ProjectMemberModel::installConstantArrayCountNames(const ProjectNameLookup&
             }
         }
     }
-    installedArrayCountNames.store(names, std::memory_order_release);
+    installedArrayCountNames.store(names.get(), std::memory_order_release);
+    ownedArrayCountNames = std::move(names);
 }
 
 const ast::AstNode* ProjectMemberModel::resolveNamedDefaultValue(const ast::AstNode* syntax)

@@ -302,6 +302,8 @@ bool FrontendCompilation::run(FileId fileId, bool requireMain)
         return false;
     }
 
+    delete semanticAnalyzer_;
+    semanticAnalyzer_ = nullptr;
     semanticAnalyzer_ = new sema::SemanticAnalyzer(typeContext_, dataLayout_, diagnostics_);
     const bool semanticsOk = semanticAnalyzer_->analyze(syntaxTree_);
     if (!semanticsOk)

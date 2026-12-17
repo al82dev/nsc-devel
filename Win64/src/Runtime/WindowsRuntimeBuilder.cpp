@@ -1637,7 +1637,34 @@ LLVMValueRef buildThreadExitRegistry(LLVMContextRef context, LLVMModuleRef modul
     {
         LLVMBuildCall2(builder, handlerType, processHandlers, nullptr, 0, "");
     }
-    LLVMBuildBr(builder, callbackDone);
+    LLVMBasicBlockRef freeThreadSlot = LLVMAppendBasicBlockInContext(context, callback, "free_thread_slot");
+    LLVMBasicBlockRef checkEhSlot = LLVMAppendBasicBlockInContext(context, callback, "check_eh_slot");
+    LLVMValueRef prevThreadSlot = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, slot, outOfIndexes,
+                                                     LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef hasThreadSlot = LLVMBuildICmp(builder, LLVMIntNE, prevThreadSlot, outOfIndexes, "has_thread_slot");
+    LLVMBuildCondBr(builder, hasThreadSlot, freeThreadSlot, checkEhSlot);
+    LLVMPositionBuilderAtEnd(builder, freeThreadSlot);
+    LLVMValueRef freeThreadArgs[] = {prevThreadSlot};
+    LLVMBuildCall2(builder, tlsFreeType, tlsFree, freeThreadArgs, 1, "freed_thread_slot");
+    LLVMBuildBr(builder, checkEhSlot);
+    LLVMPositionBuilderAtEnd(builder, checkEhSlot);
+    if (LLVMValueRef ehTlsIndex = LLVMGetNamedGlobal(module, "__nativesharp_exception_tls_index");
+        ehTlsIndex != nullptr)
+    {
+        LLVMBasicBlockRef freeEhSlot = LLVMAppendBasicBlockInContext(context, callback, "free_eh_slot");
+        LLVMValueRef prevEhSlot = LLVMBuildAtomicRMW(builder, LLVMAtomicRMWBinOpXchg, ehTlsIndex, outOfIndexes,
+                                                     LLVMAtomicOrderingSequentiallyConsistent, 0);
+        LLVMValueRef hasEhSlot = LLVMBuildICmp(builder, LLVMIntNE, prevEhSlot, outOfIndexes, "has_eh_slot");
+        LLVMBuildCondBr(builder, hasEhSlot, freeEhSlot, callbackDone);
+        LLVMPositionBuilderAtEnd(builder, freeEhSlot);
+        LLVMValueRef freeEhArgs[] = {prevEhSlot};
+        LLVMBuildCall2(builder, tlsFreeType, tlsFree, freeEhArgs, 1, "freed_eh_slot");
+        LLVMBuildBr(builder, callbackDone);
+    }
+    else
+    {
+        LLVMBuildBr(builder, callbackDone);
+    }
     LLVMPositionBuilderAtEnd(builder, callbackDone);
     LLVMBuildRetVoid(builder);
 
@@ -6249,27 +6276,43 @@ bool buildEhInit(LLVMContextRef context, LLVMModuleRef module, LLVMValueRef tlsI
         return false;
     }
 
+    LLVMTypeRef tlsFreeType = functionType(i32Type, {i32Type});
+    LLVMValueRef tlsFree = findOrDeclare(module, "TlsFree", tlsFreeType);
+    if (tlsFree == nullptr)
+    {
+        return false;
+    }
+
     LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(context, function, "entry");
     LLVMBasicBlockRef allocate = LLVMAppendBasicBlockInContext(context, function, "allocate");
     LLVMBasicBlockRef allocated = LLVMAppendBasicBlockInContext(context, function, "allocated");
+    LLVMBasicBlockRef lost = LLVMAppendBasicBlockInContext(context, function, "lost");
     LLVMBasicBlockRef success = LLVMAppendBasicBlockInContext(context, function, "success");
     LLVMBasicBlockRef failure = LLVMAppendBasicBlockInContext(context, function, "failure");
     LLVMBuilderRef builder = LLVMCreateBuilderInContext(context);
+    LLVMValueRef outOfIndexes = LLVMConstInt(i32Type, kTlsOutOfIndexes, 0);
     LLVMPositionBuilderAtEnd(builder, entry);
 
     LLVMValueRef index = LLVMBuildLoad2(builder, i32Type, tlsIndex, "tls_index");
-    LLVMValueRef uninitialized =
-        LLVMBuildICmp(builder, LLVMIntEQ, index, LLVMConstInt(i32Type, kTlsOutOfIndexes, 0), "tls_uninitialized");
+    LLVMSetOrdering(index, LLVMAtomicOrderingSequentiallyConsistent);
+    LLVMValueRef uninitialized = LLVMBuildICmp(builder, LLVMIntEQ, index, outOfIndexes, "tls_uninitialized");
     LLVMBuildCondBr(builder, uninitialized, allocate, success);
 
     LLVMPositionBuilderAtEnd(builder, allocate);
     LLVMValueRef newIndex = LLVMBuildCall2(builder, tlsAllocType, tlsAlloc, nullptr, 0, "new_tls_index");
-    LLVMValueRef allocationFailed = LLVMBuildICmp(builder, LLVMIntEQ, newIndex,
-                                                  LLVMConstInt(i32Type, kTlsOutOfIndexes, 0), "tls_allocation_failed");
+    LLVMValueRef allocationFailed = LLVMBuildICmp(builder, LLVMIntEQ, newIndex, outOfIndexes, "tls_allocation_failed");
     LLVMBuildCondBr(builder, allocationFailed, failure, allocated);
 
     LLVMPositionBuilderAtEnd(builder, allocated);
-    LLVMBuildStore(builder, newIndex, tlsIndex);
+    LLVMValueRef exchange =
+        LLVMBuildAtomicCmpXchg(builder, tlsIndex, outOfIndexes, newIndex, LLVMAtomicOrderingSequentiallyConsistent,
+                               LLVMAtomicOrderingSequentiallyConsistent, 0);
+    LLVMValueRef claimed = LLVMBuildExtractValue(builder, exchange, 1, "tls_claimed");
+    LLVMBuildCondBr(builder, claimed, success, lost);
+
+    LLVMPositionBuilderAtEnd(builder, lost);
+    LLVMValueRef freeArgs[] = {newIndex};
+    LLVMBuildCall2(builder, tlsFreeType, tlsFree, freeArgs, 1, "tls_freed_duplicate");
     LLVMBuildBr(builder, success);
 
     LLVMPositionBuilderAtEnd(builder, success);
