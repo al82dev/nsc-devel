@@ -722,23 +722,25 @@ void IndexedCppSession::applyOverlayDeltaLocked(std::string_view key,
     for (const auto& l : delta.nativeStructLayouts)
     {
         const std::string nKey = nativeLayoutNameKey(l);
-        auto it = std::find_if(overlayNativeLayouts_.begin(), overlayNativeLayouts_.end(),
-                               [&](const auto& existing)
-                               {
-                                   return nativeLayoutNameKey(existing) == nKey;
-                               });
-        if (it == overlayNativeLayouts_.end())
+        const auto it = overlayNativeLayoutByName_.find(nKey);
+        if (it == overlayNativeLayoutByName_.end())
         {
+            overlayNativeLayoutByName_.emplace(nKey, overlayNativeLayouts_.size());
             overlayNativeLayouts_.push_back(l);
             changed = true;
         }
-        else if (nativeLayoutIdentityKey(*it) != nativeLayoutIdentityKey(l))
+        else
         {
-            // Merge/upgrade existing mirror layout (e.g., when methodSymbols or complete fields were added).
-            if (l.methodSymbols.size() >= it->methodSymbols.size() && l.fieldOffsets.size() >= it->fieldOffsets.size())
+            auto& existing = overlayNativeLayouts_[it->second];
+            if (nativeLayoutIdentityKey(existing) != nativeLayoutIdentityKey(l))
             {
-                *it = l;
-                changed = true;
+                // Merge/upgrade existing mirror layout (e.g., when methodSymbols or complete fields were added).
+                if (l.methodSymbols.size() >= existing.methodSymbols.size() &&
+                    l.fieldOffsets.size() >= existing.fieldOffsets.size())
+                {
+                    existing = l;
+                    changed = true;
+                }
             }
         }
     }

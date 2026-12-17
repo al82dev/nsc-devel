@@ -890,6 +890,9 @@ std::string ProjectGenericModel::ensureMethodSpecialization(TemplateState& state
                 const GenericTemplateRecord& ownerTemplate = templateStates_[owner.templateOrdinal].record;
                 std::unordered_map<std::string, const ast::TypeSyntax*> ownerSubstitutions;
                 bool supported = owner.typeArguments.size() == ownerTemplate.parameters.size();
+                bool writtenIndexBuilt = false;
+                std::unordered_map<std::string_view, std::string_view> terminalToUniqueIdentity;
+                std::unordered_map<std::string, const GenericSpecializationRecord*> writtenToSpecialization;
                 for (std::size_t i = 0; supported && i < owner.typeArguments.size(); ++i)
                 {
                     const std::string& identity = owner.typeArguments[i];
@@ -953,87 +956,123 @@ std::string ProjectGenericModel::ensureMethodSpecialization(TemplateState& state
                         kind = lexer::keywordKind(spelling);
                         if (kind == lexer::TokenKind::Identifier)
                         {
-                            // Pre-index terminal name -> unique identity key once (empty = ambiguous)
-                            // to avoid O(S * A * D) scans of declaredTypeIdentities_.
-                            std::unordered_map<std::string_view, std::string_view> terminalToUniqueIdentity;
-                            terminalToUniqueIdentity.reserve(declaredTypeIdentities_.size());
-                            for (const DeclaredTypeIdentity& declared : declaredTypeIdentities_)
+                            if (!writtenIndexBuilt)
                             {
-                                const std::size_t dot = declared.sourceName.find_last_of('.');
-                                const std::string_view candidate =
-                                    dot == std::string::npos ? std::string_view(declared.sourceName)
-                                                             : std::string_view(declared.sourceName).substr(dot + 1U);
-                                auto [it, inserted] =
-                                    terminalToUniqueIdentity.try_emplace(candidate, declared.identityKey);
-                                if (!inserted && it->second != declared.identityKey)
+                                writtenIndexBuilt = true;
+                                // Collect template names needed across remaining type arguments so we only
+                                // format specializations whose template name can actually match.
+                                std::unordered_set<std::string_view> neededTemplateNames;
+                                for (std::size_t k = i; k < owner.typeArguments.size(); ++k)
                                 {
-                                    it->second = std::string_view{};
-                                }
-                            }
-                            const GenericSpecializationRecord* matched = nullptr;
-                            for (const GenericSpecializationRecord& nested : specializations_)
-                            {
-                                if (nested.templateOrdinal >= templateStates_.size() ||
-                                    nested.kind == GenericTemplateKind::Method)
-                                {
-                                    continue;
-                                }
-                                const GenericTemplateRecord& nestedTemplate =
-                                    templateStates_[nested.templateOrdinal].record;
-                                std::string written = nestedTemplate.name + "<";
-                                bool comparable = !nested.typeArguments.empty();
-                                for (std::size_t j = 0; comparable && j < nested.typeArguments.size(); ++j)
-                                {
-                                    if (j != 0)
+                                    std::string_view argView = owner.typeArguments[k];
+                                    while (!argView.starts_with("const:") && argView.ends_with("[]"))
                                     {
-                                        written += ',';
+                                        argView.remove_suffix(2U);
                                     }
-                                    const std::string& item = nested.typeArguments[j];
-                                    if (item.starts_with("const:"))
+                                    if (!argView.starts_with("const:") && !argView.starts_with("builtin:") &&
+                                        !argView.starts_with("type:") && !argView.starts_with("generic:"))
                                     {
-                                        written += "const(" + item.substr(6U) + ")";
-                                    }
-                                    else if (lexer::keywordKind(item) != lexer::TokenKind::Identifier)
-                                    {
-                                        written += item;
-                                    }
-                                    else if (item.starts_with("type:"))
-                                    {
-                                        const std::string_view key(item.data() + 5U, item.size() - 5U);
-                                        const std::size_t separator = key.find_last_of(".+:");
-                                        const std::string_view terminal =
-                                            separator == std::string_view::npos ? key : key.substr(separator + 1U);
-                                        const auto uniqueIt = terminalToUniqueIdentity.find(terminal);
-                                        if (uniqueIt != terminalToUniqueIdentity.end() && !uniqueIt->second.empty() &&
-                                            uniqueIt->second == key)
+                                        const std::size_t lt = argView.find('<');
+                                        if (lt != std::string_view::npos)
                                         {
-                                            written.append(terminal);
-                                        }
-                                        else
-                                        {
-                                            comparable = false;
+                                            neededTemplateNames.insert(argView.substr(0, lt));
                                         }
                                     }
-                                    else
+                                }
+                                if (!neededTemplateNames.empty())
+                                {
+                                    // Pre-index terminal name -> unique identity key once (empty = ambiguous)
+                                    // to avoid O(S_owners * A * D) scans of declaredTypeIdentities_.
+                                    terminalToUniqueIdentity.reserve(declaredTypeIdentities_.size());
+                                    for (const DeclaredTypeIdentity& declared : declaredTypeIdentities_)
                                     {
-                                        comparable = false;
+                                        const std::size_t dot = declared.sourceName.find_last_of('.');
+                                        const std::string_view candidate =
+                                            dot == std::string::npos
+                                                ? std::string_view(declared.sourceName)
+                                                : std::string_view(declared.sourceName).substr(dot + 1U);
+                                        auto [it, inserted] =
+                                            terminalToUniqueIdentity.try_emplace(candidate, declared.identityKey);
+                                        if (!inserted && it->second != declared.identityKey)
+                                        {
+                                            it->second = std::string_view{};
+                                        }
+                                    }
+                                    for (const GenericSpecializationRecord& nested : specializations_)
+                                    {
+                                        if (nested.templateOrdinal >= templateStates_.size() ||
+                                            nested.kind == GenericTemplateKind::Method || nested.typeArguments.empty())
+                                        {
+                                            continue;
+                                        }
+                                        const GenericTemplateRecord& nestedTemplate =
+                                            templateStates_[nested.templateOrdinal].record;
+                                        if (!neededTemplateNames.contains(nestedTemplate.name))
+                                        {
+                                            continue;
+                                        }
+                                        std::string written = nestedTemplate.name + "<";
+                                        bool comparable = true;
+                                        for (std::size_t j = 0; comparable && j < nested.typeArguments.size(); ++j)
+                                        {
+                                            if (j != 0)
+                                            {
+                                                written += ',';
+                                            }
+                                            const std::string& item = nested.typeArguments[j];
+                                            if (item.starts_with("const:"))
+                                            {
+                                                written += "const(" + item.substr(6U) + ")";
+                                            }
+                                            else if (lexer::keywordKind(item) != lexer::TokenKind::Identifier)
+                                            {
+                                                written += item;
+                                            }
+                                            else if (item.starts_with("type:"))
+                                            {
+                                                const std::string_view key(item.data() + 5U, item.size() - 5U);
+                                                const std::size_t separator = key.find_last_of(".+:");
+                                                const std::string_view terminal = separator == std::string_view::npos
+                                                                                      ? key
+                                                                                      : key.substr(separator + 1U);
+                                                const auto uniqueIt = terminalToUniqueIdentity.find(terminal);
+                                                if (uniqueIt != terminalToUniqueIdentity.end() &&
+                                                    !uniqueIt->second.empty() && uniqueIt->second == key)
+                                                {
+                                                    written.append(terminal);
+                                                }
+                                                else
+                                                {
+                                                    comparable = false;
+                                                }
+                                            }
+                                            else
+                                            {
+                                                comparable = false;
+                                            }
+                                        }
+                                        if (!comparable)
+                                        {
+                                            continue;
+                                        }
+                                        written += ">@origin-module[" +
+                                                   std::to_string(nestedTemplate.moduleName.size()) +
+                                                   "]=" + nestedTemplate.moduleName + ";namespace[" +
+                                                   std::to_string(nestedTemplate.namespaceName.size()) +
+                                                   "]=" + nestedTemplate.namespaceName;
+                                        auto [it, inserted] =
+                                            writtenToSpecialization.try_emplace(std::move(written), &nested);
+                                        if (!inserted)
+                                        {
+                                            // Ambiguous: more than one specialization produced this written form.
+                                            it->second = nullptr;
+                                        }
                                     }
                                 }
-                                written += ">@origin-module[" + std::to_string(nestedTemplate.moduleName.size()) +
-                                           "]=" + nestedTemplate.moduleName + ";namespace[" +
-                                           std::to_string(nestedTemplate.namespaceName.size()) +
-                                           "]=" + nestedTemplate.namespaceName;
-                                if (!comparable || written != baseIdentity)
-                                {
-                                    continue;
-                                }
-                                if (matched != nullptr)
-                                {
-                                    matched = nullptr;
-                                    break;
-                                }
-                                matched = &nested;
                             }
+                            const auto matchIt = writtenToSpecialization.find(baseIdentity);
+                            const GenericSpecializationRecord* matched =
+                                matchIt == writtenToSpecialization.end() ? nullptr : matchIt->second;
                             if (matched == nullptr)
                             {
                                 supported = false;

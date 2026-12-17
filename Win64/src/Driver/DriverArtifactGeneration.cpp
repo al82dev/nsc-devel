@@ -1986,6 +1986,26 @@ static bool appendCppTlsAliasedFunctionImports(const frontend::ProjectCompilatio
                       marker == std::string::npos ? std::string{} : function.referenceIdentity.substr(marker + 5));
         }
     }
+    std::unordered_set<std::string_view> knownAliases;
+    knownAliases.reserve(aliases.size());
+    for (const auto& item : aliases)
+    {
+        knownAliases.insert(item.second);
+    }
+    // Map each imported symbol to its folded DLL name (nullopt when already claimed by >= 2 distinct DLLs).
+    std::unordered_map<std::string, std::optional<std::string>> existingSymbolFoldedDll;
+    for (const auto& module : imports)
+    {
+        const std::string folded = foldedName(module.dllName);
+        for (const std::string& sym : module.symbols)
+        {
+            auto [it, inserted] = existingSymbolFoldedDll.try_emplace(sym, folded);
+            if (!inserted && it->second.has_value() && *it->second != folded)
+            {
+                it->second.reset();
+            }
+        }
+    }
     ExternalImportListBuilder builder(imports);
     for (const auto& [symbol, identity] : origins)
     {
@@ -1994,21 +2014,13 @@ static bool appendCppTlsAliasedFunctionImports(const frontend::ProjectCompilatio
             continue;
         }
         const std::string alias = interop::cppTlsDllAlias(identity);
-        if (alias.empty() || std::none_of(aliases.begin(), aliases.end(),
-                                          [&](const auto& item)
-                                          {
-                                              return item.second == alias;
-                                          }))
+        if (alias.empty() || !knownAliases.contains(alias))
         {
             continue;
         }
-        const bool claimed = std::any_of(imports.begin(), imports.end(),
-                                         [&](const auto& module)
-                                         {
-                                             return foldedName(module.dllName) != foldedName(alias) &&
-                                                    std::find(module.symbols.begin(), module.symbols.end(), symbol) !=
-                                                        module.symbols.end();
-                                         });
+        const auto claimedIt = existingSymbolFoldedDll.find(symbol);
+        const bool claimed = claimedIt != existingSymbolFoldedDll.end() &&
+                             (!claimedIt->second.has_value() || *claimedIt->second != foldedName(alias));
         if (!claimed)
         {
             builder.append(alias, symbol);

@@ -3725,6 +3725,47 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(const compilation::ProjectGr
             ambiguous.insert(graph.projects()[i].moduleName());
         }
     }
+    std::unordered_map<std::string, std::vector<std::size_t>> resultByExternalSymbol;
+    resultByExternalSymbol.reserve(result.size());
+    for (std::size_t i = 0; i < result.size(); ++i)
+    {
+        resultByExternalSymbol[result[i].externalSymbol].push_back(i);
+    }
+    bool liveInventoryLoaded = false;
+    std::vector<CppSemanticRecordEntry> liveEntries;
+    CppRecordGroups liveGrouped;
+    std::unordered_map<std::string, const CppRecordGroup*> liveGroupByProjectAndIdentity;
+    const auto ensureLiveInventory = [&](std::string& err) -> bool
+    {
+        if (liveInventoryLoaded)
+        {
+            return true;
+        }
+        auto inventory = collectCppSemanticRecords(graph, projects);
+        auto* entries = std::get_if<std::vector<CppSemanticRecordEntry>>(&inventory);
+        if (!entries)
+        {
+            err = "cannot verify shared C++ static method observation";
+            return false;
+        }
+        auto refined = refineCppRecordGroupsForPointerTransport(*entries, groupCppSemanticRecords(*entries), projects);
+        auto* grouped = std::get_if<CppRecordGroups>(&refined);
+        if (!grouped)
+        {
+            err = "cannot reconcile shared C++ static method owner";
+            return false;
+        }
+        liveEntries = std::move(*entries);
+        liveGrouped = std::move(*grouped);
+        liveGroupByProjectAndIdentity.reserve(liveGrouped.groups.size());
+        for (const auto& item : liveGrouped.groups)
+        {
+            liveGroupByProjectAndIdentity.try_emplace(std::to_string(item.projectOrdinal) + '\0' + item.identity.key(),
+                                                      &item);
+        }
+        liveInventoryLoaded = true;
+        return true;
+    };
     for (const auto& module : modules)
     {
         if (module.cppCTypeCatalog.empty())
@@ -3739,6 +3780,15 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(const compilation::ProjectGr
         {
             return false;
         }
+        std::unordered_map<std::string_view, const CppCRecordSnapshot*> recordsByIdentity;
+        recordsByIdentity.reserve(records.size());
+        std::unordered_map<std::string_view, std::vector<const CppCRecordSnapshot*>> recordsByModule;
+        for (const auto& rec : records)
+        {
+            recordsByIdentity.try_emplace(rec.identityKey, &rec);
+            recordsByModule[rec.moduleName].push_back(&rec);
+        }
+        std::unordered_map<std::string, CppRecordGroups> groupsByModule;
         for (const auto& saved : dependencies.staticMethods)
         {
             const auto& function = saved.function;
@@ -3748,14 +3798,11 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(const compilation::ProjectGr
                 error = "precompiled C++ static method owner project is missing or ambiguous";
                 return false;
             }
-            const auto record = std::find_if(records.begin(), records.end(),
-                                             [&](const auto& value)
-                                             {
-                                                 return value.identityKey == saved.ownerIdentityKey;
-                                             });
+            const auto recordIt = recordsByIdentity.find(saved.ownerIdentityKey);
+            const CppCRecordSnapshot* record = recordIt == recordsByIdentity.end() ? nullptr : recordIt->second;
             const auto ordinal = lookup.typeOrdinalForIdentity(saved.ownerIdentityKey);
             const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-            if (record == records.end() || record->moduleName != function.moduleName || !record->complete ||
+            if (record == nullptr || record->moduleName != function.moduleName || !record->complete ||
                 record->targetTriple != "x86_64-pc-windows-msvc" || !record->cppValueObservation || !record->clangUsr ||
                 *record->clangUsr != saved.ownerClangUsr || !imported || imported->projectOrdinal != owner->second ||
                 imported->origin != frontend::CppImportedTypeOrigin::CppRecord || !imported->clangUsr ||
@@ -3792,34 +3839,42 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(const compilation::ProjectGr
             method.externalSymbol = function.declaration.externalSymbol;
             method.clangUsr = function.declaration.clangUsr;
             declaration.methods.push_back(std::move(method));
-            CppRecordGroups groups;
-            for (const auto& item : records)
+            auto groupsIt = groupsByModule.find(function.moduleName);
+            if (groupsIt == groupsByModule.end())
             {
-                if (item.moduleName != function.moduleName)
+                CppRecordGroups builtGroups;
+                if (const auto modRecsIt = recordsByModule.find(function.moduleName);
+                    modRecsIt != recordsByModule.end())
                 {
-                    continue;
+                    builtGroups.groups.reserve(modRecsIt->second.size());
+                    for (const CppCRecordSnapshot* item : modRecsIt->second)
+                    {
+                        std::vector<compilation::TypeNameSegment> containing;
+                        containing.reserve(item->containingRecords.size());
+                        for (const auto& name : item->containingRecords)
+                        {
+                            containing.push_back({name, 0});
+                        }
+                        compilation::TypeIdentity identity(item->moduleName, item->namespaceSegments, containing,
+                                                           item->name);
+                        if (!identity.isValid() || identity.key() != item->identityKey ||
+                            item->targetTriple != record->targetTriple)
+                        {
+                            error = "precompiled C++ static method record closure is invalid";
+                            return false;
+                        }
+                        builtGroups.groups.push_back(
+                            {owner->second,
+                             std::move(identity),
+                             {},
+                             item->complete ? CppRecordGroupStatus::OneDefinition : CppRecordGroupStatus::ForwardOnly,
+                             item->clangUsr});
+                    }
                 }
-                std::vector<compilation::TypeNameSegment> containing;
-                for (const auto& name : item.containingRecords)
-                {
-                    containing.push_back({name, 0});
-                }
-                compilation::TypeIdentity identity(item.moduleName, item.namespaceSegments, containing, item.name);
-                if (!identity.isValid() || identity.key() != item.identityKey ||
-                    item.targetTriple != record->targetTriple)
-                {
-                    error = "precompiled C++ static method record closure is invalid";
-                    return false;
-                }
-                groups.groups.push_back(
-                    {owner->second,
-                     std::move(identity),
-                     {},
-                     item.complete ? CppRecordGroupStatus::OneDefinition : CppRecordGroupStatus::ForwardOnly,
-                     item.clangUsr});
+                groupsIt = groupsByModule.emplace(function.moduleName, std::move(builtGroups)).first;
             }
             auto projected = projectCppSemanticStaticMethod(declaration, 0, owner->second, function.moduleName,
-                                                            record->targetTriple, &groups, &lookup);
+                                                            record->targetTriple, &groupsIt->second, &lookup);
             if (const auto* failure = std::get_if<CppSemanticFunctionFailure>(&projected))
             {
                 error = "precompiled C++ static method cannot be projected: " + failure->message;
@@ -3831,130 +3886,123 @@ bool provideCppStaticMethodsWithPrecompiledCatalogs(const compilation::ProjectGr
                 error = "precompiled C++ static method identity changed during projection";
                 return false;
             }
-            const auto existing = std::find_if(result.begin(), result.end(),
-                                               [&](const auto& item)
-                                               {
-                                                   return item.projectOrdinal == value.projectOrdinal &&
-                                                          item.externalSymbol == value.externalSymbol;
-                                               });
-            if (existing != result.end() && existing->ownerIdentityKey != value.ownerIdentityKey)
+            bool hasExisting = false;
+            if (const auto symIt = resultByExternalSymbol.find(value.externalSymbol);
+                symIt != resultByExternalSymbol.end())
             {
-                error = "conflicting precompiled C++ static method owner";
-                return false;
-            }
-            for (auto& candidate : result)
-            {
-                if (candidate.externalSymbol != value.externalSymbol)
+                for (const std::size_t idx : symIt->second)
                 {
-                    continue;
+                    if (result[idx].projectOrdinal == value.projectOrdinal)
+                    {
+                        hasExisting = true;
+                        if (result[idx].ownerIdentityKey != value.ownerIdentityKey)
+                        {
+                            error = "conflicting precompiled C++ static method owner";
+                            return false;
+                        }
+                        break;
+                    }
                 }
-                // Only reconcile a live observation with this saved method when Clang identity,
-                // the logical contract and the actual linked artifacts all agree.
-                auto inventory = collectCppSemanticRecords(graph, projects);
-                const auto* entries = std::get_if<std::vector<CppSemanticRecordEntry>>(&inventory);
-                if (!entries)
+                for (const std::size_t idx : symIt->second)
                 {
-                    error = "cannot verify shared C++ static method observation";
-                    return false;
-                }
-                auto refined =
-                    refineCppRecordGroupsForPointerTransport(*entries, groupCppSemanticRecords(*entries), projects);
-                const auto* grouped = std::get_if<CppRecordGroups>(&refined);
-                if (!grouped)
-                {
-                    error = "cannot reconcile shared C++ static method owner";
-                    return false;
-                }
-                const auto group = std::find_if(grouped->groups.begin(), grouped->groups.end(),
-                                                [&](const auto& item)
-                                                {
-                                                    return item.projectOrdinal == candidate.projectOrdinal &&
-                                                           item.identity.key() == candidate.ownerIdentityKey;
-                                                });
-                const auto selected =
-                    group == grouped->groups.end() ? std::nullopt : selectCppRecordMemberDefinition(*entries, *group);
-                if (!selected || *selected >= entries->size() || candidate.projectOrdinal >= graph.projects().size())
-                {
-                    error = "shared C++ static method observation is ambiguous";
-                    return false;
-                }
-                const auto& live = (*entries)[*selected];
-                const auto& project = graph.projects()[candidate.projectOrdinal];
-                // NSMeta X4-06: as for instance methods, a source session's record. / Como en los de instancia.
-                const bool sourceSession = project.cppLibraryReferences().empty();
-                if (!live.declaration.clangUsr || *live.declaration.clangUsr != saved.ownerClangUsr ||
-                    (!sourceSession && live.referenceIndex >= project.cppLibraryReferences().size()))
-                {
-                    error = "shared C++ static method owner differs";
-                    return false;
-                }
-                const auto method =
-                    std::find_if(live.declaration.methods.begin(), live.declaration.methods.end(),
-                                 [&](const auto& item)
-                                 {
-                                     return item.externalSymbol && *item.externalSymbol == value.externalSymbol;
-                                 });
-                if (method == live.declaration.methods.end() || method->clangUsr != function.declaration.clangUsr ||
-                    method->canonicalFunctionType != function.declaration.canonicalFunctionType ||
-                    candidate.name != value.name ||
-                    !sameSharedCppTypeKey(candidate.returnTypeKey, value.returnTypeKey, lookup) ||
-                    candidate.parameterTypeKeys.size() != value.parameterTypeKeys.size() ||
-                    !std::equal(candidate.parameterTypeKeys.begin(), candidate.parameterTypeKeys.end(),
-                                value.parameterTypeKeys.begin(),
-                                [&](const auto& a, const auto& b)
-                                {
-                                    return sameSharedCppTypeKey(a, b, lookup);
-                                }) ||
-                    candidate.objectSizeModes != value.objectSizeModes || candidate.dllImport != value.dllImport ||
-                    candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
-                    candidate.parameterPointeeReadonly != value.parameterPointeeReadonly)
-                {
-                    error = "shared C++ static method declaration differs";
-                    return false;
-                }
-                if (sourceSession)
-                {
-                    candidate.sharedExternalSymbolVerified = true;
-                    value.sharedExternalSymbolVerified = true;
-                    continue;
-                }
-                const auto& reference = project.cppLibraryReferences()[live.referenceIndex];
-                if (reference.libraryPath.empty())
-                {
-                    error = "shared C++ static method has no library identity";
-                    return false;
-                }
-                basic::Sha256Digest digest{};
-                std::uintmax_t size = 0;
-                if (!basic::sha256File(reference.libraryPath, digest, size, error))
-                {
-                    return false;
-                }
-                std::string artifacts = "#lib:" + basic::sha256Hex(digest);
-                if (!reference.runtimePath.empty())
-                {
-                    if (!basic::sha256File(reference.runtimePath, digest, size, error))
+                    auto& candidate = result[idx];
+                    // Only reconcile a live observation with this saved method when Clang identity,
+                    // the logical contract and the actual linked artifacts all agree.
+                    if (!ensureLiveInventory(error))
                     {
                         return false;
                     }
-                    const auto name = reference.runtimePath.filename().generic_u8string();
-                    artifacts += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) + ":" +
-                                 basic::sha256Hex(digest);
+                    const auto groupIt = liveGroupByProjectAndIdentity.find(std::to_string(candidate.projectOrdinal) +
+                                                                            '\0' + candidate.ownerIdentityKey);
+                    const auto selected = groupIt == liveGroupByProjectAndIdentity.end()
+                                              ? std::nullopt
+                                              : selectCppRecordMemberDefinition(liveEntries, *groupIt->second);
+                    if (!selected || *selected >= liveEntries.size() ||
+                        candidate.projectOrdinal >= graph.projects().size())
+                    {
+                        error = "shared C++ static method observation is ambiguous";
+                        return false;
+                    }
+                    const auto& live = liveEntries[*selected];
+                    const auto& project = graph.projects()[candidate.projectOrdinal];
+                    // NSMeta X4-06: as for instance methods, a source session's record. / Como en los de instancia.
+                    const bool sourceSession = project.cppLibraryReferences().empty();
+                    if (!live.declaration.clangUsr || *live.declaration.clangUsr != saved.ownerClangUsr ||
+                        (!sourceSession && live.referenceIndex >= project.cppLibraryReferences().size()))
+                    {
+                        error = "shared C++ static method owner differs";
+                        return false;
+                    }
+                    const auto method =
+                        std::find_if(live.declaration.methods.begin(), live.declaration.methods.end(),
+                                     [&](const auto& item)
+                                     {
+                                         return item.externalSymbol && *item.externalSymbol == value.externalSymbol;
+                                     });
+                    if (method == live.declaration.methods.end() || method->clangUsr != function.declaration.clangUsr ||
+                        method->canonicalFunctionType != function.declaration.canonicalFunctionType ||
+                        candidate.name != value.name ||
+                        !sameSharedCppTypeKey(candidate.returnTypeKey, value.returnTypeKey, lookup) ||
+                        candidate.parameterTypeKeys.size() != value.parameterTypeKeys.size() ||
+                        !std::equal(candidate.parameterTypeKeys.begin(), candidate.parameterTypeKeys.end(),
+                                    value.parameterTypeKeys.begin(),
+                                    [&](const auto& a, const auto& b)
+                                    {
+                                        return sameSharedCppTypeKey(a, b, lookup);
+                                    }) ||
+                        candidate.objectSizeModes != value.objectSizeModes || candidate.dllImport != value.dllImport ||
+                        candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
+                        candidate.parameterPointeeReadonly != value.parameterPointeeReadonly)
+                    {
+                        error = "shared C++ static method declaration differs";
+                        return false;
+                    }
+                    if (sourceSession)
+                    {
+                        candidate.sharedExternalSymbolVerified = true;
+                        value.sharedExternalSymbolVerified = true;
+                        continue;
+                    }
+                    const auto& reference = project.cppLibraryReferences()[live.referenceIndex];
+                    if (reference.libraryPath.empty())
+                    {
+                        error = "shared C++ static method has no library identity";
+                        return false;
+                    }
+                    basic::Sha256Digest digest{};
+                    std::uintmax_t size = 0;
+                    if (!basic::sha256File(reference.libraryPath, digest, size, error))
+                    {
+                        return false;
+                    }
+                    std::string artifacts = "#lib:" + basic::sha256Hex(digest);
+                    if (!reference.runtimePath.empty())
+                    {
+                        if (!basic::sha256File(reference.runtimePath, digest, size, error))
+                        {
+                            return false;
+                        }
+                        const auto name = reference.runtimePath.filename().generic_u8string();
+                        artifacts += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) +
+                                     ":" + basic::sha256Hex(digest);
+                    }
+                    const auto marker = function.referenceIdentity.find("#lib:");
+                    if (marker == std::string::npos || function.referenceIdentity.substr(marker) != artifacts)
+                    {
+                        error = "shared C++ static method library differs";
+                        return false;
+                    }
+                    candidate.sharedExternalSymbolVerified = true;
+                    value.sharedExternalSymbolVerified = true;
                 }
-                const auto marker = function.referenceIdentity.find("#lib:");
-                if (marker == std::string::npos || function.referenceIdentity.substr(marker) != artifacts)
-                {
-                    error = "shared C++ static method library differs";
-                    return false;
-                }
-                candidate.sharedExternalSymbolVerified = true;
-                value.sharedExternalSymbolVerified = true;
             }
-            if (existing != result.end())
+            if (hasExisting)
             {
                 continue;
             }
+            const std::size_t newIndex = result.size();
             result.push_back(std::move(value));
+            resultByExternalSymbol[result[newIndex].externalSymbol].push_back(newIndex);
         }
     }
     output = std::move(result);
@@ -3983,6 +4031,47 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(const compilation::Project
             ambiguous.insert(graph.projects()[i].moduleName());
         }
     }
+    std::unordered_map<std::string, std::vector<std::size_t>> resultByExternalSymbol;
+    resultByExternalSymbol.reserve(result.size());
+    for (std::size_t i = 0; i < result.size(); ++i)
+    {
+        resultByExternalSymbol[result[i].externalSymbol].push_back(i);
+    }
+    bool liveInventoryLoaded = false;
+    std::vector<CppSemanticRecordEntry> liveEntries;
+    CppRecordGroups liveGrouped;
+    std::unordered_map<std::string, const CppRecordGroup*> liveGroupByProjectAndIdentity;
+    const auto ensureLiveInventory = [&](std::string& err) -> bool
+    {
+        if (liveInventoryLoaded)
+        {
+            return true;
+        }
+        auto inventory = collectCppSemanticRecords(graph, projects);
+        auto* entries = std::get_if<std::vector<CppSemanticRecordEntry>>(&inventory);
+        if (!entries)
+        {
+            err = "cannot verify shared C++ instance method observation";
+            return false;
+        }
+        auto refined = refineCppRecordGroupsForPointerTransport(*entries, groupCppSemanticRecords(*entries), projects);
+        auto* grouped = std::get_if<CppRecordGroups>(&refined);
+        if (!grouped)
+        {
+            err = "cannot reconcile shared C++ instance method owner";
+            return false;
+        }
+        liveEntries = std::move(*entries);
+        liveGrouped = std::move(*grouped);
+        liveGroupByProjectAndIdentity.reserve(liveGrouped.groups.size());
+        for (const auto& item : liveGrouped.groups)
+        {
+            liveGroupByProjectAndIdentity.try_emplace(std::to_string(item.projectOrdinal) + '\0' + item.identity.key(),
+                                                      &item);
+        }
+        liveInventoryLoaded = true;
+        return true;
+    };
     for (const auto& module : modules)
     {
         if (module.cppCTypeCatalog.empty())
@@ -3997,6 +4086,15 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(const compilation::Project
         {
             return false;
         }
+        std::unordered_map<std::string_view, const CppCRecordSnapshot*> recordsByIdentity;
+        recordsByIdentity.reserve(records.size());
+        std::unordered_map<std::string_view, std::vector<const CppCRecordSnapshot*>> recordsByModule;
+        for (const auto& rec : records)
+        {
+            recordsByIdentity.try_emplace(rec.identityKey, &rec);
+            recordsByModule[rec.moduleName].push_back(&rec);
+        }
+        std::unordered_map<std::string, CppRecordGroups> groupsByModule;
         for (const auto& savedInstance : dependencies.instanceMethods)
         {
             const auto& saved = savedInstance.method;
@@ -4007,14 +4105,11 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(const compilation::Project
                 error = "precompiled C++ instance method owner project is missing or ambiguous";
                 return false;
             }
-            const auto record = std::find_if(records.begin(), records.end(),
-                                             [&](const auto& value)
-                                             {
-                                                 return value.identityKey == saved.ownerIdentityKey;
-                                             });
+            const auto recordIt = recordsByIdentity.find(saved.ownerIdentityKey);
+            const CppCRecordSnapshot* record = recordIt == recordsByIdentity.end() ? nullptr : recordIt->second;
             const auto ordinal = lookup.typeOrdinalForIdentity(saved.ownerIdentityKey);
             const auto* imported = ordinal ? lookup.cppImportedType(*ordinal) : nullptr;
-            if (record == records.end() || record->moduleName != function.moduleName || !record->complete ||
+            if (record == nullptr || record->moduleName != function.moduleName || !record->complete ||
                 record->targetTriple != "x86_64-pc-windows-msvc" || !record->cppValueObservation || !record->clangUsr ||
                 *record->clangUsr != saved.ownerClangUsr || !imported || imported->projectOrdinal != owner->second ||
                 imported->origin != frontend::CppImportedTypeOrigin::CppRecord || !imported->clangUsr ||
@@ -4058,34 +4153,42 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(const compilation::Project
                 method.dispatchSymbol = function.linkSymbol;
             }
             declaration.methods.push_back(std::move(method));
-            CppRecordGroups groups;
-            for (const auto& item : records)
+            auto groupsIt = groupsByModule.find(function.moduleName);
+            if (groupsIt == groupsByModule.end())
             {
-                if (item.moduleName != function.moduleName)
+                CppRecordGroups builtGroups;
+                if (const auto modRecsIt = recordsByModule.find(function.moduleName);
+                    modRecsIt != recordsByModule.end())
                 {
-                    continue;
+                    builtGroups.groups.reserve(modRecsIt->second.size());
+                    for (const CppCRecordSnapshot* item : modRecsIt->second)
+                    {
+                        std::vector<compilation::TypeNameSegment> containing;
+                        containing.reserve(item->containingRecords.size());
+                        for (const auto& name : item->containingRecords)
+                        {
+                            containing.push_back({name, 0});
+                        }
+                        compilation::TypeIdentity identity(item->moduleName, item->namespaceSegments, containing,
+                                                           item->name);
+                        if (!identity.isValid() || identity.key() != item->identityKey ||
+                            item->targetTriple != record->targetTriple)
+                        {
+                            error = "precompiled C++ instance method record closure is invalid";
+                            return false;
+                        }
+                        builtGroups.groups.push_back(
+                            {owner->second,
+                             std::move(identity),
+                             {},
+                             item->complete ? CppRecordGroupStatus::OneDefinition : CppRecordGroupStatus::ForwardOnly,
+                             item->clangUsr});
+                    }
                 }
-                std::vector<compilation::TypeNameSegment> containing;
-                for (const auto& name : item.containingRecords)
-                {
-                    containing.push_back({name, 0});
-                }
-                compilation::TypeIdentity identity(item.moduleName, item.namespaceSegments, containing, item.name);
-                if (!identity.isValid() || identity.key() != item.identityKey ||
-                    item.targetTriple != record->targetTriple)
-                {
-                    error = "precompiled C++ instance method record closure is invalid";
-                    return false;
-                }
-                groups.groups.push_back(
-                    {owner->second,
-                     std::move(identity),
-                     {},
-                     item.complete ? CppRecordGroupStatus::OneDefinition : CppRecordGroupStatus::ForwardOnly,
-                     item.clangUsr});
+                groupsIt = groupsByModule.emplace(function.moduleName, std::move(builtGroups)).first;
             }
             auto projected = projectCppSemanticInstanceMethod(declaration, 0, owner->second, function.moduleName,
-                                                              record->targetTriple, &groups, &lookup);
+                                                              record->targetTriple, &groupsIt->second, &lookup);
             if (const auto* failure = std::get_if<CppSemanticFunctionFailure>(&projected))
             {
                 error = "precompiled C++ instance method cannot be projected: " + failure->message;
@@ -4097,132 +4200,127 @@ bool provideCppInstanceMethodsWithPrecompiledCatalogs(const compilation::Project
                 error = "precompiled C++ instance method identity changed during projection";
                 return false;
             }
-            const auto existing = std::find_if(result.begin(), result.end(),
-                                               [&](const auto& item)
-                                               {
-                                                   return item.projectOrdinal == value.projectOrdinal &&
-                                                          item.externalSymbol == value.externalSymbol;
-                                               });
-            if (existing != result.end() && existing->ownerIdentityKey != value.ownerIdentityKey)
+            bool hasExisting = false;
+            if (const auto symIt = resultByExternalSymbol.find(value.externalSymbol);
+                symIt != resultByExternalSymbol.end())
             {
-                error = "conflicting precompiled C++ instance method owner";
-                return false;
-            }
-            for (auto& candidate : result)
-            {
-                if (candidate.externalSymbol != value.externalSymbol)
+                for (const std::size_t idx : symIt->second)
                 {
-                    continue;
+                    if (result[idx].projectOrdinal == value.projectOrdinal)
+                    {
+                        hasExisting = true;
+                        if (result[idx].ownerIdentityKey != value.ownerIdentityKey)
+                        {
+                            error = "conflicting precompiled C++ instance method owner";
+                            return false;
+                        }
+                        break;
+                    }
                 }
-                // Only reconcile a live observation with this saved method when Clang identity,
-                // the logical contract and the actual linked artifacts all agree.
-                auto inventory = collectCppSemanticRecords(graph, projects);
-                const auto* entries = std::get_if<std::vector<CppSemanticRecordEntry>>(&inventory);
-                if (!entries)
+                for (const std::size_t idx : symIt->second)
                 {
-                    error = "cannot verify shared C++ instance method observation";
-                    return false;
-                }
-                auto refined =
-                    refineCppRecordGroupsForPointerTransport(*entries, groupCppSemanticRecords(*entries), projects);
-                const auto* grouped = std::get_if<CppRecordGroups>(&refined);
-                if (!grouped)
-                {
-                    error = "cannot reconcile shared C++ instance method owner";
-                    return false;
-                }
-                const auto group = std::find_if(grouped->groups.begin(), grouped->groups.end(),
-                                                [&](const auto& item)
-                                                {
-                                                    return item.projectOrdinal == candidate.projectOrdinal &&
-                                                           item.identity.key() == candidate.ownerIdentityKey;
-                                                });
-                const auto selected =
-                    group == grouped->groups.end() ? std::nullopt : selectCppRecordMemberDefinition(*entries, *group);
-                if (!selected || *selected >= entries->size() || candidate.projectOrdinal >= graph.projects().size())
-                {
-                    error = "shared C++ instance method observation is ambiguous";
-                    return false;
-                }
-                const auto& live = (*entries)[*selected];
-                const auto& project = graph.projects()[candidate.projectOrdinal];
-                // EN: NSMeta X4-06. A live record of the precompiled project's own source session (it declares no
-                //     C/C++ references) is the producer's declaration: its library is the one the saved method names.
-                // ES: NSMeta X4-06. Un record en vivo de la sesion de fuente del propio proyecto precompilado (no
-                //     declara referencias C/C++) es la declaracion del productor: su biblioteca es la del metodo
-                //     guardado.
-                const bool sourceSession = project.cppLibraryReferences().empty();
-                if (!live.declaration.clangUsr || *live.declaration.clangUsr != saved.ownerClangUsr ||
-                    (!sourceSession && live.referenceIndex >= project.cppLibraryReferences().size()))
-                {
-                    error = "shared C++ instance method owner differs";
-                    return false;
-                }
-                // T19-006: an adapter is found by its own symbol. / Un adaptador se busca por su propio simbolo.
-                const auto method = std::find_if(live.declaration.methods.begin(), live.declaration.methods.end(),
-                                                 [&](const auto& item)
-                                                 {
-                                                     const auto& symbol =
-                                                         item.dispatchSymbol && !item.dispatchSymbol->empty()
-                                                             ? item.dispatchSymbol
-                                                             : item.externalSymbol;
-                                                     return symbol && *symbol == value.externalSymbol;
-                                                 });
-                if (method == live.declaration.methods.end() || method->clangUsr != function.declaration.clangUsr ||
-                    method->canonicalFunctionType != function.declaration.canonicalFunctionType ||
-                    candidate.receiverConst != value.receiverConst || method->isConst != savedInstance.receiverConst ||
-                    candidate.name != value.name || candidate.returnTypeKey != value.returnTypeKey ||
-                    candidate.parameterTypeKeys != value.parameterTypeKeys ||
-                    candidate.objectSizeModes != value.objectSizeModes || candidate.dllImport != value.dllImport ||
-                    candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
-                    candidate.parameterPointeeReadonly != value.parameterPointeeReadonly)
-                {
-                    error = "shared C++ instance method declaration differs";
-                    return false;
-                }
-                if (sourceSession)
-                {
-                    candidate.sharedExternalSymbolVerified = true;
-                    value.sharedExternalSymbolVerified = true;
-                    continue;
-                }
-                const auto& reference = project.cppLibraryReferences()[live.referenceIndex];
-                if (reference.libraryPath.empty())
-                {
-                    error = "shared C++ instance method has no library identity";
-                    return false;
-                }
-                basic::Sha256Digest digest{};
-                std::uintmax_t size = 0;
-                if (!basic::sha256File(reference.libraryPath, digest, size, error))
-                {
-                    return false;
-                }
-                std::string artifacts = "#lib:" + basic::sha256Hex(digest);
-                if (!reference.runtimePath.empty())
-                {
-                    if (!basic::sha256File(reference.runtimePath, digest, size, error))
+                    auto& candidate = result[idx];
+                    // Only reconcile a live observation with this saved method when Clang identity,
+                    // the logical contract and the actual linked artifacts all agree.
+                    if (!ensureLiveInventory(error))
                     {
                         return false;
                     }
-                    const auto name = reference.runtimePath.filename().generic_u8string();
-                    artifacts += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) + ":" +
-                                 basic::sha256Hex(digest);
+                    const auto groupIt = liveGroupByProjectAndIdentity.find(std::to_string(candidate.projectOrdinal) +
+                                                                            '\0' + candidate.ownerIdentityKey);
+                    const auto selected = groupIt == liveGroupByProjectAndIdentity.end()
+                                              ? std::nullopt
+                                              : selectCppRecordMemberDefinition(liveEntries, *groupIt->second);
+                    if (!selected || *selected >= liveEntries.size() ||
+                        candidate.projectOrdinal >= graph.projects().size())
+                    {
+                        error = "shared C++ instance method observation is ambiguous";
+                        return false;
+                    }
+                    const auto& live = liveEntries[*selected];
+                    const auto& project = graph.projects()[candidate.projectOrdinal];
+                    // EN: NSMeta X4-06. A live record of the precompiled project's own source session (it declares no
+                    //     C/C++ references) is the producer's declaration: its library is the one the saved method
+                    //     names.
+                    // ES: NSMeta X4-06. Un record en vivo de la sesion de fuente del propio proyecto precompilado (no
+                    //     declara referencias C/C++) es la declaracion del productor: su biblioteca es la del metodo
+                    //     guardado.
+                    const bool sourceSession = project.cppLibraryReferences().empty();
+                    if (!live.declaration.clangUsr || *live.declaration.clangUsr != saved.ownerClangUsr ||
+                        (!sourceSession && live.referenceIndex >= project.cppLibraryReferences().size()))
+                    {
+                        error = "shared C++ instance method owner differs";
+                        return false;
+                    }
+                    // T19-006: an adapter is found by its own symbol. / Un adaptador se busca por su propio simbolo.
+                    const auto method = std::find_if(live.declaration.methods.begin(), live.declaration.methods.end(),
+                                                     [&](const auto& item)
+                                                     {
+                                                         const auto& symbol =
+                                                             item.dispatchSymbol && !item.dispatchSymbol->empty()
+                                                                 ? item.dispatchSymbol
+                                                                 : item.externalSymbol;
+                                                         return symbol && *symbol == value.externalSymbol;
+                                                     });
+                    if (method == live.declaration.methods.end() || method->clangUsr != function.declaration.clangUsr ||
+                        method->canonicalFunctionType != function.declaration.canonicalFunctionType ||
+                        candidate.receiverConst != value.receiverConst ||
+                        method->isConst != savedInstance.receiverConst || candidate.name != value.name ||
+                        candidate.returnTypeKey != value.returnTypeKey ||
+                        candidate.parameterTypeKeys != value.parameterTypeKeys ||
+                        candidate.objectSizeModes != value.objectSizeModes || candidate.dllImport != value.dllImport ||
+                        candidate.returnPointeeReadonly != value.returnPointeeReadonly ||
+                        candidate.parameterPointeeReadonly != value.parameterPointeeReadonly)
+                    {
+                        error = "shared C++ instance method declaration differs";
+                        return false;
+                    }
+                    if (sourceSession)
+                    {
+                        candidate.sharedExternalSymbolVerified = true;
+                        value.sharedExternalSymbolVerified = true;
+                        continue;
+                    }
+                    const auto& reference = project.cppLibraryReferences()[live.referenceIndex];
+                    if (reference.libraryPath.empty())
+                    {
+                        error = "shared C++ instance method has no library identity";
+                        return false;
+                    }
+                    basic::Sha256Digest digest{};
+                    std::uintmax_t size = 0;
+                    if (!basic::sha256File(reference.libraryPath, digest, size, error))
+                    {
+                        return false;
+                    }
+                    std::string artifacts = "#lib:" + basic::sha256Hex(digest);
+                    if (!reference.runtimePath.empty())
+                    {
+                        if (!basic::sha256File(reference.runtimePath, digest, size, error))
+                        {
+                            return false;
+                        }
+                        const auto name = reference.runtimePath.filename().generic_u8string();
+                        artifacts += "#dll:" + std::string(reinterpret_cast<const char*>(name.data()), name.size()) +
+                                     ":" + basic::sha256Hex(digest);
+                    }
+                    const auto marker = function.referenceIdentity.find("#lib:");
+                    if (marker == std::string::npos || function.referenceIdentity.substr(marker) != artifacts)
+                    {
+                        error = "shared C++ instance method library differs";
+                        return false;
+                    }
+                    candidate.sharedExternalSymbolVerified = true;
+                    value.sharedExternalSymbolVerified = true;
                 }
-                const auto marker = function.referenceIdentity.find("#lib:");
-                if (marker == std::string::npos || function.referenceIdentity.substr(marker) != artifacts)
-                {
-                    error = "shared C++ instance method library differs";
-                    return false;
-                }
-                candidate.sharedExternalSymbolVerified = true;
-                value.sharedExternalSymbolVerified = true;
             }
-            if (existing != result.end())
+            if (hasExisting)
             {
                 continue;
             }
+            const std::size_t newIndex = result.size();
             result.push_back(std::move(value));
+            resultByExternalSymbol[result[newIndex].externalSymbol].push_back(newIndex);
         }
     }
     output = std::move(result);

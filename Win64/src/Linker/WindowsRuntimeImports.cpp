@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <map>
 #include <mutex>
+#include <unordered_set>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -106,8 +107,9 @@ std::string upperAscii(std::string_view text)
 }
 
 template <std::size_t Size>
-void addSymbols(std::vector<PlannedLibrary>& planned, std::map<std::string, std::size_t>& byUpperName,
-                std::string_view dll, const std::array<std::string_view, Size>& symbols)
+void addSymbols(std::vector<PlannedLibrary>& planned, std::vector<std::unordered_set<std::string>>& seenByLibrary,
+                std::map<std::string, std::size_t>& byUpperName, std::string_view dll,
+                const std::array<std::string_view, Size>& symbols)
 {
     const std::string upper = upperAscii(dll);
     const auto found = byUpperName.find(upper);
@@ -116,25 +118,28 @@ void addSymbols(std::vector<PlannedLibrary>& planned, std::map<std::string, std:
     {
         index = planned.size();
         planned.push_back(PlannedLibrary{std::string(dll), {}});
+        seenByLibrary.emplace_back();
         byUpperName.emplace(upper, index);
     }
     else
     {
         index = found->second;
     }
+    auto& seen = seenByLibrary[index];
+    auto& list = planned[index].symbols;
     for (const std::string_view symbol : symbols)
     {
-        const std::string name(symbol);
-        auto& list = planned[index].symbols;
-        if (std::find(list.begin(), list.end(), name) == list.end())
+        std::string name(symbol);
+        if (seen.insert(name).second)
         {
-            list.push_back(name);
+            list.push_back(std::move(name));
         }
     }
 }
 
-void addSymbols(std::vector<PlannedLibrary>& planned, std::map<std::string, std::size_t>& byUpperName,
-                std::string_view dll, const std::vector<std::string>& symbols)
+void addSymbols(std::vector<PlannedLibrary>& planned, std::vector<std::unordered_set<std::string>>& seenByLibrary,
+                std::map<std::string, std::size_t>& byUpperName, std::string_view dll,
+                const std::vector<std::string>& symbols)
 {
     const std::string upper = upperAscii(dll);
     const auto found = byUpperName.find(upper);
@@ -143,16 +148,18 @@ void addSymbols(std::vector<PlannedLibrary>& planned, std::map<std::string, std:
     {
         index = planned.size();
         planned.push_back(PlannedLibrary{std::string(dll), {}});
+        seenByLibrary.emplace_back();
         byUpperName.emplace(upper, index);
     }
     else
     {
         index = found->second;
     }
+    auto& seen = seenByLibrary[index];
+    auto& list = planned[index].symbols;
     for (const std::string& symbol : symbols)
     {
-        auto& list = planned[index].symbols;
-        if (std::find(list.begin(), list.end(), symbol) == list.end())
+        if (seen.insert(symbol).second)
         {
             list.push_back(symbol);
         }
@@ -268,9 +275,10 @@ auto kernel32PlatformSymbols()
 std::vector<PlannedLibrary> planCanonicalWindowsImportLibraries()
 {
     std::vector<PlannedLibrary> planned;
+    std::vector<std::unordered_set<std::string>> seenByLibrary;
     std::map<std::string, std::size_t> byUpperName;
-    addSymbols(planned, byUpperName, "KERNEL32.dll", kernel32FoundationSymbols());
-    addSymbols(planned, byUpperName, "KERNEL32.dll", kernel32PlatformSymbols());
+    addSymbols(planned, seenByLibrary, byUpperName, "KERNEL32.dll", kernel32FoundationSymbols());
+    addSymbols(planned, seenByLibrary, byUpperName, "KERNEL32.dll", kernel32PlatformSymbols());
     const auto kernelbaseSymbols = std::to_array<std::string_view>({"__chkstk"});
     // Stage 53.5 "Command-line arguments" -- CommandLineToArgvW is the one Win32 symbol the
     // runtime imports from SHELL32.dll rather than KERNEL32/KERNELBASE.
@@ -298,15 +306,16 @@ std::vector<PlannedLibrary> planCanonicalWindowsImportLibraries()
     // vendoring process import libraries into every .lib.
     const auto ucrtSymbols =
         std::to_array<std::string_view>({"strlen", "__C_specific_handler", "memset", "memcpy", "memmove", "fmaf"});
-    addSymbols(planned, byUpperName, "KERNELBASE.dll", kernelbaseSymbols);
-    addSymbols(planned, byUpperName, "SHELL32.dll", shell32Symbols);
-    addSymbols(planned, byUpperName, "ucrtbase.dll", ucrtSymbols);
+    addSymbols(planned, seenByLibrary, byUpperName, "KERNELBASE.dll", kernelbaseSymbols);
+    addSymbols(planned, seenByLibrary, byUpperName, "SHELL32.dll", shell32Symbols);
+    addSymbols(planned, seenByLibrary, byUpperName, "ucrtbase.dll", ucrtSymbols);
     return planned;
 }
 
 std::vector<PlannedLibrary> planExternalWindowsImportLibraries(std::span<const ExternalImportModule> externalImports)
 {
     std::vector<PlannedLibrary> planned;
+    std::vector<std::unordered_set<std::string>> seenByLibrary;
     std::map<std::string, std::size_t> byUpperName;
     for (const ExternalImportModule& module : externalImports)
     {
@@ -314,7 +323,7 @@ std::vector<PlannedLibrary> planExternalWindowsImportLibraries(std::span<const E
         {
             continue;
         }
-        addSymbols(planned, byUpperName, module.dllName, module.symbols);
+        addSymbols(planned, seenByLibrary, byUpperName, module.dllName, module.symbols);
     }
     return planned;
 }

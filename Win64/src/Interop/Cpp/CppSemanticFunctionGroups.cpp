@@ -1455,6 +1455,49 @@ bool provideCppFunctionsWithPrecompiledCatalogs(const compilation::ProjectGraph&
             ambiguous.insert(graph.projects()[i].moduleName());
         }
     }
+
+    struct IndexedDemand
+    {
+        bool isOperator = false;
+        std::unordered_set<std::size_t> visibleProjects;
+        std::unordered_set<std::string_view> lookupNamespaces;
+    };
+
+    std::unordered_map<std::string_view, std::vector<IndexedDemand>> demandsByName;
+    demandsByName.reserve(demands.size());
+    for (const auto& demand : demands)
+    {
+        IndexedDemand indexed;
+        indexed.isOperator = isCppOperatorDemandName(demand.lookupName);
+        indexed.visibleProjects.insert(demand.visibleProjects.begin(), demand.visibleProjects.end());
+        if (!indexed.isOperator)
+        {
+            for (const auto& ns : demand.lookupNamespaces)
+            {
+                indexed.lookupNamespaces.insert(ns);
+            }
+        }
+        demandsByName[demand.lookupName].push_back(std::move(indexed));
+    }
+    std::unordered_map<std::string, std::size_t> resultByProjectAndMangled;
+    resultByProjectAndMangled.reserve(result.size());
+    // Maps (mangledName + '\0' + cppClangUsr) -> unique cppCanonicalIdentity (nullopt if multiple distinct identities).
+    std::unordered_map<std::string, std::optional<std::string>> canonicalByMangledAndUsr;
+    canonicalByMangledAndUsr.reserve(result.size());
+    for (std::size_t i = 0; i < result.size(); ++i)
+    {
+        const auto& other = result[i];
+        resultByProjectAndMangled.try_emplace(std::to_string(other.projectOrdinal) + '\0' + other.mangledName, i);
+        if (other.cppClangUsr && !other.cppClangUsr->empty())
+        {
+            auto [it, inserted] = canonicalByMangledAndUsr.try_emplace(other.mangledName + '\0' + *other.cppClangUsr,
+                                                                       other.cppCanonicalIdentity);
+            if (!inserted && it->second.has_value() && *it->second != other.cppCanonicalIdentity)
+            {
+                it->second.reset();
+            }
+        }
+    }
     for (const auto& module : modules)
     {
         if (module.cppCTypeCatalog.empty())
@@ -1476,6 +1519,11 @@ bool provideCppFunctionsWithPrecompiledCatalogs(const compilation::ProjectGraph&
             {
                 error = "precompiled C function owner is missing or ambiguous: " + function.moduleName;
                 return false;
+            }
+            const auto demandBucket = demandsByName.find(function.declaration.name);
+            if (demandBucket == demandsByName.end())
+            {
+                continue;
             }
             std::string functionNamespace;
             const auto separator = function.declaration.qualifiedName.rfind("::");
@@ -1526,24 +1574,25 @@ bool provideCppFunctionsWithPrecompiledCatalogs(const compilation::ProjectGraph&
                 }
                 functionNamespaces.push_back(std::move(dotted));
             }
-            const bool demanded =
-                std::any_of(demands.begin(), demands.end(),
-                            [&](const auto& demand)
-                            {
-                                // T10-016: a saved operator was selected through the namespaces associated with its
-                                // operands.
-                                return demand.lookupName == function.declaration.name &&
-                                       std::find(demand.visibleProjects.begin(), demand.visibleProjects.end(),
-                                                 owner->second) != demand.visibleProjects.end() &&
-                                       (isCppOperatorDemandName(demand.lookupName) ||
-                                        std::any_of(functionNamespaces.begin(), functionNamespaces.end(),
-                                                    [&](const std::string& ns)
-                                                    {
-                                                        return std::find(demand.lookupNamespaces.begin(),
-                                                                         demand.lookupNamespaces.end(),
-                                                                         ns) != demand.lookupNamespaces.end();
-                                                    }));
-                            });
+            bool demanded = false;
+            for (const auto& demand : demandBucket->second)
+            {
+                // T10-016: a saved operator was selected through the namespaces associated with its
+                // operands.
+                if (!demand.visibleProjects.contains(owner->second))
+                {
+                    continue;
+                }
+                if (demand.isOperator || std::any_of(functionNamespaces.begin(), functionNamespaces.end(),
+                                                     [&](const std::string& ns)
+                                                     {
+                                                         return demand.lookupNamespaces.contains(ns);
+                                                     }))
+                {
+                    demanded = true;
+                    break;
+                }
+            }
             if (!demanded)
             {
                 continue;
@@ -1566,40 +1615,43 @@ bool provideCppFunctionsWithPrecompiledCatalogs(const compilation::ProjectGraph&
             if (function.declaration.externalLinkage && function.declaration.languageLinkage == CppLanguageLinkage::C &&
                 value.cppClangUsr && !value.cppClangUsr->empty())
             {
-                const auto conflict = std::find_if(result.begin(), result.end(),
-                                                   [&](const auto& other)
-                                                   {
-                                                       return other.mangledName == value.mangledName &&
-                                                              other.cppClangUsr == value.cppClangUsr &&
-                                                              other.cppCanonicalIdentity != value.cppCanonicalIdentity;
-                                                   });
-                if (conflict != result.end())
+                const auto conflictIt = canonicalByMangledAndUsr.find(value.mangledName + '\0' + *value.cppClangUsr);
+                if (conflictIt != canonicalByMangledAndUsr.end() &&
+                    (!conflictIt->second.has_value() || *conflictIt->second != value.cppCanonicalIdentity))
                 {
                     error = "conflicting C function declarations across precompiled library and header: " + value.name;
                     return false;
                 }
             }
-            const auto existing = std::find_if(result.begin(), result.end(),
-                                               [&](const auto& other)
-                                               {
-                                                   return other.projectOrdinal == value.projectOrdinal &&
-                                                          other.mangledName == value.mangledName;
-                                               });
-            if (existing != result.end())
+            const std::string projectMangledKey = std::to_string(value.projectOrdinal) + '\0' + value.mangledName;
+            const auto existingIt = resultByProjectAndMangled.find(projectMangledKey);
+            if (existingIt != resultByProjectAndMangled.end())
             {
-                if (existing->cppCanonicalIdentity != value.cppCanonicalIdentity ||
-                    existing->cppClangUsr != value.cppClangUsr)
+                auto& existing = result[existingIt->second];
+                if (existing.cppCanonicalIdentity != value.cppCanonicalIdentity ||
+                    existing.cppClangUsr != value.cppClangUsr)
                 {
                     error = "conflicting precompiled C function: " + value.name;
                     return false;
                 }
                 // EN: T08-D13b. Two producer references with different volatile modes leave the mode unknown.
                 // ES: T08-D13b. Dos referencias del productor con modos volatile distintos dejan el modo desconocido.
-                if (existing->cppMicrosoftVolatileSemantics != value.cppMicrosoftVolatileSemantics)
+                if (existing.cppMicrosoftVolatileSemantics != value.cppMicrosoftVolatileSemantics)
                 {
-                    existing->cppMicrosoftVolatileSemantics.reset();
+                    existing.cppMicrosoftVolatileSemantics.reset();
                 }
                 continue;
+            }
+            const std::size_t newIndex = result.size();
+            resultByProjectAndMangled.emplace(projectMangledKey, newIndex);
+            if (value.cppClangUsr && !value.cppClangUsr->empty())
+            {
+                auto [it, inserted] = canonicalByMangledAndUsr.try_emplace(
+                    value.mangledName + '\0' + *value.cppClangUsr, value.cppCanonicalIdentity);
+                if (!inserted && it->second.has_value() && *it->second != value.cppCanonicalIdentity)
+                {
+                    it->second.reset();
+                }
             }
             result.push_back(std::move(value));
         }

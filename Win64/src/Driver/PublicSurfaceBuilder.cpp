@@ -1820,69 +1820,127 @@ bool PublicSurfaceBuilder::collectPublishedMembers()
     {
         typesByKey.emplace("type:" + candidate.identityKey, &candidate);
     }
+
     // EN: LKF-274: a member of a type that becomes a contract dependency only through a later member was
-    //     skipped by the single pass. The walk now repeats until no new contract type appears; each member
-    //     is published once and every group keeps declaration order.
+    //     skipped by the single pass. Index deferred members by declaring type and propagate via worklist
+    //     until no new contract type unlocks additional members; each member is published once and every
+    //     group keeps declaration order.
     // ES: LKF-274: un miembro de un tipo que pasa a ser dependencia de contrato solo por un miembro posterior
-    //     se omitía en la pasada única. El recorrido se repite hasta que no aparece un tipo de contrato
-    //     nuevo; cada miembro se publica una vez y cada grupo conserva el orden de declaración.
-    std::unordered_set<const interop::LibraryMetadataMember*> publishedMembers;
-    for (std::size_t knownContractTypes = std::numeric_limits<std::size_t>::max();
-         knownContractTypes != contractTypeIdentities.size();)
+    //     se omitía en la pasada única. Indexa los miembros diferidos por tipo declarante y propaga por
+    //     lista de trabajo hasta que no aparece un tipo de contrato nuevo; cada miembro se publica una vez
+    //     y cada grupo conserva el orden de declaración.
+    struct DeferredTypeMembers
     {
-        knownContractTypes = contractTypeIdentities.size();
-        for (const interop::LibraryMetadataMember& member : metadata.members)
+        const interop::LibraryMetadataType* type = nullptr;
+        std::vector<const interop::LibraryMetadataMember*> members;
+    };
+
+    std::unordered_map<std::string, DeferredTypeMembers> deferredByType;
+
+    const auto publishMember =
+        [&](const interop::LibraryMetadataType* type, const interop::LibraryMetadataMember& member)
+    {
+        PublishedType& group = published[type->identityKey];
+        group.type = type;
+        group.methods.push_back(&member);
+        collectMaterializedContractTypes(metadata, member.declaredTypeKey, contractTypeIdentities);
+        collectMaterializedContractTypes(metadata, member.declaredErrorTypeKey, contractTypeIdentities);
+        for (const interop::LibraryMetadataParameter& parameter : member.parameters)
         {
-            if (publishedMembers.contains(&member) || !canMaterializePrecompiledDeclaration(metadata, member))
+            collectMaterializedContractTypes(metadata, parameter.typeKey, contractTypeIdentities);
+        }
+    };
+
+    constexpr std::uint32_t kVirtual = 1U << 3U;
+    constexpr std::uint32_t kOverride = 1U << 4U;
+    constexpr std::uint32_t kAbstract = 1U << 5U;
+    constexpr std::uint8_t kDestructorKind = 4U;
+
+    for (const interop::LibraryMetadataMember& member : metadata.members)
+    {
+        if (!canMaterializePrecompiledDeclaration(metadata, member))
+        {
+            continue;
+        }
+        const auto typeEntry = typesByKey.find(member.declaringTypeKey);
+        if constexpr (frontend::internal::kIndexShadowCheckEnabled)
+        {
+            const auto scanned = std::find_if(metadata.types.begin(), metadata.types.end(),
+                                              [&](const auto& candidate)
+                                              {
+                                                  return "type:" + candidate.identityKey == member.declaringTypeKey;
+                                              });
+            const interop::LibraryMetadataType* scannedType = scanned == metadata.types.end() ? nullptr : &*scanned;
+            if (scannedType != (typeEntry == typesByKey.end() ? nullptr : typeEntry->second))
+            {
+                frontend::internal::reportIndexShadowMismatch("collectPublishedMembers", member.declaringTypeKey);
+            }
+        }
+        if (typeEntry == typesByKey.end())
+        {
+            error = "metadata member '" + member.name + "' refers to a declaring type that is not present";
+            return false;
+        }
+        const interop::LibraryMetadataType* type = typeEntry->second;
+        const bool contractDependency = contractTypeIdentities.contains(type->identityKey);
+        bool publishNow = contractDependency;
+        if (!publishNow && isPubliclyReachableMetadataType(metadata, *type))
+        {
+            publishNow = type->accessibility == kPublicAccessibility ||
+                         (member.flags & (kVirtual | kOverride | kAbstract)) != 0U || member.kind == kDestructorKind;
+        }
+        if (publishNow)
+        {
+            publishMember(type, member);
+        }
+        else
+        {
+            DeferredTypeMembers& bucket = deferredByType[type->identityKey];
+            bucket.type = type;
+            bucket.members.push_back(&member);
+        }
+    }
+
+    std::vector<std::string> worklist;
+    while (!deferredByType.empty())
+    {
+        worklist.clear();
+        if (deferredByType.size() <= contractTypeIdentities.size())
+        {
+            for (const auto& [identity, bucket] : deferredByType)
+            {
+                if (contractTypeIdentities.contains(identity))
+                {
+                    worklist.push_back(identity);
+                }
+            }
+        }
+        else
+        {
+            for (const std::string& identity : contractTypeIdentities)
+            {
+                if (deferredByType.contains(identity))
+                {
+                    worklist.push_back(identity);
+                }
+            }
+        }
+        if (worklist.empty())
+        {
+            break;
+        }
+        for (const std::string& identity : worklist)
+        {
+            auto it = deferredByType.find(identity);
+            if (it == deferredByType.end())
             {
                 continue;
             }
-            const auto typeEntry = typesByKey.find(member.declaringTypeKey);
-            if constexpr (frontend::internal::kIndexShadowCheckEnabled)
+            DeferredTypeMembers bucket = std::move(it->second);
+            deferredByType.erase(it);
+            for (const interop::LibraryMetadataMember* member : bucket.members)
             {
-                const auto scanned = std::find_if(metadata.types.begin(), metadata.types.end(),
-                                                  [&](const auto& candidate)
-                                                  {
-                                                      return "type:" + candidate.identityKey == member.declaringTypeKey;
-                                                  });
-                const interop::LibraryMetadataType* scannedType = scanned == metadata.types.end() ? nullptr : &*scanned;
-                if (scannedType != (typeEntry == typesByKey.end() ? nullptr : typeEntry->second))
-                {
-                    frontend::internal::reportIndexShadowMismatch("collectPublishedMembers", member.declaringTypeKey);
-                }
-            }
-            if (typeEntry == typesByKey.end())
-            {
-                error = "metadata member '" + member.name + "' refers to a declaring type that is not present";
-                return false;
-            }
-            const interop::LibraryMetadataType* type = typeEntry->second;
-            const bool contractDependency = contractTypeIdentities.contains(type->identityKey);
-            if (!isPubliclyReachableMetadataType(metadata, *type) && !contractDependency)
-            {
-                continue;
-            }
-            if (type->accessibility != kPublicAccessibility)
-            {
-                constexpr std::uint32_t kVirtual = 1U << 3U;
-                constexpr std::uint32_t kOverride = 1U << 4U;
-                constexpr std::uint32_t kAbstract = 1U << 5U;
-                constexpr std::uint8_t kDestructorKind = 4U;
-                if (!contractDependency && (member.flags & (kVirtual | kOverride | kAbstract)) == 0U &&
-                    member.kind != kDestructorKind)
-                {
-                    continue;
-                }
-            }
-            PublishedType& group = published[type->identityKey];
-            group.type = type;
-            group.methods.push_back(&member);
-            publishedMembers.insert(&member);
-            collectMaterializedContractTypes(metadata, member.declaredTypeKey, contractTypeIdentities);
-            collectMaterializedContractTypes(metadata, member.declaredErrorTypeKey, contractTypeIdentities);
-            for (const interop::LibraryMetadataParameter& parameter : member.parameters)
-            {
-                collectMaterializedContractTypes(metadata, parameter.typeKey, contractTypeIdentities);
+                publishMember(bucket.type, *member);
             }
         }
     }

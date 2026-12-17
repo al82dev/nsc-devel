@@ -3069,6 +3069,15 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
         }
     }
     std::map<std::pair<std::size_t, std::string>, std::size_t> references;
+    std::unordered_map<std::size_t, std::size_t> nextReferenceIndexByOwner;
+    std::unordered_map<std::size_t, std::unordered_set<std::string>> liveAliasNamesByProject;
+    for (const auto& live : result)
+    {
+        if (!live.fromPrecompiledCatalog)
+        {
+            liveAliasNamesByProject[live.projectOrdinal].insert(live.declaration.qualifiedName);
+        }
+    }
     std::vector<CppCRecordSnapshot> catalogRecords;
     std::vector<CppCEnumSnapshot> catalogEnums;
     for (const auto& module : modules)
@@ -3097,12 +3106,8 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
             }
             // NSMeta X4-06: an alias the producer's source session already declares comes from that session.
             //     Un alias que ya declara la sesion de fuente del productor viene de esa sesion.
-            if (std::any_of(result.begin(), result.end(),
-                            [&](const auto& live)
-                            {
-                                return !live.fromPrecompiledCatalog && live.projectOrdinal == owner->second &&
-                                       live.declaration.qualifiedName == alias.declaration.qualifiedName;
-                            }))
+            if (const auto liveIt = liveAliasNamesByProject.find(owner->second);
+                liveIt != liveAliasNamesByProject.end() && liveIt->second.contains(alias.declaration.qualifiedName))
             {
                 continue;
             }
@@ -3110,14 +3115,9 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
             auto reference = references.find(key);
             if (reference == references.end())
             {
-                std::size_t index = graph.projects()[owner->second].cppLibraryReferences().size();
-                for (const auto& [existing, unused] : references)
-                {
-                    if (existing.first == owner->second)
-                    {
-                        ++index;
-                    }
-                }
+                auto [nextIt, inserted] = nextReferenceIndexByOwner.try_emplace(
+                    owner->second, graph.projects()[owner->second].cppLibraryReferences().size());
+                const std::size_t index = nextIt->second++;
                 reference = references.emplace(key, index).first;
             }
             frontend::CppImportedTypeAlias restored;
@@ -3128,6 +3128,25 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
             }
             restored.fromPrecompiledCatalog = true;
             result.push_back(std::move(restored));
+        }
+    }
+    std::unordered_map<std::string, const CppCRecordSnapshot*> catalogRecordsByModuleAndUsr;
+    catalogRecordsByModuleAndUsr.reserve(catalogRecords.size());
+    for (const auto& record : catalogRecords)
+    {
+        if (record.clangUsr)
+        {
+            catalogRecordsByModuleAndUsr.try_emplace(record.moduleName + '\0' + *record.clangUsr, &record);
+        }
+    }
+    std::unordered_map<std::string, const CppCEnumSnapshot*> catalogEnumsByIdentityAndUsr;
+    catalogEnumsByIdentityAndUsr.reserve(catalogEnums.size());
+    for (const auto& enumeration : catalogEnums)
+    {
+        if (enumeration.declaration.clangUsr)
+        {
+            catalogEnumsByIdentityAndUsr.try_emplace(enumeration.identityKey + '\0' + *enumeration.declaration.clangUsr,
+                                                     &enumeration);
         }
     }
     std::map<std::pair<std::string, std::string>, std::vector<std::size_t>> functionAliases;
@@ -3174,19 +3193,15 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
                         {
                             return false;
                         }
-                        const auto find = [&](std::size_t project, const auto& usr)
+                        const auto find = [&](std::size_t project, const auto& usr) -> const CppCRecordSnapshot*
                         {
-                            return std::find_if(catalogRecords.begin(), catalogRecords.end(),
-                                                [&](const auto& record)
-                                                {
-                                                    return record.moduleName ==
-                                                               graph.projects()[project].moduleName() &&
-                                                           record.clangUsr == usr;
-                                                });
+                            const auto it =
+                                catalogRecordsByModuleAndUsr.find(graph.projects()[project].moduleName() + '\0' + *usr);
+                            return it == catalogRecordsByModuleAndUsr.end() ? nullptr : it->second;
                         };
-                        const auto l = find(a.projectOrdinal, left.recordIdentity->clangUsr);
-                        const auto r = find(b.projectOrdinal, right.recordIdentity->clangUsr);
-                        if (l == catalogRecords.end() || r == catalogRecords.end())
+                        const CppCRecordSnapshot* l = find(a.projectOrdinal, left.recordIdentity->clangUsr);
+                        const CppCRecordSnapshot* r = find(b.projectOrdinal, right.recordIdentity->clangUsr);
+                        if (l == nullptr || r == nullptr)
                         {
                             return false;
                         }
@@ -3209,22 +3224,21 @@ bool provideCppTypeAliasesWithPrecompiledCatalogs(const compilation::ProjectGrap
                         {
                             return false;
                         }
-                        const auto find = [&](std::size_t project)
+                        const auto find = [&](std::size_t project) -> const CppCEnumSnapshot*
                         {
                             const compilation::TypeIdentity identity(graph.projects()[project].moduleName(), {}, {},
                                                                      left.enumIdentity->name);
-                            return std::find_if(catalogEnums.begin(), catalogEnums.end(),
-                                                [&](const auto& enumeration)
-                                                {
-                                                    return identity.isValid() &&
-                                                           enumeration.identityKey == identity.key() &&
-                                                           enumeration.declaration.clangUsr ==
-                                                               left.enumIdentity->clangUsr;
-                                                });
+                            if (!identity.isValid())
+                            {
+                                return nullptr;
+                            }
+                            const auto it =
+                                catalogEnumsByIdentityAndUsr.find(identity.key() + '\0' + *left.enumIdentity->clangUsr);
+                            return it == catalogEnumsByIdentityAndUsr.end() ? nullptr : it->second;
                         };
-                        const auto l = find(a.projectOrdinal);
-                        const auto r = find(b.projectOrdinal);
-                        if (l == catalogEnums.end() || r == catalogEnums.end())
+                        const CppCEnumSnapshot* l = find(a.projectOrdinal);
+                        const CppCEnumSnapshot* r = find(b.projectOrdinal);
+                        if (l == nullptr || r == nullptr)
                         {
                             return false;
                         }

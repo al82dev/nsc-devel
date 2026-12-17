@@ -6,6 +6,8 @@
 #include "../../Interop/Internal/CppCRecordMetadataCodec.h"
 #include "nativesharp/Frontend/PrecompiledTemplateSources.h"
 
+#include <unordered_set>
+
 namespace nativesharp::driver
 {
 using target::BuiltinLayoutKind;
@@ -160,6 +162,20 @@ bool buildPrecompiledGenericTemplateSource(const interop::LibraryMetadata& metad
                                               {
                                                   return !generic.sourceImports.empty();
                                               });
+    std::unordered_set<std::string> genericOwnerKeys;
+    genericOwnerKeys.reserve(metadata.genericTemplates.size());
+    for (const interop::LibraryMetadataGenericTemplate& owner : metadata.genericTemplates)
+    {
+        if (owner.kind <= 1U && !owner.sourceText.empty())
+        {
+            std::string ownerKey;
+            ownerKey.reserve(owner.moduleName.size() + 1U + owner.canonicalKey.size());
+            ownerKey.append(owner.moduleName);
+            ownerKey.push_back('\0');
+            ownerKey.append(owner.canonicalKey);
+            genericOwnerKeys.insert(std::move(ownerKey));
+        }
+    }
     std::vector<std::string> units;
     for (const interop::LibraryMetadataGenericTemplate& generic : metadata.genericTemplates)
     {
@@ -206,16 +222,23 @@ bool buildPrecompiledGenericTemplateSource(const interop::LibraryMetadata& metad
         }
         if (generic.kind == kGenericMethodKind)
         {
-            const bool includedInGenericOwner = std::ranges::any_of(
-                metadata.genericTemplates,
-                [&](const auto& owner)
+            bool includedInGenericOwner = false;
+            const std::string methodMarker = "." + generic.name + "``";
+            std::size_t searchPos = 0;
+            while ((searchPos = generic.canonicalKey.find(methodMarker, searchPos)) != std::string::npos)
+            {
+                std::string candidateKey;
+                candidateKey.reserve(generic.moduleName.size() + 1U + searchPos);
+                candidateKey.append(generic.moduleName);
+                candidateKey.push_back('\0');
+                candidateKey.append(generic.canonicalKey.data(), searchPos);
+                if (genericOwnerKeys.contains(candidateKey))
                 {
-                    if (owner.kind > 1U || owner.sourceText.empty() || owner.moduleName != generic.moduleName)
-                    {
-                        return false;
-                    }
-                    return generic.canonicalKey.starts_with(owner.canonicalKey + "." + generic.name + "``");
-                });
+                    includedInGenericOwner = true;
+                    break;
+                }
+                ++searchPos;
+            }
             if (includedInGenericOwner)
             {
                 continue;
@@ -316,47 +339,10 @@ bool buildPrecompiledGenericTemplateSource(const interop::LibraryMetadata& metad
 
 namespace
 {
-bool verifyPrecompiledGenericTemplateSourceText(const interop::LibraryMetadata& metadata, std::string generated,
-                                                std::string* syntaxProduct, std::string& error)
+bool buildPrecompiledTemplateKnownTypeNames(const interop::LibraryMetadata& metadata,
+                                            std::vector<std::string>& knownTypeNames, std::string& error)
 {
-    if (syntaxProduct != nullptr)
-    {
-        syntaxProduct->clear();
-    }
-    if (generated.empty())
-    {
-        return true;
-    }
-    if (frontend::isPrecompiledTemplateFrame(generated))
-    {
-        std::vector<std::string> units;
-        if (!frontend::decodePrecompiledTemplateSources(generated, units, error))
-        {
-            return false;
-        }
-        for (std::string& source : units)
-        {
-            if (!verifyPrecompiledGenericTemplateSourceText(metadata, std::move(source), nullptr, error))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    source::SourceManager sources;
-    diagnostics::DiagnosticEngine diagnostics;
-    std::filesystem::path displayPath = metadata.moduleName;
-    displayPath += ".nsmeta.public-templates.ns";
-    const FileId fileId = sources.addBuffer(displayPath, std::move(generated));
-    const source::SourceFile* file = sources.getFile(fileId);
-    if (file == nullptr)
-    {
-        error = "generated precompiled template surface has no source buffer";
-        return false;
-    }
-
-    std::vector<std::string> knownTypeNames;
+    knownTypeNames.clear();
     const auto appendKnownType = [&](const std::string& typeKey)
     {
         appendParserKnownTypeNames(metadata, typeKey, knownTypeNames);
@@ -448,6 +434,33 @@ bool verifyPrecompiledGenericTemplateSourceText(const interop::LibraryMetadata& 
     }
     std::sort(knownTypeNames.begin(), knownTypeNames.end());
     knownTypeNames.erase(std::unique(knownTypeNames.begin(), knownTypeNames.end()), knownTypeNames.end());
+    return true;
+}
+
+bool verifyPrecompiledGenericTemplateSourceUnit(const interop::LibraryMetadata& metadata, std::string generated,
+                                                const std::vector<std::string>& knownTypeNames,
+                                                std::string* syntaxProduct, std::string& error)
+{
+    if (syntaxProduct != nullptr)
+    {
+        syntaxProduct->clear();
+    }
+    if (generated.empty())
+    {
+        return true;
+    }
+
+    source::SourceManager sources;
+    diagnostics::DiagnosticEngine diagnostics;
+    std::filesystem::path displayPath = metadata.moduleName;
+    displayPath += ".nsmeta.public-templates.ns";
+    const FileId fileId = sources.addBuffer(displayPath, std::move(generated));
+    const source::SourceFile* file = sources.getFile(fileId);
+    if (file == nullptr)
+    {
+        error = "generated precompiled template surface has no source buffer";
+        return false;
+    }
 
     frontend::ProjectSyntaxUnit unit(0, 0, metadata.moduleName, fileId, false);
     // X2: the published syntax product is reused by consumers that may see C++ records. / Lo reusan consumidores
@@ -471,6 +484,58 @@ bool verifyPrecompiledGenericTemplateSourceText(const interop::LibraryMetadata& 
         error += ":\n" + rendered.str();
     }
     return false;
+}
+
+bool verifyPrecompiledGenericTemplateSourceText(const interop::LibraryMetadata& metadata, std::string generated,
+                                                std::string* syntaxProduct, std::string& error)
+{
+    if (syntaxProduct != nullptr)
+    {
+        syntaxProduct->clear();
+    }
+    if (generated.empty())
+    {
+        return true;
+    }
+    if (frontend::isPrecompiledTemplateFrame(generated))
+    {
+        std::vector<std::string> units;
+        if (!frontend::decodePrecompiledTemplateSources(generated, units, error))
+        {
+            return false;
+        }
+        std::vector<std::string> knownTypeNames;
+        bool knownTypeNamesBuilt = false;
+        for (std::string& source : units)
+        {
+            if (source.empty())
+            {
+                continue;
+            }
+            if (!knownTypeNamesBuilt)
+            {
+                if (!buildPrecompiledTemplateKnownTypeNames(metadata, knownTypeNames, error))
+                {
+                    return false;
+                }
+                knownTypeNamesBuilt = true;
+            }
+            if (!verifyPrecompiledGenericTemplateSourceUnit(metadata, std::move(source), knownTypeNames, nullptr,
+                                                            error))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    std::vector<std::string> knownTypeNames;
+    if (!buildPrecompiledTemplateKnownTypeNames(metadata, knownTypeNames, error))
+    {
+        return false;
+    }
+    return verifyPrecompiledGenericTemplateSourceUnit(metadata, std::move(generated), knownTypeNames, syntaxProduct,
+                                                      error);
 }
 } // namespace
 
